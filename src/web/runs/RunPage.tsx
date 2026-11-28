@@ -41,6 +41,8 @@ import { MarkDone } from "./MarkDone";
 import { RunParallel } from "./RunParallel";
 import { RunLimitBanner } from "./RunLimitBanner";
 import { parseNodeParam } from "../lib/covered-node";
+import { runTitleStatus } from "../shell/page-title";
+import { usePageTitle } from "../shell/use-page-title";
 
 const runTitle = (run: RunState): string => run.title || run.run_id;
 
@@ -204,6 +206,7 @@ function useNodeFilter(): [NodeFilter, (next: NodeFilter) => void] {
 }
 
 function RunBody({ run, live }: { run: RunState; live: LiveState }) {
+  usePageTitle(runTitleStatus(run), runTitle(run));
   const facts = useProfileFacts();
   const [filter, setFilter] = useNodeFilter();
   const summary = useMemo(() => runSummary(run), [run]);

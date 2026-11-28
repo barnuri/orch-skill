@@ -34,7 +34,7 @@ test("announce: dry-run, big runs, real run, clear, loop states", () => {
   const R = o("run", "start", "real").out.trim();
   o("node", "add", R, "a", "A"); o("node", "add", R, "b", "B"); o("node", "update", R, "a", "running"); o("node", "update", R, "a", "done"); o("node", "update", R, "b", "running");
   t.ann("--quiet", "--run", R);
-  expect(readText(join(t.O, "activity/sess1.json"))).toMatch(/orch: 1 running, 1\/2 done/);
+  expect(readText(join(t.O, "activity/sess1.json"))).toContain(`🔵 🏃 ${R}: 1 running, 1/2 done`);
   t = mk(); seedRun(t.O); t.ann("--quiet", "--clear");
   expect(readText(join(t.O, "activity/sess1.json"))).toMatch(/"active":false/);
   t = mk(); seedRun(t.O);
@@ -43,6 +43,6 @@ test("announce: dry-run, big runs, real run, clear, loop states", () => {
   for (const st of ["stopped", "done", "failed"]) seedState(t.O, "loops", st, st, lp.pid);
   seedState(t.O, "loops", "dead", "running", 999999);
   t.ann("--quiet");
-  expect(readJson(join(t.O, "activity/sess1.json")).summary).toBe("orch: 2 running, 1/4 done · 1 loop");
+  expect(readJson(join(t.O, "activity/sess1.json")).summary).toBe("🔵 🏃 r1: 2 running, 1/4 done · 1 loop");
   lp.kill();
 }, 120000);

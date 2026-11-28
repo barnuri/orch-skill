@@ -125,6 +125,18 @@ orch memory add --profile cursor-default --outcome success --kind review --note 
 
 `orch -h` prints the full subcommand grammar.
 
+## Notification emoji
+
+Notification titles use `<status emoji> <kind emoji> <name>: <short message>`.
+
+| Type | Values |
+|---|---|
+| Status | waiting ⚪, running 🔵, done 🟢, error 🔴, stale 🟠, needs-user/question ❓, held ⏸️, skipped/cancelled ⚫ |
+| Kind | run 🏃, node 🧩, task ✅, chat 💬 |
+
+A node with `needs-user`, a node ask, or a chat turn that waits on the user uses the `question` status.
+Unknown statuses use the waiting emoji. The shared map is in `src/shared/emoji.ts`. The CLI keeps an equal dependency-free copy in `skills/orch/core/emoji.ts`.
+
 ## Dashboard
 
 ```bash

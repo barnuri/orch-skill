@@ -40,8 +40,8 @@ test("register records hc coordinator and labels it; ask is delivered with hc se
   expect([c.transport, c.pane_id, c.session_id, c.socket_path]).toEqual(["hc", "t1t", "ses_H", "hc"]);
   expect(t.log()).toMatch(/label t1t orch\.coordinator=ses_H/);
   t.o("node", "ask", "r1", "a", "hc question");
-  expect(t.text()).toMatch(/^\[orch ask #m\d+ from a\] hc question/);
-  expect(t.log()).toMatch(/send t1t \[orch ask/);
+  expect(t.text()).toMatch(/^❓ 🧩 a: m\d+: hc question/);
+  expect(t.log()).toMatch(/send t1t ❓ 🧩 a:/);
 });
 
 test("gone hc terminal: repoint by label, then by agent+cwd candidates; UI repoint works", () => {

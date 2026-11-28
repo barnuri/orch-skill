@@ -16,21 +16,37 @@ const mk = () => {
     writeFileSync(join(O, "runs/r1/state.json"), JSON.stringify({ run_id: "r1", status: "running", coordinator: { session_id: "sess1" }, nodes }));
   };
   const activity = () => JSON.parse(readText(join(O, "activity/sess1.json")));
-  return { ann, seed, activity };
+  return { ann, seed, activity, O };
 };
 
 test("announce: a run waiting on a ready gate is active, not idle", () => {
   const t = mk();
-  t.seed([{ id: "a", status: "done" }, { id: "done-gate", status: "waiting", after_all: true }]);
+  t.seed([{ id: "a", status: "done" }, { id: "finish-gate", status: "waiting", after_all: true }]);
   expect(t.ann("--quiet").rc).toBe(0);
   const j = t.activity();
   expect(j.active).toBe(true);
-  expect(j.summary).toBe("orch: 0 running, 1/2 done · 1 gate ready");
+  expect(j.summary).toBe("🔵 🏃 r1: 0 running, 1/2 done, 1 gate ready");
 });
 
 test("announce: a gate behind a node that is not terminal does not count", () => {
   const t = mk();
-  t.seed([{ id: "a", status: "waiting" }, { id: "done-gate", status: "waiting", after_all: true }]);
+  t.seed([{ id: "a", status: "waiting" }, { id: "finish-gate", status: "waiting", after_all: true }]);
   t.ann("--quiet");
   expect(t.activity().active).toBe(false);
+});
+
+test("announce: a node waiting on the user uses the question emoji", () => {
+  const t = mk();
+  t.seed([{ id: "ask", status: "waiting", needs_user: "choose a name" }]);
+  t.ann("--quiet");
+  expect(t.activity()).toMatchObject({ active: true, summary: "❓ 🏃 r1: 0 running, 0/1 done" });
+});
+
+test("announce: an open ask keeps the run visible with the question emoji", () => {
+  const t = mk();
+  t.seed([{ id: "ask", status: "waiting" }]);
+  mkdirSync(join(t.O, "runs/r1/inbox/orch"), { recursive: true });
+  writeFileSync(join(t.O, "runs/r1/inbox/orch/1.json"), JSON.stringify({ kind: "ask", from: "ask", answer: null }));
+  t.ann("--quiet");
+  expect(t.activity()).toMatchObject({ active: true, summary: "❓ 🏃 r1: 0 running, 0/1 done" });
 });

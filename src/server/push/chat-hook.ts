@@ -1,4 +1,5 @@
 import type { QuestionPart } from "../../shared/chat-question";
+import { formatTitle } from "../../shared/emoji";
 import { chatUrl } from "../../shared/push";
 import type { ChatEvent } from "../chats/service";
 import type { MessageRow } from "../chats/types";
@@ -20,7 +21,8 @@ export function attachChatPush(source: ChatSource, hub: PushHub): () => void {
   const pausedBefore = new Set<string>();
   const askedBefore = new Set<string>();
   const listener = (chatId: string, ev: ChatEvent): void => {
-    const title = source.store.getChat(chatId)?.title || "Orch";
+    const name = source.store.getChat(chatId)?.title || "Orch";
+    const title = (status: string, message: string): string => formatTitle({ status, kind: "chat", name, message });
     const url = chatUrl(chatId);
     const tag = `chat:${chatId}`;
     const data = rec(ev.data);
@@ -29,10 +31,10 @@ export function attachChatPush(source: ChatSource, hub: PushHub): () => void {
       const messageId = data["message_id"];
       if (status === "done" && typeof messageId === "string") {
         const text = source.store.getMessage(messageId)?.content ?? "";
-        void hub.notify("replies", { title, body: text === "" ? "The reply is ready." : text, tag, url, chatId, waiting: true });
+        void hub.notify("replies", { title: title("done", "The reply is ready"), body: text === "" ? "The reply is ready." : text, tag, url, chatId, waiting: true });
       } else if (status === "error") {
         const err = typeof data["error"] === "string" ? data["error"] : "";
-        void hub.notify("failures", { title, body: err === "" ? "The reply failed." : `The reply failed: ${err}`, tag, url, chatId, waiting: true });
+        void hub.notify("failures", { title: title("error", "The reply failed"), body: err === "" ? "The reply failed." : `The reply failed: ${err}`, tag, url, chatId, waiting: true });
       }
       return;
     }
@@ -43,7 +45,7 @@ export function attachChatPush(source: ChatSource, hub: PushHub): () => void {
         askedBefore.add(q.id);
         const first = q.questions[0];
         const actions = (first?.options ?? []).slice(0, 2).map((o, i) => ({ action: `opt:${i}`, title: o.label.slice(0, 40) }));
-        void hub.notify("questions", { title, body: first?.question ?? "The agent has a question.", tag, url, chatId, actions, waiting: true });
+        void hub.notify("questions", { title: title("question", "Waiting for your answer"), body: first?.question ?? "The agent has a question.", tag, url, chatId, actions, waiting: true });
       }
       return;
     }
@@ -55,7 +57,7 @@ export function attachChatPush(source: ChatSource, hub: PushHub): () => void {
       else pausedBefore.delete(chatId);
       // "The reply was stopped." is the person's own Stop; a failed reply already sent its own notification.
       if (paused && !was && !/stopped|failed/i.test(reason)) {
-        void hub.notify("failures", { title, body: `The queue is paused${reason === "" ? "." : `: ${reason}`}`, tag: `${tag}:queue`, url, chatId });
+        void hub.notify("failures", { title: title("held", "The queue is paused"), body: `The queue is paused${reason === "" ? "." : `: ${reason}`}`, tag: `${tag}:queue`, url, chatId });
       }
     }
   };

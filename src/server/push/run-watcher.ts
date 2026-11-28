@@ -1,6 +1,7 @@
 import { closeSync, existsSync, openSync, readSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+import { formatTitle } from "../../shared/emoji";
 import { runUrl, schedulesUrl } from "../../shared/push";
 import type { NodeStatus } from "../../shared/types/node-status";
 import { orchPaths } from "../files/paths";
@@ -71,16 +72,17 @@ export class RunWatcher {
       for (const node of run.nodes) {
         const was = seenNodes.get(node.id);
         if (was === node.status || (was === undefined && node.status === "waiting")) continue;
+        const taskMessage = node.status === "done" ? "Task finished" : "Task failed";
         if (node.status === "done" && was !== "done") {
-          this.notify("runs", { title, body: `Task finished: ${node.label}`, tag: `run:${id}:${node.id}`, url, runId: id });
+          this.notify("runs", { title: formatTitle({ status: node.status, kind: "task", name: node.label, message: taskMessage }), body: taskMessage, tag: `run:${id}:${node.id}`, url, runId: id });
         } else if (node.status === "error" && was !== "error") {
-          this.notify("failures", { title, body: `Task failed: ${node.label}`, tag: `run:${id}:${node.id}`, url, runId: id });
+          this.notify("failures", { title: formatTitle({ status: node.status, kind: "task", name: node.label, message: taskMessage }), body: taskMessage, tag: `run:${id}:${node.id}`, url, runId: id });
         }
       }
       if (before.status === "running" && run.status !== "running") {
         const ok = run.status === "done";
         this.notify(ok ? "runs" : "failures", {
-          title,
+          title: formatTitle({ status: run.status, kind: "run", name: title, message: ok ? "Finished" : run.status === "cancelled" ? "Cancelled" : "Failed" }),
           body: ok ? "The run finished." : run.status === "cancelled" ? "The run was cancelled." : "The run failed.",
           tag: `run:${id}`,
           url,
@@ -116,7 +118,7 @@ export class RunWatcher {
         if (this.runMuted(a.run)) continue;
         const rule = a.rule ?? "flag";
         this.notify("failures", {
-          title: "Orch watchdog",
+          title: formatTitle({ status: rule === "infra-retry" || rule === "lost" ? "error" : "stale", kind: "node", name: a.node ?? "A task", message: rule }),
           body: `${a.node ?? "A task"}: ${rule}${a.detail === undefined ? "" : ` (${a.detail})`}`,
           tag: `watchdog:${a.run}:${a.node ?? ""}:${rule}`,
           url: runUrl(a.run),
@@ -157,7 +159,8 @@ export class RunWatcher {
         if (this.claims.has(key)) continue;
         this.claims.add(key);
         if (!this.primed || scheduleMuted(root, id)) continue;
-        this.notify("schedules", { title: "Orch schedule", body: `Schedule ${scheduleName(root, id)} fired.`, tag: `schedule:${id}`, url: schedulesUrl() });
+        const schedule = scheduleName(root, id);
+        this.notify("schedules", { title: formatTitle({ status: "done", kind: "task", name: schedule, message: "Fired" }), body: `Schedule ${schedule} fired.`, tag: `schedule:${id}`, url: schedulesUrl() });
       }
     }
   }

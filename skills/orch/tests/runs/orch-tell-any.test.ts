@@ -38,7 +38,7 @@ test("no service: the message is typed into the session's TUI terminal (found by
   o("use", R);
   const sent = o("node", "tell", R, "coordinator", "hello main", "--from", "user");
   expect(sent.out).toMatch(/coordinator delivered/);
-  expect(readFileSync(log, "utf8")).toMatch(/hc send t77 \[orch tell #m1 from user\] hello main/);
+  expect(readFileSync(log, "utf8")).toMatch(/hc send t77 ⚪ 💬 user: m1: hello main/);
   expect(inboxOrch(home, R)[0]).toMatchObject({ status: "delivered", via: "hc-terminal" });
   const st = JSON.parse(readFileSync(join(home, "runs", R, "state.json"), "utf8"));
   expect(st.coordinator.terminal).toEqual({ hc_terminal: "t77" });
@@ -117,7 +117,7 @@ test("recorded terminal of a standalone TUI is typed into before a healthy servi
     orch(home, { ...env, HC_TERMINAL_ID: "t18x" })("orchestrator", "register", R);
     const sent = o("node", "tell", R, "coordinator", "probe", "--from", "user");
     expect(sent.out).toMatch(/coordinator delivered/);
-    expect(readFileSync(log, "utf8")).toMatch(/hc send t18x \[orch tell #m1 from user\] probe/);
+    expect(readFileSync(log, "utf8")).toMatch(/hc send t18x ⚪ 💬 user: m1: probe/);
     expect(existsSync(reqLog) ? readFileSync(reqLog, "utf8") : "").not.toMatch(/prompt/);
     expect(inboxOrch(home, R)[0]).toMatchObject({ status: "delivered", via: "hc-terminal" });
   } finally { p.kill(); }

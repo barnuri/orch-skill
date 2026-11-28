@@ -6,6 +6,7 @@ import { homedir, tmpdir } from "node:os";
 import { orchHome } from "../state/home.ts";
 import { pidAlive, psCommand, sleep, spawnOrch } from "../state/proc.ts";
 import { loadRunProjection } from "../runs/projection.ts";
+import { formatTitle } from "../emoji.ts";
 
 const LOG_CAP = 102400;
 
@@ -31,8 +32,32 @@ export function attributed(s: any, id: string, runId: string, sid: string, pane:
   return (s.nodes ?? []).some((n: any) => sid !== "" && (n.session === sid || n.owner_id === sid));
 }
 
+interface RunSummary {
+  readonly id: string;
+  readonly running: number;
+  readonly gates: number;
+  readonly done: number;
+  readonly total: number;
+  readonly needsUser: boolean;
+}
+
+export function hasOpenAsk(home: string, id: string): boolean {
+  const inbox = join(home, "runs", id, "inbox", "orch");
+  if (!existsSync(inbox)) return false;
+  return readdirSync(inbox).some((name) => {
+    if (!name.endsWith(".json")) return false;
+    try {
+      const message = JSON.parse(readFileSync(join(inbox, name), "utf8"));
+      return message.kind === "ask" && message.answer == null;
+    } catch {
+      return false;
+    }
+  });
+}
+
 export async function scan(home: string, runId: string, sid = "", pane = "") {
   let running = 0, gates = 0, done = 0, total = 0, loops = 0, watches = 0;
+  const runs: RunSummary[] = [];
   const each = (kind: string) => {
     const root = join(home, kind);
     if (!existsSync(root)) return [] as any[];
@@ -54,17 +79,29 @@ export async function scan(home: string, runId: string, sid = "", pane = "") {
     if (p === null) continue;
     const c = p.counts.nodes;
     const raw: any[] = s.nodes ?? [];
-    running += c.running ?? 0;
+    const runRunning = c.running ?? 0;
     // A gate that is ready (every other node terminal) is work too: the run waits on it, so it is not idle.
-    gates += p.nodes.filter((n) => n.state === "ready" && raw.some((r) => r.id === n.id && r.after_all === true)).length;
-    done += (c.done ?? 0) + (c.covered ?? 0) + (c.skipped ?? 0);
-    total += c.total ?? 0;
+    const runGates = p.nodes.filter((n) => n.state === "ready" && raw.some((r) => r.id === n.id && r.after_all === true)).length;
+    const runDone = (c.done ?? 0) + (c.covered ?? 0) + (c.skipped ?? 0);
+    const runTotal = c.total ?? 0;
+    running += runRunning;
+    gates += runGates;
+    done += runDone;
+    total += runTotal;
+    runs.push({
+      id,
+      running: runRunning,
+      gates: runGates,
+      done: runDone,
+      total: runTotal,
+      needsUser: p.nodes.some((n) => n.needs_user !== null) || hasOpenAsk(home, id) || String(s.needs_user ?? "") !== "",
+    });
   }
   // Loops and monitors count only when they belong to one of this session's runs and the run has work running.
   const own = (s: any): boolean => mine.has(String(s.run_id ?? s.run ?? "")) && running + gates > 0;
   for (const [, s] of each("loops")) if (s.status === "running" && (pidAlive(s.pid) || s.demo === true) && own(s)) loops++;
   for (const [, s] of each("watches")) if (s.status === "running" && pidAlive(s.pid) && own(s)) watches++;
-  return { running, gates, done, total, loops, watches };
+  return { running, gates, done, total, loops, watches, runs };
 }
 
 function writeAtomic(path: string, body: string): void {
@@ -96,17 +133,22 @@ async function announceOnce(o: Opts, env: NodeJS.ProcessEnv): Promise<number> {
   let sid = env.ANNOUNCE_SID || agentSessionId();
   if (!sid || sid === "unknown") sid = `pid-${process.ppid}`;
   const pane = env.HERDR_PANE_ID ?? "";
-  const { running, gates, done, total, loops, watches } = await scan(home, o.runId, sid, pane);
-  const busy = running + gates + loops + watches;
+  const { running, gates, done, total, loops, watches, runs } = await scan(home, o.runId, sid, pane);
+  const busy = runs.filter((run) => run.running + run.gates > 0 || run.needsUser).length + loops + watches;
   let summary = "";
   let active = false;
   if (!o.clear && busy > 0) {
     active = true;
-    summary = `orch: ${running} running, ${done}/${total} done`;
-    if (gates > 0) summary += ` · ${gates} gate ready`;
-    if (loops > 0) summary += ` · ${loops} loop${loops > 1 ? "s" : ""}`;
-    if (watches > 0) summary += ` · ${watches} monitor${watches > 1 ? "s" : ""}`;
-    summary = summary.slice(0, 120);
+    const parts = runs
+      .filter((run) => run.running + run.gates > 0 || run.needsUser)
+      .map((run) => {
+        let message = `${run.running} running, ${run.done}/${run.total} done`;
+        if (run.gates > 0) message += `, ${run.gates} gate ready`;
+        return formatTitle({ status: run.needsUser ? "question" : "running", kind: "run", name: run.id, message });
+      });
+    if (loops > 0) parts.push(`${loops} loop${loops > 1 ? "s" : ""}`);
+    if (watches > 0) parts.push(`${watches} monitor${watches > 1 ? "s" : ""}`);
+    summary = parts.join(" · ").slice(0, 120);
   }
   const harness = env.ANNOUNCE_HARNESS ?? agentHarness();
   const now = Math.floor(Date.now() / 1000);

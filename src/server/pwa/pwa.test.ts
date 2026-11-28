@@ -169,6 +169,7 @@ describe("service workers", () => {
     const p = planNotification({ title: "T", body: "B", tag: "chat:1", icon: "chat", badge: 2, data: { url: "/chat/#/chats/1" }, actions: [{ action: "open", title: "Open" }, { action: "a", title: "A" }, { action: "c", title: "C" }] });
     expect(p.title).toBe("T");
     expect(p.options).toMatchObject({ body: "B", tag: "chat:1", icon: "/pwa/icons/chat-192.png", renotify: true, dir: "auto" });
+    expect(planNotification({ ...p, title: "❓ 💬 Support: Waiting for your answer" }).title).toBe("❓ 💬 Support: Waiting for your answer");
     expect(p.options.actions).toHaveLength(2);
     expect(p.badge).toBe(2);
     expect(planNotification(null).title).toBe("Orch");

@@ -13,6 +13,7 @@ import { nowIso } from "../state/clock.ts";
 import { herdrCli, herdrEnabled } from "../adapters/herdr.ts";
 import { nudgeViaService } from "../adapters/opencode-service.ts";
 import { findNode } from "../runs/node.ts";
+import { formatTitle } from "../emoji.ts";
 import { findSessionTerminal, hasTerminal, terminalFromEnv, type TerminalRef } from "../adapters/session-terminal.ts";
 import { mutateRun } from "./node.ts";
 
@@ -888,8 +889,14 @@ function coordLines(run: string, m: Msg): { raw: string; typed: string } {
   const answer = `answer: dispatch.ts node answer ${run} ${m.from} ${m.id} "<text>"`;
   const text = String(m.text).replace(/[\r\n]/g, " ").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   return m.kind === "ask"
-    ? { raw: `[orch ask #${m.id} from ${m.from}] ${m.text} | ${answer}`, typed: `[orch ask #${m.id} from ${m.from}] ${text} | ${answer}` }
-    : { raw: `[orch tell #${m.id} from ${m.from}] ${m.text}`, typed: `[orch tell #${m.id} from ${m.from}] ${text}` };
+    ? {
+        raw: `${formatTitle({ status: "question", kind: "node", name: String(m.from), message: `${m.id}: ${m.text}` })} | ${answer}`,
+        typed: `${formatTitle({ status: "question", kind: "node", name: String(m.from), message: `${m.id}: ${text}` })} | ${answer}`,
+      }
+    : {
+        raw: formatTitle({ status: "waiting", kind: "chat", name: String(m.from), message: `${m.id}: ${m.text}` }),
+        typed: formatTitle({ status: "waiting", kind: "chat", name: String(m.from), message: `${m.id}: ${text}` }),
+      };
 }
 
 async function markCoordDelivered(home: string, run: string, path: string, m: Msg, via: string): Promise<string> {

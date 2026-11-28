@@ -31,7 +31,7 @@ test("announce: idle, counts, filters, no-ops", () => {
   t.ann("--quiet", "--ttl-sec", "45");
   const j = readText(join(t.O, "activity/sess1.json"));
   expect(j).toMatch(/"running":2,"done":1,"total":4/);
-  expect(j).toMatch(/orch: 2 running, 1\/4 done · 1 loop · 2 monitors/);
+  expect(j).toContain("🔵 🏃 r1: 2 running, 1/4 done · 1 loop · 2 monitors");
   expect(JSON.parse(j).summary).not.toContain("loops");
   const c = t.callsText();
   expect(c).toMatch(/ttl-ms 45000/); expect(c).toMatch(/--agent opencode/); expect(c).toMatch(/--source user:orch/);

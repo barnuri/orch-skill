@@ -1,0 +1,66 @@
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { cleanup, render } from "@testing-library/react";
+import type { Chat } from "../lib/chat-types";
+import type { RunState } from "../../shared/types/run-state";
+import { installDom } from "../test/dom";
+import { chatTitleStatus, pageTitle, runTitleStatus } from "./page-title";
+import { usePageTitle } from "./use-page-title";
+
+const uninstall = installDom();
+afterEach(cleanup);
+afterAll(uninstall);
+
+const run = (over: Partial<RunState> = {}): RunState => ({
+  run_id: "r1", title: "Emoji work", harness_session: "", started: "a", finished: null,
+  status: "running", nodes: [], edges: [], ...over,
+});
+const chat = (over: Partial<Chat> = {}): Chat => ({
+  id: "c1", project_id: null, title: "Ship it", harness: "claude", profile: "main", model_id: null,
+  session_id: null, status: "idle", created_at: "a", updated_at: "b", archived_at: null,
+  cwd: null, effective_cwd: null, ...over,
+} as Chat);
+
+function Title({ status, name }: { status: string; name: string }) {
+  usePageTitle(status, name);
+  return null;
+}
+
+describe("emoji page titles", () => {
+  test("formats status emoji, name and product in the tab title", () => {
+    expect(pageTitle("running", "Emoji work")).toBe("🔵 Emoji work - orch");
+  });
+
+  test("run attention precedence reaches pending asks, held, errors and stale nodes", () => {
+    expect(runTitleStatus(run({ orchestrator_state: { pending_asks: 1 } as never }))).toBe("needs-user");
+    expect(runTitleStatus(run({ nodes: [{ status: "blocked-user" } as never] }))).toBe("needs-user");
+    expect(runTitleStatus(run({ paused: true }))).toBe("held");
+    expect(runTitleStatus(run({ nodes: [{ status: "error" } as never] }))).toBe("error");
+    expect(runTitleStatus(run({ nodes: [{ status: "running", stale: true } as never] }))).toBe("stale");
+    expect(pageTitle(runTitleStatus(run({ status: "cancelled" })), "Emoji work")).toBe("⚫ Emoji work - orch");
+    expect(pageTitle(runTitleStatus(run({ status: "covered" })), "Emoji work")).toBe("⚫ Emoji work - orch");
+  });
+
+  test("chat questions and unread results use question; running and idle retain status", () => {
+    expect(chatTitleStatus(chat({ status: "waiting" }))).toBe("needs-user");
+    expect(chatTitleStatus(chat(), true)).toBe("needs-user");
+    expect(chatTitleStatus(chat({ unread: 1 }))).toBe("needs-user");
+    expect(chatTitleStatus(chat({ status: "running" }))).toBe("running");
+    expect(chatTitleStatus(chat())).toBe("idle");
+  });
+
+  test("badges every current favicon and restores the original document on unmount", () => {
+    document.title = "before";
+    document.head.innerHTML = '<link rel="icon" type="image/png" href="/old.png" media="(prefers-color-scheme: light)">';
+    const initialTitle = document.title;
+    const view = render(<Title status="needs-user" name="Ship it" />);
+    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    expect(document.title).toBe("❓ Ship it - orch");
+    expect(decodeURIComponent(icon?.href ?? "")).toContain("❓");
+    expect(icon?.getAttribute("media")).toBeNull();
+    view.unmount();
+    expect(document.title).toBe(initialTitle);
+    expect(icon?.getAttribute("href")).toBe("/old.png");
+    expect(icon?.getAttribute("type")).toBe("image/png");
+    expect(icon?.getAttribute("media")).toBe("(prefers-color-scheme: light)");
+  });
+});
