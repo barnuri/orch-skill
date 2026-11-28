@@ -296,7 +296,7 @@ function RunBody({ run, live }: { run: RunState; live: LiveState }) {
         <MarkerSummary map={markers} active={markerFilter} onPick={setMarkerFilter} />
         <RequirementsPanel requirements={projection?.requirements ?? []} onSelect={setSelected} />
         <NextActions actions={projection?.next_actions ?? []} onSelect={setSelected} />
-        <RunOverview runId={run.run_id} onSelect={setSelected} />
+        <RunOverview runId={run.run_id} />
       </div>
       <div className="layout run-layout">
         {runView === "table" ? (

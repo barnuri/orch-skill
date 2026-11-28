@@ -22,21 +22,32 @@ const base: RunOverview = {
   skills: [{ name: "code-gen", nodes: 1 }],
   nodes: [{ id: "a", label: "Node A", status: "done", profile: "hub", model: "claude-x", repo: "/r/orch", skills: ["code-gen"] }],
   handoffs: [{ id: "a", status: "done", state: "yes", bytes: 7, file: "/x/handoff.md" }],
+  session_facts: {
+    schemaVersion: 1,
+    id: "R1",
+    title: "Ship overview",
+    status: "done",
+    repos: [{ name: "/r/orch", commits: [{ sha: "abc1234", subject: "add overview" }], pullRequests: [{ url: "https://github.com/acme/orch/pull/7" }] }],
+    skills: [{ name: "code-gen", loads: 1 }],
+  },
 };
 
-test("renderOverviewHtml renders every section from the overview data", () => {
+test("renderOverviewHtml renders session sections without node data", () => {
   const html = renderOverviewHtml(base);
-  for (const h of ["Repos", "Commits (first 20 per repo)", "Pull requests (per commit, GitHub repos)", "Models", "Skills", "Nodes", "Handoff evidence"]) {
+  for (const h of ["Repositories", "Timeline", "Questions and answers"]) {
     expect(html).toContain(`<h2>${h}</h2>`);
   }
+  for (const h of ["Skill loads", "Stalled and waiting"]) {
+    expect(html).toContain(`<h3>${h}</h3>`);
+  }
   expect(html).toContain("https://github.com/acme/orch/pull/7");
-  expect(html).toContain("gh unavailable: pull requests not checked");
-  expect(html).toContain("abc1234 add overview");
-  expect(html).toContain("yes (7 bytes)");
+  expect(html).toContain("abc1234");
+  expect(html).not.toContain("Node A");
+  expect(html).not.toContain("Handoff evidence");
 });
 
 test("renderOverviewHtml escapes text from the run", () => {
-  const html = renderOverviewHtml({ ...base, title: "<script>x</script>" });
+  const html = renderOverviewHtml({ ...base, session_facts: { ...base.session_facts, title: "<script>x</script>" } });
   expect(html).not.toContain("<script>x</script>");
   expect(html).toContain("&lt;script&gt;");
 });
@@ -72,5 +83,7 @@ test("run overview without --json still writes overview.html", () => {
   const o = orch(home, {});
   const R = o("run", "start", "html run").out.trim();
   expect(o("run", "overview", R).rc).toBe(0);
-  expect(readFileSync(join(home, "runs", R, "overview.html"), "utf8")).toContain("<h2>Handoff evidence</h2>");
+  const html = readFileSync(join(home, "runs", R, "overview.html"), "utf8");
+  expect(html).toContain("<h2>Repositories</h2>");
+  expect(html).not.toContain("Handoff evidence");
 });
