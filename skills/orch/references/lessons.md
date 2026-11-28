@@ -78,6 +78,11 @@ Each item: what happened, the cost, the rule now.
 - **REPEATED** (priority high, 4th review): 13 owner-bind guard `owner-bind.test.ts` still does not finish in 300 s; `health.test.ts` and `core-gaps/14` killed at 300 s with it.
 - Guard tests run: liveness, visibility, core-gaps 01-14 plus `tests/runs/liveness` and `visibility`: 40 pass, 1 fail (01). No code changed, no commit.
 
+## 2026-11-28 persistent goals
+
+- Settled nodes were not a completed goal: requirements could remain open and `run verify` had never passed. Now auto-dispatch closes through `run gate`, while the watchdog treats a goal as met only when every requirement is terminal and verification passes. Guard: `watchdog-service.test.ts`.
+- An open run could sleep after ready work, idle work, an unowned requirement, a dead `run watch`, or an unanswered ask. Now the watchdog persists each stall in `watchdog/<run>/goal-loop.json` and wakes the coordinator through `node tell` with an exact command. Repeats use 2/5/15/30 minute backoff and stop on resolution, finish or mute. Guard: fake-clock stalled cases in `watchdog-service.test.ts`.
+
 ## 2026-11-22 review
 
 - Runs: none changed since 2026-11-21 00:00 (0 files newer in `~/.harness-orch/runs`). No idle, duplicate-job, repeated-ask or stale-status numbers to measure.

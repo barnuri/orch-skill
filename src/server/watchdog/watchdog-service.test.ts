@@ -41,6 +41,7 @@ interface Fixture {
   actions(): string[];
   starts(): string[];
   log(): WatchdogAction[];
+  ruleActions(): string[];
 }
 
 function fixture(opts: { health?: RunHealth | null; alive?: boolean; run?: string } = {}): Fixture {
@@ -52,6 +53,7 @@ function fixture(opts: { health?: RunHealth | null; alive?: boolean; run?: strin
     log: () => undefined,
     health: () => opts.health ?? null,
     pidAlive: () => opts.alive ?? true,
+    watchAlive: () => true,
   });
   const lines = (name: string): string[] => {
     const f = home.resolve(name);
@@ -69,6 +71,7 @@ function fixture(opts: { health?: RunHealth | null; alive?: boolean; run?: strin
     actions: () => lines("fake-dispatch.actions"),
     starts: () => lines("fake-dispatch.calls"),
     log: () => (existsSync(actionsLog(home.path)) ? readFileSync(actionsLog(home.path), "utf8").split("\n").filter((l) => l !== "").map((l) => JSON.parse(l) as WatchdogAction) : []),
+    ruleActions: () => lines("fake-dispatch.actions").filter((x) => !x.startsWith("node tell") || !x.includes("--from watchdog")),
   };
 }
 
@@ -166,6 +169,81 @@ describe("watchdog", () => {
     f.home.dispose();
   });
 
+  test("goal loop: retries a ready-node stall through persisted 2/5/15/30 minute backoff", async () => {
+    const f = fixture();
+    f.set([{ id: "a", status: "waiting", updated: new Date(T0 - 121_000).toISOString() }]);
+    await f.tick();
+    expect(f.actions().filter((x) => x.includes("ready-undispatched"))).toHaveLength(1);
+    for (const elapsed of [119_000, 2_000, 299_000, 2_000, 899_000, 2_000]) {
+      f.clock.ms += elapsed;
+      await f.tick();
+    }
+    expect(f.actions().filter((x) => x.includes("ready-undispatched"))).toHaveLength(3);
+    f.clock.ms += 1_800_000;
+    await f.tick();
+    expect(f.actions().filter((x) => x.includes("ready-undispatched"))).toHaveLength(4);
+    const saved = JSON.parse(readFileSync(f.home.resolve("watchdog/r1/goal-loop.json"), "utf8"));
+    expect(saved.stalls["ready-undispatched"].count).toBe(4);
+    f.home.dispose();
+  });
+
+  test("goal loop: nudge state survives a new watchdog service", async () => {
+    const f = fixture();
+    f.set([{ id: "a", status: "waiting", updated: new Date(T0 - 121_000).toISOString() }]);
+    await f.tick();
+    const dog = new WatchdogService(f.home.path, { now: () => new Date(f.clock.ms), log: () => undefined, health: () => null, pidAlive: () => true });
+    dog.engine.evaluate("r1");
+    await Promise.all([...dog.inflight, ...dog.engine.inflight]);
+    expect(f.actions().filter((x) => x.includes("ready-undispatched"))).toHaveLength(1);
+    f.home.dispose();
+  });
+
+  test("goal loop: detects idle running nodes, unowned requirements, missing watch and unanswered asks", async () => {
+    const runId = "r1";
+    const home = TempHome.create();
+    const clock = { ms: T0 };
+    const dog = new WatchdogService(home.path, { now: () => new Date(clock.ms), log: () => undefined, health: () => null, pidAlive: () => true, watchAlive: () => false });
+    const f: Fixture = {
+      home,
+      dog,
+      clock,
+      set: (nodes, patch) => home.write(`runs/${runId}/state.json`, stateOf(nodes, patch, runId)),
+      tick: async () => { dog.engine.evaluate(runId); await Promise.all([...dog.inflight, ...dog.engine.inflight]); },
+      actions: () => existsSync(home.resolve("fake-dispatch.actions")) ? readFileSync(home.resolve("fake-dispatch.actions"), "utf8").split("\n").filter(Boolean) : [],
+      starts: () => [],
+      log: () => [],
+      ruleActions: () => existsSync(home.resolve("fake-dispatch.actions")) ? readFileSync(home.resolve("fake-dispatch.actions"), "utf8").split("\n").filter(Boolean) : [],
+    };
+    f.home.write("profiles.json", JSON.stringify({ settings: { stall_minutes: 1 } }));
+    f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: [{ id: "R1", status: "open", text: "missing work", nodes: [] }] }));
+    f.home.write("runs/r1/inbox/orch/q1.json", JSON.stringify({ id: "q1", kind: "ask", from: "g1", text: "approve?", created_at: new Date(T0 - 121_000).toISOString(), answer: null }));
+    f.set([{ id: "a", status: "running", started_at: new Date(T0 - 180_000).toISOString(), updated: new Date(T0 - 180_000).toISOString() }]);
+    await f.tick();
+    f.clock.ms += 121_000;
+    await f.tick();
+    const messages = f.actions().filter((x) => x.startsWith("node tell"));
+    expect(messages.filter((x) => x.includes("running-idle"))).toHaveLength(1);
+    expect(messages.filter((x) => x.includes("requirements-unowned"))).toHaveLength(1);
+    expect(messages.filter((x) => x.includes("watch-missing"))).toHaveLength(1);
+    expect(messages.filter((x) => x.includes("ask-unanswered"))).toHaveLength(1);
+    f.home.dispose();
+  });
+
+  test("goal loop: muted, finished and resolved runs stop nudges", async () => {
+    const f = fixture();
+    f.set([{ id: "a", status: "waiting", updated: new Date(T0 - 121_000).toISOString() }], { muted: true });
+    await f.tick();
+    f.set([{ id: "a", status: "waiting", updated: new Date(T0 - 121_000).toISOString() }], { muted: false });
+    await f.tick();
+    f.set([{ id: "a", status: "done" }]);
+    await f.tick();
+    f.clock.ms += 1_800_000;
+    f.set([{ id: "a", status: "done" }], { status: "done" });
+    await f.tick();
+    expect(f.actions().filter((x) => x.includes("ready-undispatched"))).toHaveLength(1);
+    f.home.dispose();
+  });
+
   test("rule 1: runs the auto-dispatch engine for ready nodes", async () => {
     const f = fixture();
     f.set([{ id: "a", status: "waiting", profile: "p" }], { auto_dispatch: true });
@@ -179,19 +257,19 @@ describe("watchdog", () => {
     f.home.write("jobs/j1/pid", "999999\n");
     f.set([{ id: "a", status: "running", job_id: "j1", owner_kind: "job", attempts: [] }]);
     await f.tick();
-    expect(f.actions()).toEqual([]);
+    expect(f.ruleActions()).toEqual([]);
     f.clock.ms += 60_000;
     await f.tick();
-    expect(f.actions()).toEqual([]);
+    expect(f.ruleActions()).toEqual([]);
     f.clock.ms += 61_000;
     await f.tick();
-    expect(f.actions()).toEqual(["node update r1 a error --error process died", "node retry r1 a"]);
+    expect(f.ruleActions()).toEqual(["node update r1 a error --error process died", "node retry r1 a"]);
     // The retried attempt dies too: no second retry, a flag instead.
     f.set([{ id: "a", status: "running", job_id: "j1", owner_kind: "job", attempts: [{}] }]);
     await f.tick();
     f.clock.ms += 121_000;
     await f.tick();
-    expect(f.actions()).toEqual(["node update r1 a error --error process died", "node retry r1 a", "node update r1 a error --error process died"]);
+    expect(f.ruleActions()).toEqual(["node update r1 a error --error process died", "node retry r1 a", "node update r1 a error --error process died"]);
     // The real update leaves the node in error; the flag belongs to that status.
     f.set([{ id: "a", status: "error", error: "process died", job_id: "j1", owner_kind: "job", attempts: [{}, {}] }]);
     expect(f.dog.status().flags.map((x) => `${x.node}:${x.rule}`)).toEqual(["a:lost"]);
@@ -208,7 +286,7 @@ describe("watchdog", () => {
     await f.tick();
     f.clock.ms += 300_000;
     await f.tick();
-    expect(f.actions()).toEqual([]);
+    expect(f.ruleActions()).toEqual([]);
     f.home.dispose();
   });
 
@@ -223,8 +301,8 @@ describe("watchdog", () => {
     await f.tick();
     f.clock.ms += 600_000;
     await f.tick();
-    expect(f.actions()).toEqual([]);
-    expect(f.log()).toEqual([]);
+    expect(f.ruleActions()).toEqual([]);
+    expect(f.log().filter((x) => x.rule !== "goal")).toEqual([]);
     expect(f.dog.status().flags).toEqual([]);
     f.home.dispose();
   });
@@ -245,14 +323,14 @@ describe("watchdog", () => {
       writeLog("a\n".repeat(i + 2));
       await f.tick();
     }
-    expect(f.actions()).toEqual([]);
-    expect(f.log()).toEqual([]);
+    expect(f.ruleActions()).toEqual([]);
+    expect(f.log().filter((x) => x.rule !== "goal")).toEqual([]);
     // The log stops growing: the dead pid counts from here, and the stall verdict now holds.
     f.clock.ms += 61_000;
     await f.tick();
     f.clock.ms += 121_000;
     await f.tick();
-    expect(f.actions()).toEqual(["node update r1 a error --error process died", "node retry r1 a"]);
+    expect(f.ruleActions()).toEqual(["node update r1 a error --error process died", "node retry r1 a"]);
     f.home.dispose();
   });
 
@@ -281,7 +359,7 @@ describe("watchdog", () => {
     f.set([{ id: "a", status: "running", owner_kind: "session", owner_id: "ses_1" }]);
     await f.tick();
     await f.tick();
-    expect(f.actions()).toEqual([]);
+    expect(f.ruleActions()).toEqual([]);
     const flags = f.log().filter((a) => a.rule === "stalled");
     expect(flags).toHaveLength(1);
     expect(flags[0]?.action).toBe("flag");
@@ -303,7 +381,7 @@ describe("watchdog", () => {
     f.set([{ id: "a", status: "running", owner_kind: "session", owner_id: "ses_1", updated: new Date(T0).toISOString(), stuck_after_result: null }]);
     await f.tick();
     expect(f.dog.status().flags.map((x) => x.rule)).not.toContain("stuck-after-result");
-    expect(f.actions()).toEqual([]);
+    expect(f.ruleActions()).toEqual([]);
     f.home.dispose();
   });
 
@@ -347,7 +425,7 @@ describe("watchdog", () => {
     await f.tick();
     f.set([{ id: "i1", status: "done", origin: "loop", attempts: [] }, { id: "i2", status: "error", error: "exit=unknown", attempts: [] }]);
     await f.tick();
-    expect(f.actions()).toEqual([]);
+    expect(f.ruleActions()).toEqual([]);
     expect(f.dog.status().flags).toEqual([]);
     f.home.dispose();
   });
@@ -362,7 +440,7 @@ describe("watchdog", () => {
     await f.tick();
     f.set([{ id: "work", status: "error", error: "process died", attempts: [] }]);
     await f.tick();
-    expect(f.actions()).toEqual([]);
+    expect(f.ruleActions()).toEqual([]);
     f.home.dispose();
   });
 
@@ -399,11 +477,11 @@ describe("watchdog", () => {
     await f.tick();
     f.clock.ms += 121_000;
     await f.tick();
-    expect(f.actions()).toEqual(["node update r1 a error --error process died", "node retry r1 a"]);
+    expect(f.ruleActions()).toEqual(["node update r1 a error --error process died", "node retry r1 a"]);
 
     f.set([{ id: "b", status: "error", error: "2 tests failed", attempts: [] }]);
     await f.tick();
-    expect(f.actions()).toEqual(["node update r1 a error --error process died", "node retry r1 a"]);
+    expect(f.ruleActions()).toEqual(["node update r1 a error --error process died", "node retry r1 a"]);
     f.home.dispose();
   });
 
@@ -465,7 +543,7 @@ describe("watchdog", () => {
     f.set([starting([])]);
     f.clock.ms += 179_000;
     await f.tick();
-    expect(f.actions()).toEqual([]);
+    expect(f.ruleActions()).toEqual([]);
     f.clock.ms += 2_000;
     await f.tick();
     expect(f.actions()).toEqual(["node update r1 a error --error stuck starting", "node retry r1 a"]);
@@ -501,7 +579,7 @@ describe("watchdog", () => {
     f.set([{ id: "a", status: "done" }, { id: "b", status: "done" }], { auto_dispatch: true });
     await f.tick();
     await f.tick();
-    expect(f.actions()).toEqual(["run finish r1"]);
+    expect(f.actions()).toEqual(["run gate r1"]);
     expect(f.dog.status().runs["r1"]?.finished).toBe(1);
     f.home.dispose();
   });
@@ -521,14 +599,14 @@ describe("watchdog", () => {
     await f.tick();
     f.set([{ id: "a", status: "running", job_id: "j1", owner_kind: "job", attempts: [] }, { id: "b", status: "error", error: "exit=unknown", attempts: [] }]);
     await f.tick();
-    expect(f.actions()).toEqual(["node retry r1 b"]);
+    expect(f.ruleActions()).toEqual(["node retry r1 b"]);
     f.dog.stop();
 
     // The dashboard restarts: a fresh service, the same home, the job still alive.
     const monitors: string[][] = [];
     expect(await ensureMonitors(async (args) => (monitors.push([...args]), { code: 0, stdout: "", stderr: "" }), () => undefined)).toBe(true);
     expect(monitors).toEqual([["run", "health", "--ensure-monitors"]]);
-    const dog2 = new WatchdogService(f.home.path, { now: () => new Date(f.clock.ms), log: () => undefined, health: () => null, pidAlive: (pid) => pid === 4242 });
+    const dog2 = new WatchdogService(f.home.path, { now: () => new Date(f.clock.ms), log: () => undefined, health: () => null, pidAlive: (pid) => pid === 4242, watchAlive: () => true });
     const tick2 = async (): Promise<void> => {
       dog2.engine.evaluate("r1");
       await Promise.all([...dog2.inflight, ...dog2.engine.inflight]);
@@ -541,7 +619,7 @@ describe("watchdog", () => {
     await tick2();
     f.clock.ms += 300_000;
     await tick2();
-    expect(f.actions()).toEqual(["node retry r1 b"]);
+    expect(f.ruleActions()).toEqual(["node retry r1 b"]);
     // The running job is never marked lost or stopped, and the counters carry over.
     expect(f.log().some((x) => x.node === "a")).toBe(false);
     expect(dog2.status().runs["r1"]?.retried).toBe(1);
@@ -556,7 +634,7 @@ describe("watchdog", () => {
     await f.tick();
     const lines = f.log();
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ run: "r1", node: null, rule: "finish", action: "run finish", rc: 0 });
+    expect(lines[0]).toMatchObject({ run: "r1", node: null, rule: "finish", action: "run gate", rc: 0 });
     const again = new WatchdogService(f.home.path, { log: () => undefined });
     const status = again.status();
     expect(status.state).toBe("off");
@@ -575,8 +653,8 @@ describe("watchdog", () => {
     f.clock.ms += 30_000;
     await f.tick();
     expect(owners()).toEqual([]);
-    expect(f.actions()).toEqual([]);
-    expect(f.log()).toEqual([]);
+    expect(f.ruleActions()).toEqual([]);
+    expect(f.log().filter((x) => x.rule !== "goal")).toEqual([]);
     f.home.dispose();
   });
 
@@ -604,7 +682,7 @@ describe("watchdog", () => {
     await f.tick();
     f.clock.ms += 130_000;
     await f.tick();
-    expect(f.actions()).toEqual(["node update r1 a error --error process died", "node retry r1 a"]);
+    expect(f.ruleActions()).toEqual(["node update r1 a error --error process died", "node retry r1 a"]);
     f.home.dispose();
   });
 
@@ -619,8 +697,8 @@ describe("watchdog", () => {
       await f.tick();
       f.set([{ id: "a", status: "done" }, { id: "b", status: "done" }], { auto_dispatch: true, ...patch });
       await f.tick();
-      expect(f.actions()).toEqual([]);
-      expect(f.log()).toEqual([]);
+      expect(f.ruleActions()).toEqual([]);
+      expect(f.log().filter((x) => x.rule !== "goal")).toEqual([]);
       f.home.dispose();
     }
   });

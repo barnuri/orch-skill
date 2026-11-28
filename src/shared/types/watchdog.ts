@@ -1,5 +1,5 @@
 /** Which watchdog rule took an action. */
-export type WatchdogRule = "lost" | "stalled" | "unverified" | "infra-retry" | "cli-source" | "starting" | "finish" | "gate" | "coordinator" | "takeover" | "service" | "stuck-after-result";
+export type WatchdogRule = "lost" | "stalled" | "unverified" | "infra-retry" | "cli-source" | "starting" | "finish" | "gate" | "coordinator" | "takeover" | "service" | "stuck-after-result" | "goal";
 
 /** One line of `<home>/watchdog/actions.log`. */
 export interface WatchdogAction {

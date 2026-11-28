@@ -17,7 +17,7 @@ import { dispatchPath } from "../dispatch-path";
 import { orchPaths } from "../files/paths";
 import { healthWatcherFor } from "../health/health-watcher";
 import { attemptCount } from "../../shared/attempt-count";
-import { countPendingAsks } from "../runs/coordinator-state";
+import { countPendingAsks, isOpenOrchestratorQuestion } from "../runs/coordinator-state";
 import { RunEngine, type Starter } from "../runs/auto-dispatch";
 import { listRuns } from "../runs/runs-reader";
 import { flagCleared, writeFlags } from "../../../skills/orch/core/runs/projection";
@@ -45,7 +45,7 @@ import { flagCleared, writeFlags } from "../../../skills/orch/core/runs/projecti
  *    to the run coordinator with `node tell`. It is never retried.
  *  - starting: a node dispatched (running, segment open) with no started_at for STARTING_AFTER_MS
  *    is marked error "stuck starting" (an infrastructure failure) and gets one `node retry`.
- *  - finish: an auto_dispatch run whose nodes are all done gets `run finish`.
+ *  - finish: an auto_dispatch run whose nodes are done and requirements terminal gets `run gate`.
  *  - owners: `node bind-owners --run <run>` at most once per sweep interval while a node runs or
  *    finished within the last 10 minutes, and once per run as a backfill (claim `owners-backfill`).
  *    It links each dispatched job to its opencode session and fills model, tier, usage and cost.
@@ -75,6 +75,19 @@ export const EARLY_END_MESSAGE: string = "You ended early. Read your task and ha
 const OWNERS_RECENT_MS: number = 600_000;
 const LAST_ACTIONS: number = 50;
 const LOG_TAIL_BYTES: number = 512 * 1024;
+export const GOAL_STALL_AFTER_MS: number = 120_000;
+export const GOAL_NUDGE_BACKOFF_MS: readonly number[] = [120_000, 300_000, 900_000, 1_800_000];
+
+interface GoalStallState {
+  signature: string;
+  since: number;
+  lastNudged: number | null;
+  count: number;
+}
+interface GoalStalls {
+  stalls: Record<string, GoalStallState>;
+}
+type GoalStall = "ready-undispatched" | "running-idle" | "requirements-unowned" | "watch-missing" | "ask-unanswered";
 
 const INFRA_ERROR: RegExp = /stuck starting|dispatch exit|exit=unknown|model (is )?(unavailable|not available)|process died|job vanished|job (is )?gone/i;
 const CLI_SOURCE_ERROR: RegExp = /ReferenceError|TypeError|SyntaxError|Cannot find module|is not defined|(?:usage|dispatch)\.ts/i;
@@ -125,8 +138,10 @@ interface WatchRun {
   status?: string;
   paused?: boolean;
   stopped?: boolean;
+  muted?: boolean;
   auto_dispatch?: boolean;
   nodes?: WatchNode[];
+  edges?: [string, string][];
   coordinator?: { session_id?: unknown; unreachable?: unknown } | null;
 }
 
@@ -152,6 +167,8 @@ export interface WatchdogOptions {
   sessionAlive?: (sessionId: string) => boolean;
   /** Whether a registered session is idle past settings.orchestrator_idle_minutes with no live TUI; default: opencode db + ps. */
   sessionIdle?: (sessionId: string) => boolean;
+  /** Whether a live `run watch` lock exists; test fixtures can model it directly. */
+  watchAlive?: (runId: string) => boolean;
 }
 
 /** A session counts as alive while its `<home>/activity/<sid>.json` was written in the last SESSION_ALIVE_MS (as `coordSessionAlive`). */
@@ -325,6 +342,7 @@ export class WatchdogService {
   private readonly ownersEveryMs: number;
   private readonly sessionAlive: (sessionId: string) => boolean;
   private readonly sessionIdle: (sessionId: string) => boolean;
+  private readonly watchAlive: (runId: string) => boolean;
   /** Last settled-run signature per run: the close step reruns only when the run changed. */
   private readonly gateSig = new Map<string, string>();
   private readonly reconciledAt = new Map<string, number>();
@@ -366,6 +384,7 @@ export class WatchdogService {
       return at !== null && this.now().getTime() - at < SESSION_ALIVE_MS;
     });
     this.sessionIdle = opts.sessionIdle ?? makeSessionIdle(home, { now: this.now });
+    this.watchAlive = opts.watchAlive ?? ((runId): boolean => this.watchPidAlive(runId));
     const paths = orchPaths(home);
     this.health = opts.health ?? ((runId): RunHealth | null => healthWatcherFor(paths).latest(runId)?.health ?? null);
     this.engine = new RunEngine(home, {
@@ -485,6 +504,7 @@ export class WatchdogService {
         this.checkInfraError(runId, node);
       }
     }
+    this.checkGoalStalls(runId, state, nodes);
     this.checkFinish(runId, state, nodes);
     this.checkSettled(runId, state, nodes);
     if (orchestratorAbsent(state, (sid) => this.sessionAlive(sid), (sid) => this.sessionIdle(sid))) {
@@ -919,6 +939,118 @@ export class WatchdogService {
     });
   }
 
+  private readGoalStalls(runId: string): GoalStalls {
+    const raw = readText(join(watchdogDir(this.home), runId, "goal-loop.json"));
+    if (raw === null) return { stalls: {} };
+    try {
+      const value = JSON.parse(raw) as Partial<GoalStalls>;
+      return { stalls: typeof value.stalls === "object" && value.stalls !== null ? value.stalls : {} };
+    } catch {
+      return { stalls: {} };
+    }
+  }
+
+  private writeGoalStalls(runId: string, value: GoalStalls): void {
+    const dir = join(watchdogDir(this.home), runId);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "goal-loop.json"), JSON.stringify(value, null, 2) + "\n");
+  }
+
+  private readRequirements(runId: string): Array<{ id: string; status: string; nodes: string[]; text: string }> {
+    const raw = readText(join(this.home, "runs", runId, "requirements.json"));
+    if (raw === null) return [];
+    try {
+      const value = JSON.parse(raw) as { requirements?: unknown[] };
+      return (Array.isArray(value.requirements) ? value.requirements : []).flatMap((item) => {
+        if (typeof item !== "object" || item === null) return [];
+        const req = item as Record<string, unknown>;
+        return [{ id: String(req.id ?? "?"), status: String(req.status ?? "open"), nodes: Array.isArray(req.nodes) ? req.nodes.map(String) : [], text: String(req.text ?? "") }];
+      });
+    } catch {
+      return [];
+    }
+  }
+
+  private pendingAskFiles(runId: string): Array<{ id: string; from: string; text: string; at: number }> {
+    const dir = join(this.home, "runs", runId, "inbox", "orch");
+    if (!existsSync(dir)) return [];
+    const out: Array<{ id: string; from: string; text: string; at: number }> = [];
+    for (const name of readdirSync(dir).filter((n) => n.endsWith(".json")).sort()) {
+      const raw = readText(join(dir, name));
+      if (raw === null) continue;
+      try {
+        const msg = JSON.parse(raw) as Record<string, unknown>;
+        if (!isOpenOrchestratorQuestion(msg)) continue;
+        out.push({ id: String(msg.id ?? name), from: String(msg.from ?? "?"), text: String(msg.text ?? ""), at: Date.parse(String(msg.created_at ?? msg.at ?? "")) || statSync(join(dir, name)).mtimeMs });
+      } catch {
+        // Ignore malformed inbox entries; the inbox command reports them separately.
+      }
+    }
+    return out;
+  }
+
+  private watchPidAlive(runId: string): boolean {
+    const raw = readText(join(this.home, "locks", `run-watch-${runId}.pid`));
+    const pid = Number(raw ?? "");
+    if (!Number.isInteger(pid) || pid <= 0) return false;
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private readyNodes(state: WatchRun, nodes: WatchNode[]): WatchNode[] {
+    const done = new Set(["done", "skipped", "covered"]);
+    const edges = state.edges ?? [];
+    return nodes.filter((node) => node.status === "waiting" && edges.filter(([, target]) => target === node.id).every(([source]) => done.has(nodes.find((n) => n.id === source)?.status ?? "")));
+  }
+
+  /** Repeatedly wake the coordinator for concrete goal stalls. State survives service restarts. */
+  private checkGoalStalls(runId: string, state: WatchRun, nodes: WatchNode[]): void {
+    if (state.muted === true || state.status !== "running" || state.paused === true || state.stopped === true) return;
+    const now = this.now().getTime();
+    const found: Array<{ kind: GoalStall; signature: string; since: number; message: string }> = [];
+    const ready = this.readyNodes(state, nodes);
+    if (ready.length > 0) found.push({ kind: "ready-undispatched", signature: ready.map((n) => n.id).sort().join(","), since: Math.min(...ready.map((n) => Date.parse(n.updated ?? "") || now)), message: `ready nodes are undispatched: ${ready.map((n) => n.id).join(",")}. Run: dispatch.ts run advance ${runId}` });
+    const stalled = nodes.filter((n) => {
+      if (n.status !== "running") return false;
+      const evidence = this.jobEvidence(runId, n);
+      if (evidence.pidAlive === true || this.logActive(evidence, stallMinutes(this.home) * 60_000)) return false;
+      return this.now().getTime() - Math.max(Date.parse(n.updated ?? "") || 0, Date.parse(n.started_at ?? "") || 0) >= stallMinutes(this.home) * 60_000;
+    });
+    if (stalled.length > 0) found.push({ kind: "running-idle", signature: stalled.map((n) => n.id).sort().join(","), since: Math.min(...stalled.map((n) => Math.max(Date.parse(n.updated ?? "") || now, Date.parse(n.started_at ?? "") || now))), message: `running nodes exceeded idle limit: ${stalled.map((n) => n.id).join(",")}. Inspect and wake them: dispatch.ts run status ${runId}, then dispatch.ts node tell ${runId} <node> "continue your goal and report progress"` });
+    const active = new Set(nodes.filter((n) => ["waiting", "running", "blocked-user"].includes(n.status ?? "")).map((n) => n.id));
+    const unowned = this.readRequirements(runId).filter((r) => !["done", "superseded", "waived"].includes(r.status) && !r.nodes.some((id) => active.has(id)));
+    if (unowned.length > 0) found.push({ kind: "requirements-unowned", signature: unowned.map((r) => r.id).sort().join(","), since: now, message: `open requirements have no ready/running node: ${unowned.map((r) => `${r.id} (${r.text})`).join("; ")}. Run: dispatch.ts run heal ${runId}, then dispatch.ts run advance ${runId}` });
+    if (!this.watchAlive(runId)) found.push({ kind: "watch-missing", signature: "run-watch", since: now, message: `run watch is not live. Start it: dispatch.ts run watch ${runId}` });
+    const asks = this.pendingAskFiles(runId);
+    if (asks.length > 0) found.push({ kind: "ask-unanswered", signature: asks.map((a) => a.id).sort().join(","), since: Math.min(...asks.map((a) => a.at)), message: `open coordinator asks: ${asks.map((a) => `${a.id} from ${a.from}: ${a.text}`).join(" | ")}. Answer and dispatch follow-up: dispatch.ts run messages ${runId} retry` });
+
+    const file = this.readGoalStalls(runId);
+    const next: GoalStalls = { stalls: {} };
+    for (const stall of found) {
+      const old = file.stalls[stall.kind];
+      const current: GoalStallState = old?.signature === stall.signature ? old : { signature: stall.signature, since: stall.since < now ? stall.since : now, lastNudged: null, count: 0 };
+      const since = current.since;
+      if (now - since < GOAL_STALL_AFTER_MS) {
+        next.stalls[stall.kind] = { ...current, since };
+        continue;
+      }
+      const delay = GOAL_NUDGE_BACKOFF_MS[Math.min(current.count, GOAL_NUDGE_BACKOFF_MS.length - 1)]!;
+      if (current.lastNudged !== null && now - current.lastNudged < delay) {
+        next.stalls[stall.kind] = { ...current, since };
+        continue;
+      }
+      next.stalls[stall.kind] = { ...current, since, lastNudged: now, count: current.count + 1 };
+      this.chain(runId, `goal-${stall.kind}`, async () => {
+        await this.act(runId, null, "goal", ["node", "tell", runId, "coordinator", `${stall.kind}: ${stall.message}`, "--from", "watchdog"], `goal stall nudge ${current.count + 1}`);
+      });
+    }
+    this.writeGoalStalls(runId, next);
+  }
+
   private routeCliSourceError(runId: string, node: WatchNode): void {
     const attempt = (node.attempts ?? []).length;
     if (!this.claim(runId, `cli-source-${node.id}@${attempt}`)) {
@@ -936,11 +1068,17 @@ export class WatchdogService {
     if (state.auto_dispatch !== true || nodes.length === 0 || !nodes.every((n) => n.status === "done")) {
       return;
     }
-    if ([...this.busy].some((k) => k.startsWith(`${runId}/`)) || !this.claim(runId, "finish")) {
+    if ([...this.busy].some((k) => k.startsWith(`${runId}/`))) {
       return;
     }
-    this.chain(runId, "", async () => {
-      await this.act(runId, null, "finish", ["run", "finish", runId], `all ${nodes.length} nodes done`);
+    const terminal = new Set(["done", "superseded", "waived"]);
+    if (this.readRequirements(runId).some((req) => !terminal.has(req.status))) {
+      return;
+    }
+    const sig = createHash("sha1").update(JSON.stringify(nodes)).digest("hex");
+    if (!this.claim(runId, `finish-${sig}`)) return;
+    this.chain(runId, "finish", async () => {
+      await this.act(runId, null, "finish", ["run", "gate", runId], `all ${nodes.length} nodes done; requirements terminal: gate verifies before finish`);
     });
   }
 
@@ -958,7 +1096,7 @@ export class WatchdogService {
     if ([...this.busy].some((k) => k.startsWith(`${runId}/`))) {
       return;
     }
-    // An auto_dispatch run whose nodes are all done is finished by rule 5 (checkFinish); no message on top of it.
+    // Auto-dispatch completion is owned by checkFinish, which verifies before closing.
     if (state.auto_dispatch === true && nodes.every((n) => n.status === "done")) {
       return;
     }
