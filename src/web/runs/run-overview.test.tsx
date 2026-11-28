@@ -14,37 +14,51 @@ const overview: RunOverview = {
   finished: null,
   generated_at: "2026-11-23T11:00:01Z",
   node_count: 2,
-  repos: [{ repo: "/r/orch", nodes: ["a", "b"], commits: 3 }],
-  commits: [{ repo: "/r/orch", sha: "abc1234", subject: "add overview" }],
-  pull_requests: [{ repo: "/r/orch", url: "https://github.com/acme/orch/pull/7" }],
-  pull_requests_unavailable: ["/r/other"],
-  models: [{ name: "claude-x", nodes: 2 }],
-  skills: [{ name: "code-gen", nodes: 1 }],
+  repos: [],
+  commits: [],
+  pull_requests: [],
+  pull_requests_unavailable: [],
+  models: [],
+  skills: [],
   nodes: [
-    { id: "a", label: "Node A", status: "done", profile: "hub", model: "claude-x", repo: "/r/orch", skills: ["code-gen"] },
-    { id: "b", label: "Node B", status: "running", profile: "hub", model: "claude-x", repo: "/r/orch", skills: [] },
+    { id: "secret-node", label: "Node A", status: "done", profile: "hub", model: "hidden-model", repo: "/r/orch", skills: ["secret-skill"] },
   ],
-  handoffs: [
-    { id: "a", status: "done", state: "yes", bytes: 7, file: "/x/a/handoff.md" },
-    { id: "b", status: "running", state: "missing", bytes: 0, file: "/x/b/handoff.md" },
-  ],
-  session_facts: { schemaVersion: 1, id: "R1", title: "Ship overview", status: "done" },
+  handoffs: [{ id: "secret-node", status: "done", state: "yes", bytes: 7, file: "/x/a/handoff.md" }],
+  session_facts: {
+    schemaVersion: 1,
+    id: "R1",
+    title: "Ship overview",
+    description: "Repository delivery and reported usage.",
+    status: "done",
+    generatedAt: "2026-11-23T11:00:01Z",
+    usage: { usd: 12.5, tokens: 3200, models: [{ name: "claude-x", usd: 12.5, tokens: 3200 }] },
+    repos: [{ name: "acme/orch", path: "/r/orch", defaultBranch: "master", usage: { usd: 12.5, tokens: 3200 }, commits: [{ sha: "abc1234", subject: "add overview" }], pullRequests: [{ url: "https://github.com/acme/orch/pull/7", title: "Shared overview" }] }],
+    skills: [{ name: "code-gen", loads: 2 }],
+    waiting: [{ label: "Release", reason: "Needs review" }],
+    timeline: [{ kind: "commit", at: "2026-11-23T11:00:00Z", title: "Committed changes" }],
+    questions: [{ question: "Ship it?", answer: "Yes" }],
+  },
 };
 
 describe("OverviewSections", () => {
-  test("renders the repos, commits, pull requests, models, skills, nodes and handoffs", () => {
+  test("renders the shared session sections without node details", () => {
     const html = renderToStaticMarkup(<OverviewSections overview={overview} />);
-    for (const h of ["Repos", "Commits (first 20 per repo)", "Pull requests", "Models", "Skills", "Nodes", "Handoffs"]) {
-      expect(html).toContain(`<h3>${h}</h3>`);
+    for (const heading of ["Repositories", "Model usage", "Timeline", "Questions and answers"]) {
+      expect(html).toContain(`<h2>${heading}</h2>`);
     }
-    expect(html).toContain("/r/orch");
-    expect(html).toContain("<code>abc1234</code>");
+    expect(html).toContain("Skill loads");
+    expect(html).toContain("Stalled and waiting");
+    expect(html).toContain("acme/orch");
+    expect(html).toContain("abc1234");
     expect(html).toContain('href="https://github.com/acme/orch/pull/7"');
-    expect(html).toContain("gh unavailable: not checked");
     expect(html).toContain("claude-x");
     expect(html).toContain("code-gen");
-    expect(html).toContain("yes (7 bytes)");
-    expect(html).toContain(">missing<");
+    expect(html).toContain("Needs review");
+    expect(html).toContain("Ship it?");
+    expect(html).not.toContain("secret-node");
+    expect(html).not.toContain("hidden-model");
+    expect(html).not.toContain("secret-skill");
+    expect(html).not.toContain("Handoffs");
   });
 
   test("overviewPageHref points at the server page and encodes the run id", () => {
@@ -55,20 +69,20 @@ describe("OverviewSections", () => {
   test("the panel is collapsed by default and fetches nothing until opened", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const html = renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <RunOverviewPanel runId="R1" />
-      </QueryClientProvider>,
+      <QueryClientProvider client={client}><RunOverviewPanel runId="R1" /></QueryClientProvider>,
     );
     expect(OVERVIEW_OPEN_KEY).toBe("orch.run.overview.open");
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('data-expanded="false"');
-    expect(html).not.toContain("<h3>Repos</h3>");
+    expect(html).not.toContain("session-overview");
     expect(html).not.toContain("overview-page");
-    expect(client.getQueryCache().getAll().every((q) => q.state.fetchStatus === "idle" && q.state.data === undefined)).toBe(true);
+    expect(client.getQueryCache().getAll().every((query) => query.state.fetchStatus === "idle" && query.state.data === undefined)).toBe(true);
   });
 
-  test("shows none for an empty list", () => {
-    const html = renderToStaticMarkup(<OverviewSections overview={{ ...overview, models: [], pull_requests: [], pull_requests_unavailable: [] }} />);
-    expect(html).toContain('<p class="muted">none</p>');
+  test("renders explicit empty states", () => {
+    const html = renderToStaticMarkup(<OverviewSections overview={{ ...overview, session_facts: { schemaVersion: 1, id: "R1", title: "Empty", status: "done" } }} />);
+    expect(html).toContain("No repositories were recorded.");
+    expect(html).toContain("No model usage was reported.");
+    expect(html).toContain("No questions were recorded.");
   });
 });
