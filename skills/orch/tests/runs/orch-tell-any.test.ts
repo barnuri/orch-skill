@@ -2,7 +2,7 @@
 import { test, expect } from "bun:test";
 import { join } from "node:path";
 import { readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
-import { orch, seedHome, tempDir, fakeBin, autoCleanup } from "../helpers";
+import { orch, seedHome, tempDir, fakeBin, autoCleanup, trashSync } from "../helpers";
 import { parsePs, tuiBySessionArg, envFromPsE, terminalFromEnv } from "../../core/adapters/session-terminal.ts";
 autoCleanup();
 
@@ -120,5 +120,95 @@ test("recorded terminal of a standalone TUI is typed into before a healthy servi
     expect(readFileSync(log, "utf8")).toMatch(/hc send t18x ⚪ 💬 user: m1: probe/);
     expect(existsSync(reqLog) ? readFileSync(reqLog, "utf8") : "").not.toMatch(/prompt/);
     expect(inboxOrch(home, R)[0]).toMatchObject({ status: "delivered", via: "hc-terminal" });
+  } finally { p.kill(); }
+});
+
+test("failed standalone terminal stays pending instead of queuing on the shared service", async () => {
+  const home = seedHome();
+  const dir = tempDir("orch-ta-");
+  const reqLog = join(dir, "requests");
+  const script = join(dir, "svc.ts");
+  writeFileSync(script, `
+    import { appendFileSync } from "node:fs";
+    const s = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
+      const u = new URL(req.url);
+      if (u.pathname === "/api/info") return Response.json({ version: "2.4.1" });
+      return req.text().then((b) => { appendFileSync(${JSON.stringify(reqLog)}, u.pathname + "\\n"); return Response.json({ ok: true }); });
+    } });
+    process.stdout.write(String(s.port));
+  `);
+  const p = Bun.spawn([process.execPath, script], { stdout: "pipe" });
+  try {
+    const port = Number(new TextDecoder().decode((await p.stdout.getReader().read()).value).trim());
+    const svc = join(dir, "service.json");
+    writeFileSync(svc, JSON.stringify({ id: "x", version: "2.4.1", url: `http://127.0.0.1:${port}`, pid: p.pid, password: "pw" }));
+    const b = fakeBin({
+      hc: `case "$1" in get) echo '{"state":"live","foreground":{"argv":["opencode","--standalone"]}}';; send) echo 'terminal blocked (question)' >&2; exit 1;; esac`,
+      ps: "exit 0",
+      lsof: "exit 0",
+    });
+    const env = { OPENCODE_SESSION_ID: SID, ORCH_OPENCODE_SERVICE_JSON: svc, PATH: `${b}:${process.env.PATH}` };
+    const o = orch(home, env);
+    const R = o("run", "start", "tell-any6").out.trim();
+    orch(home, { ...env, HC_TERMINAL_ID: "t18blocked" })("orchestrator", "register", R);
+    const sent = o("node", "tell", R, "coordinator", "probe", "--from", "user");
+    expect(sent.out).toMatch(/coordinator pending/);
+    expect(existsSync(reqLog) ? readFileSync(reqLog, "utf8") : "").not.toMatch(/prompt/);
+    expect(inboxOrch(home, R)[0]).toMatchObject({ status: "pending", tries: 1 });
+    expect(inboxOrch(home, R)[0].last_error).toMatch(/terminal blocked \(question\)/);
+  } finally { p.kill(); }
+});
+
+// G22 blocked-terminal fallback: the TUI found by `-s <session>` is blocked on a question. The message stays pending
+// (never queued on the shared service, whose queue a private server never runs) and the next sweep types it once unblocked.
+test("blocked standalone TUI found by session: pending, no service prompt, delivered by the next sweep", async () => {
+  const home = seedHome();
+  const dir = tempDir("orch-ta-");
+  const log = join(dir, "calls");
+  const reqLog = join(dir, "requests");
+  const blocked = join(dir, "blocked");
+  writeFileSync(blocked, "");
+  const script = join(dir, "svc.ts");
+  writeFileSync(script, `
+    import { appendFileSync } from "node:fs";
+    const s = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
+      const u = new URL(req.url);
+      if (u.pathname === "/api/info") return Response.json({ version: "2.4.1" });
+      return req.text().then((b) => { appendFileSync(${JSON.stringify(reqLog)}, u.pathname + "\\n"); return Response.json({ ok: true }); });
+    } });
+    process.stdout.write(String(s.port));
+  `);
+  const p = Bun.spawn([process.execPath, script], { stdout: "pipe" });
+  try {
+    const port = Number(new TextDecoder().decode((await p.stdout.getReader().read()).value).trim());
+    const svc = join(dir, "service.json");
+    writeFileSync(svc, JSON.stringify({ id: "x", version: "2.4.1", url: `http://127.0.0.1:${port}`, pid: p.pid, password: "pw" }));
+    const b = fakeBin({
+      hc: `echo "hc $@" >> ${log}
+case "$1" in
+  get) echo '{"state":"live","foreground":{"argv":["opencode","--standalone","-s","${SID}"]}}';;
+  send) if [ -e ${blocked} ]; then echo '{"error":{"kind":"blocked","message":"t19n is blocked (question)"}}'; exit 1; fi;;
+esac`,
+      ps: `case "$*" in *-E*) echo 'opencode HC_TERMINAL_ID=t19n';; *) echo '501 opencode --standalone -s ${SID}';; esac`,
+      lsof: "exit 0",
+    });
+    const env = { OPENCODE_SESSION_ID: SID, ORCH_OPENCODE_SERVICE_JSON: svc, PATH: `${b}:${process.env.PATH}` };
+    const o = orch(home, env);
+    const R = o("run", "start", "tell-any7").out.trim();
+    o("use", R);
+    const sent = o("node", "tell", R, "coordinator", "while blocked", "--from", "user");
+    expect(sent.out).toMatch(/coordinator pending/);
+    expect(existsSync(reqLog) ? readFileSync(reqLog, "utf8") : "").not.toMatch(/prompt/);
+    expect(inboxOrch(home, R)[0]).toMatchObject({ status: "pending", tries: 1, delivered_at: null });
+    expect(inboxOrch(home, R)[0].last_error).toMatch(/blocked \(question\)/);
+    expect(JSON.parse(readFileSync(join(home, "runs", R, "state.json"), "utf8")).coordinator.unreachable.reason).toMatch(/blocked/);
+
+    trashSync(blocked);
+    const sw = o("run-util", "sweep", R);
+    expect(sw.out).toMatch(/m1 delivered/);
+    expect(readFileSync(log, "utf8")).toMatch(/hc send t19n \[orch tell #m1 from user\] while blocked/);
+    expect(existsSync(reqLog) ? readFileSync(reqLog, "utf8") : "").not.toMatch(/prompt/);
+    expect(inboxOrch(home, R)[0]).toMatchObject({ status: "delivered", via: "hc-terminal", last_error: null });
+    expect(JSON.parse(readFileSync(join(home, "runs", R, "state.json"), "utf8")).coordinator.unreachable).toBeNull();
   } finally { p.kill(); }
 });

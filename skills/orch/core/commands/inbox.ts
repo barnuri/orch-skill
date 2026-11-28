@@ -996,6 +996,9 @@ export async function coordDeliver(home: string, run: string, path: string): Pro
         await mutateRun(home, run, (st) => { if (st.coordinator) st.coordinator.terminal = f.terminal; });
         return markCoordDelivered(home, run, path, m, r.via);
       }
+      const why = r ? `terminal send failed: ${r.err || "no detail"}` : "the session's terminal is gone";
+      await coordSetUnreachable(home, run, why);
+      return coordCountTry(path, why);
     }
   }
   // A TUI resumed inside its terminal (`opencode --standalone`, no -s) is not found by session id: use the recorded terminal
@@ -1003,6 +1006,9 @@ export async function coordDeliver(home: string, run: string, path: string): Pro
   if (hasTerminal(c.terminal) && (await terminalRunsStandalone(c.terminal))) {
     const r = await termSend(c.terminal, lines.typed);
     if (r?.ok) return markCoordDelivered(home, run, path, m, r.via);
+    const why = r ? `terminal send failed: ${r.err || "no detail"}` : "the recorded terminal is gone";
+    await coordSetUnreachable(home, run, why);
+    return coordCountTry(path, why);
   }
   if (sid.startsWith("ses_")) {
     const via = await nudgeViaService(sid, { text: lines.raw, delivery: "queue" });
