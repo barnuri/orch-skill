@@ -37,6 +37,8 @@ import { PencilIcon, TitleInput, useRenameChat } from "./rename";
 import { useChatThread, useNow } from "./use-chat-thread";
 import { useVoiceConversation } from "./use-voice";
 import { VirtualMessages } from "./VirtualMessages";
+import { chatTitleStatus } from "../shell/page-title";
+import { usePageTitle } from "../shell/use-page-title";
 
 const NO_PROJECT = "__none__";
 
@@ -221,6 +223,7 @@ function ChatViewBody({ chatId, onOpenDrawer }: { chatId: string; onOpenDrawer: 
   const answerQuestion = useAnswerQuestion(chatId);
   const running = thread.running || rows.some(isLive);
   const awaitingAnswer = !running && (thread.waiting || asking !== null);
+  usePageTitle(chat === undefined ? null : chatTitleStatus(chat, awaitingAnswer), chat?.title ?? null);
   const voice = useVoiceConversation({
     messages: thread.messages,
     running,
