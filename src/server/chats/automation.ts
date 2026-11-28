@@ -6,6 +6,7 @@ import {
   type AutomationMode, LIMITS, type MonitorSpec, RESULT_TITLE, SCHEDULED_PREFIX, isLinkLocalIp, urlProblem,
 } from "../../shared/chat-automation";
 import type { AutomationPart } from "../../shared/chat-parts";
+import { formatTitle } from "../../shared/emoji";
 import { type PushCategory, chatUrl, notificationBody, redactSecrets } from "../../shared/push";
 import type { ChatLoop, ChatMonitor, ItemStatus, LogEntry, LoopInput, MonitorInput, MonitorThen, ScheduleCreate } from "../../shared/types/chat-automation";
 export type { LoopInput, MonitorInput, ScheduleCreate };
@@ -159,8 +160,9 @@ export class ChatAutomation {
 
   private tell(chatId: string, body: string, key: string, category: PushCategory = "schedules"): void {
     if (readSchedules(this.home).some((x) => x.id === key && x.muted === true)) return;
-    const title = this.service.store.getChat(chatId)?.title || "Orch";
-    void this.notify(category, { title, body: notificationBody(redactSecrets(body)), tag: `chat:${chatId}`, url: chatUrl(chatId), chatId, waiting: true }).catch(() => {});
+    const name = this.service.store.getChat(chatId)?.title || "Orch";
+    const status = category === "failures" ? "error" : category === "questions" ? "question" : "done";
+    void this.notify(category, { title: formatTitle({ status, kind: "chat", name, message: category === "questions" ? "Waiting for your answer" : "Scheduled result" }), body: notificationBody(redactSecrets(body)), tag: `chat:${chatId}`, url: chatUrl(chatId), chatId, waiting: true }).catch(() => {});
   }
 
   // ---------------------------------------------------------------- schedules

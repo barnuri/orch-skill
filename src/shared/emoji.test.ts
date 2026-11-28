@@ -25,7 +25,9 @@ describe("emoji", () => {
       question: "❓",
       held: "⏸️",
       skipped: "⚫",
+      stopped: "⚫",
       cancelled: "⚫",
+      covered: "⚫",
     });
   });
 

@@ -8,7 +8,9 @@ export const STATUS_EMOJI = {
   question: "❓",
   held: "⏸️",
   skipped: "⚫",
+  stopped: "⚫",
   cancelled: "⚫",
+  covered: "⚫",
 } as const;
 
 export const KIND_EMOJI = {

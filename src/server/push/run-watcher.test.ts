@@ -31,7 +31,7 @@ describe("RunWatcher", () => {
       expect(sent).toHaveLength(0);
       writeRun(home, "done");
       watcher.scan();
-      expect(sent.map(([c, i]) => [c, i.body])).toEqual([["runs", "Task finished: build"]]);
+      expect(sent.map(([c, i]) => [c, i.title, i.body])).toEqual([["runs", "🟢 ✅ build: Task finished", "Task finished"]]);
       watcher.scan();
       expect(sent).toHaveLength(1);
     } finally {

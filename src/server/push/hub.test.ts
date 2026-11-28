@@ -158,7 +158,12 @@ describe("chat hook", () => {
     emit("c1", { event: "queue", data: { paused: true, reason: "The reply was stopped." } });
     await new Promise((r) => setTimeout(r, 20));
     expect(sent.map((s) => s.category)).toEqual(["replies", "failures", "questions", "failures"]);
-    expect(sent[0]!.payload.title).toBe("Chat c1");
+    expect(sent.map((s) => s.payload.title)).toEqual([
+      "🟢 💬 Chat c1: The reply is ready",
+      "🔴 💬 Chat c1: The reply failed",
+      "❓ 💬 Chat c1: Waiting for your answer",
+      "⏸️ 💬 Chat c1: The queue is paused",
+    ]);
     expect(sent[0]!.payload.body).toBe("The answer is 42.");
     expect(sent[2]!.payload.actions.map((a: { title: string }) => a.title)).toEqual(["Open", "A"]);
     expect(sent[2]!.payload.body).toBe("Which one?");
@@ -175,8 +180,8 @@ describe("run watcher", () => {
     run("running", "running");
     mkdirSync(join(home, "watchdog"), { recursive: true });
     writeFileSync(join(home, "watchdog", "actions.log"), `${JSON.stringify({ run: "old", node: "x", rule: "stalled", action: "flag", detail: "old" })}\n`);
-    const got: { c: string; body: string; url: string }[] = [];
-    const w = new RunWatcher(home, (c, i) => void got.push({ c, body: i.body, url: i.url }));
+    const got: { c: string; title: string | undefined; body: string; url: string }[] = [];
+    const w = new RunWatcher(home, (c, i) => void got.push({ c, title: i.title, body: i.body, url: i.url }));
     w.scan();
     expect(got).toEqual([]);
     run("running", "done");
@@ -188,7 +193,13 @@ describe("run watcher", () => {
     writeFileSync(join(home, "schedules", "s1", "claims", "1790000000"), "{}");
     w.scan();
     w.scan();
-    expect(got.map((g) => `${g.c}: ${g.body}`)).toEqual(["runs: Task finished: Write code", "runs: The run finished.", "failures: n1: unverified (no handoff)", "schedules: Schedule s1 fired."]);
+    expect(got.map((g) => `${g.c}: ${g.body}`)).toEqual(["runs: Task finished", "runs: The run finished.", "failures: n1: unverified (no handoff)", "schedules: Schedule s1 fired."]);
+    expect(got.map((g) => g.title)).toEqual([
+      "🟢 ✅ Write code: Task finished",
+      "🟢 🏃 Build it: Finished",
+      "🟠 🧩 n1: unverified",
+      "🟢 ✅ s1: Fired",
+    ]);
     expect(got[0]!.url).toBe("/#/run/20261116-120000-abcd");
   });
 
@@ -204,7 +215,7 @@ describe("run watcher", () => {
     w.scan();
     write("error", "error");
     w.scan();
-    expect(got).toEqual(["failures|Task failed: L", "failures|The run failed."]);
+    expect(got).toEqual(["failures|Task failed", "failures|The run failed."]);
   });
 });
 
