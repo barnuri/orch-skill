@@ -1,7 +1,10 @@
 import type {
+  OverviewAttentionItem,
   OverviewFactsInput,
   OverviewModelInput,
   OverviewModelUsage,
+  OverviewRepo,
+  OverviewSummary,
   OverviewUsage,
   SessionOverviewModel,
 } from "./types";
@@ -48,6 +51,128 @@ function displayName(name: string): string {
   return name.split("/").filter(Boolean).slice(-2).join("/") || name;
 }
 
+function compactNumber(value: number | null): string {
+  if (value === null) return "—";
+  return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(value);
+}
+
+function compactMoney(value: number | null): string {
+  return value === null
+    ? "—"
+    : `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function isMerged(pull: OverviewRepo["pullRequests"][number]): boolean {
+  return /merged/i.test(pull.state ?? "");
+}
+
+function isFailing(pull: OverviewRepo["pullRequests"][number]): boolean {
+  return /fail|error|cancel/i.test([pull.ci, pull.deploy].filter(Boolean).join(" "));
+}
+
+function isOpenPull(pull: OverviewRepo["pullRequests"][number]): boolean {
+  return !isMerged(pull) && !/closed/i.test(pull.state ?? "");
+}
+
+function attentionItems(
+  repos: OverviewRepo[],
+  waiting: SessionOverviewModel["waiting"],
+  stalled: SessionOverviewModel["stalled"],
+  questions: SessionOverviewModel["questions"],
+): OverviewAttentionItem[] {
+  const failing: OverviewAttentionItem[] = repos.flatMap((repo) =>
+    repo.pullRequests.filter(isFailing).map((pull) => ({
+      kind: "failing",
+      label: pull.title || (pull.number ? `PR #${pull.number}` : repo.displayName),
+      detail: `Checks failed in ${repo.displayName}`,
+      href: pull.url,
+    })),
+  );
+  const review: OverviewAttentionItem[] = repos.flatMap((repo) =>
+    repo.pullRequests
+      .filter((pull) => isOpenPull(pull) && !isFailing(pull))
+      .map((pull) => ({
+        kind: "review" as const,
+        label: pull.title || (pull.number ? `PR #${pull.number}` : repo.displayName),
+        detail: `Review or merge is pending in ${repo.displayName}`,
+        href: pull.url,
+      })),
+  );
+  const openQuestions: OverviewAttentionItem[] = questions
+    .map((question, index) => ({ question, index }))
+    .filter(({ question }) => !question.answer?.trim())
+    .map(({ question, index }) => ({
+      kind: "question",
+      label: question.question,
+      detail: "Answer is still needed",
+      href: `#question-${index + 1}`,
+    }));
+  const blocked: OverviewAttentionItem[] = [
+    ...stalled.map((item, index) => ({
+      kind: "stalled" as const,
+      label: item.label,
+      detail: item.reason,
+      href: `#stalled-${index + 1}`,
+    })),
+    ...waiting.map((item, index) => ({
+      kind: "stalled" as const,
+      label: item.label,
+      detail: item.reason,
+      href: `#waiting-${index + 1}`,
+    })),
+  ];
+  return [...failing, ...review, ...openQuestions, ...blocked]
+    .slice(0, 3)
+    .map((item) => ({ ...item, label: item.label.trim(), detail: item.detail.trim() }));
+}
+
+function buildSummary(
+  status: string,
+  repos: OverviewRepo[],
+  skills: SessionOverviewModel["skills"],
+  stalled: SessionOverviewModel["stalled"],
+  waiting: SessionOverviewModel["waiting"],
+  questions: SessionOverviewModel["questions"],
+  timeline: SessionOverviewModel["timeline"],
+  usage: OverviewUsage,
+): OverviewSummary {
+  const pulls = repos.flatMap((repo) => repo.pullRequests);
+  const merged = pulls.filter(isMerged).length;
+  const open = pulls.filter(isOpenPull).length;
+  const failing = pulls.filter(isFailing).length;
+  const openQuestions = questions.filter((question) => !question.answer?.trim()).length;
+  const commits = repos.reduce((total, repo) => total + repo.commits.length, 0);
+  const headlineParts = [
+    `${merged} PR${merged === 1 ? "" : "s"} merged`,
+    ...(open > 0 ? [`${open} open`] : []),
+    ...(failing > 0 ? [`${failing} failing`] : []),
+    ...(openQuestions > 0 ? [`${openQuestions} question${openQuestions === 1 ? "" : "s"} open`] : []),
+  ];
+  const state = status.trim() ? `${status.trim()[0]?.toUpperCase()}${status.trim().slice(1)}` : "Status unknown";
+  const stoppedCount = stalled.length + waiting.length;
+  return {
+    headline: `${state}: ${headlineParts.join(", ")}${headlineParts.length === 1 && commits > 0 ? `, ${commits} commit${commits === 1 ? "" : "s"} to the default branch` : ""}`,
+    stats: [
+      { label: "Status", value: status || "unknown" },
+      { label: "Total cost", value: compactMoney(usage.usd) },
+      { label: "Tokens", value: compactNumber(usage.tokens) },
+      { label: "Repos touched", value: String(repos.length) },
+      { label: "Default-branch commits", value: String(commits) },
+      { label: "PRs", value: `${merged} merged / ${open} open / ${failing} failing` },
+      { label: "Skills used", value: String(new Set(skills.map((skill) => skill.name)).size) },
+      { label: "Open questions", value: String(openQuestions) },
+    ],
+    attention: attentionItems(repos, waiting, stalled, questions),
+    sections: [
+      { id: "repos", label: "Repos", count: repos.length, href: "#repos" },
+      { id: "skills", label: "Skills", count: skills.length, href: "#skills" },
+      { id: "stalled", label: "Stalled", count: stoppedCount, href: "#stalled" },
+      { id: "timeline", label: "Timeline", count: timeline.length, href: "#timeline" },
+      { id: "questions", label: "Q&A", count: openQuestions, href: "#questions" },
+    ],
+  };
+}
+
 export function buildSessionOverview(facts: OverviewFactsInput): SessionOverviewModel {
   if (facts.schemaVersion !== 1) {
     throw new Error(`Unsupported overview schema version: ${String(facts.schemaVersion)}`);
@@ -71,15 +196,24 @@ export function buildSessionOverview(facts: OverviewFactsInput): SessionOverview
     .filter((skill) => skill.name.trim() !== "")
     .map((skill) => ({ name: skill.name, loads: Math.max(1, Math.trunc(skill.loads ?? 1)) }))
     .sort((left, right) => right.loads - left.loads || left.name.localeCompare(right.name));
-  const usage = buildUsage(facts.usage ?? {
-    usd: sumKnown(repos.map((repo) => repo.usage.usd)),
-    tokens: sumKnown(repos.map((repo) => repo.usage.tokens)),
-    models: repos.flatMap((repo) => repo.usage.models.map((model) => ({
-      name: model.name,
-      usd: model.usd,
-      tokens: model.tokens,
-    }))),
-  });
+  const usage = buildUsage(
+    facts.usage ?? {
+      usd: sumKnown(repos.map((repo) => repo.usage.usd)),
+      tokens: sumKnown(repos.map((repo) => repo.usage.tokens)),
+      models: repos.flatMap((repo) =>
+        repo.usage.models.map((model) => ({
+          name: model.name,
+          usd: model.usd,
+          tokens: model.tokens,
+        })),
+      ),
+    },
+  );
+
+  const stalled = [...(facts.stalled ?? [])].map((item) => ({ ...item, since: item.since ?? null }));
+  const waiting = [...(facts.waiting ?? [])];
+  const timeline = [...(facts.timeline ?? [])].sort((left, right) => left.at.localeCompare(right.at));
+  const questions = [...(facts.questions ?? [])];
 
   return {
     id: facts.id,
@@ -95,11 +229,12 @@ export function buildSessionOverview(facts: OverviewFactsInput): SessionOverview
       pullRequests: repos.reduce((total, repo) => total + repo.pullRequests.length, 0),
       usage,
     },
+    summary: buildSummary(facts.status, repos, skills, stalled, waiting, questions, timeline, usage),
     repos,
     skills,
-    stalled: [...(facts.stalled ?? [])].map((item) => ({ ...item, since: item.since ?? null })),
-    waiting: [...(facts.waiting ?? [])],
-    timeline: [...(facts.timeline ?? [])].sort((left, right) => left.at.localeCompare(right.at)),
-    questions: [...(facts.questions ?? [])],
+    stalled,
+    waiting,
+    timeline,
+    questions,
   };
 }

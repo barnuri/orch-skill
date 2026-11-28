@@ -9,15 +9,36 @@ const facts: OverviewFactsInput = {
   title: "Ship overview",
   status: "running",
   startedAt: "2026-11-28T10:00:00Z",
-  skills: [{ name: "dev-guidelines", loads: 3 }, { name: "code-gen", loads: 1 }],
-  repos: [{
-    name: "/work/acme/api",
-    path: "/work/acme/api",
-    defaultBranch: "main",
-    usage: { usd: 4, tokens: 1000, models: [{ name: "model-a", usd: 3, tokens: 700 }, { name: "model-b", usd: 1, tokens: 300 }] },
-    commits: [{ sha: "abcdef123", subject: "Add overview", at: "2026-11-28T11:00:00Z" }],
-    pullRequests: [{ url: "https://github.com/acme/api/pull/4", number: 4, title: "Add overview", state: "open", ci: "passed", deploy: "pending" }],
-  }],
+  skills: [
+    { name: "dev-guidelines", loads: 3 },
+    { name: "code-gen", loads: 1 },
+  ],
+  repos: [
+    {
+      name: "/work/acme/api",
+      path: "/work/acme/api",
+      defaultBranch: "main",
+      usage: {
+        usd: 4,
+        tokens: 1000,
+        models: [
+          { name: "model-a", usd: 3, tokens: 700 },
+          { name: "model-b", usd: 1, tokens: 300 },
+        ],
+      },
+      commits: [{ sha: "abcdef123", subject: "Add overview", at: "2026-11-28T11:00:00Z" }],
+      pullRequests: [
+        {
+          url: "https://github.com/acme/api/pull/4",
+          number: 4,
+          title: "Add overview",
+          state: "open",
+          ci: "passed",
+          deploy: "pending",
+        },
+      ],
+    },
+  ],
   stalled: [{ label: "validation", reason: "CI not reported", since: "2026-11-28T11:00:00Z" }],
   waiting: [{ label: "release", reason: "CI gate" }],
   timeline: [{ kind: "commit", at: "2026-11-28T11:00:00Z", title: "Commit created" }],
@@ -31,9 +52,55 @@ describe("session overview builder", () => {
     expect(model.totals.usage).toMatchObject({ usd: 4, tokens: 1000 });
     expect(model.totals.usage.models[0]).toMatchObject({ name: "model-a", costShare: 0.75 });
     const html = renderToHtml(model);
-    const sections = ["Session totals", "Repositories", "Skill loads", "Stalled and waiting", "Timeline", "Questions and answers"]
-      .map((text) => html.indexOf(text));
+    const sections = [
+      "overview-headline",
+      'id="repos"',
+      'id="skills"',
+      'id="stalled"',
+      'id="timeline"',
+      'id="questions"',
+    ].map((text) => html.indexOf(text));
     expect(sections).toEqual([...sections].sort((left, right) => left - right));
+  });
+
+  test("builds the deterministic headline and prioritizes attention", () => {
+    const model = buildSessionOverview({
+      ...facts,
+      status: "done",
+      repos: [
+        {
+          name: "acme/api",
+          commits: [{ sha: "abc", subject: "Ship" }],
+          pullRequests: [
+            { url: "https://github.com/acme/api/pull/1", number: 1, title: "Merged", state: "merged", ci: "passed" },
+            { url: "https://github.com/acme/api/pull/2", number: 2, title: "Broken", state: "open", ci: "failed" },
+            { url: "https://github.com/acme/api/pull/3", number: 3, title: "Review me", state: "open", ci: "passed" },
+          ],
+        },
+      ],
+      questions: [{ question: "Deploy now?" }],
+      stalled: [{ label: "Deploy", reason: "No approval" }],
+    });
+    expect(model.summary.headline).toBe("Done: 1 PR merged, 2 open, 1 failing, 1 question open");
+    expect(model.summary.attention.map((item) => item.kind)).toEqual(["failing", "review", "question"]);
+    expect(model.summary.attention.map((item) => item.href)).toEqual([
+      "https://github.com/acme/api/pull/2",
+      "https://github.com/acme/api/pull/3",
+      "#question-1",
+    ]);
+  });
+
+  test("keeps every jump anchor and linked attention target valid", () => {
+    const model = buildSessionOverview(facts);
+    const html = renderToHtml(model);
+    for (const section of model.summary.sections) {
+      expect(html).toContain(`href="${section.href}"`);
+      expect(html).toContain(`id="${section.id}"`);
+    }
+    for (const item of model.summary.attention.filter((item) => item.href.startsWith("#"))) {
+      expect(html).toContain(`id="${item.href.slice(1)}"`);
+    }
+    expect(html.match(/class="back-top" href="#top"/g)?.length).toBe(6);
   });
 
   test("renders untrusted text safely", () => {
@@ -43,13 +110,17 @@ describe("session overview builder", () => {
   });
 
   test("never renders node data from unknown input fields", () => {
-    const withNodes = { ...facts, nodes: [{ id: "secret-node", label: "private" }] } as OverviewFactsInput & { nodes: unknown[] };
+    const withNodes = { ...facts, nodes: [{ id: "secret-node", label: "private" }] } as OverviewFactsInput & {
+      nodes: unknown[];
+    };
     const html = renderToHtml(buildSessionOverview(withNodes));
     expect(html).not.toContain("secret-node");
     expect(html).not.toContain("private");
   });
 
   test("rejects unsupported schema versions", () => {
-    expect(() => buildSessionOverview({ ...facts, schemaVersion: 2 } as unknown as OverviewFactsInput)).toThrow("Unsupported overview schema version");
+    expect(() => buildSessionOverview({ ...facts, schemaVersion: 2 } as unknown as OverviewFactsInput)).toThrow(
+      "Unsupported overview schema version",
+    );
   });
 });

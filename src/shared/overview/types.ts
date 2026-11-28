@@ -91,6 +91,27 @@ export interface OverviewRepo {
   pullRequests: OverviewPullRequestInput[];
 }
 
+export interface OverviewAttentionItem {
+  kind: "failing" | "review" | "question" | "stalled";
+  label: string;
+  detail: string;
+  href: string;
+}
+
+export interface OverviewSectionLink {
+  id: "repos" | "skills" | "stalled" | "timeline" | "questions";
+  label: "Repos" | "Skills" | "Stalled" | "Timeline" | "Q&A";
+  count: number;
+  href: string;
+}
+
+export interface OverviewSummary {
+  headline: string;
+  stats: Array<{ label: string; value: string }>;
+  attention: OverviewAttentionItem[];
+  sections: OverviewSectionLink[];
+}
+
 export interface SessionOverviewModel {
   id: string;
   title: string;
@@ -105,6 +126,7 @@ export interface SessionOverviewModel {
     pullRequests: number;
     usage: OverviewUsage;
   };
+  summary: OverviewSummary;
   repos: OverviewRepo[];
   skills: Array<{ name: string; loads: number }>;
   stalled: Array<{ label: string; reason: string; since: string | null }>;

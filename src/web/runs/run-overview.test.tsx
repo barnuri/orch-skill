@@ -21,7 +21,15 @@ const overview: RunOverview = {
   models: [],
   skills: [],
   nodes: [
-    { id: "secret-node", label: "Node A", status: "done", profile: "hub", model: "hidden-model", repo: "/r/orch", skills: ["secret-skill"] },
+    {
+      id: "secret-node",
+      label: "Node A",
+      status: "done",
+      profile: "hub",
+      model: "hidden-model",
+      repo: "/r/orch",
+      skills: ["secret-skill"],
+    },
   ],
   handoffs: [{ id: "secret-node", status: "done", state: "yes", bytes: 7, file: "/x/a/handoff.md" }],
   session_facts: {
@@ -32,7 +40,16 @@ const overview: RunOverview = {
     status: "done",
     generatedAt: "2026-11-23T11:00:01Z",
     usage: { usd: 12.5, tokens: 3200, models: [{ name: "claude-x", usd: 12.5, tokens: 3200 }] },
-    repos: [{ name: "acme/orch", path: "/r/orch", defaultBranch: "master", usage: { usd: 12.5, tokens: 3200 }, commits: [{ sha: "abc1234", subject: "add overview" }], pullRequests: [{ url: "https://github.com/acme/orch/pull/7", title: "Shared overview" }] }],
+    repos: [
+      {
+        name: "acme/orch",
+        path: "/r/orch",
+        defaultBranch: "master",
+        usage: { usd: 12.5, tokens: 3200 },
+        commits: [{ sha: "abc1234", subject: "add overview" }],
+        pullRequests: [{ url: "https://github.com/acme/orch/pull/7", title: "Shared overview" }],
+      },
+    ],
     skills: [{ name: "code-gen", loads: 2 }],
     waiting: [{ label: "Release", reason: "Needs review" }],
     timeline: [{ kind: "commit", at: "2026-11-23T11:00:00Z", title: "Committed changes" }],
@@ -43,11 +60,15 @@ const overview: RunOverview = {
 describe("OverviewSections", () => {
   test("renders the shared session sections without node details", () => {
     const html = renderToStaticMarkup(<OverviewSections overview={overview} />);
-    for (const heading of ["Repositories", "Model usage", "Timeline", "Questions and answers"]) {
-      expect(html).toContain(`<h2>${heading}</h2>`);
+    for (const heading of ["Repos", "Skills", "Stalled", "Model usage", "Timeline", "Q&amp;A"]) {
+      expect(html).toContain(`>${heading}</h2>`);
     }
-    expect(html).toContain("Skill loads");
-    expect(html).toContain("Stalled and waiting");
+    expect(html).toContain("Attention");
+    expect(html).toContain("session-jump-nav");
+    for (const anchor of ["repos", "skills", "stalled", "timeline", "questions"]) {
+      expect(html).toContain(`href="#${anchor}"`);
+      expect(html).toContain(`id="${anchor}"`);
+    }
     expect(html).toContain("acme/orch");
     expect(html).toContain("abc1234");
     expect(html).toContain('href="https://github.com/acme/orch/pull/7"');
@@ -69,18 +90,29 @@ describe("OverviewSections", () => {
   test("the panel is collapsed by default and fetches nothing until opened", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const html = renderToStaticMarkup(
-      <QueryClientProvider client={client}><RunOverviewPanel runId="R1" /></QueryClientProvider>,
+      <QueryClientProvider client={client}>
+        <RunOverviewPanel runId="R1" />
+      </QueryClientProvider>,
     );
     expect(OVERVIEW_OPEN_KEY).toBe("orch.run.overview.open");
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('data-expanded="false"');
     expect(html).not.toContain("session-overview");
     expect(html).not.toContain("overview-page");
-    expect(client.getQueryCache().getAll().every((query) => query.state.fetchStatus === "idle" && query.state.data === undefined)).toBe(true);
+    expect(
+      client
+        .getQueryCache()
+        .getAll()
+        .every((query) => query.state.fetchStatus === "idle" && query.state.data === undefined),
+    ).toBe(true);
   });
 
   test("renders explicit empty states", () => {
-    const html = renderToStaticMarkup(<OverviewSections overview={{ ...overview, session_facts: { schemaVersion: 1, id: "R1", title: "Empty", status: "done" } }} />);
+    const html = renderToStaticMarkup(
+      <OverviewSections
+        overview={{ ...overview, session_facts: { schemaVersion: 1, id: "R1", title: "Empty", status: "done" } }}
+      />,
+    );
     expect(html).toContain("No repositories were recorded.");
     expect(html).toContain("No model usage was reported.");
     expect(html).toContain("No questions were recorded.");

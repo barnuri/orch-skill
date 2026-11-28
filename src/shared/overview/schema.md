@@ -17,3 +17,5 @@ Optional fields:
 - `questions` contains `question`, optional `answer`, and optional ISO-8601 `askedAt` and `answeredAt` values.
 
 Usage comes from harness cost records and bound session totals. It is reported, not estimated. The model split uses harness-reported per-model cost slices. Unknown cost or token values remain `null`.
+
+The summary is deterministic. Its headline starts with the normalized session status, then reports merged PRs, open PRs, failing PRs, and unanswered questions. It adds default-branch commits when PR evidence provides only merged delivery. Attention takes at most three items in this priority order: failing checks, open PRs waiting for review or merge, unanswered questions, then stalled or waiting work. Repository item links use PR URLs; session item links use stable section anchors. The summary exposes no node identifiers or node-level data.
