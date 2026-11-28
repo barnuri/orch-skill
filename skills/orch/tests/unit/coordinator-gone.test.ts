@@ -83,8 +83,8 @@ test("gone pane: unreachable, repoint by session, candidates, ordered backlog, l
   expect(t.o("run-util", "sweep", "r1").out).toMatch(/swept 2/);
   const lines = t.text().trim().split("\n");
   expect(lines[0]).toBe("2 pending node questions");
-  expect(lines[1]).toMatch(/^\[orch ask #m\d+ from a\] first in order/);
-  expect(lines[2]).toMatch(/^\[orch ask #m\d+ from a\] second in order/);
+  expect(lines[1]).toMatch(/^❓ 🧩 a: m\d+: first in order/);
+  expect(lines[2]).toMatch(/^❓ 🧩 a: m\d+: second in order/);
   expect(t.st().coordinator.backlog_pending).toBe(false);
   // late answer
   t.reset(); t.get("p-back", { agent_status: "idle", agent_session: { value: "ses_A" } }); t.setCoord("p-back", "ses_A");

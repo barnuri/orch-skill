@@ -50,7 +50,9 @@ test("msg send skips the Herdr notification for a muted run", async () => {
   const plain = (await o("run", "start", "plain")).out.trim();
   const muted = (await o.env({ ORCH_MUTED: "1" }, "run", "start", "quiet")).out.trim();
   expect((await o("msg", "send", plain, "--to", "orch", "hello")).rc).toBe(0);
-  expect(readText(log)).toContain("notification show");
+  const notification = readText(log);
+  expect(notification).toContain("notification show");
+  expect(notification).toContain(`⚪ 💬 ${plain}: orch → orch`);
   const before = readText(log);
   expect((await o("msg", "send", muted, "--to", "orch", "hello")).rc).toBe(0);
   expect(readText(log)).toBe(before);

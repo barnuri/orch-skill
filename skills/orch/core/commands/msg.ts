@@ -7,6 +7,7 @@ import { loadRun } from "../state/store.ts";
 import { findNode } from "../runs/node.ts";
 import { errLine, resolveRun } from "./node.ts";
 import { tellOrchestrator } from "./inbox.ts";
+import { formatTitle } from "../emoji.ts";
 
 export const MSG_SEND_USAGE = 'dispatch.ts msg send <run-id> --to orch|all|<node-id> [--from <node-id>|orch] "<text>"';
 export const MSG_READ_USAGE = "dispatch.ts msg read <run-id> [--for orch|<node-id>] [--since N] [--all]";
@@ -17,7 +18,8 @@ const messagesFile = (home: string, run: string) => join(home, "runs", run, "mes
 async function herdrNotify(run: string, from: string, to: string, text: string): Promise<void> {
   if (process.env.HERDR_ENV !== "1" || !Bun.which("herdr", { PATH: process.env.PATH ?? "" })) return;
   try {
-    const p = Bun.spawn(["herdr", "notification", "show", `orch ${run}: ${from} → ${to}`, "--body", text, "--sound", "request"], { stdout: "ignore", stderr: "ignore" });
+    const title = formatTitle({ status: "waiting", kind: "chat", name: run, message: `${from} → ${to}` });
+    const p = Bun.spawn(["herdr", "notification", "show", title, "--body", text, "--sound", "request"], { stdout: "ignore", stderr: "ignore" });
     await p.exited;
   } catch {
     /* best effort */

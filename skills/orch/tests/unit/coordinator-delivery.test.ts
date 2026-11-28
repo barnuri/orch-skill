@@ -67,15 +67,15 @@ test("run set coordinator and delivery to an idle pane", () => {
   t.reset();
   expect(t.o("node", "ask", "r1", "a", "which db?").out).toMatch(/^m1 asked$/m);
   expect(t.lastMsg().via).toBe("herdr-coordinator");
-  expect(t.text()).toBe('[orch ask #m1 from a] which db? | answer: dispatch.ts node answer r1 a m1 "<text>"\n');
+  expect(t.text()).toBe('❓ 🧩 a: m1: which db? | answer: dispatch.ts node answer r1 a m1 "<text>"\n');
   expect(t.log()).toMatch(/pane send-keys p-coord Enter/);
   expect(t.log()).toMatch(new RegExp(`^${t.sock} pane send-text`, "m"));
   t.reset(); t.o("node", "ask", "r1", "a", 'say "hi" \\ x');
-  expect(t.text()).toMatch(/^\[orch ask #m2 from a\] say \\"hi\\" \\\\ x \| answer/);
+  expect(t.text()).toMatch(/^❓ 🧩 a: m2: say \\"hi\\" \\\\ x \| answer/);
   t.reset(); t.o("node", "ask", "r1", "a", "line one\nline two");
   expect(t.text().trim().split("\n").length).toBe(1);
   t.reset();
   const tell = t.o("node", "tell", "r1", "coordinator", "need a call", "--from", "a");
   expect(tell.out).toMatch(/^m\d+ coordinator delivered/m);
-  expect(t.text()).toMatch(/^\[orch tell #m\d+ from a\] need a call$/m);
+  expect(t.text()).toMatch(/^⚪ 💬 a: m\d+: need a call$/m);
 });
