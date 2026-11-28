@@ -28,6 +28,7 @@ const overview: RunOverview = {
     { id: "a", status: "done", state: "yes", bytes: 7, file: "/x/a/handoff.md" },
     { id: "b", status: "running", state: "missing", bytes: 0, file: "/x/b/handoff.md" },
   ],
+  session_facts: { schemaVersion: 1, id: "R1", title: "Ship overview", status: "done" },
 };
 
 describe("OverviewSections", () => {

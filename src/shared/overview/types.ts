@@ -1,0 +1,114 @@
+export interface OverviewUsageInput {
+  usd?: number | null;
+  tokens?: number | null;
+  models?: OverviewModelInput[];
+}
+
+export interface OverviewModelInput {
+  name: string;
+  usd?: number | null;
+  tokens?: number | null;
+}
+
+export interface OverviewCommitInput {
+  sha: string;
+  subject: string;
+  at?: string | null;
+  url?: string | null;
+}
+
+export interface OverviewPullRequestInput {
+  url: string;
+  number?: number | null;
+  title?: string | null;
+  state?: string | null;
+  ci?: string | null;
+  deploy?: string | null;
+}
+
+export interface OverviewRepoInput {
+  name: string;
+  path?: string | null;
+  defaultBranch?: string | null;
+  usage?: OverviewUsageInput;
+  commits?: OverviewCommitInput[];
+  pullRequests?: OverviewPullRequestInput[];
+}
+
+export interface OverviewActivityInput {
+  kind: string;
+  at: string;
+  title: string;
+  detail?: string | null;
+  repo?: string | null;
+}
+
+export interface OverviewQuestionInput {
+  question: string;
+  answer?: string | null;
+  askedAt?: string | null;
+  answeredAt?: string | null;
+}
+
+export interface OverviewFactsInput {
+  schemaVersion: 1;
+  id: string;
+  title: string;
+  description?: string | null;
+  status: string;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  generatedAt?: string | null;
+  usage?: OverviewUsageInput;
+  repos?: OverviewRepoInput[];
+  skills?: Array<{ name: string; loads?: number }>;
+  waiting?: Array<{ label: string; reason: string }>;
+  stalled?: Array<{ label: string; reason: string; since?: string | null }>;
+  timeline?: OverviewActivityInput[];
+  questions?: OverviewQuestionInput[];
+}
+
+export interface OverviewModelUsage {
+  name: string;
+  usd: number | null;
+  tokens: number | null;
+  costShare: number | null;
+}
+
+export interface OverviewUsage {
+  usd: number | null;
+  tokens: number | null;
+  models: OverviewModelUsage[];
+}
+
+export interface OverviewRepo {
+  name: string;
+  displayName: string;
+  path: string | null;
+  defaultBranch: string | null;
+  usage: OverviewUsage;
+  commits: OverviewCommitInput[];
+  pullRequests: OverviewPullRequestInput[];
+}
+
+export interface SessionOverviewModel {
+  id: string;
+  title: string;
+  description: string | null;
+  status: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  generatedAt: string;
+  totals: {
+    repos: number;
+    commits: number;
+    pullRequests: number;
+    usage: OverviewUsage;
+  };
+  repos: OverviewRepo[];
+  skills: Array<{ name: string; loads: number }>;
+  stalled: Array<{ label: string; reason: string; since: string | null }>;
+  waiting: Array<{ label: string; reason: string }>;
+  timeline: OverviewActivityInput[];
+  questions: OverviewQuestionInput[];
+}

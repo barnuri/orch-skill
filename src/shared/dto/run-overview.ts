@@ -59,4 +59,7 @@ export class RunOverviewDto extends ZodDto {
     { description: "The handoff.md of each node: yes (non-empty), empty or missing." },
   )
   handoffs!: unknown[];
+
+  @ZodField(z.record(z.string(), z.unknown()), { description: "Session-level facts used to render the shared overview page." })
+  session_facts!: Record<string, unknown>;
 }

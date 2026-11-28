@@ -9,6 +9,9 @@ import { paths, orchHome } from "../state/home.ts";
 import { currentRunResolve } from "../state/current-run.ts";
 import { out } from "../io.ts";
 import { errLine } from "./node.ts";
+import { nodeUsage } from "../../../../src/shared/run-usage.ts";
+import { buildSessionOverview } from "../../../../src/shared/overview/builder.ts";
+import { renderToHtml } from "../../../../src/shared/overview/render.ts";
 
 export const RUN_DESCRIBE_USAGE = 'dispatch.ts run describe <run-id> "<description>"';
 export const RUN_OVERVIEW_USAGE = "dispatch.ts run overview <run-id> [--json]";
@@ -43,6 +46,7 @@ export interface RunOverview {
   skills: OverviewCount[];
   nodes: OverviewNode[];
   handoffs: OverviewHandoff[];
+  session_facts: import("../../../../src/shared/overview/types.ts").OverviewFactsInput;
 }
 
 async function resolveId(home: string, arg: string): Promise<string | null> {
@@ -247,6 +251,43 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
     for (const u of row.urls) pulls.push({ repo, url: u });
   }
 
+  const usageByRepo = new Map<string, { usd: number | null; tokens: number | null; models: Array<{ name: string; usd: number | null; tokens: number | null }> }>();
+  for (const node of nodes) {
+    const repo = String(node.repo ?? "");
+    if (!repo) continue;
+    const read = nodeUsage(node);
+    const modelName = node.actual_model ?? node.main_model ?? node.model_id ?? node.model ?? "unknown";
+    const value = usageByRepo.get(repo) ?? { usd: 0, tokens: 0, models: [] };
+    value.usd = (value.usd ?? 0) + (read.usd ?? 0);
+    value.tokens = (value.tokens ?? 0) + (read.tokens ?? 0);
+    value.models.push({ name: String(modelName), usd: read.usd, tokens: read.tokens });
+    usageByRepo.set(repo, value);
+  }
+  const session_facts = {
+    schemaVersion: 1 as const,
+    id,
+    title: String(run.title ?? ""),
+    description: run.description ? String(run.description) : null,
+    status: String(run.status ?? ""),
+    startedAt: run.started ?? null,
+    finishedAt: run.finished ?? null,
+    generatedAt: new Date().toISOString(),
+    usage: {
+      usd: [...usageByRepo.values()].reduce((sum, value) => sum + (value.usd ?? 0), 0),
+      tokens: [...usageByRepo.values()].reduce((sum, value) => sum + (value.tokens ?? 0), 0),
+      models: [...usageByRepo.values()].flatMap((value) => value.models),
+    },
+    repos: repoRows.map((repo) => ({
+      name: repo.repo,
+      path: repo.repo,
+      usage: usageByRepo.get(repo.repo),
+      commits: commits.filter((commit) => commit.repo === repo.repo),
+      pullRequests: pulls.filter((pull) => pull.repo === repo.repo).map((pull) => ({ url: pull.url })),
+    })),
+    skills: skills.map((name) => ({ name, loads: 1 })),
+    stalled: nodes.filter((node) => node.stalled).map((node) => ({ label: "Session work", reason: String(node.stalled_reason ?? "No activity reported."), since: node.owner_idle_since ?? node.last_activity ?? null })),
+    waiting: nodes.filter((node) => node.status === "waiting" || node.needs_user || node.hold).map((node) => ({ label: "Session work", reason: String(node.needs_user ?? node.hold ?? "Dependency not ready.") })),
+  } satisfies import("../../../../src/shared/overview/types.ts").OverviewFactsInput;
   return {
     run_id: id,
     title: String(run.title ?? ""),
@@ -265,38 +306,13 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
     skills: countBy(skills),
     nodes: nodeRows,
     handoffs,
+    session_facts,
   };
-}
-
-const esc = (s: unknown) =>
-  String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-function table(head: string[], rows: string[][]): string {
-  if (rows.length === 0) return "<p class=\"muted\">none</p>";
-  return `<table><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>${rows
-    .map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`)
-    .join("")}</table>`;
 }
 
 /** The overview as one self-contained HTML page. */
 export function renderOverviewHtml(o: RunOverview): string {
-  const description = o.description ? `<p>${esc(o.description)}</p>` : "<p class=\"muted\">no description</p>";
-  const prRows = o.pull_requests.map((p) => [esc(p.repo), `<a href="${esc(p.url)}">${esc(p.url)}</a>`]);
-  for (const repo of o.pull_requests_unavailable) prRows.push([esc(repo), "<span class=\"muted\">gh unavailable: pull requests not checked</span>"]);
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(o.title)}</title>
-<style>body{font-family:-apple-system,system-ui,sans-serif;margin:24px;color:#1a1a1a}h1{font-size:20px}h2{font-size:15px;margin-top:24px}table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px solid #ddd;padding:4px 8px;text-align:left;vertical-align:top}th{background:#f4f4f4}.muted{color:#888}code{font-size:12px}</style></head><body>
-<h1>${esc(o.title)} <span class="muted">${esc(o.run_id)}</span></h1>
-${description}
-<p>status: <b>${esc(o.status)}</b> · started ${esc(o.started ?? "")} · finished ${esc(o.finished ?? "-")} · nodes ${o.node_count}</p>
-<h2>Repos</h2>${table(["repo", "nodes", "commits"], o.repos.map((r) => [esc(r.repo), esc(r.nodes.join(", ")), String(r.commits)]))}
-<h2>Commits (first ${COMMIT_CAP} per repo)</h2>${table(["repo", "commit"], o.commits.map((c) => [esc(c.repo), esc(`${c.sha} ${c.subject}`.trim())]))}
-<h2>Pull requests (per commit, GitHub repos)</h2>${table(["repo", "pull request"], prRows)}
-<h2>Models</h2>${table(["model", "nodes"], o.models.map((m) => [esc(m.name), String(m.nodes)]))}
-<h2>Skills</h2>${table(["skill", "nodes"], o.skills.map((s) => [esc(s.name), String(s.nodes)]))}
-<h2>Nodes</h2>${table(["node", "label", "status", "profile", "model", "repo", "skills"], o.nodes.map((n) => [esc(n.id), esc(n.label), esc(n.status), esc(n.profile), esc(n.model), esc(n.repo), esc(n.skills.join(", "))]))}
-<h2>Handoff evidence</h2>${table(["node", "status", "handoff.md", "file"], o.handoffs.map((h) => [esc(h.id), esc(h.status), h.state === "yes" ? `yes (${h.bytes} bytes)` : h.state, `<code>${esc(h.file)}</code>`]))}
-</body></html>
-`;
+  return renderToHtml(buildSessionOverview(o.session_facts));
 }
 
 export async function runOverview(args: string[]): Promise<number> {

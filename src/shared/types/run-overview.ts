@@ -24,4 +24,5 @@ export interface RunOverview {
   skills: OverviewCount[];
   nodes: OverviewNode[];
   handoffs: OverviewHandoff[];
+  session_facts: import("../overview/types").OverviewFactsInput;
 }

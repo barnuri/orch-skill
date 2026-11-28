@@ -28,7 +28,7 @@ test("pullsForCommit returns the PR URLs gh reports, and null when gh fails", as
   }
 });
 
-test("run overview lists handoff evidence per node: present with size, or missing", () => {
+test("run overview excludes node evidence from the shared HTML", () => {
   const home = seedHome();
   const o = orch(home, {});
   const R = o("run", "start", "handoff run").out.trim();
@@ -38,10 +38,10 @@ test("run overview lists handoff evidence per node: present with size, or missin
   writeFileSync(join(home, "runs", R, "out", "a", "handoff.md"), "# done\n");
   expect(o("run", "overview", R).rc).toBe(0);
   const html = readFileSync(join(home, "runs", R, "overview.html"), "utf8");
-  expect(html).toContain("<h2>Pull requests (per commit, GitHub repos)</h2>");
-  expect(html).toContain("<h2>Handoff evidence</h2>");
-  expect(html).toContain("yes (7 bytes)");
-  expect(html).toContain("missing");
+  expect(html).toContain("<h2>Repositories</h2>");
+  expect(html).not.toContain("Node A");
+  expect(html).not.toContain("Node B");
+  expect(html).not.toContain("Handoff evidence");
 });
 
 test("skillsInLog finds skill names read from SKILL.md paths", () => {
@@ -58,7 +58,7 @@ test("run start --description stores it and run overview renders it", () => {
   expect(o("run", "overview", R).rc).toBe(0);
   const html = readFileSync(join(home, "runs", R, "overview.html"), "utf8");
   expect(html).toContain("Ships the watchdog");
-  expect(html).toContain("<h2>Models</h2>");
+  expect(html).toContain("<h2>Model usage</h2>");
 });
 
 test("run describe sets the description after start", () => {
