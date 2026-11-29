@@ -14,6 +14,7 @@ export interface RunOverview {
   started: string | null;
   finished: string | null;
   generated_at: string;
+  build: { sha: string; deployedAt: string | null } | null;
   node_count: number;
   repos: OverviewRepo[];
   commits: OverviewCommit[];

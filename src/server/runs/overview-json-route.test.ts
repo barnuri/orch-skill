@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { RunOverview } from "../../shared/types/run-overview";
@@ -7,7 +9,7 @@ import { dispatchPath } from "../dispatch-path";
 import { startTestServer } from "../test-support/test-server";
 import type { TestServerHandle } from "../types/test-server-handle";
 import type { ServerContext } from "../types/server-context";
-import { readRunOverviewHandler } from "./overview-route";
+import { readRunOverviewHandler, readRunOverviewHtmlHandler } from "./overview-route";
 
 function dispatch(home: string, args: string[]): string {
   const r = spawnSync(process.execPath, [dispatchPath(), ...args], {
@@ -47,6 +49,28 @@ describe("GET /api/runs/{id}/overview", () => {
       t.stop();
     }
   }, 30_000);
+
+  test("regenerates overview HTML when its build sha differs from the deployed sha", async () => {
+    const home = mkdtempSync(join(tmpdir(), "ov-html-"));
+    const runs = join(home, "runs");
+    const runDir = join(runs, "r1");
+    mkdirSync(runDir, { recursive: true });
+    mkdirSync(join(home, "deploy"), { recursive: true });
+    writeFileSync(join(runDir, "state.json"), JSON.stringify({ run_id: "r1", title: "t", status: "running", nodes: [] }));
+    writeFileSync(join(runDir, "overview.html"), "<footer>orch aaaaaaa · deployed old · generated old</footer>");
+    writeFileSync(join(home, "deploy", "current.json"), JSON.stringify({ sha: "bbbbbbb0000000000000000000000000000000000", ref: "master", deployed_at: "2026-11-29T00:00:00Z", tests: "passed" }));
+    let calls = 0;
+    const spawn = async () => {
+      calls += 1;
+      writeFileSync(join(runDir, "overview.html"), "<footer>orch bbbbbbb · deployed 2026-11-29 · generated 2026-11-29</footer>");
+      return { code: 0, stdout: "" };
+    };
+    const ctx = { paths: { home, runs } } as unknown as ServerContext;
+    const response = await readRunOverviewHtmlHandler(ctx, spawn)(new Request("http://x"), { id: "r1" });
+    expect(response.status).toBe(200);
+    expect(calls).toBe(1);
+    expect(await response.text()).toContain("orch bbbbbbb");
+  });
 
   test("404 for an unknown run and 401 without a token", async () => {
     const t = startTestServer();

@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import type { RunOverview } from "../../shared/types/run-overview";
@@ -6,11 +6,13 @@ import type { RouteHandler } from "../http/route";
 import { jsonResponse, notFound } from "../http/responses";
 import { dispatchPath } from "../dispatch-path";
 import { buildRunOverview } from "../../../skills/orch/core/commands/overview.ts";
+import { readHeadSha } from "../build/build-service";
+import { readCurrent } from "../build/deploy-status";
 import { readRun } from "./runs-reader";
 import type { ServerContext } from "../types/server-context";
 
 /** Longest the dashboard waits for GitHub pull request lookups on one build; slower lookups finish in the background and show on the next refresh. */
-export const OVERVIEW_PULLS_WAIT_MS: number = 150;
+export const OVERVIEW_PULLS_WAIT_MS: number = 5_000;
 export const OVERVIEW_TIMEOUT_MS: number = 60_000;
 
 export interface OverviewSpawnResult {
@@ -81,8 +83,8 @@ async function cachedOverview(ctx: ServerContext, id: string, spawn: OverviewSpa
   const key = `${ctx.paths.home}:${id}`;
   const hit = overviewCache.get(key);
   if (hit !== undefined) {
-    if (hit.value !== null && (hit.pending !== null || Date.now() - hit.at < OVERVIEW_CACHE_MS)) return hit.value;
-    if (hit.pending !== null) return hit.pending;
+    if (hit.pending !== null) return hit.value?.pull_requests_pending ? hit.pending : hit.value ?? hit.pending;
+    if (hit.value !== null && !hit.value.pull_requests_pending && Date.now() - hit.at < OVERVIEW_CACHE_MS) return hit.value;
   }
   const entry: OverviewCacheEntry = { at: 0, value: hit?.value ?? null, pending: null };
   const build = (async () => {
@@ -95,6 +97,9 @@ async function cachedOverview(ctx: ServerContext, id: string, spawn: OverviewSpa
   })().then((built) => {
     entry.at = Date.now();
     entry.value = built ?? entry.value;
+    if (built?.pull_requests_pending) {
+      overviewCache.delete(key);
+    }
     return built;
   }).finally(() => {
     entry.pending = null;
@@ -128,6 +133,18 @@ function mtimeOf(file: string): number {
   }
 }
 
+function currentBuildSha(home: string, root: string): string | null {
+  return readCurrent(home)?.sha ?? readHeadSha(root);
+}
+
+function renderedBuildSha(file: string): string | null {
+  try {
+    return readFileSync(file, "utf8").match(/<footer>orch ([0-9a-f]{7,12}) ·/)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** `GET /api/runs/{id}/overview.html`: the page `<run>/overview.html`. Regenerated when it is missing or older than the run state; otherwise served as is. 404 for an unknown run. */
 export function readRunOverviewHtmlHandler(ctx: ServerContext, spawn: OverviewSpawner = inProcessOverview): RouteHandler {
   return async (_req: Request, params: Readonly<Record<string, string>>): Promise<Response> => {
@@ -137,7 +154,8 @@ export function readRunOverviewHtmlHandler(ctx: ServerContext, spawn: OverviewSp
     }
     const runDir = join(ctx.paths.runs, id);
     const file = join(runDir, "overview.html");
-    if (mtimeOf(file) < mtimeOf(join(runDir, "state.json"))) {
+    const sha = currentBuildSha(ctx.paths.home, process.cwd());
+    if (mtimeOf(file) < mtimeOf(join(runDir, "state.json")) || (sha !== null && renderedBuildSha(file) !== sha.slice(0, 7))) {
       const result = await spawn(ctx.paths.home, [id]);
       if (result.code !== 0) {
         return jsonResponse(502, { error: "run overview: dispatch.ts could not write the overview" });

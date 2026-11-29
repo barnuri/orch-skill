@@ -1,4 +1,6 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { installDom } from "../test/dom";
 import type { RunOverview } from "../../shared/types/run-overview";
@@ -19,6 +21,7 @@ const overview: RunOverview = {
   started: null,
   finished: null,
   generated_at: "2026-11-23T11:00:01Z",
+  build: { sha: "abcdef123456", deployedAt: "2026-11-23T10:00:00Z" },
   node_count: 2,
   repos: [],
   commits: [],
@@ -45,6 +48,7 @@ const overview: RunOverview = {
     description: "Repository delivery and reported usage.",
     status: "done",
     generatedAt: "2026-11-23T11:00:01Z",
+    build: { sha: "abcdef123456", deployedAt: "2026-11-23T10:00:00Z" },
     usage: { usd: 12.5, tokens: 3200, models: [{ name: "claude-x", usd: 12.5, tokens: 3200 }] },
     repos: [
       {
@@ -64,6 +68,13 @@ const overview: RunOverview = {
 };
 
 describe("OverviewSections", () => {
+  test("keeps the embedded overview title below 32px", () => {
+    const css = readFileSync(join(import.meta.dir, "runs.css"), "utf8");
+    const rule = css.match(/\.session-overview-header h1\s*\{([^}]+)\}/)?.[1] ?? "";
+    const max = rule.match(/clamp\([^,]+,\s*[^,]+,\s*(\d+)px\)/)?.[1];
+    expect(Number(max)).toBeLessThan(32);
+  });
+
   test("renders the shared session sections without node details", () => {
     const html = renderToStaticMarkup(<OverviewSections overview={overview} />);
     for (const heading of ["Repos", "Skills", "Stalled", "Model usage", "Timeline", "Q&amp;A"]) {
@@ -82,6 +93,7 @@ describe("OverviewSections", () => {
     expect(html).toContain("claude-x");
     expect(html).toContain("code-gen");
     expect(html).toContain("1 distinct skills · 2 total uses");
+    expect(html).toContain("orch abcdef1 · deployed 2026-11-23 10:00:00 UTC · generated 2026-11-23 11:00:01 UTC");
     expect(html).toContain("Needs review");
     expect(html).toContain("Ship it?");
     expect(html).not.toContain("secret-node");

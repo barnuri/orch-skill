@@ -3,7 +3,7 @@
 // nodes and handoff evidence used by every node. Without --json it writes <run>/overview.html; with --json it
 // prints the same data as JSON (the dashboard reads this) and writes nothing.
 import { readFile, stat, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { loadRun, saveRun } from "../state/store.ts";
 import { paths, orchHome } from "../state/home.ts";
 import { currentRunResolve } from "../state/current-run.ts";
@@ -12,6 +12,8 @@ import { errLine } from "./node.ts";
 import { nodeUsage } from "../../../../src/shared/run-usage.ts";
 import { buildSessionOverview } from "../../../../src/shared/overview/builder.ts";
 import { renderToHtml } from "../../../../src/shared/overview/render.ts";
+import { readHeadSha } from "../../../../src/server/build/build-service.ts";
+import { readCurrent } from "../../../../src/server/build/deploy-status.ts";
 
 export const RUN_DESCRIBE_USAGE = 'dispatch.ts run describe <run-id> "<description>"';
 export const RUN_OVERVIEW_USAGE = "dispatch.ts run overview <run-id> [--json]";
@@ -33,6 +35,7 @@ export interface RunOverview {
   started: string | null;
   finished: string | null;
   generated_at: string;
+  build: { sha: string; deployedAt: string | null } | null;
   node_count: number;
   repos: OverviewRepo[];
   /** The first COMMIT_CAP commits of each repo, newest first. */
@@ -219,6 +222,14 @@ function countBy(items: string[]): OverviewCount[] {
   return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, nodes]) => ({ name, nodes }));
 }
 
+function overviewBuild(home: string): { sha: string; deployedAt: string | null } | null {
+  const deployed = readCurrent(home);
+  if (deployed) return { sha: deployed.sha, deployedAt: deployed.deployed_at };
+  const root = dirname(dirname(dirname(dirname(import.meta.dir))));
+  const sha = readHeadSha(root);
+  return sha ? { sha, deployedAt: null } : null;
+}
+
 /** Builds the overview of one run from its state, job files, out dirs and git. `null` when the run does not exist. */
 export interface BuildOverviewOptions {
   /** Longest wait for the `gh` pull request lookups. Past it the overview is returned with `pull_requests_pending`; the lookups finish in the background. Default: wait for all. */
@@ -320,6 +331,8 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
     value.models.push({ name: String(modelName), usd: read.usd, tokens: read.tokens });
     usageByRepo.set(representativePath, value);
   }
+  const generatedAt = new Date().toISOString();
+  const build = overviewBuild(home);
   const session_facts = {
     schemaVersion: 1 as const,
     id,
@@ -328,7 +341,8 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
     status: String(run.status ?? ""),
     startedAt: run.started ?? null,
     finishedAt: run.finished ?? null,
-    generatedAt: new Date().toISOString(),
+    generatedAt,
+    build,
     usage: {
       usd: [...usageByRepo.values()].reduce((sum, value) => sum + (value.usd ?? 0), 0),
       tokens: [...usageByRepo.values()].reduce((sum, value) => sum + (value.tokens ?? 0), 0),
@@ -352,7 +366,8 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
     status: String(run.status ?? ""),
     started: run.started ?? null,
     finished: run.finished ?? null,
-    generated_at: new Date().toISOString(),
+    generated_at: generatedAt,
+    build,
     node_count: nodes.length,
     repos: repoRows,
     commits,

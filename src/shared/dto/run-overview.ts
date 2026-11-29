@@ -24,6 +24,9 @@ export class RunOverviewDto extends ZodDto {
   @ZodField(z.string(), { description: "When the overview was built, ISO 8601 UTC." })
   generated_at!: string;
 
+  @ZodField(z.object({ sha: z.string(), deployedAt: z.string().nullable() }).nullable(), { description: "Build version shown in the overview, null when unavailable." })
+  build!: { sha: string; deployedAt: string | null } | null;
+
   @ZodField(z.number().int(), { description: "Number of nodes in the run." })
   node_count!: number;
 

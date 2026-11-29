@@ -60,6 +60,7 @@ export interface OverviewFactsInput {
   startedAt?: string | null;
   finishedAt?: string | null;
   generatedAt?: string | null;
+  build?: { sha: string; deployedAt?: string | null } | null;
   usage?: OverviewUsageInput;
   repos?: OverviewRepoInput[];
   skills?: Array<{ name: string; loads?: number }>;
@@ -127,6 +128,7 @@ export interface SessionOverviewModel {
   startedAt: string | null;
   finishedAt: string | null;
   generatedAt: string;
+  build: { sha: string; deployedAt: string | null } | null;
   totals: {
     repos: number;
     commits: number;

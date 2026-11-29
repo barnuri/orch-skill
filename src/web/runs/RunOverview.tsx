@@ -331,8 +331,15 @@ export function OverviewSections({ overview }: { overview: RunOverview }) {
         )}
       </section>
       <footer className="session-footer">
-        Generated {date(model.generatedAt)} · Started {date(model.startedAt)} · Finished {date(model.finishedAt)} ·
-        Costs are reported harness values, not estimates.
+        {model.build ? (
+          <>
+            orch {model.build.sha.slice(0, 7)} · deployed {date(model.build.deployedAt)} · generated {date(model.generatedAt)}
+          </>
+        ) : (
+          <>Generated {date(model.generatedAt)}</>
+        )}
+        <br />
+        Started {date(model.startedAt)} · Finished {date(model.finishedAt)} · Costs are reported harness values, not estimates.
       </footer>
     </div>
   );

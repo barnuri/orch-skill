@@ -243,6 +243,7 @@ export function buildSessionOverview(facts: OverviewFactsInput): SessionOverview
     startedAt: facts.startedAt ?? null,
     finishedAt: facts.finishedAt ?? null,
     generatedAt: facts.generatedAt ?? new Date().toISOString(),
+    build: facts.build?.sha ? { sha: facts.build.sha, deployedAt: facts.build.deployedAt ?? null } : null,
     totals: {
       repos: repos.length,
       commits: repos.reduce((total, repo) => total + repo.commits.length, 0),
