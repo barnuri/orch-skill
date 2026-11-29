@@ -48,7 +48,21 @@ function buildUsage(usage: OverviewFactsInput["usage"] = {}): OverviewUsage {
   };
 }
 
+/** The `https://github.com/<org>/<repo>` base of the first GitHub PR or commit URL, when the repo has no remote. */
+function githubBase(repo: OverviewRepoInput): string | null {
+  const urls = [...(repo.pullRequests ?? []).map((pull) => pull.url), ...(repo.directCommits ?? []).map((commit) => commit.url)];
+  for (const url of urls) {
+    const match = /^(https:\/\/github\.com\/[^/\s]+\/[^/\s]+)\/(?:pull|commit)\//.exec(url ?? "");
+    if (match?.[1]) return match[1];
+  }
+  return null;
+}
+
 function displayName(repo: OverviewRepoInput): string {
+  if (!repo.remote) {
+    const base = githubBase(repo);
+    if (base) return base.split("/").slice(-2).join("/");
+  }
   const source = repo.remote ?? repo.name;
   const parts = source.split("/").filter(Boolean);
   if (repo.remote && parts.length >= 3 && (parts[0]?.includes(".") ?? false)) return parts.slice(1).join("/");
@@ -210,7 +224,7 @@ export function buildSessionOverview(facts: OverviewFactsInput): SessionOverview
       ...repo,
       displayName: displayName(repo),
       remote: repo.remote ?? null,
-      url: repo.url ?? null,
+      url: repo.url ?? (repo.remote ? null : githubBase(repo)),
       path: repo.path ?? null,
       defaultBranch: repo.defaultBranch ?? null,
       usage: buildUsage(repo.usage),
