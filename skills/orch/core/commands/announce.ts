@@ -6,6 +6,7 @@ import { homedir, tmpdir } from "node:os";
 import { orchHome } from "../state/home.ts";
 import { pidAlive, psCommand, sleep, spawnOrch } from "../state/proc.ts";
 import { loadRunProjection } from "../runs/projection.ts";
+import { nodeProgress } from "../../../../src/shared/node-progress.ts";
 import { formatTitle } from "../emoji.ts";
 
 const LOG_CAP = 102400;
@@ -36,7 +37,7 @@ interface RunSummary {
   readonly id: string;
   readonly running: number;
   readonly gates: number;
-  readonly done: number;
+  readonly undone: number;
   readonly total: number;
   readonly needsUser: boolean;
 }
@@ -56,7 +57,7 @@ export function hasOpenAsk(home: string, id: string): boolean {
 }
 
 export async function scan(home: string, runId: string, sid = "", pane = "") {
-  let running = 0, gates = 0, done = 0, total = 0, loops = 0, watches = 0;
+  let running = 0, gates = 0, undone = 0, total = 0, loops = 0, watches = 0;
   const runs: RunSummary[] = [];
   const each = (kind: string) => {
     const root = join(home, kind);
@@ -82,17 +83,17 @@ export async function scan(home: string, runId: string, sid = "", pane = "") {
     const runRunning = c.running ?? 0;
     // A gate that is ready (every other node terminal) is work too: the run waits on it, so it is not idle.
     const runGates = p.nodes.filter((n) => n.state === "ready" && raw.some((r) => r.id === n.id && r.after_all === true)).length;
-    const runDone = (c.done ?? 0) + (c.covered ?? 0) + (c.skipped ?? 0);
-    const runTotal = c.total ?? 0;
+    const runProgress = nodeProgress(raw);
+    const runTotal = runProgress.total;
     running += runRunning;
     gates += runGates;
-    done += runDone;
+    undone += runProgress.undone;
     total += runTotal;
     runs.push({
       id,
       running: runRunning,
       gates: runGates,
-      done: runDone,
+      undone: runProgress.undone,
       total: runTotal,
       needsUser: p.nodes.some((n) => n.needs_user !== null) || hasOpenAsk(home, id) || String(s.needs_user ?? "") !== "",
     });
@@ -101,7 +102,7 @@ export async function scan(home: string, runId: string, sid = "", pane = "") {
   const own = (s: any): boolean => mine.has(String(s.run_id ?? s.run ?? "")) && running + gates > 0;
   for (const [, s] of each("loops")) if (s.status === "running" && (pidAlive(s.pid) || s.demo === true) && own(s)) loops++;
   for (const [, s] of each("watches")) if (s.status === "running" && pidAlive(s.pid) && own(s)) watches++;
-  return { running, gates, done, total, loops, watches, runs };
+  return { running, gates, undone, total, loops, watches, runs };
 }
 
 function writeAtomic(path: string, body: string): void {
@@ -133,7 +134,7 @@ async function announceOnce(o: Opts, env: NodeJS.ProcessEnv): Promise<number> {
   let sid = env.ANNOUNCE_SID || agentSessionId();
   if (!sid || sid === "unknown") sid = `pid-${process.ppid}`;
   const pane = env.HERDR_PANE_ID ?? "";
-  const { running, gates, done, total, loops, watches, runs } = await scan(home, o.runId, sid, pane);
+  const { running, gates, undone, total, loops, watches, runs } = await scan(home, o.runId, sid, pane);
   const busy = runs.filter((run) => run.running + run.gates > 0 || run.needsUser).length + loops + watches;
   let summary = "";
   let active = false;
@@ -142,7 +143,7 @@ async function announceOnce(o: Opts, env: NodeJS.ProcessEnv): Promise<number> {
     const parts = runs
       .filter((run) => run.running + run.gates > 0 || run.needsUser)
       .map((run) => {
-        let message = `${run.running} running, ${run.done}/${run.total} done`;
+        let message = `${run.running} running, ${run.undone}/${run.total}`;
         if (run.gates > 0) message += `, ${run.gates} gate ready`;
         return formatTitle({ status: run.needsUser ? "question" : "running", kind: "run", name: run.id, message });
       });
@@ -152,7 +153,7 @@ async function announceOnce(o: Opts, env: NodeJS.ProcessEnv): Promise<number> {
   }
   const harness = env.ANNOUNCE_HARNESS ?? agentHarness();
   const now = Math.floor(Date.now() / 1000);
-  const json = JSON.stringify({ active, updated_at: now, running, done, total, summary, pane, harness });
+  const json = JSON.stringify({ active, updated_at: now, running, undone, total, summary, pane, harness });
   const wf = JSON.stringify({ active, updated_at: now });
 
   let bin = "";

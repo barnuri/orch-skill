@@ -16,7 +16,7 @@ test("runs page renders the deterministic fixture run", async ({ page }) => {
   await page.goto("/", { waitUntil: "commit" });
   await expect(page.getByText(RUN_TITLE)).toBeVisible();
   await expect(page.getByText(RUN_ID)).toBeVisible();
-  await expect(page.locator('[title="1 of 3 nodes done"]').first()).toHaveText("1/3 done");
+  await expect(page.locator('[title="2 of 3 nodes undone"]').first()).toHaveText("2/3");
   expect(origins.every((o) => o === new URL(page.url()).origin), origins.join("\n")).toBe(true);
 });
 

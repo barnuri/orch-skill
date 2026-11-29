@@ -48,7 +48,7 @@ test("backfill, --at, stale, status, wait", async () => {
   o("node", "ping", R, "s", "--note", "alive");
   expect(o("run", "sync", R, "--no-retry").out).not.toMatch(/^stale:/m);
   const st = o("run", "status", R).out;
-  expect(st).toMatch(/visibility demo \[running\] 2\/4 done/);
+  expect(st).toMatch(/visibility demo \[running\] 2\/4/);
   expect(st).toMatch(/running s:/);
   expect(st).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/#\/run\//m);
   expect(o("run", "status", R, "--json").out).toMatch(/"done": ?2/);

@@ -131,7 +131,7 @@ function renderMeta(run: RunState): HTMLElement {
     }
     meta.appendChild(updated);
   }
-  meta.appendChild(runStat("nodes", `${totals.done}/${totals.total} done`, "run-stat-done"));
+  meta.appendChild(runStat("nodes", `${totals.undone}/${totals.total}`, "run-stat-done"));
   for (const status of STATUS_ORDER) {
     const count = counts.get(status) ?? 0;
     if (count > 0 && status !== "done") {

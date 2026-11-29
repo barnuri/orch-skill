@@ -30,8 +30,8 @@ test("announce: idle, counts, filters, no-ops", () => {
   seedState(t.O, "watches", "w1", "running", live.pid); seedState(t.O, "watches", "w2", "running", live.pid);
   t.ann("--quiet", "--ttl-sec", "45");
   const j = readText(join(t.O, "activity/sess1.json"));
-  expect(j).toMatch(/"running":2,"done":1,"total":4/);
-  expect(j).toContain("🔵 🏃 r1: 2 running, 1/4 done · 1 loop · 2 monitors");
+  expect(j).toMatch(/"running":2,"undone":3,"total":4/);
+  expect(j).toContain("🔵 🏃 r1: 2 running, 3/4 · 1 loop · 2 monitors");
   expect(JSON.parse(j).summary).not.toContain("loops");
   const c = t.callsText();
   expect(c).toMatch(/ttl-ms 45000/); expect(c).toMatch(/--agent opencode/); expect(c).toMatch(/--source user:orch/);

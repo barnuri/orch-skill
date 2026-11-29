@@ -164,7 +164,7 @@ test("session index, stall, umbrella, refresh, final, backfill, co-owners", asyn
   expect(nf(R, "st").status).toBe("running");
   expect(nf(R, "bz").stalled ?? null).toBeNull();
   o("node", "bind-owners", "--run", R);
-  expect([nf(R, "um").owner_kind, nf(R, "um").model, nf(R, "um").umbrella_status, nf(R, "mx").model]).toEqual(["umbrella", "prov/m1", "0/2 done", "mixed"]);
+  expect([nf(R, "um").owner_kind, nf(R, "um").model, nf(R, "um").umbrella_status, nf(R, "mx").model]).toEqual(["umbrella", "prov/m1", "2/2", "mixed"]);
   expect(stalls()).toBe(1);
 
   const later = now + 60000;

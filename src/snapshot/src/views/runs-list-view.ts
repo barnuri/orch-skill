@@ -10,6 +10,7 @@ import { skeletonRows } from "../components/skeleton";
 import { chip, el } from "../dom/el";
 import { fmtDur, rel, until } from "../dom/format";
 import { markLive } from "../dom/live-clock";
+import { nodeProgressFromCounts } from "../../../shared/node-progress";
 import { summaryUsageMetric } from "../graph/node-metrics";
 import { render } from "../render";
 import type { AppState } from "../state/app-state";
@@ -30,7 +31,7 @@ import { pageHead } from "./page-head";
 type Counts = Record<NodeStatus, number>;
 
 function totalOf(counts: Counts): number {
-  return STATUS_ORDER.reduce((sum, status) => sum + counts[status], 0);
+  return nodeProgressFromCounts(counts).total;
 }
 
 // Widths go through the CSSOM, not a `style` attribute: the shell's CSP has no 'unsafe-inline'.
@@ -48,7 +49,8 @@ function statusBar(counts: Counts, total: number): HTMLElement {
 }
 
 function countsText(counts: Counts, total: number): HTMLElement {
-  const text = el("div", { class: "counts" }, [el("b", { text: `${counts.done}/${total}` }), " done"]);
+  const progress = nodeProgressFromCounts(counts);
+  const text = el("div", { class: "counts" }, [el("b", { text: `${progress.undone}/${total}` }), " undone"]);
   if (counts.running > 0) {
     text.appendChild(document.createTextNode(`, ${counts.running} running`));
   }
@@ -61,6 +63,7 @@ function countsText(counts: Counts, total: number): HTMLElement {
 /** Duration, usage and nodes done, always all three: a missing one reads as a muted placeholder. */
 function runTotalsLine(run: RunSummary, total: number): HTMLElement {
   const usage = summaryUsageMetric(run);
+  const progress = nodeProgressFromCounts(run.counts);
   const live = run.finished === null;
   const duration = el("span", { class: "run-total", title: live ? `running since ${run.started}` : `${run.started} to ${run.finished}`, text: fmtDur(run.started, run.finished) });
   if (live) {
@@ -69,7 +72,7 @@ function runTotalsLine(run: RunSummary, total: number): HTMLElement {
   return el("div", { class: "run-totals mono" }, [
     duration,
     el("span", { class: usage.present ? "run-total" : "run-total missing", title: usage.title, text: usage.text }),
-    el("span", { class: "run-total", title: `${run.counts.done} of ${total} nodes done`, text: `${run.counts.done}/${total} done` }),
+    el("span", { class: "run-total", title: `${progress.undone} of ${total} nodes undone`, text: `${progress.undone}/${total}` }),
   ]);
 }
 

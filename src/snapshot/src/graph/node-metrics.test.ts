@@ -219,7 +219,7 @@ describe("usage totals", () => {
     expect(totals.duration.liveSince).toBeNull();
     expect(totals.usage.text).toBe("$1.00");
     expect(totals.usage.title).toContain("1 of 2");
-    expect([totals.done, totals.total]).toEqual([1, 2]);
+    expect([totals.finished, totals.undone, totals.total]).toEqual([1, 1, 2]);
   });
 
   test("a run with nothing reported shows the placeholder", () => {

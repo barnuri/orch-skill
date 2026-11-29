@@ -7,6 +7,7 @@ import { loadRun } from "../state/store.ts";
 import { paths, orchHome } from "../state/home.ts";
 import { activityRows, staleMinutes, staleNodes, isoToEpoch } from "../state/timing.ts";
 import { resultText } from "../runs/node.ts";
+import { nodeProgress } from "../../../../src/shared/node-progress.ts";
 import { ownerReportLines, ownersVerifyRun } from "./owners.ts";
 import { loadRunProjection, type RunProjection } from "../runs/projection.ts";
 
@@ -114,6 +115,7 @@ export async function runStatusText(home: string, args: string[]): Promise<{ cod
       };
     });
 
+  const progress = nodeProgress(run.nodes ?? []);
   const summary = {
     run_id: alt(run.run_id, null),
     title: alt(run.title, null),
@@ -121,8 +123,7 @@ export async function runStatusText(home: string, args: string[]): Promise<{ cod
     force_finish_reason: alt((run as any).force_finish_reason, null),
     covered_by: alt((run as any).covered_by, null),
     covered_nodes: alt((run as any).covered_nodes, null),
-    done: (run.nodes ?? []).filter((n: any) => n.status === "done").length,
-    total: (run.nodes ?? []).length,
+    ...progress,
     running,
     ready: (run.nodes ?? []).filter((n: any) => n.status === "waiting" && nodeReady(run, n)).map((n: any) => n.id),
     results: (run.nodes ?? []).filter((n: any) => n.result).map((n: any) => ({ id: n.id, verdict: n.result.verdict, summary: n.result.summary ?? "", follow_up: n.result.follow_up ?? "" })),
@@ -142,7 +143,7 @@ export async function runStatusText(home: string, args: string[]): Promise<{ cod
   const ageStr = (v: number | null) => age(v);
   const lines: string[] = [];
   if (fresh) lines.push(freshLine);
-  lines.push(`${String(summary.title)} [${String(summary.status)}] ${summary.done}/${summary.total} done`);
+  lines.push(`${String(summary.title)} [${String(summary.status)}] ${summary.undone}/${summary.total}`);
   if (summary.covered_by !== null) lines.push(`covered by ${String(summary.covered_by)}: ${(summary.covered_nodes ?? []).length} node(s) carried${(run as any).covered_note ? ` (${String((run as any).covered_note)})` : ""}`);
   if (summary.force_finish_reason !== null) lines.push(`forced finish: ${String(summary.force_finish_reason)}`);
   for (const r of running) {

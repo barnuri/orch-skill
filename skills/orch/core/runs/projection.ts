@@ -9,6 +9,7 @@
 // Bun-free and dependency-free (the server imports this file too).
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { nodeProgress } from "../../../../src/shared/node-progress.ts";
 import { loadRun } from "../state/store.ts";
 import { paths } from "../state/home.ts";
 import { loadLedger, REQ_OK } from "../commands/req.ts";
@@ -222,7 +223,7 @@ export function buildRunProjection(input: ProjectionInput): RunProjection {
   const ids = (pred: (n: ProjectionNode) => boolean): string[] => nodes.filter(pred).map((n) => n.id);
   const nodeCounts: Record<string, number> = {};
   for (const n of nodes) nodeCounts[n.state] = (nodeCounts[n.state] ?? 0) + 1;
-  nodeCounts.total = nodes.length;
+  Object.assign(nodeCounts, nodeProgress(nodes));
   const reqCounts = { total: requirements.length, blocked: requirements.filter((r) => r.blocked).length } as Record<RequirementBucket | "total" | "blocked", number>;
   for (const b of BUCKETS) reqCounts[b] = requirements.filter((r) => r.bucket === b).length;
 

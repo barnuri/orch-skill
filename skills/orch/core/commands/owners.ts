@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync,
 import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
+import { nodeProgress } from "../../../../src/shared/node-progress.ts";
 import { runLimited } from "../state/proc.ts";
 import { orchHome, paths } from "../state/home.ts";
 import { epochOf, nowIso } from "../state/clock.ts";
@@ -478,7 +479,8 @@ async function umbrellaRun(home: string, runId: string): Promise<string[]> {
     const kn = run.nodes.filter((x) => kids.includes(x.id));
     const models = [...new Set(kn.map((x) => x.model || x.report?.model || "").filter((m) => m !== ""))];
     const model = models.length === 1 ? models[0] : models.length > 1 ? "mixed" : "";
-    const sum = `${kn.filter((x) => x.status === "done").length}/${kn.length} done`;
+    const progress = nodeProgress(kn);
+    const sum = `${progress.undone}/${progress.total}`;
     const same = JSON.stringify(n.umbrella) === JSON.stringify(kids);
     const modelDiff = model !== "" && (n.model ?? "") !== model && ((n.model ?? "") === "" || n.umbrella_model === true);
     if (same && n.umbrella_status === sum && n.owner_kind === "umbrella" && !modelDiff) continue;

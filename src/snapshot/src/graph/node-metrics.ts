@@ -1,5 +1,6 @@
 import { hasTiming, nodeTiming, pauseSpans } from "../../../shared/node-timing";
 import type { TimedRun } from "../../../shared/node-timing";
+import { nodeProgress } from "../../../shared/node-progress";
 import { nodeUsage, runUsage } from "../../../shared/run-usage";
 import type { RunNode } from "../../../shared/types/run-node";
 import type { RunState } from "../../../shared/types/run-state";
@@ -226,13 +227,14 @@ export function roleTierText(node: RunNode): string | null {
 export interface RunTotals {
   duration: DurationMetric;
   usage: Metric;
-  done: number;
+  finished: number;
+  undone: number;
   total: number;
 }
 
 export function runTotals(run: Pick<RunState, "started" | "finished" | "nodes"> & TimedRun, nowMs: number = Date.now()): RunTotals {
   const usage = runUsage(run.nodes);
-  const done = run.nodes.filter((node) => node.status === "done").length;
+  const progress = nodeProgress(run.nodes);
   const live = run.finished === null || run.finished === undefined;
   const from = Date.parse(run.started);
   const to = live ? nowMs : Date.parse(run.finished ?? "");
@@ -251,7 +253,7 @@ export function runTotals(run: Pick<RunState, "started" | "finished" | "nodes"> 
     liveSince: live && pausedMs === 0 ? run.started : null,
     title: `${live ? `running since ${run.started}` : `${run.started} to ${run.finished}`}${paused}`,
   };
-  return { duration, usage: usageTotalMetric(usage), done, total: run.nodes.length };
+  return { duration, usage: usageTotalMetric(usage), ...progress };
 }
 
 export function usageTotalMetric(usage: ReturnType<typeof runUsage>): Metric {

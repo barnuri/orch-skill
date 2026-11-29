@@ -1,5 +1,6 @@
 import "./runs.css";
 import { useState } from "react";
+import { nodeProgressFromCounts } from "../../shared/node-progress";
 import type { ActiveItem } from "../../shared/types/active-item";
 import type { NodeStatus } from "../../shared/types/node-status";
 import { RUN_STATUSES } from "../../shared/types/run-status";
@@ -33,8 +34,6 @@ import { useNow } from "./use-now";
 
 type Counts = Record<NodeStatus, number>;
 
-const totalOf = (counts: Counts): number => STATUS_ORDER.reduce((sum, status) => sum + counts[status], 0);
-
 function StatusBar({ counts, total }: { counts: Counts; total: number }) {
   return (
     <div className="bar" title={`${total} nodes`}>
@@ -50,6 +49,7 @@ function RunTotals({ run, total }: { run: RunSummary; total: number }) {
   const live = run.finished === null;
   useNow(live);
   const usage = summaryUsageMetric(run);
+  const progress = nodeProgressFromCounts(run.counts);
   return (
     <div className="run-totals mono">
       <span className="run-total" title={live ? `running since ${run.started}` : `${run.started} to ${run.finished}`}>
@@ -58,8 +58,8 @@ function RunTotals({ run, total }: { run: RunSummary; total: number }) {
       <span className={usage.present ? "run-total" : "run-total missing"} title={usage.title}>
         {usage.text}
       </span>
-      <span className="run-total" title={`${run.counts.done} of ${total} nodes done`}>
-        {`${run.counts.done}/${total} done`}
+      <span className="run-total" title={`${progress.undone} of ${total} nodes undone`}>
+        {`${progress.undone}/${total}`}
       </span>
     </div>
   );
@@ -96,7 +96,8 @@ function CoveredLink({ run, titles }: { run: RunSummary; titles?: ReadonlyMap<st
 }
 
 export function RunRow({ run, health = null, titles }: { run: RunSummary; health?: RunHealth | null; titles?: ReadonlyMap<string, string> }) {
-  const total = totalOf(run.counts);
+  const progress = nodeProgressFromCounts(run.counts);
+  const total = progress.total;
   const extra = run as RunSummary & { stale?: unknown; updated?: unknown };
   const staleCount = typeof extra.stale === "number" ? extra.stale : 0;
   const updated = typeof extra.updated === "string" && extra.updated !== "" ? extra.updated : null;
@@ -117,8 +118,8 @@ export function RunRow({ run, health = null, titles }: { run: RunSummary; health
       </div>
       <StatusBar counts={run.counts} total={total} />
       <div className="counts">
-        <b>{`${run.counts.done}/${total}`}</b>
-        {" done"}
+        <b>{`${progress.undone}/${total}`}</b>
+        {" undone"}
         {run.counts.running > 0 ? `, ${run.counts.running} running` : ""}
         {run.counts.error > 0 ? `, ${run.counts.error} failed` : ""}
       </div>

@@ -23,14 +23,14 @@ const nodes = [{ id: "a", status: "running" }, { id: "b", status: "done" }];
 
 test("a session that is not the coordinator or an owner sees nothing, even while a run is running", async () => {
   const home = homeWith({ nodes, coordinator: { session_id: "ses_other", pane_id: "w1:p1" } });
-  expect(await scan(home, "", "ses_me", "w9:p9")).toEqual({ running: 0, gates: 0, done: 0, total: 0, loops: 0, watches: 0, runs: [] });
+  expect(await scan(home, "", "ses_me", "w9:p9")).toEqual({ running: 0, gates: 0, undone: 0, total: 0, loops: 0, watches: 0, runs: [] });
 });
 
 test("the coordinator session, the coordinator pane and a node owner are attributed", async () => {
   const coordinator = { session_id: "ses_coord", pane_id: "w1:p1" };
   const home = homeWith({ nodes: [{ id: "a", status: "running", owner_id: "ses_owner" }, { id: "b", status: "done" }], coordinator });
   expect((await scan(home, "", "ses_coord", "")).running).toBe(1);
-  expect((await scan(home, "", "x", "w1:p1")).done).toBe(1);
+  expect((await scan(home, "", "x", "w1:p1")).undone).toBe(1);
   expect((await scan(home, "", "ses_owner", "")).total).toBe(2);
 });
 
@@ -54,10 +54,10 @@ test("status-line counts equal the run projection for covered, skipped, running 
   expect(projection).not.toBeNull();
   expect(r.running).toBe(projection!.counts.nodes.running);
   expect(r.total).toBe(projection!.counts.nodes.total);
-  expect(r.done).toBe((projection!.counts.nodes.done ?? 0) + (projection!.counts.nodes.covered ?? 0) + (projection!.counts.nodes.skipped ?? 0));
+  expect(r.undone).toBe(projection!.counts.nodes.undone);
   // a partial node is done (its requirement stays in_progress, which the status line does not show)
   expect(projection!.partials).toEqual(["R1"]);
-  expect(r.done).toBe(4);
+  expect(r.undone).toBe(3);
   expect(r.running).toBe(1);
   expect(r.total).toBe(7);
   expect(r.gates).toBe(0);
