@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { SessionOverviewModel } from "../../shared/overview";
-import { buildSessionOverview } from "../../shared/overview";
+import { buildSessionOverview, isOpenPull } from "../../shared/overview";
 import type { RunOverview } from "../../shared/types/run-overview";
 import { API_BASE } from "../lib/constants";
 import { useRunOverview } from "./queries";
@@ -43,6 +43,23 @@ const stateClass = (value: string): string =>
 
 function RepoLink({ repo, children }: { repo: SessionOverviewModel["repos"][number]; children?: React.ReactNode }) {
   return repo.url ? <a href={repo.url} target="_blank" rel="noopener" title={repo.path ?? undefined}>{children ?? repo.displayName}</a> : <span>{children ?? repo.displayName}</span>;
+}
+
+function PullRequestGroups({ pulls, repo }: { pulls: SessionOverviewModel["repos"][number]["pullRequests"]; repo?: SessionOverviewModel["repos"][number] }) {
+  const open = pulls.filter(isOpenPull);
+  const closed = pulls.filter((pull) => !isOpenPull(pull));
+  return (
+    <>
+      <div className="session-pull-group">
+        <h4>Open <span>({open.length})</span></h4>
+        {open.length === 0 ? <p className="session-empty">No open pull requests.</p> : open.map((pull) => <PullRequest key={pull.url} pull={pull} repo={repo} />)}
+      </div>
+      <div className="session-pull-group">
+        <h4>Merged and closed <span>({closed.length})</span></h4>
+        {closed.length === 0 ? <p className="session-empty">No merged or closed pull requests.</p> : closed.map((pull) => <PullRequest key={pull.url} pull={pull} repo={repo} />)}
+      </div>
+    </>
+  );
 }
 
 function PullRequest({ pull, repo }: { pull: SessionOverviewModel["repos"][number]["pullRequests"][number]; repo?: SessionOverviewModel["repos"][number] }) {
@@ -98,11 +115,7 @@ function RepoCard({ repo }: { repo: SessionOverviewModel["repos"][number] }) {
       </div>
       <div className="session-repo-section">
         <h3>Pull requests</h3>
-        {repo.pullRequests.length === 0 ? (
-          <p className="session-empty">No pull requests.</p>
-        ) : (
-          repo.pullRequests.map((pull) => <PullRequest key={pull.url} pull={pull} />)
-        )}
+        <PullRequestGroups pulls={repo.pullRequests} repo={repo} />
       </div>
     </article>
   );
@@ -136,7 +149,7 @@ export function OverviewSections({ overview }: { overview: RunOverview }) {
         {model.summary.pullRequests.length > 0 ? (
           <div className="session-summary-pulls">
             <h2>Pull requests</h2>
-            {model.summary.pullRequests.map((pull) => <PullRequest key={pull.url} pull={pull} repo={model.repos.find((repo) => repo.name === pull.repo) } />)}
+            <PullRequestGroups pulls={model.summary.pullRequests} />
           </div>
         ) : null}
         <div className="session-attention-block">

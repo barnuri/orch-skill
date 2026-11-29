@@ -59,6 +59,13 @@ test("buildRunOverview reads repos, commits, PRs, models, skills, nodes and hand
   mkdirSync(join(home, "runs", R, "out", "a"), { recursive: true });
   writeFileSync(join(home, "runs", R, "out", "a", "handoff.md"), "# done\n");
   await saveRun(home, R, run);
+  writeFileSync(join(home, "runs", R, "events.jsonl"), [
+    JSON.stringify({ at: "2026-11-28T10:00:00Z", kind: "status", node: "a", from: "ready", to: "running", note: "dispatched worker" }),
+    JSON.stringify({ at: "2026-11-28T10:01:00Z", kind: "requirement", node: "a", from: "open", to: "implemented", note: "R1 implemented" }),
+    JSON.stringify({ at: "2026-11-28T10:02:00Z", kind: "pull", node: "a", from: null, to: "created", note: "created PR #7" }),
+    "not-json",
+    JSON.stringify({ at: "2026-11-28T10:03:00Z", kind: "status", node: "a", from: "running", to: "done", note: "worker finished" }),
+  ].join("\n") + "\n");
 
   const fake = fakeBin({ gh: `echo '[{"html_url":"https://github.com/acme/orch/pull/7","number":7,"title":"GENAI-11088: Show PR titles","state":"open","head":{"ref":"feature/pr-titles"}}]'` });
   const oldPath = process.env.PATH;
@@ -87,6 +94,12 @@ test("buildRunOverview reads repos, commits, PRs, models, skills, nodes and hand
   expect(na).toMatchObject({ status: "done", model: "claude-x", repo, skills: ["code-gen", "dev-guidelines"] });
   expect(ov.handoffs.find((h) => h.id === "a")).toMatchObject({ state: "yes", bytes: 7 });
   expect(ov.handoffs.find((h) => h.id === "b")).toMatchObject({ state: "missing", bytes: 0 });
+  expect(ov.session_facts.timeline).toEqual([
+    expect.objectContaining({ at: "2026-11-28T10:00:00Z", title: "Node A dispatched", repo: "acme/orch" }),
+    expect.objectContaining({ kind: "requirement", title: "Node A: requirement status: open to implemented" }),
+    expect.objectContaining({ kind: "pull-request", title: "acme/orch: pull request created" }),
+    expect.objectContaining({ at: "2026-11-28T10:03:00Z", title: "Node A done" }),
+  ]);
 }, 60_000);
 
 test("buildRunOverview matches an open PR by worktree branch when commits have no PR link", async () => {

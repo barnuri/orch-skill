@@ -228,6 +228,73 @@ async function handoffOf(outDir: string): Promise<{ state: "yes" | "empty" | "mi
   }
 }
 
+const OVERVIEW_ACTIVITY_CAP = 200;
+const OVERVIEW_ACTIVITY_LINES = 2_000;
+
+function shortRepoLabel(repo: string, remote: string): string {
+  const slug = githubSlug(remote);
+  return slug || repo.split("/").filter(Boolean).pop() || repo;
+}
+
+function activityFromEvent(event: Record<string, unknown>, nodes: Map<string, Record<string, any>>, repos: Map<string, string>): import("../../../../src/shared/overview/types.ts").OverviewActivityInput | null {
+  const at = typeof event.at === "string" ? event.at : "";
+  const kind = typeof event.kind === "string" ? event.kind : "activity";
+  if (!at) return null;
+  const nodeId = typeof event.node === "string" ? event.node : "";
+  const node = nodeId ? nodes.get(nodeId) : undefined;
+  const nodeLabel = node ? String(node.label ?? node.id) : nodeId;
+  const from = typeof event.from === "string" ? event.from : "";
+  const to = typeof event.to === "string" ? event.to : "";
+  const note = typeof event.note === "string" ? event.note : typeof event.text === "string" ? event.text : "";
+  const repoPath = node && typeof node.repo === "string" ? node.repo : "";
+  const repo = repoPath ? repos.get(repoPath) ?? repoPath.split("/").filter(Boolean).pop() ?? repoPath : null;
+  if (kind === "dispatch" || (kind === "status" && to === "running")) {
+    return { kind: "node", at, title: `${nodeLabel || "Node"} dispatched`, detail: note || `${nodeLabel || "Node"} started.`, repo };
+  }
+  if (kind === "status" && ["done", "error", "failed"].includes(to)) {
+    return { kind: "node", at, title: `${nodeLabel || "Node"} ${to === "done" ? "done" : "failed"}`, detail: note || `Status changed from ${from || "unknown"} to ${to}.`, repo };
+  }
+  if (kind === "requirement" || /requirement/i.test(note)) {
+    const transition = from && to ? `: ${from} to ${to}` : " changed";
+    return { kind: "requirement", at, title: `${nodeLabel ? `${nodeLabel}: ` : ""}requirement status${transition}`, detail: note || null, repo };
+  }
+  if (/\bPR\b|pull request|merged/i.test(`${kind} ${note}`)) {
+    const action = /merged/i.test(`${kind} ${note}`) ? "merged" : "created";
+    return { kind: "pull-request", at, title: `${repo ? `${repo}: ` : ""}pull request ${action}`, detail: note || null, repo };
+  }
+  return null;
+}
+
+async function overviewTimeline(home: string, id: string, nodes: Array<Record<string, any>>, repos: Map<string, { path: string; remote: string | null }>, resolvedRepos: Map<string, string>): Promise<import("../../../../src/shared/overview/types.ts").OverviewActivityInput[]> {
+  const nodeById = new Map(nodes.map((node) => [String(node.id), { ...node, repo: resolvedRepos.get(String(node.id)) ?? node.repo }]));
+  const repoLabels = new Map([...repos.values()].map((repo) => [repo.path, shortRepoLabel(repo.path, repo.remote ?? "")]));
+  const lines = (await readFile(paths.runEvents(home, id), "utf8").catch(() => "")).split("\n").filter(Boolean);
+  const events: import("../../../../src/shared/overview/types.ts").OverviewActivityInput[] = [];
+  for (const line of lines.slice(-OVERVIEW_ACTIVITY_LINES)) {
+    try {
+      const activity = activityFromEvent(JSON.parse(line) as Record<string, unknown>, nodeById, repoLabels);
+      if (activity) events.push(activity);
+    } catch {
+      continue;
+    }
+  }
+  for (const node of nodes) {
+    const repoPath = resolvedRepos.get(String(node.id)) ?? (typeof node.repo === "string" ? node.repo : "");
+    const repo = repoPath ? repoLabels.get(repoPath) ?? repoPath.split("/").filter(Boolean).pop() ?? repoPath : null;
+    const label = String(node.label ?? node.id);
+    const dispatchedAt = node.dispatched_at ?? node.started;
+    if (typeof dispatchedAt === "string") events.push({ kind: "node", at: dispatchedAt, title: `${label} dispatched`, repo });
+    if (typeof node.finished_at === "string" || typeof node.finished === "string") {
+      const at = node.finished_at ?? node.finished;
+      events.push({ kind: "node", at, title: `${label} ${node.status === "error" || node.status === "failed" ? "failed" : "done"}`, repo });
+    }
+  }
+  return events
+    .sort((left, right) => left.at.localeCompare(right.at))
+    .filter((event, index, all) => all.findIndex((other) => other.at === event.at && other.title === event.title) === index)
+    .slice(-OVERVIEW_ACTIVITY_CAP);
+}
+
 function countBy(items: string[]): OverviewCount[] {
   const m = new Map<string, number>();
   for (const i of items) m.set(i, (m.get(i) ?? 0) + 1);
@@ -364,6 +431,8 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
   }
   const generatedAt = new Date().toISOString();
   const build = overviewBuild(home);
+  const resolvedNodeRepos = new Map(perNode.map((node) => [String(node.n.id), node.repo]));
+  const timeline = await overviewTimeline(home, id, nodes, repos, resolvedNodeRepos);
   const session_facts = {
     schemaVersion: 1 as const,
     id,
@@ -390,6 +459,7 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
     })),
     skills: countBy(skills).map(({ name, nodes: loads }) => ({ name, loads })),
     stalled: nodes.filter((node) => node.stalled).map((node) => ({ label: "Session work", reason: String(node.stalled_reason ?? "No activity reported."), since: node.owner_idle_since ?? node.last_activity ?? null })),
+    timeline,
     waiting: nodes.filter((node) => node.status === "waiting" || node.needs_user || node.hold).map((node) => ({ label: "Session work", reason: String(node.needs_user ?? node.hold ?? "Dependency not ready.") })),
   } satisfies import("../../../../src/shared/overview/types.ts").OverviewFactsInput;
   return {

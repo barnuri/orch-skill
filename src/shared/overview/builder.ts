@@ -71,12 +71,12 @@ function isMerged(pull: OverviewRepo["pullRequests"][number]): boolean {
   return /merged/i.test(pull.state ?? "");
 }
 
-function isFailing(pull: OverviewRepo["pullRequests"][number]): boolean {
-  return /fail|error|cancel/i.test([pull.ci, pull.deploy].filter(Boolean).join(" "));
+export function isOpenPull(pull: OverviewRepo["pullRequests"][number] | OverviewSummary["pullRequests"][number]): boolean {
+  return !isMerged(pull) && !/closed/i.test(pull.state ?? "");
 }
 
-function isOpenPull(pull: OverviewRepo["pullRequests"][number]): boolean {
-  return !isMerged(pull) && !/closed/i.test(pull.state ?? "");
+function isFailing(pull: OverviewRepo["pullRequests"][number]): boolean {
+  return /fail|error|cancel/i.test([pull.ci, pull.deploy].filter(Boolean).join(" "));
 }
 
 function pullLabel(pull: OverviewRepo["pullRequests"][number], repo: OverviewRepo): string {

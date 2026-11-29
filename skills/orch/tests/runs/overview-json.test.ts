@@ -49,6 +49,12 @@ test("renderOverviewHtml renders session sections without node data", () => {
   expect(html).toContain("orch abcdef1 · deployed 2026-11-23 10:00:00 UTC · generated 2026-11-23 11:00:01 UTC");
   expect(html).not.toContain("Node A");
   expect(html).not.toContain("Handoff evidence");
+  const head = html.slice(html.indexOf("<head>"), html.indexOf("</head>"));
+  expect(head).toContain('type="image/svg+xml"');
+  expect(head).toContain('href="data:image/svg+xml,');
+  expect(head).toContain('media="(prefers-color-scheme: light)"');
+  expect(head).toContain('media="(prefers-color-scheme: dark)"');
+  expect(head).not.toContain('href="data:,"');
 });
 
 test("renderOverviewHtml escapes text from the run", () => {

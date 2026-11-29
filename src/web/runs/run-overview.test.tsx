@@ -52,8 +52,10 @@ const overview: RunOverview = {
     usage: { usd: 12.5, tokens: 3200, models: [{ name: "claude-x", usd: 12.5, tokens: 3200 }] },
     repos: [
       {
-        name: "acme/orch",
-        path: "/r/orch",
+        name: "github.com/acme/orch",
+        remote: "github.com/acme/orch",
+        url: "https://github.com/acme/orch",
+        path: "/Users/me/sandbox/worktrees/orch-fix",
         defaultBranch: "master",
         usage: { usd: 12.5, tokens: 3200 },
         commits: [{ sha: "abc1234", subject: "add overview" }],
@@ -99,7 +101,11 @@ describe("OverviewSections", () => {
       expect(html).toContain(`href="#${anchor}"`);
       expect(html).toContain(`id="${anchor}"`);
     }
-    expect(html).toContain("acme/orch");
+    expect(html).toContain('<h2><a href="https://github.com/acme/orch"');
+    expect(html).toContain('class="session-repo-path" title="/Users/me/sandbox/worktrees/orch-fix"');
+    expect(html).toContain("Open <span>(1)</span>");
+    expect(html).toContain("Merged and closed <span>(0)</span>");
+    expect(html).toContain('class="session-pull-repo"><a href="https://github.com/acme/orch"');
     expect(html).toContain("abc1234");
     expect(html).toContain('href="https://github.com/acme/orch/pull/7"');
     expect(html).toContain("#7 Shared overview");

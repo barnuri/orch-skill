@@ -60,6 +60,8 @@ describe("session overview builder", () => {
     ]);
     const html = renderToHtml(model);
     expect(html).toContain('<a href="https://github.com/acme/api" target="_blank" rel="noopener"');
+    expect(html).toContain('<h2><a href="https://github.com/acme/api"');
+    expect(html).toContain('<p class="repo-path" title="/work/api">/work/api</p>');
     expect(html).toContain("local-only</h2>");
   });
 
@@ -130,6 +132,9 @@ describe("session overview builder", () => {
       [3, "closed", "acme/api"],
     ]);
     const html = renderToHtml(model);
+    expect(html).toContain("Open <span>(1)</span>");
+    expect(html).toContain("Merged and closed <span>(2)</span>");
+    expect(html.indexOf("Open <span>(1)</span>")).toBeLessThan(html.indexOf("Merged and closed <span>(2)</span>"));
     expect(html.indexOf("#1 Open")).toBeLessThan(html.indexOf("#2 Merged"));
     expect(html.indexOf("#2 Merged")).toBeLessThan(html.indexOf("#3 Closed"));
   });
