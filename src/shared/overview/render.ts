@@ -42,15 +42,23 @@ function pullRow(pull: OverviewPullRequestInput, repo?: SessionOverviewModel["re
   const states = [pull.state ?? "unknown", `CI ${pull.ci ?? "unknown"}`, `deploy ${pull.deploy ?? "unknown"}`]
     .map((state) => `<span class="badge ${statusClass(state)}">${esc(state)}</span>`)
     .join("");
-  return `<div class="pull"><a href="${safeUrl(pull.url)}" target="_blank" rel="noopener">${esc(label)}</a>${repo ? `<span class="pull-repo">${repoLink(repo)}</span>` : ""}<div class="badges">${states}</div></div>`;
+  const repoName = repo ? `${repoLink(repo)} - ` : "";
+  return `<div class="pull">${repoName}<a href="${safeUrl(pull.url)}" target="_blank" rel="noopener">${esc(label)}</a><div class="badges">${states}</div></div>`;
 }
 
-function pullGroups(pulls: OverviewPullRequestInput[], repoByName?: Map<string, SessionOverviewModel["repos"][number]>): string {
+function directCommitRow(commit: SessionOverviewModel["summary"]["directCommits"][number], repo?: SessionOverviewModel["repos"][number]): string {
+  const repoName = repo ? `${repoLink(repo)} - ` : "";
+  return `<div class="commit">${repoName}<a href="${safeUrl(commit.url)}" target="_blank" rel="noopener"><code>${esc(commit.sha.slice(0, 8))}</code> ${esc(commit.subject)}</a></div>`;
+}
+
+function pullGroups(pulls: OverviewPullRequestInput[], repoByName?: Map<string, SessionOverviewModel["repos"][number]>, directCommits: SessionOverviewModel["summary"]["directCommits"] = []): string {
   const open = pulls.filter((pull) => !/merged|closed/i.test(pull.state ?? ""));
-  const closed = pulls.filter((pull) => /merged|closed/i.test(pull.state ?? ""));
+  const merged = pulls.filter((pull) => /merged/i.test(pull.state ?? ""));
+  const closed = pulls.filter((pull) => /closed/i.test(pull.state ?? ""));
   const rows = (group: OverviewPullRequestInput[], empty: string): string =>
     group.map((pull) => pullRow(pull, "repo" in pull ? repoByName?.get(String(pull.repo)) : undefined)).join("") || `<p class="empty">${empty}</p>`;
-  return `<div class="pull-group"><h4>Open <span>(${open.length})</span></h4>${rows(open, "No open pull requests.")}</div><div class="pull-group"><h4>Merged and closed <span>(${closed.length})</span></h4>${rows(closed, "No merged or closed pull requests.")}</div>`;
+  const commits = directCommits.map((commit) => directCommitRow(commit, repoByName?.get(commit.repo))).join("") || '<p class="empty">No direct commits.</p>';
+  return `<div class="pull-group"><h4>Open <span>(${open.length})</span></h4>${rows(open, "No open pull requests.")}</div><div class="pull-group"><h4>Merged <span>(${merged.length})</span></h4>${rows(merged, "No merged pull requests.")}</div><div class="pull-group"><h4>Closed <span>(${closed.length})</span></h4>${rows(closed, "No closed pull requests.")}</div><div class="pull-group"><h4>Direct commits <span>(${directCommits.length})</span></h4>${commits}</div>`;
 }
 
 function repoCard(repo: SessionOverviewModel["repos"][number]): string {
@@ -96,8 +104,8 @@ function summaryBlock(model: SessionOverviewModel): string {
         `<a href="${esc(section.href)}"><span>${esc(section.label)}</span><strong>${section.count}</strong></a>`,
     )
     .join("");
-  const pulls = pullGroups(model.summary.pullRequests, new Map(model.repos.map((repo) => [repo.name, repo])));
-  return `<section class="summary-block" aria-labelledby="overview-headline"><p class="summary-headline" id="overview-headline">${esc(model.summary.headline)}</p><div class="summary-chips">${stats}</div>${model.summary.pullRequests.length > 0 ? `<div class="summary-pulls"><h2>Pull requests</h2>${pulls}</div>` : ""}<div class="attention-block"><h2>Attention</h2><ol>${attention}</ol></div></section><nav class="jump-nav" aria-label="Overview sections">${nav}</nav>`;
+  const pulls = pullGroups(model.summary.pullRequests, new Map(model.repos.map((repo) => [repo.name, repo])), model.summary.directCommits);
+  return `<section class="summary-block" aria-labelledby="overview-headline"><p class="summary-headline" id="overview-headline">${esc(model.summary.headline)}</p><div class="summary-chips">${stats}</div>${model.summary.pullRequests.length + model.summary.directCommits.length > 0 ? `<div class="summary-pulls"><h2>Changes</h2>${pulls}</div>` : ""}<div class="attention-block"><h2>Attention</h2><ol>${attention}</ol></div></section><nav class="jump-nav" aria-label="Overview sections">${nav}</nav>`;
 }
 
 function pairQuestions(model: SessionOverviewModel): string {

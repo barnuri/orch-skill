@@ -175,6 +175,44 @@ test("buildRunOverview merges commit PRs with all-state branch PRs and totals du
   }
 }, 60_000);
 
+test("buildRunOverview includes requirement-owned direct commits and excludes unrelated default-branch history", async () => {
+  resetPullMemo();
+  const home = seedHome();
+  const o = orch(home, {});
+  const runId = o("run", "start", "direct commits").out.trim();
+  o("node", "add", runId, "a", "Node A");
+  const repo = mkdtempSync(join(tmpdir(), "ov-direct-"));
+  git(repo, "init", "-q");
+  commit(repo, "base.txt", "base");
+  const start = git(repo, "rev-parse", "HEAD");
+  const owned = commit(repo, "owned.txt", "owned direct commit");
+  const unrelated = commit(repo, "unrelated.txt", "unrelated later commit");
+  const branch = git(repo, "branch", "--show-current");
+  git(repo, "update-ref", `refs/remotes/origin/${branch}`, "HEAD");
+  git(repo, "remote", "add", "origin", "git@github.com:acme/direct.git");
+  git(repo, "symbolic-ref", `refs/remotes/origin/HEAD`, `refs/remotes/origin/${branch}`);
+  mkdirSync(join(home, "jobs", "job-a"), { recursive: true });
+  writeFileSync(join(home, "jobs", "job-a", "repo"), repo);
+  writeFileSync(join(home, "jobs", "job-a", "start_commit"), start);
+  const run = await loadRun(home, runId);
+  if (!run) throw new Error("run missing");
+  run.started = "2000-01-01T00:00:00Z";
+  for (const node of run.nodes ?? []) node.job_id = "job-a";
+  await saveRun(home, runId, run);
+  writeFileSync(join(home, "runs", runId, "requirements.json"), JSON.stringify({ requirements: [{ status: "done", nodes: ["a"], reason: `pushed ${owned}`, evidence: [] }] }));
+  const fake = fakeBin({ gh: "echo '[]'" });
+  const oldPath = process.env.PATH;
+  try {
+    process.env.PATH = `${fake}:${oldPath}`;
+    const overview = await buildRunOverview(home, runId);
+    expect(overview?.direct_commits.map((commit) => commit.sha)).toEqual([owned]);
+    expect(overview?.direct_commits.map((commit) => commit.sha)).not.toContain(unrelated);
+  } finally {
+    process.env.PATH = oldPath;
+    resetPullMemo();
+  }
+}, 60_000);
+
 test("buildRunOverview groups worktrees by normalized origin and falls back to path without one", async () => {
   const home = seedHome();
   const o = orch(home, {});

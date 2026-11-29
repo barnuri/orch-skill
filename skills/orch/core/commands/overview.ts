@@ -21,6 +21,7 @@ export const COMMIT_CAP = 20;
 
 export interface OverviewRepo { repo: string; remote: string | null; url: string | null; nodes: string[]; commits: number }
 export interface OverviewCommit { repo: string; sha: string; subject: string }
+export interface OverviewDirectCommit { repo: string; sha: string; subject: string; url: string }
 export interface OverviewPull { repo: string; url: string; number?: number | null; title?: string | null; state?: string | null; branch?: string | null; }
 export interface OverviewCount { name: string; nodes: number }
 export interface OverviewNode { id: string; label: string; status: string; profile: string; model: string; repo: string; skills: string[] }
@@ -40,6 +41,7 @@ export interface RunOverview {
   repos: OverviewRepo[];
   /** The first COMMIT_CAP commits of each repo, newest first. */
   commits: OverviewCommit[];
+  direct_commits: OverviewDirectCommit[];
   pull_requests: OverviewPull[];
   /** Repos whose pull requests could not be checked (gh missing, unauthenticated or offline). */
   pull_requests_unavailable: string[];
@@ -127,6 +129,38 @@ async function gitLog(repo: string, start: string): Promise<string[]> {
   return r.stdout.split("\n").filter((l) => l.trim() !== "");
 }
 
+async function defaultBranch(repo: string): Promise<string> {
+  const originHead = await runAsync(["git", "-C", repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
+  const branch = originHead.stdout.trim().replace(/^origin\//, "");
+  if (originHead.code === 0 && branch) return branch;
+  for (const candidate of ["main", "master"]) {
+    const exists = await runAsync(["git", "-C", repo, "rev-parse", "--verify", `refs/remotes/origin/${candidate}`]);
+    if (exists.code === 0) return candidate;
+  }
+  return "";
+}
+
+async function commitsSince(repo: string, branch: string, since: string): Promise<Array<{ sha: string; subject: string }>> {
+  if (!branch || !since) return [];
+  const result = await runAsync(["git", "-C", repo, "log", `--since=${since}`, "--format=%H%x09%s", `refs/remotes/origin/${branch}`]);
+  if (result.code !== 0) return [];
+  return result.stdout.split("\n").filter(Boolean).flatMap((line) => {
+    const tab = line.indexOf("\t");
+    return tab < 0 ? [] : [{ sha: line.slice(0, tab), subject: line.slice(tab + 1) }];
+  });
+}
+
+async function isReachable(repo: string, sha: string, branch: string): Promise<boolean> {
+  if (!branch || !sha) return false;
+  const result = await runAsync(["git", "-C", repo, "merge-base", "--is-ancestor", sha, `refs/remotes/origin/${branch}`]);
+  return result.code === 0;
+}
+
+async function commitSubject(repo: string, sha: string): Promise<string> {
+  const result = await runAsync(["git", "-C", repo, "log", "-1", "--format=%s", sha]);
+  return result.code === 0 ? result.stdout.trim() : "";
+}
+
 function mergedBranches(commits: string[]): string[] {
   return [...new Set(commits.flatMap((commit) => {
     const branch = commit.match(/^\w+ Merge (?:remote-tracking branch 'origin\/|branch ')([^']+)'/)?.[1];
@@ -201,6 +235,7 @@ export async function pullsForBranch(repo: string, branch: string): Promise<Pull
 const PULL_MEMO_OK_MS = 15 * 60_000;
 const PULL_MEMO_FAIL_MS = 60_000;
 const pullMemo = new Map<string, { at: number; value: Promise<PullRecord[] | null> }>();
+const directCommitMemo = new Map<string, { at: number; value: Promise<{ branch: string; reachable: boolean; subject: string }> }>();
 
 /** Shared PR lookups stay memoised per process for 15 minutes (failures for 1 minute). */
 async function pullsMemo(key: string, lookup: () => Promise<PullRecord[] | null>): Promise<PullRecord[] | null> {
@@ -215,6 +250,20 @@ async function pullsMemo(key: string, lookup: () => Promise<PullRecord[] | null>
 /** Test hook: forget every memoised pull request lookup. */
 export function resetPullMemo(): void {
   pullMemo.clear();
+  directCommitMemo.clear();
+}
+
+function directCommitFactsMemo(repo: string, sha: string): Promise<{ branch: string; reachable: boolean; subject: string }> {
+  const key = `${repo}@${sha}`;
+  const hit = directCommitMemo.get(key);
+  if (hit && Date.now() - hit.at < PULL_MEMO_OK_MS) return hit.value;
+  const value = (async () => {
+    const branch = await defaultBranch(repo);
+    const [reachable, subject] = await Promise.all([isReachable(repo, sha, branch), commitSubject(repo, sha)]);
+    return { branch, reachable, subject };
+  })();
+  directCommitMemo.set(key, { at: Date.now(), value });
+  return value;
 }
 
 /** Handoff state of one node from its out dir: `yes` with bytes, `empty` or `missing`. */
@@ -320,7 +369,9 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
   if (!run) return null;
   const nodes: any[] = run.nodes ?? [];
   const runStarted = typeof run.started === "string" ? Date.parse(run.started) : Number.NaN;
-  const repos = new Map<string, { path: string; remote: string | null; nodes: string[]; commits: string[]; starts: string[]; branches: string[]; explicitPullUrls: Set<string> }>();
+  const repos = new Map<string, { path: string; remote: string | null; nodes: string[]; commits: string[]; starts: string[]; branches: string[]; explicitPullUrls: Set<string>; candidateShas: Set<string> }>();
+  const requirementData = JSON.parse(await readFile(join(paths.runs(home), id, "requirements.json"), "utf8").catch(() => "{}")) as { requirements?: Array<Record<string, unknown>> };
+  const nodeRepoKeys = new Map<string, string>();
   const models: string[] = [];
   const skills: string[] = [];
   const nodeRows: OverviewNode[] = [];
@@ -346,8 +397,9 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
     if (model) models.push(model);
     if (repo) {
       const key = remote || repo;
-      const r = repos.get(key) ?? { path: repo, remote: remote || null, nodes: [], commits: [], starts: [], branches: [], explicitPullUrls: new Set<string>() };
+      const r = repos.get(key) ?? { path: repo, remote: remote || null, nodes: [], commits: [], starts: [], branches: [], explicitPullUrls: new Set<string>(), candidateShas: new Set<string>() };
       r.nodes.push(String(n.id));
+      nodeRepoKeys.set(String(n.id), key);
       for (const url of explicitPullUrls) r.explicitPullUrls.add(url);
       if (branch && !r.branches.includes(branch)) r.branches.push(branch);
       if (start) {
@@ -359,8 +411,22 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
     handoffs.push({ id: String(n.id), status: String(n.status ?? ""), state: h.state, bytes: h.bytes, file: h.file });
   }
 
+  for (const requirement of requirementData.requirements ?? []) {
+    if (requirement.status !== "done") continue;
+    const nodeIds = Array.isArray(requirement.nodes) ? requirement.nodes.map(String) : [];
+    const evidence = Array.isArray(requirement.evidence) ? requirement.evidence : [];
+    const text = [requirement.reason, ...evidence.flatMap((item) => item && typeof item === "object" && "note" in item ? [item.note] : [])].filter((value): value is string => typeof value === "string").join("\n");
+    const shas = [...text.matchAll(/\b[0-9a-f]{7,40}\b/gi)].map((match) => match[0].toLowerCase());
+    for (const nodeId of nodeIds) {
+      const key = nodeRepoKeys.get(nodeId);
+      const repo = key ? repos.get(key) : undefined;
+      if (repo) for (const sha of shas) repo.candidateShas.add(sha);
+    }
+  }
+
   const repoRows: OverviewRepo[] = [];
   const commits: OverviewCommit[] = [];
+  const repoDefaultBranches = new Map<string, string>();
   await Promise.all([...repos].map(async ([, r]) => {
     const commitLists = await Promise.all(r.starts.map((start) => gitLog(r.path, start)));
     r.commits = [...new Set(commitLists.flat())];
@@ -376,6 +442,7 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
 
   // Every repo and every commit is asked at once, at most PULL_PARALLEL `gh` processes together: the calls are network waits.
   const pulls: OverviewPull[] = [];
+  const directCommits: OverviewDirectCommit[] = [];
   const pullsUnavailable: string[] = [];
   const done = new Map<string, { pulls: PullRecord[]; unavailable: boolean }>();
   const lookups = [...repos].map(async ([remote, r]) => {
@@ -384,6 +451,18 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
     const shas = r.commits.slice(0, COMMIT_CAP).map((c) => c.split(" ")[0] ?? "").filter((sha) => sha !== "");
     const found = await Promise.all(shas.map((sha) => pullsMemo(`${slug}@${sha}`, () => pullsForCommit(r.path, slug, sha))));
     const commitPulls = found.flatMap((rows) => rows ?? []);
+    const branch = await defaultBranch(r.path);
+    if (branch) repoDefaultBranches.set(r.path, branch);
+    const sinceCommits = Number.isNaN(runStarted) ? [] : await commitsSince(r.path, branch, run.started ?? "");
+    const candidateFacts = await Promise.all([...r.candidateShas].map(async (sha) => {
+      const facts = await directCommitFactsMemo(r.path, sha);
+      const fullSha = await runAsync(["git", "-C", r.path, "rev-parse", "--verify", `${sha}^{commit}`]);
+      return facts.reachable && fullSha.code === 0
+        ? { sha: fullSha.stdout.trim(), subject: facts.subject, branch: facts.branch, reachable: facts.reachable }
+        : null;
+    }));
+    const sinceShas = new Set(sinceCommits.map((commit) => commit.sha));
+    const commitFacts = candidateFacts.filter((fact): fact is NonNullable<typeof fact> => fact !== null && sinceShas.has(fact.sha));
     const byUrl = new Map<string, PullRecord>();
     const branchNames = [...new Set([...r.branches, ...mergedBranches(r.commits)])];
     const branches = await Promise.all(branchNames.map((branch) => pullsMemo(`${slug}@head:${branch}:all`, () => pullsForBranch(r.path, branch))));
@@ -400,7 +479,19 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
       if (!sameRunEvidence && !branchPulls.includes(pull)) continue;
       byUrl.set(pull.number === null ? pull.url.toLowerCase() : `${slug}#${pull.number}`, pull);
     }
-    done.set(r.path, { pulls: [...byUrl.values()], unavailable: [...found, ...branches].some((rows) => rows === null) });
+    const pullRecords = [...byUrl.values()];
+    const commitPullsByFullSha = await Promise.all(commitFacts.map(async (commit) => ({ sha: commit.sha, pulls: await pullsMemo(`${slug}@${commit.sha}`, () => pullsForCommit(r.path, slug, commit.sha)) })));
+    const commitsInPulls = new Set(commitPullsByFullSha.filter((row) => (row.pulls?.length ?? 0) > 0).map((row) => row.sha));
+    for (const fact of commitFacts) {
+      if (!fact.reachable || commitsInPulls.has(fact.sha)) continue;
+      directCommits.push({
+        repo: r.path,
+        sha: fact.sha.slice(0, 7),
+        subject: fact.subject,
+        url: `https://github.com/${slug}/commit/${fact.sha}`,
+      });
+    }
+    done.set(r.path, { pulls: pullRecords, unavailable: [...found, ...branches].some((rows) => rows === null) });
   });
   let pending = false;
   const all = Promise.all(lookups);
@@ -454,7 +545,9 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
       url: repo.url,
       path: repo.repo,
       usage: usageByRepo.get(repo.repo),
+      defaultBranch: repoDefaultBranches.get(repo.repo) ?? null,
       commits: commits.filter((commit) => commit.repo === repo.repo),
+      directCommits: directCommits.filter((commit) => commit.repo === repo.repo).map(({ sha, subject, url }) => ({ sha, subject, url })),
       pullRequests: pulls.filter((pull) => pull.repo === repo.repo).map(({ url, number, title, state, branch }) => ({ url, number, title, state, branch })),
     })),
     skills: countBy(skills).map(({ name, nodes: loads }) => ({ name, loads })),
@@ -474,6 +567,7 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
     node_count: nodes.length,
     repos: repoRows,
     commits,
+    direct_commits: directCommits,
     pull_requests: pulls,
     pull_requests_unavailable: pullsUnavailable,
     ...(pending ? { pull_requests_pending: true } : {}),

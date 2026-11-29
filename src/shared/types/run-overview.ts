@@ -18,6 +18,7 @@ export interface RunOverview {
   node_count: number;
   repos: OverviewRepo[];
   commits: OverviewCommit[];
+  direct_commits: Array<{ repo: string; sha: string; subject: string; url: string }>;
   pull_requests: OverviewPull[];
   pull_requests_unavailable: string[];
   pull_requests_pending?: boolean;

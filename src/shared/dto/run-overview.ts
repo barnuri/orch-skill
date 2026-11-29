@@ -36,6 +36,9 @@ export class RunOverviewDto extends ZodDto {
   @ZodField(z.array(z.object({ repo: z.string(), sha: z.string(), subject: z.string() })), { description: "Commits per repo, first 20 per repo." })
   commits!: unknown[];
 
+  @ZodField(z.array(z.object({ repo: z.string(), sha: z.string(), subject: z.string(), url: z.string() })), { description: "Commits pushed directly to the default branch during the run, excluding pull request commits." })
+  direct_commits!: unknown[];
+
   @ZodField(z.array(z.object({ repo: z.string(), url: z.string(), number: z.number().int().nullable().optional(), title: z.string().nullable().optional(), state: z.string().nullable().optional(), branch: z.string().nullable().optional() })), { description: "Pull requests that contain a commit of the run (GitHub repos)." })
   pull_requests!: unknown[];
 

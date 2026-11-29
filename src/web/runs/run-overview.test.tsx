@@ -25,6 +25,7 @@ const overview: RunOverview = {
   node_count: 2,
   repos: [],
   commits: [],
+  direct_commits: [],
   pull_requests: [],
   pull_requests_unavailable: [],
   models: [],
@@ -104,7 +105,9 @@ describe("OverviewSections", () => {
     expect(html).toContain('<h2><a href="https://github.com/acme/orch"');
     expect(html).toContain('class="session-repo-path" title="/Users/me/sandbox/worktrees/orch-fix"');
     expect(html).toContain("Open <span>(1)</span>");
-    expect(html).toContain("Merged and closed <span>(0)</span>");
+    expect(html).toContain("Merged <span>(0)</span>");
+    expect(html).toContain("Closed <span>(0)</span>");
+    expect(html).toContain("Direct commits <span>(0)</span>");
     expect(html).toContain('class="session-pull-repo"><a href="https://github.com/acme/orch"');
     expect(html).toContain("abc1234");
     expect(html).toContain('href="https://github.com/acme/orch/pull/7"');

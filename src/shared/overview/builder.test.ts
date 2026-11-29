@@ -27,6 +27,7 @@ const facts: OverviewFactsInput = {
         ],
       },
       commits: [{ sha: "abcdef123", subject: "Add overview", at: "2026-11-28T11:00:00Z" }],
+      directCommits: [{ sha: "12345678", subject: "Direct overview", url: "https://github.com/acme/api/commit/12345678" }],
       pullRequests: [
         {
           url: "https://github.com/acme/api/pull/4",
@@ -67,10 +68,13 @@ describe("session overview builder", () => {
 
   test("aggregates usage and preserves required section order", () => {
     const model = buildSessionOverview(facts);
-    expect(model.totals).toMatchObject({ repos: 1, commits: 1, pullRequests: 1 });
+    expect(model.totals).toMatchObject({ repos: 1, commits: 1, directCommits: 1, pullRequests: 1 });
+    expect(model.summary.directCommits[0]).toMatchObject({ displayRepo: "acme/api", sha: "12345678" });
     expect(model.totals.usage).toMatchObject({ usd: 4, tokens: 1000 });
     expect(model.totals.usage.models[0]).toMatchObject({ name: "model-a", costShare: 0.75 });
     const html = renderToHtml(model);
+    expect(html).toContain("Direct commits <span>(1)</span>");
+    expect(html).toContain("12345678</code> Direct overview");
     const sections = [
       "overview-headline",
       'id="repos"',
@@ -133,8 +137,10 @@ describe("session overview builder", () => {
     ]);
     const html = renderToHtml(model);
     expect(html).toContain("Open <span>(1)</span>");
-    expect(html).toContain("Merged and closed <span>(2)</span>");
-    expect(html.indexOf("Open <span>(1)</span>")).toBeLessThan(html.indexOf("Merged and closed <span>(2)</span>"));
+    expect(html).toContain("Merged <span>(1)</span>");
+    expect(html).toContain("Closed <span>(1)</span>");
+    expect(html.indexOf("Open <span>(1)</span>")).toBeLessThan(html.indexOf("Merged <span>(1)</span>"));
+    expect(html).toContain("acme/api</a> - <a href=");
     expect(html.indexOf("#1 Open")).toBeLessThan(html.indexOf("#2 Merged"));
     expect(html.indexOf("#2 Merged")).toBeLessThan(html.indexOf("#3 Closed"));
   });

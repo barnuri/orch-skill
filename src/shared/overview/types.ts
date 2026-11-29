@@ -35,6 +35,7 @@ export interface OverviewRepoInput {
   defaultBranch?: string | null;
   usage?: OverviewUsageInput;
   commits?: OverviewCommitInput[];
+  directCommits?: OverviewCommitInput[];
   pullRequests?: OverviewPullRequestInput[];
 }
 
@@ -94,6 +95,7 @@ export interface OverviewRepo {
   defaultBranch: string | null;
   usage: OverviewUsage;
   commits: OverviewCommitInput[];
+  directCommits: OverviewCommitInput[];
   pullRequests: OverviewPullRequestInput[];
 }
 
@@ -116,11 +118,18 @@ export interface OverviewSummaryPullRequest extends OverviewPullRequestInput {
   displayRepo: string;
 }
 
+export interface OverviewSummaryCommit extends OverviewCommitInput {
+  repo: string;
+  displayRepo: string;
+  url: string;
+}
+
 export interface OverviewSummary {
   headline: string;
   stats: Array<{ label: string; value: string }>;
   attention: OverviewAttentionItem[];
   pullRequests: OverviewSummaryPullRequest[];
+  directCommits: OverviewSummaryCommit[];
   sections: OverviewSectionLink[];
 }
 
@@ -136,6 +145,7 @@ export interface SessionOverviewModel {
   totals: {
     repos: number;
     commits: number;
+    directCommits: number;
     pullRequests: number;
     usage: OverviewUsage;
   };

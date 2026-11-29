@@ -45,31 +45,43 @@ function RepoLink({ repo, children }: { repo: SessionOverviewModel["repos"][numb
   return repo.url ? <a href={repo.url} target="_blank" rel="noopener" title={repo.path ?? undefined}>{children ?? repo.displayName}</a> : <span>{children ?? repo.displayName}</span>;
 }
 
-function PullRequestGroups({ pulls, repo }: { pulls: SessionOverviewModel["repos"][number]["pullRequests"]; repo?: SessionOverviewModel["repos"][number] }) {
+type SummaryPull = SessionOverviewModel["summary"]["pullRequests"][number];
+function PullRequestGroups({ pulls, repo, directCommits = [], repos = [] }: { pulls: Array<SessionOverviewModel["repos"][number]["pullRequests"][number] | SummaryPull>; repo?: SessionOverviewModel["repos"][number]; directCommits?: SessionOverviewModel["summary"]["directCommits"]; repos?: SessionOverviewModel["repos"] }) {
   const open = pulls.filter(isOpenPull);
-  const closed = pulls.filter((pull) => !isOpenPull(pull));
+  const merged = pulls.filter((pull) => /merged/i.test(pull.state ?? ""));
+  const closed = pulls.filter((pull) => /closed/i.test(pull.state ?? ""));
+  const repoFor = (pull: typeof pulls[number]): SessionOverviewModel["repos"][number] | undefined => repo ?? ("repo" in pull ? repos.find((item) => item.name === pull.repo) : undefined);
+  const groups = [
+    { label: "Open", rows: open, empty: "No open pull requests." },
+    { label: "Merged", rows: merged, empty: "No merged pull requests." },
+    { label: "Closed", rows: closed, empty: "No closed pull requests." },
+  ];
   return (
     <>
+      {groups.map((group) => <div className="session-pull-group" key={group.label}>
+        <h4>{group.label} <span>({group.rows.length})</span></h4>
+        {group.rows.length === 0 ? <p className="session-empty">{group.empty}</p> : group.rows.map((pull) => <PullRequest key={pull.url} pull={pull} repo={repoFor(pull)} />)}
+      </div>)}
       <div className="session-pull-group">
-        <h4>Open <span>({open.length})</span></h4>
-        {open.length === 0 ? <p className="session-empty">No open pull requests.</p> : open.map((pull) => <PullRequest key={pull.url} pull={pull} repo={repo} />)}
-      </div>
-      <div className="session-pull-group">
-        <h4>Merged and closed <span>({closed.length})</span></h4>
-        {closed.length === 0 ? <p className="session-empty">No merged or closed pull requests.</p> : closed.map((pull) => <PullRequest key={pull.url} pull={pull} repo={repo} />)}
+        <h4>Direct commits <span>({directCommits.length})</span></h4>
+        {directCommits.length === 0 ? <p className="session-empty">No direct commits.</p> : directCommits.map((commit) => <DirectCommit key={commit.sha} commit={commit} repo={repos.find((item) => item.name === commit.repo)} />)}
       </div>
     </>
   );
+}
+
+function DirectCommit({ commit, repo }: { commit: SessionOverviewModel["summary"]["directCommits"][number]; repo?: SessionOverviewModel["repos"][number] }) {
+  return <div className="session-commit">{repo ? <><RepoLink repo={repo} /> - </> : null}<a href={commit.url} target="_blank" rel="noopener"><code>{commit.sha.slice(0, 8)}</code> {commit.subject}</a></div>;
 }
 
 function PullRequest({ pull, repo }: { pull: SessionOverviewModel["repos"][number]["pullRequests"][number]; repo?: SessionOverviewModel["repos"][number] }) {
   const label = pull.number && pull.title?.trim() ? `#${pull.number} ${pull.title.trim()}` : pull.number ? `#${pull.number}` : pull.title?.trim() || pull.branch?.trim() || pull.url;
   return (
     <div className="session-pull">
+      {repo ? <><RepoLink repo={repo} /> - </> : null}
       <a href={pull.url} target="_blank" rel="noopener">
         {label}
       </a>
-      {repo ? <span className="session-pull-repo"><RepoLink repo={repo} /></span> : null}
       <div className="session-badges">
         {[pull.state ?? "unknown", `CI ${pull.ci ?? "unknown"}`, `deploy ${pull.deploy ?? "unknown"}`].map((state) => (
           <span key={state} className={`session-badge ${stateClass(state)}`}>
@@ -115,7 +127,7 @@ function RepoCard({ repo }: { repo: SessionOverviewModel["repos"][number] }) {
       </div>
       <div className="session-repo-section">
         <h3>Pull requests</h3>
-        <PullRequestGroups pulls={repo.pullRequests} repo={repo} />
+        <PullRequestGroups pulls={repo.pullRequests} repo={repo} directCommits={repo.directCommits.flatMap((commit) => commit.url ? [{ ...commit, repo: repo.name, displayRepo: repo.displayName, url: commit.url }] : [])} repos={[repo]} />
       </div>
     </article>
   );
@@ -146,10 +158,10 @@ export function OverviewSections({ overview }: { overview: RunOverview }) {
             </div>
           ))}
         </div>
-        {model.summary.pullRequests.length > 0 ? (
+        {model.summary.pullRequests.length + model.summary.directCommits.length > 0 ? (
           <div className="session-summary-pulls">
-            <h2>Pull requests</h2>
-            <PullRequestGroups pulls={model.summary.pullRequests} />
+            <h2>Changes</h2>
+            <PullRequestGroups pulls={model.summary.pullRequests} directCommits={model.summary.directCommits} repos={model.repos} />
           </div>
         ) : null}
         <div className="session-attention-block">

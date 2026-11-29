@@ -160,6 +160,7 @@ function buildSummary(
   const failing = pulls.filter(isFailing).length;
   const openQuestions = questions.filter((question) => !question.answer?.trim()).length;
   const commits = repos.reduce((total, repo) => total + repo.commits.length, 0);
+  const directCommits = repos.reduce((total, repo) => total + repo.directCommits.length, 0);
   const headlineParts = [
     `${merged} PR${merged === 1 ? "" : "s"} merged`,
     ...(open > 0 ? [`${open} open`] : []),
@@ -176,6 +177,7 @@ function buildSummary(
       { label: "Tokens", value: compactNumber(usage.tokens) },
       { label: "Repos touched", value: String(repos.length) },
       { label: "Default-branch commits", value: String(commits) },
+      { label: "Direct commits", value: String(directCommits) },
       { label: "PRs", value: `${merged} merged / ${open} open / ${failing} failing` },
       { label: "Skills used", value: String(new Set(skills.map((skill) => skill.name)).size) },
       { label: "Open questions", value: String(openQuestions) },
@@ -184,6 +186,7 @@ function buildSummary(
     pullRequests: repos
       .flatMap((repo) => repo.pullRequests.map((pull) => ({ ...pull, repo: repo.name, displayRepo: repo.displayName })))
       .sort((left, right) => pullStateRank(left) - pullStateRank(right) || left.displayRepo.localeCompare(right.displayRepo) || (left.number ?? 0) - (right.number ?? 0)),
+    directCommits: repos.flatMap((repo) => repo.directCommits.flatMap((commit) => commit.url ? [{ ...commit, repo: repo.name, displayRepo: repo.displayName, url: commit.url }] : [])),
     sections: [
       { id: "repos", label: "Repos", count: repos.length, href: "#repos" },
       { id: "skills", label: "Skills", count: skills.length, href: "#skills" },
@@ -212,6 +215,7 @@ export function buildSessionOverview(facts: OverviewFactsInput): SessionOverview
       defaultBranch: repo.defaultBranch ?? null,
       usage: buildUsage(repo.usage),
       commits: [...(repo.commits ?? [])].sort((left, right) => (right.at ?? "").localeCompare(left.at ?? "")),
+      directCommits: [...(repo.directCommits ?? [])],
       pullRequests: [...(repo.pullRequests ?? [])],
     }))
     .sort((left, right) => left.displayName.localeCompare(right.displayName));
@@ -254,6 +258,7 @@ export function buildSessionOverview(facts: OverviewFactsInput): SessionOverview
     totals: {
       repos: repos.length,
       commits: repos.reduce((total, repo) => total + repo.commits.length, 0),
+      directCommits: repos.reduce((total, repo) => total + repo.directCommits.length, 0),
       pullRequests: repos.reduce((total, repo) => total + repo.pullRequests.length, 0),
       usage,
     },
