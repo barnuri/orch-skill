@@ -585,6 +585,7 @@ Every question to the user goes through the session's question tool (`AskUserQue
 Code, the `question` tool in opencode). This is the default, not an option: a question written as plain
 text ends the turn and stalls every parallel node until the user happens to reply.
 
+- Open questions use the tool too (a name, a fact, who did what). The tool has a type-your-own-answer box, so the user can write plain text there. Offer 2-3 likely options plus "Don't know". This holds for the coordinator's final reply as well.
 - Ask the moment a decision is needed, not at the end. Start every node that does not depend on the
   answer first, so work continues while the user answers.
 - Group related decisions in one call. Put the recommended option first and label it
