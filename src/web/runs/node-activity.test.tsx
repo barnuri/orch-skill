@@ -4,6 +4,19 @@ import type { RunState } from "../../shared/types/run-state";
 import { installDom } from "../test/dom";
 
 const uninstall = installDom();
+/** happy-dom has no layout: a 600 px thread viewport and 88 px rows, so the VirtualMessages virtualizer renders rows. */
+const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+const layoutHeight = (el: HTMLElement): number => (el.getAttribute("data-testid") === "thread-scroll" ? 600 : el.classList.contains("thread-item") ? 88 : 0);
+const LAYOUT_PROPS = ["clientHeight", "offsetHeight", "clientWidth", "offsetWidth"] as const;
+const realLayout = LAYOUT_PROPS.map((key) => [key, Object.getOwnPropertyDescriptor(proto, key)] as const);
+for (const key of LAYOUT_PROPS) {
+  Object.defineProperty(proto, key, {
+    configurable: true,
+    get(this: HTMLElement) {
+      return key.endsWith("Width") ? 800 : layoutHeight(this);
+    },
+  });
+}
 const { render, screen, cleanup, act } = await import("@testing-library/react");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { ToastProvider } = await import("../components/Toast");
@@ -14,7 +27,13 @@ afterEach(() => {
   cleanup();
   globalThis.fetch = realFetch;
 });
-afterAll(uninstall);
+afterAll(() => {
+  for (const [key, descriptor] of realLayout) {
+    if (descriptor !== undefined) Object.defineProperty(proto, key, descriptor);
+    else delete proto[key];
+  }
+  uninstall();
+});
 
 const iso = (msAgo: number): string => new Date(Date.now() - msAgo).toISOString();
 const node = (over: Partial<RunNode>): RunNode => ({ id: "n1", label: "Node one", status: "running", profile: null, adapter: null, job_id: null, started: iso(5000), finished: null, error: null, log_tail: [], ...over });
@@ -43,7 +62,7 @@ const settle = () =>
   });
 
 describe("node activity panel", () => {
-  test("live activity shows one line per part, oldest first, tool lines collapsed", async () => {
+  test("live activity renders the chat UI: messages oldest first, tool calls as collapsed cards", async () => {
     const seen = serve({
       state: "ok",
       next: "m2",
@@ -55,11 +74,17 @@ describe("node activity panel", () => {
     const view = mount(node({ owner: "ses_live" }));
     await settle();
     expect(seen.urls.some((u) => u.endsWith("/runs/r1/nodes/n1/activity"))).toBe(true);
-    const log = view.container.querySelector("[role=log]") as HTMLElement;
-    expect(log.textContent).toContain("text  reading the spec");
-    expect(log.querySelectorAll("details.chat-tool").length).toBe(1);
-    expect(log.querySelector("summary")?.textContent).toContain("tool bash");
-    expect(log.textContent?.indexOf("reading the spec")).toBeLessThan(log.textContent?.indexOf("tool bash") ?? 0);
+    const thread = view.container.querySelector(".node-activity [data-testid=thread-scroll]") as HTMLElement;
+    expect(thread).not.toBeNull();
+    expect(view.container.querySelector(".node-activity [role=log]")).toBeNull();
+    expect(thread.querySelectorAll(".thread-item").length).toBeGreaterThan(0);
+    const text = thread.textContent ?? "";
+    expect(text).toContain("reading the spec");
+    const cards = thread.querySelectorAll("[data-testid=tool-card]");
+    expect(cards.length).toBe(1);
+    expect(cards[0]?.querySelector(".tool-name")?.textContent).toBe("bash");
+    expect(cards[0]?.querySelector(".tool-toggle")?.getAttribute("aria-expanded")).toBe("false");
+    expect(text.indexOf("reading the spec")).toBeLessThan(text.indexOf("bash"));
     expect(screen.getByText(/latest activity/)).toBeTruthy();
   });
 
@@ -68,7 +93,7 @@ describe("node activity panel", () => {
     const view = mount(node({ owner: "ses_dead" }));
     await settle();
     expect(view.container.textContent).toContain("The owner session no longer exists.");
-    expect(view.container.querySelectorAll("[role=log] .mono").length).toBe(0);
+    expect(view.container.querySelectorAll(".thread-item").length).toBe(0);
   });
 
   test("an unknown owner says opencode is unreachable", async () => {

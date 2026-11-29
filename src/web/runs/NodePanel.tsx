@@ -20,7 +20,7 @@ import { coveredHref, coveredTarget } from "../lib/covered-node";
 import { activeStageSummary, formatSelectionLine, timelineEvents } from "../lib/selection-timeline";
 import { Ago } from "./RunActivity";
 import { useJobChat, useJobLog, useNodeActivity, useRunNode } from "./queries";
-import { useActivityThread } from "./use-activity-thread";
+import { useActivityThread, type ActivityThread } from "./use-activity-thread";
 import { refetchRun } from "./run-actions";
 import { useNodeDuration } from "./GraphSvg";
 import { NodeActions, NodeWarnings } from "./NodeActions";
@@ -387,16 +387,32 @@ function JobTranscript({ text }: { text: string }) {
   );
 }
 
-function ChatMessages({ messages, truncated, node }: { messages: ReturnType<typeof sessionMessagesFromParts>; truncated: boolean; node: RunNode }) {
+function ChatMessages({
+  messages,
+  truncated,
+  node,
+  thread = null,
+}: {
+  messages: ReturnType<typeof sessionMessagesFromParts>;
+  truncated: boolean;
+  node: RunNode;
+  /** Paging of an opencode session read through node activity; null for a JSONL chat. */
+  thread?: ActivityThread | null;
+}) {
   return (
     <div className="node-chat-session" id="node-chat-list" aria-label="Session chat">
       {truncated ? <p className="term-dim chat-truncated">Older messages were dropped: the transcript is too long.</p> : null}
       {messages.length === 0 ? <p className="term-dim">The transcript holds no messages yet.</p> : null}
+      {thread !== null && thread.hasOlder && !thread.loadingOlder ? (
+        <button className="btn activity-more" type="button" onClick={() => void thread.loadOlder()}>
+          Load earlier messages
+        </button>
+      ) : null}
       <VirtualMessages
         messages={messages}
-        hasOlder={false}
-        loadingOlder={false}
-        onLoadOlder={async () => {}}
+        hasOlder={thread?.hasOlder ?? false}
+        loadingOlder={thread?.loadingOlder ?? false}
+        onLoadOlder={thread?.loadOlder ?? (async () => {})}
         onOpenImage={() => {}}
         onRetry={() => {}}
         fallbackModel={node.actual_model ?? node.model_id ?? node.model ?? undefined}
@@ -466,7 +482,11 @@ function NodeSession({ runId, node }: { runId: string; node: RunNode }) {
   const activityEnabled = opencode && jsonl === null && (jobId === null || chatQuery.isError);
   const activityQuery = useNodeActivity(runId, node.id, activityEnabled, node.status === "running" || node.status === "waiting");
   const activity = activityQuery.data ?? null;
-  const activityMessages = activity === null || activity.state !== "ok" ? null : sessionMessages(activity, `${runId}:${node.id}`);
+  const thread = useActivityThread(runId, node.id, activity);
+  const activityMessages =
+    activity === null || activity.state !== "ok"
+      ? null
+      : sessionMessages({ ...activity, messages: thread.messages.length > 0 ? thread.messages : activity.messages }, `${runId}:${node.id}`);
   const chat =
     jsonl !== null
       ? { messages: sessionMessagesFromParts(jsonl.messages, jsonl.job_id), turns: jsonl.turns.length, truncated: jsonl.truncated }
@@ -492,7 +512,7 @@ function NodeSession({ runId, node }: { runId: string; node: RunNode }) {
   let body: ReactNode;
   if (view === "chat") {
     body =
-      chat === null ? <TermSkeleton label="Reading the session chat" /> : <ChatMessages messages={chat.messages} truncated={chat.truncated} node={node} />;
+      chat === null ? <TermSkeleton label="Reading the session chat" /> : <ChatMessages messages={chat.messages} truncated={chat.truncated} node={node} thread={jsonl === null ? thread : null} />;
   } else if (jobId !== null && log.isPending) {
     body = <TermSkeleton label="Reading the session" />;
   } else if (envelope !== null) {

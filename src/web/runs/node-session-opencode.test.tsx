@@ -60,7 +60,7 @@ const activity = {
   ],
 };
 
-function serve(): string[] {
+function serve(paging: { older: string; before: unknown } | null = null): string[] {
   const urls: string[] = [];
   globalThis.fetch = ((url: string) => {
     const path = String(url);
@@ -68,7 +68,8 @@ function serve(): string[] {
     const json = (body: unknown, status: number) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
     if (path.endsWith("/jobs/j1/chat")) return json({ error: "not found" }, 404);
     if (path.endsWith("/jobs/j1/log")) return json({ job_id: "j1", session: "s", text: "raw output\n", truncated: false, bytes: 11 }, 200);
-    if (path.endsWith("/runs/r1/nodes/n1/activity")) return json(activity, 200);
+    if (paging !== null && path.includes("/runs/r1/nodes/n1/activity?before=")) return json(paging.before, 200);
+    if (path.endsWith("/runs/r1/nodes/n1/activity")) return json(paging === null ? activity : { ...activity, older: paging.older }, 200);
     if (path.endsWith("/messages")) return json({ messages: [] }, 200);
     return json({ error: "not found" }, 404);
   }) as unknown as typeof fetch;
@@ -111,6 +112,25 @@ describe("NodePanel session: opencode job node with a bound session", () => {
     expect(tab(view.container, "Chat").disabled).toBe(false);
     expect(tab(view.container, "Chat").getAttribute("aria-pressed")).toBe("true");
     expect(tab(view.container, "Output").disabled).toBe(false);
+  });
+
+  test("an older cursor shows Load earlier messages, and a click pages the older opencode history into the chat", async () => {
+    const urls = serve({
+      older: "m1",
+      before: { state: "ok", next: "m0", older: null, messages: [{ id: "m0", role: "user", time: iso(9000), parts: [{ kind: "text", text: "First prompt of the session" }] }] },
+    });
+    const view = mount(node({ owner_kind: "session", owner_id: "ses_abc123" }));
+    await settle();
+    const button = () => [...view.container.querySelectorAll("#node-chat-list button")].find((b) => b.textContent === "Load earlier messages") as HTMLButtonElement | undefined;
+    expect(button()).toBeDefined();
+    expect(view.container.textContent).not.toContain("First prompt of the session");
+    await act(async () => {
+      button()?.click();
+      await new Promise((done) => setTimeout(done, 200));
+    });
+    expect(urls.some((u) => u.endsWith("/runs/r1/nodes/n1/activity?before=m1"))).toBe(true);
+    expect(view.container.textContent).toContain("First prompt of the session");
+    expect(button()).toBeUndefined();
   });
 
   test("an opencode job node with no bound session keeps the raw output and never asks for activity", async () => {
