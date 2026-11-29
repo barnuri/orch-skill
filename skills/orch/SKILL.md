@@ -228,10 +228,10 @@ Keep orchestrator output short:
 - Set the shell tool's working directory with its workdir argument. Do not prefix commands with
   `cd <repo> &&`. One measured run had 173 repeated shell preambles (153k chars) and 52 repeated
   rule blocks in prompts (178k chars).
-- Every node that writes or edits code must use the user's skills and knowledge. Add one line to its
-  prompt: "Load the `dev-guidelines` skill for your language before you edit, if it is installed.
-  Otherwise read the repo's `CLAUDE.md` or `AGENTS.md`." Do not run the full `code-gen` flow in a
-  node. The run's own nodes, requirements and `run verify` replace its plan and task files.
+- Every node follows `agent-rules.md` rule 14: it reads the user-scope instruction file, the repo's
+  `CLAUDE.md` or `AGENTS.md`, and `dev-guidelines` for code. Do not repeat this in prompts. Do not
+  run the full `code-gen` flow in a node. The run's nodes, requirements and `run verify` replace
+  its plan and task files.
 - After a node that changed code reports done, run the `guideline-checker` agent on its changed
   files. Fix every finding of 80 or more before you mark the requirement implemented.
 ### One-command goal
