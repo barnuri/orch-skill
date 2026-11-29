@@ -74,6 +74,8 @@ describe("session overview builder", () => {
     expect(model.totals.usage.models[0]).toMatchObject({ name: "model-a", costShare: 0.75 });
     const html = renderToHtml(model);
     expect(html).toContain("Direct commits <span>(1)</span>");
+    expect(html).toContain('<div class="direct-commit">');
+    expect(html).not.toContain('<div class="commit"><a href="https://github.com/acme/api"');
     expect(html).toContain("12345678</code> Direct overview");
     const sections = [
       "overview-headline",

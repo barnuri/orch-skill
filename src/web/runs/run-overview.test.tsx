@@ -60,6 +60,7 @@ const overview: RunOverview = {
         defaultBranch: "master",
         usage: { usd: 12.5, tokens: 3200 },
         commits: [{ sha: "abc1234", subject: "add overview" }],
+        directCommits: [{ sha: "def5678", subject: "direct overview", url: "https://github.com/acme/orch/commit/def5678" }],
         pullRequests: [{ url: "https://github.com/acme/orch/pull/7", number: 7, title: "Shared overview", state: "open" }],
       },
     ],
@@ -107,7 +108,9 @@ describe("OverviewSections", () => {
     expect(html).toContain("Open <span>(1)</span>");
     expect(html).toContain("Merged <span>(0)</span>");
     expect(html).toContain("Closed <span>(0)</span>");
-    expect(html).toContain("Direct commits <span>(0)</span>");
+    expect(html).toContain("Direct commits <span>(1)</span>");
+    expect(html).toContain('<div class="session-direct-commit"><span class="session-pull-repo">');
+    expect(html).not.toContain('<div class="session-commit"><span class="session-pull-repo">');
     expect(html).toContain('class="session-pull-repo"><a href="https://github.com/acme/orch"');
     expect(html).toContain("abc1234");
     expect(html).toContain('href="https://github.com/acme/orch/pull/7"');

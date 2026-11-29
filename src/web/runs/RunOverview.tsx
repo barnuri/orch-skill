@@ -71,7 +71,7 @@ function PullRequestGroups({ pulls, repo, directCommits = [], repos = [] }: { pu
 }
 
 function DirectCommit({ commit, repo }: { commit: SessionOverviewModel["summary"]["directCommits"][number]; repo?: SessionOverviewModel["repos"][number] }) {
-  return <div className="session-commit">{repo ? <><span className="session-pull-repo"><RepoLink repo={repo} /></span> - </> : null}<a href={commit.url} target="_blank" rel="noopener"><code>{commit.sha.slice(0, 8)}</code> {commit.subject}</a></div>;
+  return <div className="session-direct-commit">{repo ? <><span className="session-pull-repo"><RepoLink repo={repo} /></span> - </> : null}<a href={commit.url} target="_blank" rel="noopener"><code>{commit.sha.slice(0, 8)}</code> {commit.subject}</a></div>;
 }
 
 function PullRequest({ pull, repo }: { pull: SessionOverviewModel["repos"][number]["pullRequests"][number]; repo?: SessionOverviewModel["repos"][number] }) {
