@@ -27,7 +27,7 @@ test("pullsForCommit returns the PR URLs gh reports, and null when gh fails", as
   const oldPath = process.env.PATH;
   try {
     process.env.PATH = `${fakeBin({ gh: "echo https://github.com/acme/orch/pull/7" })}:${oldPath}`;
-    expect(await pullsForCommit(repo, "acme/orch", "abc1234")).toEqual(["https://github.com/acme/orch/pull/7"]);
+    expect(await pullsForCommit(repo, "acme/orch", "abc1234")).toEqual([{ url: "https://github.com/acme/orch/pull/7" }]);
     process.env.PATH = `${fakeBin({ gh: "exit 1" })}:${oldPath}`;
     expect(await pullsForCommit(repo, "acme/orch", "abc1234")).toBeNull();
   } finally {
@@ -45,7 +45,7 @@ test("run overview excludes node evidence from the shared HTML", () => {
   writeFileSync(join(home, "runs", R, "out", "a", "handoff.md"), "# done\n");
   expect(o("run", "overview", R).rc).toBe(0);
   const html = readFileSync(join(home, "runs", R, "overview.html"), "utf8");
-  expect(html).toContain("<h2>Repositories</h2>");
+  expect(html).toContain('id="repos">Repos</h2>');
   expect(html).not.toContain("Node A");
   expect(html).not.toContain("Node B");
   expect(html).not.toContain("Handoff evidence");
@@ -65,7 +65,7 @@ test("run start --description stores it and run overview renders it", () => {
   expect(o("run", "overview", R).rc).toBe(0);
   const html = readFileSync(join(home, "runs", R, "overview.html"), "utf8");
   expect(html).toContain("Ships the watchdog");
-  expect(html).toContain("<h2>Model usage</h2>");
+  expect(html).toContain('id="model-usage">Model usage</h2>');
 });
 
 test("run describe sets the description after start", () => {

@@ -135,7 +135,7 @@ export const runOverviewSchema = typed<RunOverview>(
     handoffs: z.array(z.looseObject({ id: z.string(), state: z.string() })),
     repos: z.array(z.looseObject({ repo: z.string() })),
     commits: z.array(z.looseObject({ repo: z.string(), sha: z.string() })),
-    pull_requests: z.array(z.looseObject({ repo: z.string(), url: z.string() })),
+    pull_requests: z.array(z.looseObject({ repo: z.string(), url: z.string(), number: z.number().int().nullable().optional(), title: z.string().nullable().optional(), state: z.string().nullable().optional(), branch: z.string().nullable().optional() })),
     models: z.array(z.looseObject({ name: z.string(), nodes: z.number() })),
     skills: z.array(z.looseObject({ name: z.string(), nodes: z.number() })),
   }),

@@ -16,7 +16,7 @@ const base: RunOverview = {
   node_count: 1,
   repos: [{ repo: "/r/orch", nodes: ["a"], commits: 2 }],
   commits: [{ repo: "/r/orch", sha: "abc1234", subject: "add overview" }],
-  pull_requests: [{ repo: "/r/orch", url: "https://github.com/acme/orch/pull/7" }],
+  pull_requests: [{ repo: "/r/orch", url: "https://github.com/acme/orch/pull/7", number: 7, title: "GENAI-11088: Show PR titles", state: "open", branch: "orch-attention-pr" }],
   pull_requests_unavailable: ["/r/other"],
   models: [{ name: "claude-x", nodes: 1 }],
   skills: [{ name: "code-gen", nodes: 1 }],
@@ -27,20 +27,21 @@ const base: RunOverview = {
     id: "R1",
     title: "Ship overview",
     status: "done",
-    repos: [{ name: "/r/orch", commits: [{ sha: "abc1234", subject: "add overview" }], pullRequests: [{ url: "https://github.com/acme/orch/pull/7" }] }],
+    repos: [{ name: "/r/orch", commits: [{ sha: "abc1234", subject: "add overview" }], pullRequests: [{ url: "https://github.com/acme/orch/pull/7", number: 7, title: "GENAI-11088: Show PR titles", state: "open", branch: "orch-attention-pr" }] }],
     skills: [{ name: "code-gen", loads: 1 }],
   },
 };
 
 test("renderOverviewHtml renders session sections without node data", () => {
   const html = renderOverviewHtml(base);
-  for (const h of ["Repositories", "Timeline", "Questions and answers"]) {
-    expect(html).toContain(`<h2>${h}</h2>`);
+  for (const h of ["Repos", "Timeline", "Q&A"]) {
+    expect(html).toContain(`>${h}</h2>`);
   }
-  for (const h of ["Skill loads", "Stalled and waiting"]) {
-    expect(html).toContain(`<h3>${h}</h3>`);
+  for (const h of ["Skills", "Stalled"]) {
+    expect(html).toContain(`>${h}</h2>`);
   }
   expect(html).toContain("https://github.com/acme/orch/pull/7");
+  expect(html).toContain("#7 GENAI-11088: Show PR titles");
   expect(html).toContain("abc1234");
   expect(html).not.toContain("Node A");
   expect(html).not.toContain("Handoff evidence");
@@ -84,6 +85,6 @@ test("run overview without --json still writes overview.html", () => {
   const R = o("run", "start", "html run").out.trim();
   expect(o("run", "overview", R).rc).toBe(0);
   const html = readFileSync(join(home, "runs", R, "overview.html"), "utf8");
-  expect(html).toContain("<h2>Repositories</h2>");
+  expect(html).toContain('id="repos">Repos</h2>');
   expect(html).not.toContain("Handoff evidence");
 });

@@ -21,6 +21,7 @@ export interface OverviewPullRequestInput {
   url: string;
   number?: number | null;
   title?: string | null;
+  branch?: string | null;
   state?: string | null;
   ci?: string | null;
   deploy?: string | null;

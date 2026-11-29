@@ -53,7 +53,7 @@ const overview: RunOverview = {
         defaultBranch: "master",
         usage: { usd: 12.5, tokens: 3200 },
         commits: [{ sha: "abc1234", subject: "add overview" }],
-        pullRequests: [{ url: "https://github.com/acme/orch/pull/7", title: "Shared overview" }],
+        pullRequests: [{ url: "https://github.com/acme/orch/pull/7", number: 7, title: "Shared overview", state: "open" }],
       },
     ],
     skills: [{ name: "code-gen", loads: 2 }],
@@ -78,6 +78,7 @@ describe("OverviewSections", () => {
     expect(html).toContain("acme/orch");
     expect(html).toContain("abc1234");
     expect(html).toContain('href="https://github.com/acme/orch/pull/7"');
+    expect(html).toContain("#7 Shared overview");
     expect(html).toContain("claude-x");
     expect(html).toContain("code-gen");
     expect(html).toContain("Needs review");

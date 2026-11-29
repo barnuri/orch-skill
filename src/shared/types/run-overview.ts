@@ -1,7 +1,7 @@
 /** The run overview from `dispatch.ts run overview <run> --json`. Mirrors skills/orch/core/commands/overview.ts (RunOverview). */
 export interface OverviewRepo { repo: string; nodes: string[]; commits: number }
 export interface OverviewCommit { repo: string; sha: string; subject: string }
-export interface OverviewPull { repo: string; url: string }
+export interface OverviewPull { repo: string; url: string; number?: number | null; title?: string | null; state?: string | null; branch?: string | null }
 export interface OverviewCount { name: string; nodes: number }
 export interface OverviewNode { id: string; label: string; status: string; profile: string; model: string; repo: string; skills: string[] }
 export interface OverviewHandoff { id: string; status: string; state: "yes" | "empty" | "missing"; bytes: number; file: string }

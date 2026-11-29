@@ -42,7 +42,7 @@ const stateClass = (value: string): string =>
         : "neutral";
 
 function PullRequest({ pull }: { pull: SessionOverviewModel["repos"][number]["pullRequests"][number] }) {
-  const label = pull.title || (pull.number ? `PR #${pull.number}` : pull.url);
+  const label = pull.number && pull.title?.trim() ? `#${pull.number} ${pull.title.trim()}` : pull.number ? `#${pull.number}` : pull.title?.trim() || pull.branch?.trim() || pull.url;
   return (
     <div className="session-pull">
       <a href={pull.url} target="_blank" rel="noreferrer">

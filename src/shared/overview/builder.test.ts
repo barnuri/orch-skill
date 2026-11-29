@@ -83,11 +83,14 @@ describe("session overview builder", () => {
     });
     expect(model.summary.headline).toBe("Done: 1 PR merged, 2 open, 1 failing, 1 question open");
     expect(model.summary.attention.map((item) => item.kind)).toEqual(["failing", "review", "question"]);
+    expect(model.summary.attention.map((item) => item.label)).toEqual(["#2 Broken", "#3 Review me", "Deploy now?"]);
     expect(model.summary.attention.map((item) => item.href)).toEqual([
       "https://github.com/acme/api/pull/2",
       "https://github.com/acme/api/pull/3",
       "#question-1",
     ]);
+    const noTitle = buildSessionOverview({ ...facts, repos: [{ name: "/work/keystone-a5", pullRequests: [{ url: "https://github.com/acme/api/pull/9", number: 9, branch: "feature-a", state: "open" }] }] });
+    expect(noTitle.summary.attention[0]?.label).toBe("#9");
   });
 
   test("keeps every jump anchor and linked attention target valid", () => {

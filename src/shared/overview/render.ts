@@ -31,7 +31,7 @@ function modelRows(model: SessionOverviewModel): string {
 }
 
 function pullRow(pull: OverviewPullRequestInput): string {
-  const label = pull.title || (pull.number ? `PR #${pull.number}` : pull.url);
+  const label = pull.number && pull.title?.trim() ? `#${pull.number} ${pull.title.trim()}` : pull.number ? `#${pull.number}` : pull.title?.trim() || pull.branch?.trim() || pull.url;
   const states = [pull.state ?? "unknown", `CI ${pull.ci ?? "unknown"}`, `deploy ${pull.deploy ?? "unknown"}`]
     .map((state) => `<span class="badge ${statusClass(state)}">${esc(state)}</span>`)
     .join("");

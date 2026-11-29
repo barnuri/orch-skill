@@ -60,7 +60,7 @@ test("buildRunOverview reads repos, commits, PRs, models, skills, nodes and hand
   writeFileSync(join(home, "runs", R, "out", "a", "handoff.md"), "# done\n");
   await saveRun(home, R, run);
 
-  const fake = fakeBin({ gh: `echo https://github.com/acme/orch/pull/7` });
+  const fake = fakeBin({ gh: `echo '[{"html_url":"https://github.com/acme/orch/pull/7","number":7,"title":"GENAI-11088: Show PR titles","state":"open","head":{"ref":"feature/pr-titles"}}]'` });
   const oldPath = process.env.PATH;
   let ov;
   try {
@@ -75,7 +75,8 @@ test("buildRunOverview reads repos, commits, PRs, models, skills, nodes and hand
   expect(ov.repos).toEqual([{ repo, nodes: ["a"], commits: 2 }]);
   expect(ov.commits.map((c) => c.sha)).toEqual([c2, c1]);
   expect(ov.commits[0]?.subject).toBe("second change");
-  expect(ov.pull_requests).toEqual([{ repo, url: "https://github.com/acme/orch/pull/7" }]);
+  expect(ov.pull_requests).toEqual([{ repo, url: "https://github.com/acme/orch/pull/7", number: 7, title: "GENAI-11088: Show PR titles", state: "open", branch: "feature/pr-titles" }]);
+  expect(ov.session_facts.repos[0]?.pullRequests?.[0]).toMatchObject({ number: 7, title: "GENAI-11088: Show PR titles", branch: "feature/pr-titles" });
   expect(ov.pull_requests_unavailable).toEqual([]);
   expect(ov.models).toEqual([{ name: "claude-x", nodes: 2 }]);
   expect(ov.skills).toEqual([
@@ -86,6 +87,39 @@ test("buildRunOverview reads repos, commits, PRs, models, skills, nodes and hand
   expect(na).toMatchObject({ status: "done", model: "claude-x", repo, skills: ["code-gen", "dev-guidelines"] });
   expect(ov.handoffs.find((h) => h.id === "a")).toMatchObject({ state: "yes", bytes: 7 });
   expect(ov.handoffs.find((h) => h.id === "b")).toMatchObject({ state: "missing", bytes: 0 });
+}, 60_000);
+
+test("buildRunOverview matches an open PR by worktree branch when commits have no PR link", async () => {
+  resetPullMemo();
+  const home = seedHome();
+  const o = orch(home, {});
+  const R = o("run", "start", "branch fallback").out.trim();
+  o("node", "add", R, "a", "Node A");
+  const repo = mkdtempSync(join(tmpdir(), "ov-branch-"));
+  git(repo, "init", "-q");
+  commit(repo, "base.txt", "base");
+  const start = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "orch-attention-pr");
+  commit(repo, "work.txt", "work");
+  git(repo, "remote", "add", "origin", "git@github.com:acme/orch.git");
+  mkdirSync(join(home, "jobs", "job-a"), { recursive: true });
+  writeFileSync(join(home, "jobs", "job-a", "repo"), repo);
+  writeFileSync(join(home, "jobs", "job-a", "start_commit"), start);
+  const run = await loadRun(home, R);
+  if (!run) throw new Error("run missing");
+  for (const node of run.nodes ?? []) node.job_id = "job-a";
+  await saveRun(home, R, run);
+  const fake = fakeBin({ gh: `if [[ "$1" == "api" ]]; then echo '[]'; else echo '[{"number":809,"title":"GENAI-11088: Show PR titles","url":"https://github.com/acme/orch/pull/809","state":"OPEN","headRefName":"orch-attention-pr"}]'; fi` });
+  const oldPath = process.env.PATH;
+  try {
+    process.env.PATH = `${fake}:${oldPath}`;
+    const overview = await buildRunOverview(home, R);
+    expect(overview?.pull_requests).toEqual([{ repo, url: "https://github.com/acme/orch/pull/809", number: 809, title: "GENAI-11088: Show PR titles", state: "OPEN", branch: "orch-attention-pr" }]);
+    expect(await buildRunOverview(home, R)).toMatchObject({ pull_requests: overview?.pull_requests });
+  } finally {
+    process.env.PATH = oldPath;
+    resetPullMemo();
+  }
 }, 60_000);
 
 test("buildRunOverview groups worktrees by normalized origin and falls back to path without one", async () => {
@@ -149,7 +183,7 @@ test("buildRunOverview stops waiting for slow gh lookups after pullsWaitMs and t
   for (const n of run.nodes as any[]) n.job_id = "job-a";
   await saveRun(home, R, run);
 
-  const fake = fakeBin({ gh: `sleep 1; echo https://github.com/acme/slow/pull/9` });
+  const fake = fakeBin({ gh: `sleep 1; echo '[{"url":"https://github.com/acme/slow/pull/9","number":9,"title":"Slow PR","state":"open"}]'` });
   const oldPath = process.env.PATH;
   try {
     process.env.PATH = `${fake}:${oldPath}`;
@@ -168,7 +202,7 @@ test("buildRunOverview stops waiting for slow gh lookups after pullsWaitMs and t
     const full = await buildRunOverview(home, R, { pullsWaitMs: 100 });
     expect(performance.now() - t1).toBeLessThan(900);
     expect(full?.pull_requests_pending).toBeUndefined();
-    expect(full?.pull_requests).toEqual([{ repo, url: "https://github.com/acme/slow/pull/9" }]);
+    expect(full?.pull_requests).toEqual([{ repo, url: "https://github.com/acme/slow/pull/9", number: 9, title: "Slow PR", state: "open", branch: null }]);
   } finally {
     process.env.PATH = oldPath;
     resetPullMemo();

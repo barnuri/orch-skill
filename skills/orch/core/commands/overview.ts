@@ -19,7 +19,7 @@ export const COMMIT_CAP = 20;
 
 export interface OverviewRepo { repo: string; nodes: string[]; commits: number }
 export interface OverviewCommit { repo: string; sha: string; subject: string }
-export interface OverviewPull { repo: string; url: string }
+export interface OverviewPull { repo: string; url: string; number?: number | null; title?: string | null; state?: string | null; branch?: string | null; }
 export interface OverviewCount { name: string; nodes: number }
 export interface OverviewNode { id: string; label: string; status: string; profile: string; model: string; repo: string; skills: string[] }
 export interface OverviewHandoff { id: string; status: string; state: "yes" | "empty" | "missing"; bytes: number; file: string }
@@ -147,23 +147,51 @@ export function githubSlug(remote: string): string {
   return normalized.startsWith("github.com/") ? normalized.slice("github.com/".length) : "";
 }
 
-/** Pull request URLs that contain a commit, from `gh api`. `null` when gh cannot answer (no gh, no auth, offline). */
-export async function pullsForCommit(repo: string, slug: string, sha: string): Promise<string[] | null> {
-  const r = await runAsync(["gh", "api", `repos/${slug}/commits/${sha}/pulls`, "--jq", ".[].html_url"], { cwd: repo, timeout: 10_000 }).catch(() => null);
+type PullRecord = Omit<OverviewPull, "repo">;
+
+function parsePulls(stdout: string): PullRecord[] {
+  try {
+    const value = JSON.parse(stdout);
+    const rows = Array.isArray(value) ? value : [value];
+    return rows.flatMap((row) => {
+      if (!row || typeof row !== "object") return [];
+      const url = typeof row.url === "string" ? row.url : typeof row.html_url === "string" ? row.html_url : "";
+      if (!url) return [];
+      return [{
+        url,
+        number: typeof row.number === "number" ? row.number : null,
+        title: typeof row.title === "string" ? row.title : null,
+        state: typeof row.state === "string" ? row.state : null,
+        branch: typeof row.headRefName === "string" ? row.headRefName : typeof row.head?.ref === "string" ? row.head.ref : null,
+      }];
+    });
+  } catch {
+    return stdout.split("\n").map((url) => url.trim()).filter(Boolean).map((url) => ({ url }));
+  }
+}
+
+/** Pull requests that contain a commit, from `gh api`. `null` when gh cannot answer. */
+export async function pullsForCommit(repo: string, slug: string, sha: string): Promise<PullRecord[] | null> {
+  const r = await runAsync(["gh", "api", `repos/${slug}/commits/${sha}/pulls`], { cwd: repo, timeout: 10_000 }).catch(() => null);
   if (r === null || r.code !== 0) return null;
-  return r.stdout.split("\n").map((l) => l.trim()).filter((l) => l !== "");
+  return parsePulls(r.stdout);
+}
+
+export async function pullsForBranch(repo: string, branch: string): Promise<PullRecord[] | null> {
+  const r = await runAsync(["gh", "pr", "list", "--state", "open", "--head", branch, "--json", "number,title,url,state,headRefName"], { cwd: repo, timeout: 10_000 }).catch(() => null);
+  if (r === null || r.code !== 0) return null;
+  return parsePulls(r.stdout);
 }
 
 const PULL_MEMO_OK_MS = 15 * 60_000;
 const PULL_MEMO_FAIL_MS = 60_000;
-const pullMemo = new Map<string, { at: number; value: Promise<string[] | null> }>();
+const pullMemo = new Map<string, { at: number; value: Promise<PullRecord[] | null> }>();
 
-/** `pullsForCommit` memoised per process: a finished lookup is reused for 15 minutes (a failed one for 1 minute), a lookup in flight is shared. */
-async function pullsMemo(repo: string, slug: string, sha: string): Promise<string[] | null> {
-  const key = `${slug}@${sha}`;
+/** Shared PR lookups stay memoised per process for 15 minutes (failures for 1 minute). */
+async function pullsMemo(key: string, lookup: () => Promise<PullRecord[] | null>): Promise<PullRecord[] | null> {
   const hit = pullMemo.get(key);
   if (hit && Date.now() - hit.at < PULL_MEMO_OK_MS) return hit.value;
-  const entry = { at: Date.now(), value: pullGate(() => pullsForCommit(repo, slug, sha)) };
+  const entry = { at: Date.now(), value: pullGate(lookup) };
   pullMemo.set(key, entry);
   void entry.value.then((v) => { if (v === null) entry.at = Date.now() - PULL_MEMO_OK_MS + PULL_MEMO_FAIL_MS; });
   return entry.value;
@@ -201,7 +229,7 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
   const run = await loadRun(home, id);
   if (!run) return null;
   const nodes: any[] = run.nodes ?? [];
-  const repos = new Map<string, { path: string; nodes: string[]; commits: string[]; starts: string[] }>();
+  const repos = new Map<string, { path: string; nodes: string[]; commits: string[]; starts: string[]; branches: string[] }>();
   const models: string[] = [];
   const skills: string[] = [];
   const nodeRows: OverviewNode[] = [];
@@ -214,15 +242,17 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
     const [repo, start, model, used] = await Promise.all([read("repo"), read("start_commit"), read("model_id"), jobDir ? skillsOfLog(join(jobDir, "log.plain")) : Promise.resolve([] as string[])]);
     const outDir = typeof n.out_dir === "string" && n.out_dir !== "" ? n.out_dir : paths.runOutDir(home, id, String(n.id));
     const origin = repo ? await runAsync(["git", "-C", repo, "remote", "get-url", "origin"]) : { code: 1, stdout: "" };
-    return { n, repo, remote: origin.code === 0 ? normalizeRemote(origin.stdout) : "", start, model, used, h: await handoffOf(outDir) };
+    const branch = repo ? await runAsync(["git", "-C", repo, "branch", "--show-current"]) : { code: 1, stdout: "" };
+    return { n, repo, branch: branch.code === 0 ? branch.stdout.trim() : "", remote: origin.code === 0 ? normalizeRemote(origin.stdout) : "", start, model, used, h: await handoffOf(outDir) };
   }));
-  for (const { n, repo, remote, start, model, used, h } of perNode) {
+  for (const { n, repo, branch, remote, start, model, used, h } of perNode) {
     skills.push(...used);
     if (model) models.push(model);
     if (repo) {
       const key = remote || repo;
-      const r = repos.get(key) ?? { path: repo, nodes: [], commits: [], starts: [] };
+      const r = repos.get(key) ?? { path: repo, nodes: [], commits: [], starts: [], branches: [] };
       r.nodes.push(String(n.id));
+      if (branch && !r.branches.includes(branch)) r.branches.push(branch);
       if (start) {
         r.starts.push(start);
       }
@@ -249,15 +279,19 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
   // Every repo and every commit is asked at once, at most PULL_PARALLEL `gh` processes together: the calls are network waits.
   const pulls: OverviewPull[] = [];
   const pullsUnavailable: string[] = [];
-  const done = new Map<string, { urls: string[]; unavailable: boolean }>();
+  const done = new Map<string, { pulls: PullRecord[]; unavailable: boolean }>();
   const lookups = [...repos].map(async ([remote, r]) => {
     const slug = githubSlug(remote);
     if (slug === "") return;
     const shas = r.commits.slice(0, COMMIT_CAP).map((c) => c.split(" ")[0] ?? "").filter((sha) => sha !== "");
-    const found = await Promise.all(shas.map((sha) => pullsMemo(r.path, slug, sha)));
-    done.set(r.path, found.some((urls) => urls === null)
-      ? { urls: [], unavailable: true }
-      : { urls: [...new Set(found.flatMap((urls) => urls ?? []))], unavailable: false });
+    const found = await Promise.all(shas.map((sha) => pullsMemo(`${slug}@${sha}`, () => pullsForCommit(r.path, slug, sha))));
+    const commitPulls = found.flatMap((rows) => rows ?? []);
+    const byUrl = new Map(commitPulls.map((pull) => [pull.url, pull]));
+    if (byUrl.size === 0) {
+      const branches = await Promise.all(r.branches.map((branch) => pullsMemo(`${slug}@head:${branch}`, () => pullsForBranch(r.path, branch))));
+      for (const pull of branches.flatMap((rows) => rows ?? [])) byUrl.set(pull.url, pull);
+    }
+    done.set(r.path, { pulls: [...byUrl.values()], unavailable: found.some((rows) => rows === null) });
   });
   let pending = false;
   const all = Promise.all(lookups);
@@ -271,7 +305,7 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
   }
   for (const [repo, row] of done) {
     if (row.unavailable) pullsUnavailable.push(repo);
-    for (const u of row.urls) pulls.push({ repo, url: u });
+    for (const pull of row.pulls) pulls.push({ repo, ...pull });
   }
 
   const usageByRepo = new Map<string, { usd: number | null; tokens: number | null; models: Array<{ name: string; usd: number | null; tokens: number | null }> }>();
@@ -305,7 +339,7 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
       path: repo.repo,
       usage: usageByRepo.get(repo.repo),
       commits: commits.filter((commit) => commit.repo === repo.repo),
-      pullRequests: pulls.filter((pull) => pull.repo === repo.repo).map((pull) => ({ url: pull.url })),
+      pullRequests: pulls.filter((pull) => pull.repo === repo.repo).map(({ url, number, title, state, branch }) => ({ url, number, title, state, branch })),
     })),
     skills: skills.map((name) => ({ name, loads: 1 })),
     stalled: nodes.filter((node) => node.stalled).map((node) => ({ label: "Session work", reason: String(node.stalled_reason ?? "No activity reported."), since: node.owner_idle_since ?? node.last_activity ?? null })),

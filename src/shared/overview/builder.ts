@@ -74,6 +74,13 @@ function isOpenPull(pull: OverviewRepo["pullRequests"][number]): boolean {
   return !isMerged(pull) && !/closed/i.test(pull.state ?? "");
 }
 
+function pullLabel(pull: OverviewRepo["pullRequests"][number], repo: OverviewRepo): string {
+  if (pull.number && pull.title?.trim()) return `#${pull.number} ${pull.title.trim()}`;
+  if (pull.number) return `#${pull.number}`;
+  if (pull.title?.trim()) return pull.title.trim();
+  return pull.branch?.trim() || repo.displayName;
+}
+
 function attentionItems(
   repos: OverviewRepo[],
   waiting: SessionOverviewModel["waiting"],
@@ -83,7 +90,7 @@ function attentionItems(
   const failing: OverviewAttentionItem[] = repos.flatMap((repo) =>
     repo.pullRequests.filter(isFailing).map((pull) => ({
       kind: "failing",
-      label: pull.title || (pull.number ? `PR #${pull.number}` : repo.displayName),
+      label: pullLabel(pull, repo),
       detail: `Checks failed in ${repo.displayName}`,
       href: pull.url,
     })),
@@ -93,7 +100,7 @@ function attentionItems(
       .filter((pull) => isOpenPull(pull) && !isFailing(pull))
       .map((pull) => ({
         kind: "review" as const,
-        label: pull.title || (pull.number ? `PR #${pull.number}` : repo.displayName),
+        label: pullLabel(pull, repo),
         detail: `Review or merge is pending in ${repo.displayName}`,
         href: pull.url,
       })),
