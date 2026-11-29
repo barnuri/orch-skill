@@ -1,9 +1,15 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { installDom } from "../test/dom";
 import type { RunOverview } from "../../shared/types/run-overview";
 import { OVERVIEW_OPEN_KEY, OverviewSections, RunOverview as RunOverviewPanel, overviewPageHref } from "./RunOverview";
 
+const uninstall = installDom();
+const { cleanup, fireEvent, render, screen } = await import("@testing-library/react");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+
+afterEach(() => cleanup());
+afterAll(uninstall);
 
 const overview: RunOverview = {
   run_id: "R1",
@@ -126,13 +132,30 @@ describe("OverviewSections", () => {
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('data-expanded="false"');
     expect(html).not.toContain("session-overview");
-    expect(html).not.toContain("overview-page");
+    expect(html).toContain("overview-page");
+    expect(html).toContain('href="/api/runs/R1/overview.html"');
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener"');
     expect(
       client
         .getQueryCache()
         .getAll()
         .every((query) => query.state.fetchStatus === "idle" && query.state.data === undefined),
     ).toBe(true);
+  });
+
+  test("clicking the open link does not expand the collapsed panel", () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <RunOverviewPanel runId="R1" />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("link", { name: "open ↗" }));
+
+    expect(screen.getByRole("button", { name: /Overview/ }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("region", { name: "Overview" }).getAttribute("data-expanded")).toBe("false");
   });
 
   test("renders explicit empty states", () => {

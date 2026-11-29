@@ -346,20 +346,18 @@ export function RunOverview({ runId }: { runId: string }) {
         <button type="button" className="overview-toggle" aria-expanded={expanded} onClick={toggle}>
           <span aria-hidden="true">{expanded ? "▾" : "▸"}</span> Overview
         </button>
+        <a className="overview-page" href={overviewPageHref(runId)} target="_blank" rel="noopener">
+          open ↗
+        </a>
         {expanded ? (
-          <>
-            <button
-              type="button"
-              className="btn overview-refresh"
-              disabled={query.isFetching}
-              onClick={() => void query.refetch()}
-            >
-              {query.isFetching ? "Loading…" : "Refresh"}
-            </button>
-            <a className="overview-page" href={overviewPageHref(runId)} target="_blank" rel="noopener">
-              Open page
-            </a>
-          </>
+          <button
+            type="button"
+            className="btn overview-refresh"
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            {query.isFetching ? "Loading…" : "Refresh"}
+          </button>
         ) : null}
       </h2>
       {expanded ? (
