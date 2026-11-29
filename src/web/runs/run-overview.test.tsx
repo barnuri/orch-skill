@@ -75,6 +75,19 @@ describe("OverviewSections", () => {
     expect(Number(max)).toBeLessThan(32);
   });
 
+  test("stacks eyebrow, title and description in a non-<header> block so the global sticky header rule cannot overlap it", () => {
+    const html = renderToStaticMarkup(<OverviewSections overview={overview} />);
+    expect(html).toContain('<div class="session-overview-header">');
+    expect(html).not.toMatch(/<header class="session-overview-header"/);
+    const css = readFileSync(join(import.meta.dir, "runs.css"), "utf8");
+    const rule = css.match(/\.session-overview-header\s*\{([^}]+)\}/)?.[1] ?? "";
+    expect(rule).toContain("flex-direction: column");
+    expect(rule).toContain("height: auto");
+    expect(rule).toContain("position: static");
+    const order = ["session-topline", "<h1>", "session-lede", "session-summary-headline"].map((needle) => html.indexOf(needle));
+    expect(order.every((at, index) => at > 0 && (index === 0 || at > (order[index - 1] ?? 0)))).toBe(true);
+  });
+
   test("renders the shared session sections without node details", () => {
     const html = renderToStaticMarkup(<OverviewSections overview={overview} />);
     for (const heading of ["Repos", "Skills", "Stalled", "Model usage", "Timeline", "Q&amp;A"]) {

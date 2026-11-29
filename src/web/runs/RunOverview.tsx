@@ -41,14 +41,18 @@ const stateClass = (value: string): string =>
         ? "live"
         : "neutral";
 
-function PullRequest({ pull, repo }: { pull: SessionOverviewModel["repos"][number]["pullRequests"][number]; repo?: string }) {
+function RepoLink({ repo, children }: { repo: SessionOverviewModel["repos"][number]; children?: React.ReactNode }) {
+  return repo.url ? <a href={repo.url} target="_blank" rel="noopener" title={repo.path ?? undefined}>{children ?? repo.displayName}</a> : <span>{children ?? repo.displayName}</span>;
+}
+
+function PullRequest({ pull, repo }: { pull: SessionOverviewModel["repos"][number]["pullRequests"][number]; repo?: SessionOverviewModel["repos"][number] }) {
   const label = pull.number && pull.title?.trim() ? `#${pull.number} ${pull.title.trim()}` : pull.number ? `#${pull.number}` : pull.title?.trim() || pull.branch?.trim() || pull.url;
   return (
     <div className="session-pull">
-      <a href={pull.url} target="_blank" rel="noreferrer">
+      <a href={pull.url} target="_blank" rel="noopener">
         {label}
       </a>
-      {repo ? <span className="session-pull-repo">{repo}</span> : null}
+      {repo ? <span className="session-pull-repo"><RepoLink repo={repo} /></span> : null}
       <div className="session-badges">
         {[pull.state ?? "unknown", `CI ${pull.ci ?? "unknown"}`, `deploy ${pull.deploy ?? "unknown"}`].map((state) => (
           <span key={state} className={`session-badge ${stateClass(state)}`}>
@@ -66,8 +70,8 @@ function RepoCard({ repo }: { repo: SessionOverviewModel["repos"][number] }) {
       <header>
         <div>
           <p className="session-eyebrow">repository</p>
-          <h2>{repo.displayName}</h2>
-          <p className="session-repo-path">{repo.path}</p>
+          <h2><RepoLink repo={repo} /></h2>
+          {repo.path && repo.path !== repo.displayName ? <p className="session-repo-path" title={repo.path}>{repo.path}</p> : null}
         </div>
         <div className="session-repo-metrics">
           <strong>{money(repo.usage.usd)}</strong>
@@ -108,13 +112,13 @@ export function OverviewSections({ overview }: { overview: RunOverview }) {
   const model = useMemo(() => buildSessionOverview(overview.session_facts), [overview.session_facts]);
   return (
     <div className="session-overview" id="top">
-      <header className="session-overview-header">
+      <div className="session-overview-header">
         <div className="session-topline">session ledger / {model.id}</div>
         <h1>{model.title}</h1>
         <p className="session-lede">
           {model.description ?? "Session activity, repository delivery, and reported usage."}
         </p>
-      </header>
+      </div>
       <section className="session-summary-block" aria-labelledby="overview-headline">
         <p className="session-summary-headline" id="overview-headline">
           {model.summary.headline}
@@ -132,7 +136,7 @@ export function OverviewSections({ overview }: { overview: RunOverview }) {
         {model.summary.pullRequests.length > 0 ? (
           <div className="session-summary-pulls">
             <h2>Pull requests</h2>
-            {model.summary.pullRequests.map((pull) => <PullRequest key={pull.url} pull={pull} repo={pull.displayRepo} />)}
+            {model.summary.pullRequests.map((pull) => <PullRequest key={pull.url} pull={pull} repo={model.repos.find((repo) => repo.name === pull.repo) } />)}
           </div>
         ) : null}
         <div className="session-attention-block">
@@ -143,7 +147,7 @@ export function OverviewSections({ overview }: { overview: RunOverview }) {
             ) : (
               model.summary.attention.map((item) => (
                 <li key={`${item.kind}-${item.href}-${item.label}`} className={`session-attention-item ${item.kind}`}>
-                  <a href={item.href}>
+                  <a href={item.href} target={item.href.startsWith("http") ? "_blank" : undefined} rel={item.href.startsWith("http") ? "noopener" : undefined}>
                     <strong>{item.label}</strong>
                     <span>{item.detail}</span>
                   </a>

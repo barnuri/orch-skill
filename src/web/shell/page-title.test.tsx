@@ -48,19 +48,22 @@ describe("emoji page titles", () => {
     expect(chatTitleStatus(chat())).toBe("idle");
   });
 
-  test("badges every current favicon and restores the original document on unmount", () => {
+  test("sets the status in the title without changing favicons and restores the title on unmount", () => {
     document.title = "before";
-    document.head.innerHTML = '<link rel="icon" type="image/png" href="/old.png" media="(prefers-color-scheme: light)">';
+    document.head.innerHTML = [
+      '<link rel="icon" type="image/png" href="/old.png" media="(prefers-color-scheme: light)">',
+      '<link rel="shortcut icon" type="image/svg+xml" href="/orch.svg">',
+    ].join("");
     const initialTitle = document.title;
+    const initialIcons = Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]'))
+      .map((icon) => icon.outerHTML);
     const view = render(<Title status="needs-user" name="Ship it" />);
-    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     expect(document.title).toBe("❓ Ship it - orch");
-    expect(decodeURIComponent(icon?.href ?? "")).toContain("❓");
-    expect(icon?.getAttribute("media")).toBeNull();
+    expect(Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]'))
+      .map((icon) => icon.outerHTML)).toEqual(initialIcons);
     view.unmount();
     expect(document.title).toBe(initialTitle);
-    expect(icon?.getAttribute("href")).toBe("/old.png");
-    expect(icon?.getAttribute("type")).toBe("image/png");
-    expect(icon?.getAttribute("media")).toBe("(prefers-color-scheme: light)");
+    expect(Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]'))
+      .map((icon) => icon.outerHTML)).toEqual(initialIcons);
   });
 });

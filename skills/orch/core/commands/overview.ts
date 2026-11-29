@@ -19,7 +19,7 @@ export const RUN_DESCRIBE_USAGE = 'dispatch.ts run describe <run-id> "<descripti
 export const RUN_OVERVIEW_USAGE = "dispatch.ts run overview <run-id> [--json]";
 export const COMMIT_CAP = 20;
 
-export interface OverviewRepo { repo: string; nodes: string[]; commits: number }
+export interface OverviewRepo { repo: string; remote: string | null; url: string | null; nodes: string[]; commits: number }
 export interface OverviewCommit { repo: string; sha: string; subject: string }
 export interface OverviewPull { repo: string; url: string; number?: number | null; title?: string | null; state?: string | null; branch?: string | null; }
 export interface OverviewCount { name: string; nodes: number }
@@ -122,9 +122,16 @@ async function pullGate<T>(job: () => Promise<T>): Promise<T> {
 
 async function gitLog(repo: string, start: string): Promise<string[]> {
   if (!repo || !start) return [];
-  const r = await runAsync(["git", "-C", repo, "log", "--format=%h %s", `${start}..HEAD`]);
+  const r = await runAsync(["git", "-C", repo, "log", "--first-parent", "--format=%h %s", `${start}..HEAD`]);
   if (r.code !== 0) return [];
   return r.stdout.split("\n").filter((l) => l.trim() !== "");
+}
+
+function mergedBranches(commits: string[]): string[] {
+  return [...new Set(commits.flatMap((commit) => {
+    const branch = commit.match(/^\w+ Merge (?:remote-tracking branch 'origin\/|branch ')([^']+)'/)?.[1];
+    return branch && branch !== "master" && branch !== "main" ? [branch] : [];
+  }))];
 }
 
 /** `owner/repo` of a GitHub origin remote, or "" when the repo has no GitHub origin. */
@@ -150,7 +157,10 @@ export function githubSlug(remote: string): string {
   return normalized.startsWith("github.com/") ? normalized.slice("github.com/".length) : "";
 }
 
-type PullRecord = Omit<OverviewPull, "repo">;
+interface PullRecord extends Omit<OverviewPull, "repo"> {
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
 
 function parsePulls(stdout: string): PullRecord[] {
   try {
@@ -166,6 +176,8 @@ function parsePulls(stdout: string): PullRecord[] {
         title: typeof row.title === "string" ? row.title : null,
         state: typeof row.state === "string" ? row.state : null,
         branch: typeof row.headRefName === "string" ? row.headRefName : typeof row.head?.ref === "string" ? row.head.ref : null,
+        createdAt: typeof row.createdAt === "string" ? row.createdAt : typeof row.created_at === "string" ? row.created_at : null,
+        updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : typeof row.updated_at === "string" ? row.updated_at : null,
       }];
     });
   } catch {
@@ -181,7 +193,7 @@ export async function pullsForCommit(repo: string, slug: string, sha: string): P
 }
 
 export async function pullsForBranch(repo: string, branch: string): Promise<PullRecord[] | null> {
-  const r = await runAsync(["gh", "pr", "list", "--state", "all", "--head", branch, "--json", "number,title,url,state,headRefName"], { cwd: repo, timeout: 10_000 }).catch(() => null);
+  const r = await runAsync(["gh", "pr", "list", "--state", "all", "--head", branch, "--json", "number,title,url,state,headRefName,createdAt,updatedAt"], { cwd: repo, timeout: 10_000 }).catch(() => null);
   if (r === null || r.code !== 0) return null;
   return parsePulls(r.stdout);
 }
@@ -240,7 +252,8 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
   const run = await loadRun(home, id);
   if (!run) return null;
   const nodes: any[] = run.nodes ?? [];
-  const repos = new Map<string, { path: string; nodes: string[]; commits: string[]; starts: string[]; branches: string[] }>();
+  const runStarted = typeof run.started === "string" ? Date.parse(run.started) : Number.NaN;
+  const repos = new Map<string, { path: string; remote: string | null; nodes: string[]; commits: string[]; starts: string[]; branches: string[]; explicitPullUrls: Set<string> }>();
   const models: string[] = [];
   const skills: string[] = [];
   const nodeRows: OverviewNode[] = [];
@@ -254,15 +267,21 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
     const outDir = typeof n.out_dir === "string" && n.out_dir !== "" ? n.out_dir : paths.runOutDir(home, id, String(n.id));
     const origin = repo ? await runAsync(["git", "-C", repo, "remote", "get-url", "origin"]) : { code: 1, stdout: "" };
     const branch = repo ? await runAsync(["git", "-C", repo, "branch", "--show-current"]) : { code: 1, stdout: "" };
-    return { n, repo, branch: branch.code === 0 ? branch.stdout.trim() : "", remote: origin.code === 0 ? normalizeRemote(origin.stdout) : "", start, model, used, h: await handoffOf(outDir) };
+    const handoff = await readFile(join(outDir, "handoff.md"), "utf8").catch(() => "");
+    const evidence = [handoff, JSON.stringify(n)].join("\n");
+    const explicitPullUrls = new Set(
+      [...evidence.matchAll(/https:\/\/[^\s<>)`]+?\/(?:pull|pulls)\/\d+\b/g)].map((match) => match[0].replace(/[.,;:]$/, "")),
+    );
+    return { n, repo, branch: branch.code === 0 ? branch.stdout.trim() : "", remote: origin.code === 0 ? normalizeRemote(origin.stdout) : "", start, model, used, h: await handoffOf(outDir), explicitPullUrls };
   }));
-  for (const { n, repo, branch, remote, start, model, used, h } of perNode) {
+  for (const { n, repo, branch, remote, start, model, used, h, explicitPullUrls } of perNode) {
     skills.push(...used);
     if (model) models.push(model);
     if (repo) {
       const key = remote || repo;
-      const r = repos.get(key) ?? { path: repo, nodes: [], commits: [], starts: [], branches: [] };
+      const r = repos.get(key) ?? { path: repo, remote: remote || null, nodes: [], commits: [], starts: [], branches: [], explicitPullUrls: new Set<string>() };
       r.nodes.push(String(n.id));
+      for (const url of explicitPullUrls) r.explicitPullUrls.add(url);
       if (branch && !r.branches.includes(branch)) r.branches.push(branch);
       if (start) {
         r.starts.push(start);
@@ -280,7 +299,8 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
     r.commits = [...new Set(commitLists.flat())];
   }));
   for (const [, r] of repos) {
-    repoRows.push({ repo: r.path, nodes: r.nodes, commits: r.commits.length });
+    const [host = "", ...parts] = (r.remote ?? "").split("/");
+    repoRows.push({ repo: r.path, remote: r.remote, url: r.remote && parts.length >= 2 ? `https://${host}/${parts.join("/")}` : null, nodes: r.nodes, commits: r.commits.length });
     for (const c of r.commits.slice(0, COMMIT_CAP)) {
       const sp = c.indexOf(" ");
       commits.push({ repo: r.path, sha: sp < 0 ? c : c.slice(0, sp), subject: sp < 0 ? "" : c.slice(sp + 1) });
@@ -298,8 +318,19 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
     const found = await Promise.all(shas.map((sha) => pullsMemo(`${slug}@${sha}`, () => pullsForCommit(r.path, slug, sha))));
     const commitPulls = found.flatMap((rows) => rows ?? []);
     const byUrl = new Map<string, PullRecord>();
-    const branches = await Promise.all(r.branches.map((branch) => pullsMemo(`${slug}@head:${branch}:all`, () => pullsForBranch(r.path, branch))));
-    for (const pull of [...commitPulls, ...branches.flatMap((rows) => rows ?? [])]) {
+    const branchNames = [...new Set([...r.branches, ...mergedBranches(r.commits)])];
+    const branches = await Promise.all(branchNames.map((branch) => pullsMemo(`${slug}@head:${branch}:all`, () => pullsForBranch(r.path, branch))));
+    const branchPulls = branches.flatMap((rows) => rows ?? []).filter((pull) => {
+      if (!pull.branch || !branchNames.includes(pull.branch)) return false;
+      if (Number.isNaN(runStarted)) return false;
+      const createdAt = pull.createdAt ? Date.parse(pull.createdAt) : Number.NaN;
+      const updatedAt = pull.updatedAt ? Date.parse(pull.updatedAt) : Number.NaN;
+      return (!Number.isNaN(createdAt) && createdAt >= runStarted) || (!Number.isNaN(updatedAt) && updatedAt >= runStarted);
+    });
+    for (const pull of [...commitPulls, ...branchPulls]) {
+      const sameRunEvidence = r.explicitPullUrls.has(pull.url)
+        || commitPulls.some((candidate) => candidate.url === pull.url);
+      if (!sameRunEvidence && !branchPulls.includes(pull)) continue;
       byUrl.set(pull.number === null ? pull.url.toLowerCase() : `${slug}#${pull.number}`, pull);
     }
     done.set(r.path, { pulls: [...byUrl.values()], unavailable: [...found, ...branches].some((rows) => rows === null) });
@@ -316,7 +347,7 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
   }
   for (const [repo, row] of done) {
     if (row.unavailable) pullsUnavailable.push(repo);
-    for (const pull of row.pulls) pulls.push({ repo, ...pull });
+    for (const { createdAt: _createdAt, updatedAt: _updatedAt, ...pull } of row.pulls) pulls.push({ repo, ...pull });
   }
 
   const usageByRepo = new Map<string, { usd: number | null; tokens: number | null; models: Array<{ name: string; usd: number | null; tokens: number | null }> }>();
@@ -349,7 +380,9 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
       models: [...usageByRepo.values()].flatMap((value) => value.models),
     },
     repos: repoRows.map((repo) => ({
-      name: repo.repo,
+      name: repo.remote ?? repo.repo,
+      remote: repo.remote,
+      url: repo.url,
       path: repo.repo,
       usage: usageByRepo.get(repo.repo),
       commits: commits.filter((commit) => commit.repo === repo.repo),

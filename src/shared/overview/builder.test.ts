@@ -46,6 +46,23 @@ const facts: OverviewFactsInput = {
 };
 
 describe("session overview builder", () => {
+  test("normalizes repository labels and links, with a plain fallback for local paths", () => {
+    const model = buildSessionOverview({
+      ...facts,
+      repos: [
+        { name: "github.com/acme/api", remote: "github.com/acme/api", url: "https://github.com/acme/api", path: "/work/api" },
+        { name: "/work/local-only", path: "/work/local-only" },
+      ],
+    });
+    expect(model.repos.map((repo) => [repo.displayName, repo.url])).toEqual([
+      ["acme/api", "https://github.com/acme/api"],
+      ["local-only", null],
+    ]);
+    const html = renderToHtml(model);
+    expect(html).toContain('<a href="https://github.com/acme/api" target="_blank" rel="noopener"');
+    expect(html).toContain("local-only</h2>");
+  });
+
   test("aggregates usage and preserves required section order", () => {
     const model = buildSessionOverview(facts);
     expect(model.totals).toMatchObject({ repos: 1, commits: 1, pullRequests: 1 });

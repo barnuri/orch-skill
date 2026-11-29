@@ -72,7 +72,7 @@ test("buildRunOverview reads repos, commits, PRs, models, skills, nodes and hand
   if (!ov) throw new Error("no overview");
 
   expect(ov.node_count).toBe(2);
-  expect(ov.repos).toEqual([{ repo, nodes: ["a"], commits: 2 }]);
+  expect(ov.repos).toEqual([{ repo, remote: "github.com/acme/orch", url: "https://github.com/acme/orch", nodes: ["a"], commits: 2 }]);
   expect(ov.commits.map((c) => c.sha)).toEqual([c2, c1]);
   expect(ov.commits[0]?.subject).toBe("second change");
   expect(ov.pull_requests).toEqual([{ repo, url: "https://github.com/acme/orch/pull/7", number: 7, title: "GENAI-11088: Show PR titles", state: "open", branch: "feature/pr-titles" }]);
@@ -109,7 +109,7 @@ test("buildRunOverview matches an open PR by worktree branch when commits have n
   if (!run) throw new Error("run missing");
   for (const node of run.nodes ?? []) node.job_id = "job-a";
   await saveRun(home, R, run);
-  const fake = fakeBin({ gh: `if [[ "$1" == "api" ]]; then echo '[]'; else echo '[{"number":809,"title":"GENAI-11088: Show PR titles","url":"https://github.com/acme/orch/pull/809","state":"OPEN","headRefName":"orch-attention-pr"}]'; fi` });
+  const fake = fakeBin({ gh: `if [[ "$1" == "api" ]]; then echo '[]'; else echo '[{"number":809,"title":"GENAI-11088: Show PR titles","url":"https://github.com/acme/orch/pull/809","state":"OPEN","headRefName":"orch-attention-pr","createdAt":"2099-01-01T00:00:00Z"}]'; fi` });
   const oldPath = process.env.PATH;
   try {
     process.env.PATH = `${fake}:${oldPath}`;
@@ -147,13 +147,13 @@ test("buildRunOverview merges commit PRs with all-state branch PRs and totals du
   if (!run) throw new Error("run missing");
   for (const node of run.nodes ?? []) node.job_id = `job-${node.id}`;
   await saveRun(home, R, run);
-  const fake = fakeBin({ gh: `if [[ "$1" == "api" ]]; then echo '[{"number":9,"title":"Open","url":"https://github.com/acme/orch/pull/9","state":"OPEN","headRefName":"feature"}]'; else echo '[{"number":8,"title":"Merged","url":"https://github.com/acme/orch/pull/8","state":"MERGED","headRefName":"feature"},{"number":7,"title":"Closed","url":"https://github.com/acme/orch/pull/7","state":"CLOSED","headRefName":"feature"}]'; fi` });
+  const fake = fakeBin({ gh: `if [[ "$1" == "api" ]]; then echo '[{"number":9,"title":"Open","url":"https://github.com/acme/orch/pull/9","state":"OPEN","headRefName":"feature"}]'; else echo '[{"number":8,"title":"Merged","url":"https://github.com/acme/orch/pull/8","state":"MERGED","headRefName":"feature","createdAt":"2099-01-01T00:00:00Z"},{"number":7,"title":"Foreign closed PR","url":"https://github.com/acme/orch/pull/7","state":"CLOSED","headRefName":"feature","createdAt":"2000-01-01T00:00:00Z","updatedAt":"2000-01-01T00:00:00Z"}]'; fi` });
   const oldPath = process.env.PATH;
   try {
     process.env.PATH = `${fake}:${oldPath}`;
     const overview = await buildRunOverview(home, R);
-    expect(overview?.pull_requests.map((pull) => pull.number).sort()).toEqual([7, 8, 9]);
-    expect(new Set(overview?.pull_requests.map((pull) => pull.number)).size).toBe(3);
+    expect(overview?.pull_requests.map((pull) => pull.number).sort()).toEqual([8, 9]);
+    expect(new Set(overview?.pull_requests.map((pull) => pull.number)).size).toBe(2);
     expect(overview?.session_facts.skills).toEqual([{ name: "orch", loads: 2 }]);
     expect(overview?.skills).toEqual([{ name: "orch", nodes: 2 }]);
   } finally {

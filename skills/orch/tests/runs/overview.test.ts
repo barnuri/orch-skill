@@ -41,8 +41,9 @@ test("pullsForBranch asks gh for pull requests in all states", async () => {
   const oldPath = process.env.PATH;
   try {
     process.env.PATH = `${fakeBin({ gh: `printf '%s\\n' "$@" > '${argsFile}'; echo '[{"number":2,"title":"Merged","url":"https://github.com/acme/orch/pull/2","state":"MERGED","headRefName":"feature"}]'` })}:${oldPath}`;
-    expect(await pullsForBranch(repo, "feature")).toEqual([{ number: 2, title: "Merged", url: "https://github.com/acme/orch/pull/2", state: "MERGED", branch: "feature" }]);
+    expect(await pullsForBranch(repo, "feature")).toEqual([{ number: 2, title: "Merged", url: "https://github.com/acme/orch/pull/2", state: "MERGED", branch: "feature", createdAt: null, updatedAt: null }]);
     expect(readFileSync(argsFile, "utf8")).toContain("all");
+    expect(readFileSync(argsFile, "utf8")).toContain("createdAt");
   } finally {
     process.env.PATH = oldPath;
   }

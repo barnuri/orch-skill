@@ -30,12 +30,18 @@ function modelRows(model: SessionOverviewModel): string {
         .join("");
 }
 
-function pullRow(pull: OverviewPullRequestInput, repo?: string): string {
+function repoLink(repo: SessionOverviewModel["repos"][number]): string {
+  return repo.url
+    ? `<a href="${safeUrl(repo.url)}" target="_blank" rel="noopener" title="${esc(repo.path ?? "")}">${esc(repo.displayName)}</a>`
+    : esc(repo.displayName);
+}
+
+function pullRow(pull: OverviewPullRequestInput, repo?: SessionOverviewModel["repos"][number]): string {
   const label = pull.number && pull.title?.trim() ? `#${pull.number} ${pull.title.trim()}` : pull.number ? `#${pull.number}` : pull.title?.trim() || pull.branch?.trim() || pull.url;
   const states = [pull.state ?? "unknown", `CI ${pull.ci ?? "unknown"}`, `deploy ${pull.deploy ?? "unknown"}`]
     .map((state) => `<span class="badge ${statusClass(state)}">${esc(state)}</span>`)
     .join("");
-  return `<div class="pull"><a href="${safeUrl(pull.url)}">${esc(label)}</a>${repo ? `<span class="pull-repo">${esc(repo)}</span>` : ""}<div class="badges">${states}</div></div>`;
+  return `<div class="pull"><a href="${safeUrl(pull.url)}" target="_blank" rel="noopener">${esc(label)}</a>${repo ? `<span class="pull-repo">${repoLink(repo)}</span>` : ""}<div class="badges">${states}</div></div>`;
 }
 
 function repoCard(repo: SessionOverviewModel["repos"][number]): string {
@@ -47,7 +53,8 @@ function repoCard(repo: SessionOverviewModel["repos"][number]): string {
       )
       .join("") || '<p class="empty">No session commits.</p>';
   const pulls = repo.pullRequests.map((pull) => pullRow(pull)).join("") || '<p class="empty">No pull requests.</p>';
-  return `<article class="repo-card"><header><div><p class="eyebrow">repository</p><h2>${esc(repo.displayName)}</h2><p class="repo-path">${esc(repo.path ?? "")}</p></div><div class="repo-metrics"><strong>${money(repo.usage.usd)}</strong><span>${number(repo.usage.tokens)} tokens</span><span>${repo.commits.length} commits · ${repo.pullRequests.length} PRs</span></div></header><div class="repo-section"><h3>Default branch commits <span class="branch">${esc(repo.defaultBranch ?? "unknown")}</span></h3>${commits}</div><div class="repo-section"><h3>Pull requests</h3>${pulls}</div></article>`;
+  const path = repo.path && repo.path !== repo.displayName ? `<p class="repo-path" title="${esc(repo.path)}">${esc(repo.path)}</p>` : "";
+  return `<article class="repo-card"><header><div><p class="eyebrow">repository</p><h2>${repoLink(repo)}</h2>${path}</div><div class="repo-metrics"><strong>${money(repo.usage.usd)}</strong><span>${number(repo.usage.tokens)} tokens</span><span>${repo.commits.length} commits · ${repo.pullRequests.length} PRs</span></div></header><div class="repo-section"><h3>Default branch commits <span class="branch">${esc(repo.defaultBranch ?? "unknown")}</span></h3>${commits}</div><div class="repo-section"><h3>Pull requests</h3>${pulls}</div></article>`;
 }
 
 function sectionTitle(id: string, label: string, meta: string): string {
@@ -71,7 +78,7 @@ function summaryBlock(model: SessionOverviewModel): string {
       : model.summary.attention
           .map(
             (item) =>
-              `<li class="attention-item ${esc(item.kind)}"><a href="${safeUrl(item.href)}"><strong>${esc(item.label)}</strong><span>${esc(item.detail)}</span></a></li>`,
+              `<li class="attention-item ${esc(item.kind)}"><a href="${safeUrl(item.href)}"${/^https?:\/\//i.test(item.href) ? ' target="_blank" rel="noopener"' : ""}><strong>${esc(item.label)}</strong><span>${esc(item.detail)}</span></a></li>`,
           )
           .join("");
   const nav = model.summary.sections
@@ -81,7 +88,7 @@ function summaryBlock(model: SessionOverviewModel): string {
     )
     .join("");
   const pulls = model.summary.pullRequests
-    .map((pull) => pullRow(pull, pull.displayRepo))
+    .map((pull) => pullRow(pull, model.repos.find((repo) => repo.name === pull.repo)))
     .join("");
   return `<section class="summary-block" aria-labelledby="overview-headline"><p class="summary-headline" id="overview-headline">${esc(model.summary.headline)}</p><div class="summary-chips">${stats}</div>${pulls ? `<div class="summary-pulls"><h2>Pull requests</h2>${pulls}</div>` : ""}<div class="attention-block"><h2>Attention</h2><ol>${attention}</ol></div></section><nav class="jump-nav" aria-label="Overview sections">${nav}</nav>`;
 }

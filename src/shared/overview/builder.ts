@@ -4,6 +4,7 @@ import type {
   OverviewModelInput,
   OverviewModelUsage,
   OverviewRepo,
+  OverviewRepoInput,
   OverviewSummary,
   OverviewUsage,
   SessionOverviewModel,
@@ -47,8 +48,12 @@ function buildUsage(usage: OverviewFactsInput["usage"] = {}): OverviewUsage {
   };
 }
 
-function displayName(name: string): string {
-  return name.split("/").filter(Boolean).slice(-2).join("/") || name;
+function displayName(repo: OverviewRepoInput): string {
+  const source = repo.remote ?? repo.name;
+  const parts = source.split("/").filter(Boolean);
+  if (repo.remote && parts.length >= 3 && (parts[0]?.includes(".") ?? false)) return parts.slice(1).join("/");
+  if (!repo.remote && repo.path) return repo.path.split("/").filter(Boolean).pop() ?? repo.name;
+  return parts.slice(-2).join("/") || repo.name;
 }
 
 function compactNumber(value: number | null): string {
@@ -200,7 +205,9 @@ export function buildSessionOverview(facts: OverviewFactsInput): SessionOverview
   const repos = (facts.repos ?? [])
     .map((repo) => ({
       ...repo,
-      displayName: displayName(repo.name),
+      displayName: displayName(repo),
+      remote: repo.remote ?? null,
+      url: repo.url ?? null,
       path: repo.path ?? null,
       defaultBranch: repo.defaultBranch ?? null,
       usage: buildUsage(repo.usage),

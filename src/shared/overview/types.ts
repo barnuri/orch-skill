@@ -29,6 +29,8 @@ export interface OverviewPullRequestInput {
 
 export interface OverviewRepoInput {
   name: string;
+  remote?: string | null;
+  url?: string | null;
   path?: string | null;
   defaultBranch?: string | null;
   usage?: OverviewUsageInput;
@@ -86,6 +88,8 @@ export interface OverviewUsage {
 export interface OverviewRepo {
   name: string;
   displayName: string;
+  remote: string | null;
+  url: string | null;
   path: string | null;
   defaultBranch: string | null;
   usage: OverviewUsage;
