@@ -93,6 +93,48 @@ describe("session overview builder", () => {
     expect(noTitle.summary.attention[0]?.label).toBe("#9");
   });
 
+  test("lists all pull requests in the summary with open, merged, then closed states", () => {
+    const model = buildSessionOverview({
+      ...facts,
+      repos: [
+        {
+          name: "acme/api",
+          pullRequests: [
+            { url: "https://github.com/acme/api/pull/3", number: 3, title: "Closed", state: "closed" },
+            { url: "https://github.com/acme/api/pull/2", number: 2, title: "Merged", state: "merged" },
+            { url: "https://github.com/acme/api/pull/1", number: 1, title: "Open", state: "open" },
+          ],
+        },
+      ],
+    });
+    expect(model.summary.pullRequests.map((pull) => [pull.number, pull.state, pull.displayRepo])).toEqual([
+      [1, "open", "acme/api"],
+      [2, "merged", "acme/api"],
+      [3, "closed", "acme/api"],
+    ]);
+    const html = renderToHtml(model);
+    expect(html.indexOf("#1 Open")).toBeLessThan(html.indexOf("#2 Merged"));
+    expect(html.indexOf("#2 Merged")).toBeLessThan(html.indexOf("#3 Closed"));
+  });
+
+  test("groups skill loads by name and sums their counts", () => {
+    const model = buildSessionOverview({
+      ...facts,
+      skills: [
+        { name: "orch", loads: 1 },
+        { name: "ponytail", loads: 1 },
+        { name: "orch", loads: 1 },
+        { name: "session-overview", loads: 3 },
+      ],
+    });
+    expect(model.skills).toEqual([
+      { name: "session-overview", loads: 3 },
+      { name: "orch", loads: 2 },
+      { name: "ponytail", loads: 1 },
+    ]);
+    expect(renderToHtml(model)).toContain("3 distinct skills · 6 total uses");
+  });
+
   test("keeps every jump anchor and linked attention target valid", () => {
     const model = buildSessionOverview(facts);
     const html = renderToHtml(model);

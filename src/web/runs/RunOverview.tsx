@@ -41,13 +41,14 @@ const stateClass = (value: string): string =>
         ? "live"
         : "neutral";
 
-function PullRequest({ pull }: { pull: SessionOverviewModel["repos"][number]["pullRequests"][number] }) {
+function PullRequest({ pull, repo }: { pull: SessionOverviewModel["repos"][number]["pullRequests"][number]; repo?: string }) {
   const label = pull.number && pull.title?.trim() ? `#${pull.number} ${pull.title.trim()}` : pull.number ? `#${pull.number}` : pull.title?.trim() || pull.branch?.trim() || pull.url;
   return (
     <div className="session-pull">
       <a href={pull.url} target="_blank" rel="noreferrer">
         {label}
       </a>
+      {repo ? <span className="session-pull-repo">{repo}</span> : null}
       <div className="session-badges">
         {[pull.state ?? "unknown", `CI ${pull.ci ?? "unknown"}`, `deploy ${pull.deploy ?? "unknown"}`].map((state) => (
           <span key={state} className={`session-badge ${stateClass(state)}`}>
@@ -128,6 +129,12 @@ export function OverviewSections({ overview }: { overview: RunOverview }) {
             </div>
           ))}
         </div>
+        {model.summary.pullRequests.length > 0 ? (
+          <div className="session-summary-pulls">
+            <h2>Pull requests</h2>
+            {model.summary.pullRequests.map((pull) => <PullRequest key={pull.url} pull={pull} repo={pull.displayRepo} />)}
+          </div>
+        ) : null}
         <div className="session-attention-block">
           <h2>Attention</h2>
           <ol>
@@ -177,7 +184,7 @@ export function OverviewSections({ overview }: { overview: RunOverview }) {
           <div className="session-section-title">
             <h2 id="skills">Skills</h2>
             <div>
-              <span>{model.skills.length} skills</span>
+              <span>{model.skills.length} distinct skills · {model.skills.reduce((total, skill) => total + skill.loads, 0)} total uses</span>
               <a className="session-back-top" href="#top">
                 Back to top
               </a>

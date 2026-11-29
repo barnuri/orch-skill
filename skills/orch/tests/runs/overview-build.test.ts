@@ -122,6 +122,46 @@ test("buildRunOverview matches an open PR by worktree branch when commits have n
   }
 }, 60_000);
 
+test("buildRunOverview merges commit PRs with all-state branch PRs and totals duplicate skill names", async () => {
+  resetPullMemo();
+  const home = seedHome();
+  const o = orch(home, {});
+  const R = o("run", "start", "all branch pulls").out.trim();
+  o("node", "add", R, "a", "Node A");
+  o("node", "add", R, "b", "Node B");
+  const repo = mkdtempSync(join(tmpdir(), "ov-all-"));
+  git(repo, "init", "-q");
+  commit(repo, "base.txt", "base");
+  const start = git(repo, "rev-parse", "HEAD");
+  git(repo, "checkout", "-q", "-b", "feature");
+  commit(repo, "work.txt", "work");
+  git(repo, "remote", "add", "origin", "git@github.com:acme/orch.git");
+  for (const id of ["a", "b"]) {
+    const job = join(home, "jobs", `job-${id}`);
+    mkdirSync(job, { recursive: true });
+    writeFileSync(join(job, "repo"), repo);
+    writeFileSync(join(job, "start_commit"), start);
+    writeFileSync(join(job, "log.plain"), "Read /s/skills/orch/SKILL.md\n");
+  }
+  const run = await loadRun(home, R);
+  if (!run) throw new Error("run missing");
+  for (const node of run.nodes ?? []) node.job_id = `job-${node.id}`;
+  await saveRun(home, R, run);
+  const fake = fakeBin({ gh: `if [[ "$1" == "api" ]]; then echo '[{"number":9,"title":"Open","url":"https://github.com/acme/orch/pull/9","state":"OPEN","headRefName":"feature"}]'; else echo '[{"number":8,"title":"Merged","url":"https://github.com/acme/orch/pull/8","state":"MERGED","headRefName":"feature"},{"number":7,"title":"Closed","url":"https://github.com/acme/orch/pull/7","state":"CLOSED","headRefName":"feature"}]'; fi` });
+  const oldPath = process.env.PATH;
+  try {
+    process.env.PATH = `${fake}:${oldPath}`;
+    const overview = await buildRunOverview(home, R);
+    expect(overview?.pull_requests.map((pull) => pull.number).sort()).toEqual([7, 8, 9]);
+    expect(new Set(overview?.pull_requests.map((pull) => pull.number)).size).toBe(3);
+    expect(overview?.session_facts.skills).toEqual([{ name: "orch", loads: 2 }]);
+    expect(overview?.skills).toEqual([{ name: "orch", nodes: 2 }]);
+  } finally {
+    process.env.PATH = oldPath;
+    resetPullMemo();
+  }
+}, 60_000);
+
 test("buildRunOverview groups worktrees by normalized origin and falls back to path without one", async () => {
   const home = seedHome();
   const o = orch(home, {});

@@ -106,10 +106,16 @@ export interface OverviewSectionLink {
   href: string;
 }
 
+export interface OverviewSummaryPullRequest extends OverviewPullRequestInput {
+  repo: string;
+  displayRepo: string;
+}
+
 export interface OverviewSummary {
   headline: string;
   stats: Array<{ label: string; value: string }>;
   attention: OverviewAttentionItem[];
+  pullRequests: OverviewSummaryPullRequest[];
   sections: OverviewSectionLink[];
 }
 

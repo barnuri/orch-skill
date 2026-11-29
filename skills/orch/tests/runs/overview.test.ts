@@ -2,7 +2,7 @@ import { test, expect } from "bun:test";
 import { orch, seedHome, autoCleanup } from "../helpers";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { skillsInLog, githubSlug, normalizeRemote, pullsForCommit } from "../../core/commands/overview.ts";
+import { skillsInLog, githubSlug, normalizeRemote, pullsForCommit, pullsForBranch } from "../../core/commands/overview.ts";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fakeBin } from "../helpers";
@@ -30,6 +30,19 @@ test("pullsForCommit returns the PR URLs gh reports, and null when gh fails", as
     expect(await pullsForCommit(repo, "acme/orch", "abc1234")).toEqual([{ url: "https://github.com/acme/orch/pull/7" }]);
     process.env.PATH = `${fakeBin({ gh: "exit 1" })}:${oldPath}`;
     expect(await pullsForCommit(repo, "acme/orch", "abc1234")).toBeNull();
+  } finally {
+    process.env.PATH = oldPath;
+  }
+});
+
+test("pullsForBranch asks gh for pull requests in all states", async () => {
+  const repo = mkdtempSync(join(tmpdir(), "ov-branch-all-"));
+  const argsFile = join(repo, "args.txt");
+  const oldPath = process.env.PATH;
+  try {
+    process.env.PATH = `${fakeBin({ gh: `printf '%s\\n' "$@" > '${argsFile}'; echo '[{"number":2,"title":"Merged","url":"https://github.com/acme/orch/pull/2","state":"MERGED","headRefName":"feature"}]'` })}:${oldPath}`;
+    expect(await pullsForBranch(repo, "feature")).toEqual([{ number: 2, title: "Merged", url: "https://github.com/acme/orch/pull/2", state: "MERGED", branch: "feature" }]);
+    expect(readFileSync(argsFile, "utf8")).toContain("all");
   } finally {
     process.env.PATH = oldPath;
   }

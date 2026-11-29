@@ -133,6 +133,12 @@ function attentionItems(
     .map((item) => ({ ...item, label: item.label.trim(), detail: item.detail.trim() }));
 }
 
+function pullStateRank(pull: OverviewSummary["pullRequests"][number]): number {
+  if (isOpenPull(pull)) return 0;
+  if (isMerged(pull)) return 1;
+  return 2;
+}
+
 function buildSummary(
   status: string,
   repos: OverviewRepo[],
@@ -170,6 +176,9 @@ function buildSummary(
       { label: "Open questions", value: String(openQuestions) },
     ],
     attention: attentionItems(repos, waiting, stalled, questions),
+    pullRequests: repos
+      .flatMap((repo) => repo.pullRequests.map((pull) => ({ ...pull, repo: repo.name, displayRepo: repo.displayName })))
+      .sort((left, right) => pullStateRank(left) - pullStateRank(right) || left.displayRepo.localeCompare(right.displayRepo) || (left.number ?? 0) - (right.number ?? 0)),
     sections: [
       { id: "repos", label: "Repos", count: repos.length, href: "#repos" },
       { id: "skills", label: "Skills", count: skills.length, href: "#skills" },
@@ -199,9 +208,13 @@ export function buildSessionOverview(facts: OverviewFactsInput): SessionOverview
       pullRequests: [...(repo.pullRequests ?? [])],
     }))
     .sort((left, right) => left.displayName.localeCompare(right.displayName));
-  const skills = (facts.skills ?? [])
-    .filter((skill) => skill.name.trim() !== "")
-    .map((skill) => ({ name: skill.name, loads: Math.max(1, Math.trunc(skill.loads ?? 1)) }))
+  const skillsByName = new Map<string, number>();
+  for (const skill of facts.skills ?? []) {
+    const name = skill.name.trim();
+    if (name === "") continue;
+    skillsByName.set(name, (skillsByName.get(name) ?? 0) + Math.max(1, Math.trunc(skill.loads ?? 1)));
+  }
+  const skills = [...skillsByName].map(([name, loads]) => ({ name, loads }))
     .sort((left, right) => right.loads - left.loads || left.name.localeCompare(right.name));
   const usage = buildUsage(
     facts.usage ?? {

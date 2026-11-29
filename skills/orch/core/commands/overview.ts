@@ -178,7 +178,7 @@ export async function pullsForCommit(repo: string, slug: string, sha: string): P
 }
 
 export async function pullsForBranch(repo: string, branch: string): Promise<PullRecord[] | null> {
-  const r = await runAsync(["gh", "pr", "list", "--state", "open", "--head", branch, "--json", "number,title,url,state,headRefName"], { cwd: repo, timeout: 10_000 }).catch(() => null);
+  const r = await runAsync(["gh", "pr", "list", "--state", "all", "--head", branch, "--json", "number,title,url,state,headRefName"], { cwd: repo, timeout: 10_000 }).catch(() => null);
   if (r === null || r.code !== 0) return null;
   return parsePulls(r.stdout);
 }
@@ -286,12 +286,12 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
     const shas = r.commits.slice(0, COMMIT_CAP).map((c) => c.split(" ")[0] ?? "").filter((sha) => sha !== "");
     const found = await Promise.all(shas.map((sha) => pullsMemo(`${slug}@${sha}`, () => pullsForCommit(r.path, slug, sha))));
     const commitPulls = found.flatMap((rows) => rows ?? []);
-    const byUrl = new Map(commitPulls.map((pull) => [pull.url, pull]));
-    if (byUrl.size === 0) {
-      const branches = await Promise.all(r.branches.map((branch) => pullsMemo(`${slug}@head:${branch}`, () => pullsForBranch(r.path, branch))));
-      for (const pull of branches.flatMap((rows) => rows ?? [])) byUrl.set(pull.url, pull);
+    const byUrl = new Map<string, PullRecord>();
+    const branches = await Promise.all(r.branches.map((branch) => pullsMemo(`${slug}@head:${branch}:all`, () => pullsForBranch(r.path, branch))));
+    for (const pull of [...commitPulls, ...branches.flatMap((rows) => rows ?? [])]) {
+      byUrl.set(pull.number === null ? pull.url.toLowerCase() : `${slug}#${pull.number}`, pull);
     }
-    done.set(r.path, { pulls: [...byUrl.values()], unavailable: found.some((rows) => rows === null) });
+    done.set(r.path, { pulls: [...byUrl.values()], unavailable: [...found, ...branches].some((rows) => rows === null) });
   });
   let pending = false;
   const all = Promise.all(lookups);
@@ -341,7 +341,7 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
       commits: commits.filter((commit) => commit.repo === repo.repo),
       pullRequests: pulls.filter((pull) => pull.repo === repo.repo).map(({ url, number, title, state, branch }) => ({ url, number, title, state, branch })),
     })),
-    skills: skills.map((name) => ({ name, loads: 1 })),
+    skills: countBy(skills).map(({ name, nodes: loads }) => ({ name, loads })),
     stalled: nodes.filter((node) => node.stalled).map((node) => ({ label: "Session work", reason: String(node.stalled_reason ?? "No activity reported."), since: node.owner_idle_since ?? node.last_activity ?? null })),
     waiting: nodes.filter((node) => node.status === "waiting" || node.needs_user || node.hold).map((node) => ({ label: "Session work", reason: String(node.needs_user ?? node.hold ?? "Dependency not ready.") })),
   } satisfies import("../../../../src/shared/overview/types.ts").OverviewFactsInput;

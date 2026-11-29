@@ -81,6 +81,7 @@ describe("OverviewSections", () => {
     expect(html).toContain("#7 Shared overview");
     expect(html).toContain("claude-x");
     expect(html).toContain("code-gen");
+    expect(html).toContain("1 distinct skills · 2 total uses");
     expect(html).toContain("Needs review");
     expect(html).toContain("Ship it?");
     expect(html).not.toContain("secret-node");
