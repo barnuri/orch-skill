@@ -6,6 +6,7 @@ import { NODE_STATUSES } from "../../shared/types/node-status";
 import type { NodeStatus } from "../../shared/types/node-status";
 import type { RunState } from "../../shared/types/run-state";
 import type { RunSummary } from "../../shared/types/run-summary";
+import { nodeProgressFromCounts } from "../../shared/node-progress";
 import { runUsage } from "../../shared/run-usage";
 import type { OrchPaths } from "../types/orch-paths";
 import { annotateActivity } from "./node-activity";
@@ -117,6 +118,7 @@ function summarize(paths: OrchPaths, run: RunState, fresh = false): RunSummary {
   const usage = runUsage(run.nodes);
   const stale = run.nodes.filter((node) => node?.status === "running" && node.stale === true).length;
   const updated = newestActivity(run);
+  const counts = countNodes(run);
   return {
     run_id: run.run_id,
     title: run.title,
@@ -124,7 +126,8 @@ function summarize(paths: OrchPaths, run: RunState, fresh = false): RunSummary {
     started: run.started,
     finished: run.finished,
     harness_session: run.harness_session,
-    counts: countNodes(run),
+    counts,
+    progress: nodeProgressFromCounts(counts),
     // Left out of the JSON when no node reported it, so a summary without usage stays as it was.
     ...(usage.usd === null ? {} : { usd: usage.usd }),
     ...(usage.tokens === null ? {} : { tokens: usage.tokens }),

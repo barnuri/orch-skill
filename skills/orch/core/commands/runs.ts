@@ -174,7 +174,7 @@ export async function runList(_args: string[]): Promise<number> {
   runs.reverse();
   for (const r of runs) {
     const progress = nodeProgress(r.nodes);
-    out([r.run_id, r.status, r.title, `${progress.undone}/${progress.total}`].map((v) => String(v ?? "null")).join("\t") + "\n");
+    out([r.run_id, r.status, r.title, `${progress.handled}/${progress.total}`].map((v) => String(v ?? "null")).join("\t") + "\n");
   }
   return 0;
 }

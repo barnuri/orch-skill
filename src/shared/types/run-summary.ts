@@ -9,6 +9,7 @@ export interface RunSummary {
   finished: string | null;
   harness_session: string;
   counts: Record<NodeStatus, number>;
+  progress?: { readonly handled: number; readonly needToHandle: number; readonly total: number };
   /** Summed node cost in USD, null when no node reported dollars. Optional for older servers. */
   usd?: number | null;
   /** Summed node tokens, null when no node reported tokens. Optional for older servers. */

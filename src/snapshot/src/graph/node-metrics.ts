@@ -227,8 +227,8 @@ export function roleTierText(node: RunNode): string | null {
 export interface RunTotals {
   duration: DurationMetric;
   usage: Metric;
-  finished: number;
-  undone: number;
+  handled: number;
+  needToHandle: number;
   total: number;
 }
 

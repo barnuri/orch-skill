@@ -143,7 +143,7 @@ export async function runStatusText(home: string, args: string[]): Promise<{ cod
   const ageStr = (v: number | null) => age(v);
   const lines: string[] = [];
   if (fresh) lines.push(freshLine);
-  lines.push(`${String(summary.title)} [${String(summary.status)}] ${summary.undone}/${summary.total}`);
+  lines.push(`${String(summary.title)} [${String(summary.status)}] ${summary.handled}/${summary.total}`);
   if (summary.covered_by !== null) lines.push(`covered by ${String(summary.covered_by)}: ${(summary.covered_nodes ?? []).length} node(s) carried${(run as any).covered_note ? ` (${String((run as any).covered_note)})` : ""}`);
   if (summary.force_finish_reason !== null) lines.push(`forced finish: ${String(summary.force_finish_reason)}`);
   for (const r of running) {

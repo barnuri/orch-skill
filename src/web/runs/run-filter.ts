@@ -16,7 +16,7 @@ export function nodeBucket(run: RunState, node: RunNode): SummaryBucket {
   return node.status;
 }
 
-export type RunSummary = Record<SummaryBucket, number> & { total: number; finished: number; undone: number };
+export type RunSummary = Record<SummaryBucket, number> & { total: number; handled: number; needToHandle: number };
 
 export function runSummary(run: RunState): RunSummary {
   const progress = nodeProgress(run.nodes);

@@ -79,7 +79,7 @@ function RunMeta({ run, events }: { run: RunState; events: readonly RunEvent[] }
           </b>
         </span>
       )}
-      <Stat k="nodes" value={`${totals.undone}/${totals.total}`} cls="run-stat-done" />
+      <Stat k="nodes" value={`${totals.handled}/${totals.total}`} cls="run-stat-done" />
       {run.harness_session === "" ? null : <Stat k="session" value={run.harness_session} cls="mono" />}
     </div>
   );

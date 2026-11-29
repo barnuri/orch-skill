@@ -38,7 +38,7 @@ test("run lifecycle", () => {
   expect(st().nodes[1].error).toBe("boom");
   expect(o("run", "finish", "life-1", "--force", "--reason", "test").out).toMatch(/^error$/m);
   expect(st().finished).not.toBeNull();
-  expect(o("run", "list").out).toMatch(/life-1.error.Lifecycle test.2\/3/);
+  expect(o("run", "list").out).toMatch(/life-1.error.Lifecycle test.1\/3/);
 
   o("run", "start", "Node options", "--id", "opts-1");
   expect(o("node", "add", "opts-1", "a", "planned", "--role", "implementation", "--tier", "balance", "--plan-backed", "--acceptance", "unit tests pass; no new deps").rc).toBe(0);

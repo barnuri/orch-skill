@@ -39,7 +39,7 @@ test("announce: a node waiting on the user uses the question emoji", () => {
   const t = mk();
   t.seed([{ id: "ask", status: "waiting", needs_user: "choose a name" }]);
   t.ann("--quiet");
-  expect(t.activity()).toMatchObject({ active: true, summary: "❓ 🏃 r1: 0 running, 1/1" });
+  expect(t.activity()).toMatchObject({ active: true, summary: "❓ 🏃 r1: 0 running, 0/1" });
 });
 
 test("announce: an open ask keeps the run visible with the question emoji", () => {
@@ -48,5 +48,5 @@ test("announce: an open ask keeps the run visible with the question emoji", () =
   mkdirSync(join(t.O, "runs/r1/inbox/orch"), { recursive: true });
   writeFileSync(join(t.O, "runs/r1/inbox/orch/1.json"), JSON.stringify({ kind: "ask", from: "ask", answer: null }));
   t.ann("--quiet");
-  expect(t.activity()).toMatchObject({ active: true, summary: "❓ 🏃 r1: 0 running, 1/1" });
+  expect(t.activity()).toMatchObject({ active: true, summary: "❓ 🏃 r1: 0 running, 0/1" });
 });

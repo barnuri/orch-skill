@@ -1,5 +1,6 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import type { RunNode } from "../../shared/types/run-node";
+import { nodeProgress } from "../../shared/node-progress";
 import { installDom } from "../test/dom";
 
 const uninstall = installDom();
@@ -31,9 +32,9 @@ describe("run table", () => {
     expect(T.visibleNodes(run, EMPTY_FILTER, {}, true, "b", false).map((n) => n.id)).toEqual(["b", "a", "c"]);
   });
 
-  test("Hide done also hides covered nodes, in the table as in the graph", () => {
-    expect(["done", "skipped", "covered"].every(T.hiddenByHideDone)).toBe(true);
-    expect(["running", "waiting", "error", "stopped", "blocked-user"].some(T.hiddenByHideDone)).toBe(false);
+  test("handled equals the number of nodes hidden by Hide done", () => {
+    const nodes = ["done", "skipped", "covered", "running", "waiting"].map((status) => node({ status } as Partial<RunNode>));
+    expect(nodeProgress(nodes).handled).toBe(nodes.filter((entry) => T.hiddenByHideDone(entry.status)).length);
   });
   test("verdict filter treats no result as unknown and round-trips the hash with view", () => {
     expect(matchesFilter(run, NODES[1] as RunNode, { ...EMPTY_FILTER, verdict: "unknown" }, {})).toBe(true);

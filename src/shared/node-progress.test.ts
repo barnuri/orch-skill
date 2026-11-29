@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { nodeProgress, nodeProgressFromCounts } from "./node-progress";
+import { hiddenByHideDone, nodeProgress, nodeProgressFromCounts } from "./node-progress";
 
 describe("nodeProgress", () => {
-  test("counts done, skipped and covered as finished", () => {
+  test("counts exactly the statuses hidden by Hide done as handled", () => {
     expect(nodeProgress([
       { status: "done" },
       { status: "skipped" },
@@ -10,14 +10,15 @@ describe("nodeProgress", () => {
       { status: "running" },
       { status: "waiting" },
       { status: "error" },
-    ])).toEqual({ finished: 3, undone: 3, total: 6 });
+    ])).toEqual({ handled: 3, needToHandle: 3, total: 6 });
+    expect(["done", "skipped", "covered"].filter(hiddenByHideDone)).toHaveLength(3);
   });
 
   test("returns zero counts for no nodes", () => {
-    expect(nodeProgress([])).toEqual({ finished: 0, undone: 0, total: 0 });
+    expect(nodeProgress([])).toEqual({ handled: 0, needToHandle: 0, total: 0 });
   });
 
-  test("counts status buckets with the same finished and undone semantics", () => {
+  test("counts status buckets with the same handled semantics as nodes", () => {
     expect(nodeProgressFromCounts({
       waiting: 2,
       running: 1,
@@ -27,6 +28,6 @@ describe("nodeProgress", () => {
       stopped: 1,
       covered: 1,
       "blocked-user": 1,
-    })).toEqual({ finished: 4, undone: 6, total: 10 });
+    })).toEqual({ handled: 4, needToHandle: 6, total: 10 });
   });
 });

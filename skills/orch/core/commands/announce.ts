@@ -37,7 +37,7 @@ interface RunSummary {
   readonly id: string;
   readonly running: number;
   readonly gates: number;
-  readonly undone: number;
+  readonly handled: number;
   readonly total: number;
   readonly needsUser: boolean;
 }
@@ -57,7 +57,7 @@ export function hasOpenAsk(home: string, id: string): boolean {
 }
 
 export async function scan(home: string, runId: string, sid = "", pane = "") {
-  let running = 0, gates = 0, undone = 0, total = 0, loops = 0, watches = 0;
+  let running = 0, gates = 0, handled = 0, total = 0, loops = 0, watches = 0;
   const runs: RunSummary[] = [];
   const each = (kind: string) => {
     const root = join(home, kind);
@@ -75,7 +75,7 @@ export async function scan(home: string, runId: string, sid = "", pane = "") {
     if (s.status !== "running" || !attributed(s, id, runId, sid, pane)) continue;
     mine.add(id);
     // Node states come from the canonical projection, the same source as `run status` and the run page.
-    // covered and skipped nodes count as settled, like the UI.
+    // covered and skipped nodes count as handled, like the UI.
     const p = await loadRunProjection(home, id);
     if (p === null) continue;
     const c = p.counts.nodes;
@@ -87,13 +87,13 @@ export async function scan(home: string, runId: string, sid = "", pane = "") {
     const runTotal = runProgress.total;
     running += runRunning;
     gates += runGates;
-    undone += runProgress.undone;
+    handled += runProgress.handled;
     total += runTotal;
     runs.push({
       id,
       running: runRunning,
       gates: runGates,
-      undone: runProgress.undone,
+      handled: runProgress.handled,
       total: runTotal,
       needsUser: p.nodes.some((n) => n.needs_user !== null) || hasOpenAsk(home, id) || String(s.needs_user ?? "") !== "",
     });
@@ -102,7 +102,7 @@ export async function scan(home: string, runId: string, sid = "", pane = "") {
   const own = (s: any): boolean => mine.has(String(s.run_id ?? s.run ?? "")) && running + gates > 0;
   for (const [, s] of each("loops")) if (s.status === "running" && (pidAlive(s.pid) || s.demo === true) && own(s)) loops++;
   for (const [, s] of each("watches")) if (s.status === "running" && pidAlive(s.pid) && own(s)) watches++;
-  return { running, gates, undone, total, loops, watches, runs };
+  return { running, gates, handled, total, loops, watches, runs };
 }
 
 function writeAtomic(path: string, body: string): void {
@@ -134,7 +134,7 @@ async function announceOnce(o: Opts, env: NodeJS.ProcessEnv): Promise<number> {
   let sid = env.ANNOUNCE_SID || agentSessionId();
   if (!sid || sid === "unknown") sid = `pid-${process.ppid}`;
   const pane = env.HERDR_PANE_ID ?? "";
-  const { running, gates, undone, total, loops, watches, runs } = await scan(home, o.runId, sid, pane);
+  const { running, gates, handled, total, loops, watches, runs } = await scan(home, o.runId, sid, pane);
   const busy = runs.filter((run) => run.running + run.gates > 0 || run.needsUser).length + loops + watches;
   let summary = "";
   let active = false;
@@ -143,7 +143,7 @@ async function announceOnce(o: Opts, env: NodeJS.ProcessEnv): Promise<number> {
     const parts = runs
       .filter((run) => run.running + run.gates > 0 || run.needsUser)
       .map((run) => {
-        let message = `${run.running} running, ${run.undone}/${run.total}`;
+        let message = `${run.running} running, ${run.handled}/${run.total}`;
         if (run.gates > 0) message += `, ${run.gates} gate ready`;
         return formatTitle({ status: run.needsUser ? "question" : "running", kind: "run", name: run.id, message });
       });
@@ -153,7 +153,7 @@ async function announceOnce(o: Opts, env: NodeJS.ProcessEnv): Promise<number> {
   }
   const harness = env.ANNOUNCE_HARNESS ?? agentHarness();
   const now = Math.floor(Date.now() / 1000);
-  const json = JSON.stringify({ active, updated_at: now, running, undone, total, summary, pane, harness });
+  const json = JSON.stringify({ active, updated_at: now, running, handled, total, summary, pane, harness });
   const wf = JSON.stringify({ active, updated_at: now });
 
   let bin = "";

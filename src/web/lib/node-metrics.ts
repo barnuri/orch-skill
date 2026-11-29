@@ -283,8 +283,8 @@ export function effortTitle(node: RunNode): string | undefined {
 export interface RunTotals {
   duration: DurationMetric;
   usage: Metric;
-  finished: number;
-  undone: number;
+  handled: number;
+  needToHandle: number;
   total: number;
 }
 

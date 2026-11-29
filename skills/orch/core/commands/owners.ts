@@ -39,7 +39,7 @@ const HUB_HTTP_TIMEOUT_MS = 5000;
 export const NODE_VERIFY_OWNERS_USAGE = "dispatch.ts node verify-owners [<run-id>] [--json] [--no-apply]";
 export const NODE_BIND_OWNERS_USAGE = "dispatch.ts node bind-owners [--run <run-id>] [--json]";
 export const NODE_BRIEF_USAGE = "dispatch.ts node brief <run-id> <node-id>";
-export const NODE_ACTIVITY_USAGE = "dispatch.ts node activity <run-id> <node-id> [--limit N]";
+export const NODE_ACTIVITY_USAGE = "dispatch.ts node activity <run-id> <node-id> [--limit N] [--before SEQ]";
 export const OWNER_EVENT_USAGE =
   "dispatch.ts owner event <session-id> <started|alive|finished|failed> [--note \"text\"] [--harness opencode|claude]";
 
@@ -480,7 +480,7 @@ async function umbrellaRun(home: string, runId: string): Promise<string[]> {
     const models = [...new Set(kn.map((x) => x.model || x.report?.model || "").filter((m) => m !== ""))];
     const model = models.length === 1 ? models[0] : models.length > 1 ? "mixed" : "";
     const progress = nodeProgress(kn);
-    const sum = `${progress.undone}/${progress.total}`;
+    const sum = `${progress.handled}/${progress.total}`;
     const same = JSON.stringify(n.umbrella) === JSON.stringify(kids);
     const modelDiff = model !== "" && (n.model ?? "") !== model && ((n.model ?? "") === "" || n.umbrella_model === true);
     if (same && n.umbrella_status === sum && n.owner_kind === "umbrella" && !modelDiff) continue;
@@ -1263,14 +1263,37 @@ Rules: never redirect a command to /dev/null (no >/dev/null, no 2>/dev/null). Re
   return 0;
 }
 
+// opencode v2 session_part rows of the given messages, grouped by message id in ordinal order.
+// A database without the table (opencode v1) answers null and gives an empty map.
+function sessionParts(sessionId: string, messageIds: string[]): Map<string, any[]> {
+  const out = new Map<string, any[]>();
+  const ids = messageIds.filter((x) => x !== "");
+  if (ids.length === 0) return out;
+  const rows = dbQuery(`select message_id, ordinal, data from session_part where session_id = ? and message_id in (${ids.map(() => "?").join(",")}) order by message_id, ordinal`, sessionId, ...ids) ?? [];
+  for (const r of rows) {
+    let d: any;
+    try { d = JSON.parse(r.data); } catch { continue; }
+    if (!d || typeof d !== "object") continue;
+    const list = out.get(r.message_id) ?? [];
+    list.push(d);
+    out.set(r.message_id, list);
+  }
+  return out;
+}
+
 // Newest messages of the node's owner session as JSON; exit 4 no checkable owner, 3 gone, 1 unreachable.
 export async function nodeActivity(args: string[]): Promise<number> {
   const [runArg = "", nodeId = ""] = args;
   if (!runArg || !nodeId) { err(`usage: ${NODE_ACTIVITY_USAGE}`); return 2; }
   let limit = 20;
+  let before: number | null = null;
   for (let i = 2; i < args.length; i++) {
     if (args[i] === "--limit") limit = Number(args[++i] ?? 20) || 20;
-    else { err(`node activity: unknown argument ${args[i]}`); return 2; }
+    else if (args[i] === "--before") {
+      const v = String(args[++i] ?? "");
+      if (!/^\d{1,15}$/.test(v)) { err(`node activity: --before needs a message seq number`); return 2; }
+      before = Number(v);
+    } else { err(`node activity: unknown argument ${args[i]}`); return 2; }
   }
   const home = orchHome();
   const runId = await resolveRun(home, runArg);
@@ -1287,16 +1310,26 @@ export async function nodeActivity(args: string[]): Promise<number> {
     const n = findNode(run, nodeId);
     if (!n) { err(`node ${nodeId}: not in this run`); return 2; }
     [kind, id] = ownerParse(String(n.owner ?? ""), paths.jobs(home));
+    // An opencode job node whose own session was bound (owner_kind session, owner_id ses_...).
+    if (kind !== "session" && n.owner_kind === "session" && /^ses_[A-Za-z0-9]+$/.test(String(n.owner_id ?? ""))) [kind, id] = ["session", String(n.owner_id)];
   }
   if (kind !== "session") return 4;
   const s = dbQuery("select id from session_v2 where id = ?", id);
   if (s === null) return 1;
   if (s.length === 0) return 3;
-  const msgs = dbQuery("select seq, type, data, time_created from session_message where session_id = ? order by seq desc limit ?", id, limit) ?? [];
+  // Newest first; `--before <seq>` pages back through older history.
+  const msgs = (before === null
+    ? dbQuery("select id, seq, type, data, time_created from session_message where session_id = ? order by seq desc limit ?", id, limit)
+    : dbQuery("select id, seq, type, data, time_created from session_message where session_id = ? and seq < ? order by seq desc limit ?", id, before, limit)) ?? [];
+  const parts = sessionParts(id, msgs.map((m) => String(m.id ?? "")));
   const data = msgs.map((m) => {
     let d: any = m.data;
     try { d = JSON.parse(m.data); } catch { /* keep raw */ }
-    return { seq: m.seq, type: m.type, time: { created: m.time_created }, ...(typeof d === "object" && d ? d : { data: d }) };
+    const row: any = { id: m.id, seq: m.seq, type: m.type, time: { created: m.time_created }, ...(typeof d === "object" && d ? d : { data: d }) };
+    // opencode v2 keeps message parts (text, reasoning, tool) in session_part; data.content stays [].
+    const own = parts.get(String(m.id ?? ""));
+    if (own && own.length > 0 && !(Array.isArray(row.content) && row.content.length > 0)) row.content = own;
+    return row;
   });
   process.stdout.write(JSON.stringify({ data }) + "\n");
   return 0;

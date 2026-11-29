@@ -13,7 +13,7 @@ test("headed proof: runs page and run detail", async ({ page, browser }, info) =
 
   await page.goto("/", { waitUntil: "commit" });
   await expect(page.getByText(RUN_TITLE)).toBeVisible();
-  await expect(page.locator('[title="2 of 3 nodes undone"]').first()).toHaveText("2/3");
+  await expect(page.locator('[title="1 of 3 nodes handled"]').first()).toHaveText("1/3");
   const runsShot = info.outputPath("01-runs-page.png");
   await page.screenshot({ path: runsShot, fullPage: true });
 

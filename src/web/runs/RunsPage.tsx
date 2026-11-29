@@ -49,7 +49,7 @@ function RunTotals({ run, total }: { run: RunSummary; total: number }) {
   const live = run.finished === null;
   useNow(live);
   const usage = summaryUsageMetric(run);
-  const progress = nodeProgressFromCounts(run.counts);
+  const progress = run.progress ?? nodeProgressFromCounts(run.counts);
   return (
     <div className="run-totals mono">
       <span className="run-total" title={live ? `running since ${run.started}` : `${run.started} to ${run.finished}`}>
@@ -58,8 +58,8 @@ function RunTotals({ run, total }: { run: RunSummary; total: number }) {
       <span className={usage.present ? "run-total" : "run-total missing"} title={usage.title}>
         {usage.text}
       </span>
-      <span className="run-total" title={`${progress.undone} of ${total} nodes undone`}>
-        {`${progress.undone}/${total}`}
+      <span className="run-total" title={`${progress.handled} of ${total} nodes handled`}>
+        {`${progress.handled}/${total}`}
       </span>
     </div>
   );
@@ -96,7 +96,7 @@ function CoveredLink({ run, titles }: { run: RunSummary; titles?: ReadonlyMap<st
 }
 
 export function RunRow({ run, health = null, titles }: { run: RunSummary; health?: RunHealth | null; titles?: ReadonlyMap<string, string> }) {
-  const progress = nodeProgressFromCounts(run.counts);
+  const progress = run.progress ?? nodeProgressFromCounts(run.counts);
   const total = progress.total;
   const extra = run as RunSummary & { stale?: unknown; updated?: unknown };
   const staleCount = typeof extra.stale === "number" ? extra.stale : 0;
@@ -118,8 +118,8 @@ export function RunRow({ run, health = null, titles }: { run: RunSummary; health
       </div>
       <StatusBar counts={run.counts} total={total} />
       <div className="counts">
-        <b>{`${progress.undone}/${total}`}</b>
-        {" undone"}
+        <b>{`${progress.handled}/${total}`}</b>
+        {" handled"}
         {run.counts.running > 0 ? `, ${run.counts.running} running` : ""}
         {run.counts.error > 0 ? `, ${run.counts.error} failed` : ""}
       </div>

@@ -39,7 +39,7 @@ test("announce hook from dispatch and daemon", async () => {
   writeFileSync(join(t.O, ".announce-ts"), `${Math.floor(Date.now() / 1000) - 10}\n`);
   hk("node", "ping", R, "a", "--note", "x");
   await waitUntil(() => t.callsText().includes("report-metadata"), 10);
-  expect(t.callsText()).toMatch(/🔵 🏃 .*: 1 running, 1\/1/);
+  expect(t.callsText()).toMatch(/🔵 🏃 .*: 1 running, 0\/1/);
   await waitUntil(() => /started/.test(readText(join(t.O, "announce.log"))), 20);
   const dpid = Number(readText(join(t.O, "announce.pid")));
   runCmd(["bun", DISPATCH, "announce", "--clear", "--quiet"], { env: { ...base } });
@@ -51,5 +51,5 @@ test("announce hook from dispatch and daemon", async () => {
   runCmd(["bun", DISPATCH, "node", "ping", R, "a", "--note", "z"], { env: { ...base, HERDR_ENV: undefined, HERDR_PANE_ID: undefined, CLAUDE_CODE_SESSION_ID: undefined, OPENCODE_SESSION_ID: undefined } });
   await Bun.sleep(600);
   expect((t.callsText().match(/report-metadata/g) ?? []).length).toBe(0);
-  expect(runCmd(["bun", DISPATCH, "announce", "--dry-run"], { env: { ...base } }).out).toMatch(/🔵 🏃 .*: 1 running, 1\/1/);
+  expect(runCmd(["bun", DISPATCH, "announce", "--dry-run"], { env: { ...base } }).out).toMatch(/🔵 🏃 .*: 1 running, 0\/1/);
 }, 120000);

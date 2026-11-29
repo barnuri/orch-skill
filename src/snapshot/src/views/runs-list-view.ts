@@ -50,7 +50,7 @@ function statusBar(counts: Counts, total: number): HTMLElement {
 
 function countsText(counts: Counts, total: number): HTMLElement {
   const progress = nodeProgressFromCounts(counts);
-  const text = el("div", { class: "counts" }, [el("b", { text: `${progress.undone}/${total}` }), " undone"]);
+  const text = el("div", { class: "counts" }, [el("b", { text: `${progress.handled}/${total}` }), " handled"]);
   if (counts.running > 0) {
     text.appendChild(document.createTextNode(`, ${counts.running} running`));
   }
@@ -60,7 +60,7 @@ function countsText(counts: Counts, total: number): HTMLElement {
   return text;
 }
 
-/** Duration, usage and nodes done, always all three: a missing one reads as a muted placeholder. */
+/** Duration, usage and handled nodes, always all three: a missing one reads as a muted placeholder. */
 function runTotalsLine(run: RunSummary, total: number): HTMLElement {
   const usage = summaryUsageMetric(run);
   const progress = nodeProgressFromCounts(run.counts);
@@ -72,7 +72,7 @@ function runTotalsLine(run: RunSummary, total: number): HTMLElement {
   return el("div", { class: "run-totals mono" }, [
     duration,
     el("span", { class: usage.present ? "run-total" : "run-total missing", title: usage.title, text: usage.text }),
-    el("span", { class: "run-total", title: `${progress.undone} of ${total} nodes undone`, text: `${progress.undone}/${total}` }),
+    el("span", { class: "run-total", title: `${progress.handled} of ${total} nodes handled`, text: `${progress.handled}/${total}` }),
   ]);
 }
 

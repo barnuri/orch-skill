@@ -4,7 +4,7 @@
 
 ## What it does
 
-It reads orch state through the shared run projection (`core/runs/projection.ts`, the same source as `run status` and the run page) for every running run this session is attributed to. Node counts: `running` is the projection's running nodes; `undone` is total minus done, covered and skipped nodes; `total` is every node; a gate is a waiting `after_all` node the projection marks ready. It also reads `loops/*/state.json` and `watches/*/state.json`; loops and watches count only when their pid is alive. It builds one short summary per active run, for example `🔵 🏃 release: 3 running, 14/16 · 1 loop · 2 monitors`, capped at 120 characters. A run with a node that waits on the user or an open coordinator ask starts with `❓ 🏃`. With nothing active it clears what it set.
+It reads orch state through the shared run projection (`core/runs/projection.ts`, the same source as `run status` and the run page) for every running run this session is attributed to. Node counts: `running` is the projection's running nodes; `handled` is the number of done, covered and skipped nodes; `total` is every node; a gate is a waiting `after_all` node the projection marks ready. It also reads `loops/*/state.json` and `watches/*/state.json`; loops and watches count only when their pid is alive. It builds one short summary per active run, for example `🔵 🏃 release: 3 running, 14/16 · 1 loop · 2 monitors`, capped at 120 characters. A run with a node that waits on the user or an open coordinator ask starts with `❓ 🏃`. With nothing active it clears what it set.
 
 Flags: `--run <id>` (one run), `--ttl-sec N` (default 120), `--dry-run` (print commands and file contents, send nothing), `--clear`, `--quiet`. It always exits 0.
 
@@ -15,7 +15,7 @@ The pane has `full_lifecycle_hook_authority`: the harness's own Herdr plugin (so
 ## Files and JSON contract
 
 1. `~/.harness-orch/activity/<session-id>.json`, harness-neutral, always written:
-   `{"active":bool,"updated_at":<epoch secs>,"running":N,"undone":U,"total":T,"summary":"..."}`
+   `{"active":bool,"updated_at":<epoch secs>,"running":N,"handled":H,"total":T,"summary":"..."}`
 2. `~/.claude/workflow-active/<session-id>`, written only when `agent_harness` is `claude`: `{"active":bool,"updated_at":<epoch secs>}`. harness-status-line shows `⚙ workflow active` while it is `true` and not older than 120 s.
 
 Both are written atomically (tmp file then `mv`), mode 0600, directories created. `active:false` is written when nothing runs. Readers must treat `updated_at` older than the TTL as inactive.

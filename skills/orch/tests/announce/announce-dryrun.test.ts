@@ -43,6 +43,6 @@ test("announce: dry-run, big runs, real run, clear, loop states", () => {
   for (const st of ["stopped", "done", "failed"]) seedState(t.O, "loops", st, st, lp.pid);
   seedState(t.O, "loops", "dead", "running", 999999);
   t.ann("--quiet");
-  expect(readJson(join(t.O, "activity/sess1.json")).summary).toBe("🔵 🏃 r1: 2 running, 3/4 · 1 loop");
+  expect(readJson(join(t.O, "activity/sess1.json")).summary).toBe("🔵 🏃 r1: 2 running, 1/4 · 1 loop");
   lp.kill();
 }, 120000);
