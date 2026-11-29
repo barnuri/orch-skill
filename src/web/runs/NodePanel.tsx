@@ -20,6 +20,7 @@ import { coveredHref, coveredTarget } from "../lib/covered-node";
 import { activeStageSummary, formatSelectionLine, timelineEvents } from "../lib/selection-timeline";
 import { Ago } from "./RunActivity";
 import { useJobChat, useJobLog, useNodeActivity, useRunNode } from "./queries";
+import { useActivityThread } from "./use-activity-thread";
 import { refetchRun } from "./run-actions";
 import { useNodeDuration } from "./GraphSvg";
 import { NodeActions, NodeWarnings } from "./NodeActions";
@@ -449,20 +450,37 @@ function CopyButton({ command }: { command: string }) {
   );
 }
 
+/** A node with its own bound opencode session (ses_...): its conversation is read from opencode, not a JSONL file. */
+function boundOpencodeSession(node: RunNode): boolean {
+  return node.owner_kind === "session" && /^ses_[A-Za-z0-9]+$/.test(node.owner_id ?? "");
+}
+
 /** The whole session of one node: the conversation its harness had (default) or the raw output, plus the resume command. */
-function NodeSession({ node }: { node: RunNode }) {
+function NodeSession({ runId, node }: { runId: string; node: RunNode }) {
   const jobId = node.job_id !== null && node.job_id !== "" ? node.job_id : null;
   const log = useJobLog(jobId);
   const chatQuery = useJobChat(jobId);
   const [picked, setPicked] = useState<"chat" | "output" | null>(() => loadGraphPrefs().nodeView);
-  const chat = chatQuery.data ?? null;
-  const chatChecked = jobId === null || chatQuery.isError || chat !== null;
-  const view = jobId === null || (chatChecked && chat === null) ? "output" : (picked ?? "chat");
+  const jsonl = chatQuery.data ?? null;
+  const opencode = boundOpencodeSession(node);
+  const activityEnabled = opencode && jsonl === null && (jobId === null || chatQuery.isError);
+  const activityQuery = useNodeActivity(runId, node.id, activityEnabled, node.status === "running" || node.status === "waiting");
+  const activity = activityQuery.data ?? null;
+  const activityMessages = activity === null || activity.state !== "ok" ? null : sessionMessages(activity, `${runId}:${node.id}`);
+  const chat =
+    jsonl !== null
+      ? { messages: sessionMessagesFromParts(jsonl.messages, jsonl.job_id), turns: jsonl.turns.length, truncated: jsonl.truncated }
+      : activityMessages === null
+        ? null
+        : { messages: activityMessages, turns: activityMessages.length, truncated: false };
+  // Still finding out whether a conversation exists: show the chat skeleton, not the output.
+  const pending = (jobId !== null && chatQuery.isPending) || (activityEnabled && activityQuery.isPending);
+  const view = chat === null && !pending ? "output" : (picked ?? "chat");
   const envelope = log.data ?? null;
 
   let heading: string;
   if (view === "chat") {
-    heading = chat === null ? "Session" : `Session — ${chat.turns.length} turn${chat.turns.length === 1 ? "" : "s"}, newest first`;
+    heading = chat === null ? "Session" : `Session — ${chat.turns} ${jsonl === null ? "message" : "turn"}${chat.turns === 1 ? "" : "s"}, newest first`;
   } else if (envelope === null) {
     heading = node.log_tail.length > 0 ? `Session — last ${node.log_tail.length} lines` : "Session";
   } else {
@@ -474,7 +492,7 @@ function NodeSession({ node }: { node: RunNode }) {
   let body: ReactNode;
   if (view === "chat") {
     body =
-      chat === null ? <TermSkeleton label="Reading the session chat" /> : <ChatMessages messages={sessionMessagesFromParts(chat.messages, chat.job_id)} truncated={chat.truncated} node={node} />;
+      chat === null ? <TermSkeleton label="Reading the session chat" /> : <ChatMessages messages={chat.messages} truncated={chat.truncated} node={node} />;
   } else if (jobId !== null && log.isPending) {
     body = <TermSkeleton label="Reading the session" />;
   } else if (envelope !== null) {
@@ -539,8 +557,10 @@ function NodeActivity({ runId, node, hint = AGENT_SESSION_EMPTY }: { runId: stri
   }, []);
   const query = useNodeActivity(runId, node.id, visible, node.status === "running" || node.status === "waiting");
   const body = query.data ?? null;
-  const lines = body === null ? [] : activityLines(body);
-  const messages = body === null ? [] : sessionMessages(body, `${runId}:${node.id}`);
+  const thread = useActivityThread(runId, node.id, body);
+  const full = body === null ? null : { ...body, messages: thread.messages.length > 0 ? thread.messages : body.messages };
+  const lines = full === null ? [] : activityLines(full);
+  const messages = full === null ? [] : sessionMessages(full, `${runId}:${node.id}`);
   const last = lines.length > 0 ? (lines[lines.length - 1]?.time ?? null) : null;
   const chip = hint === AGENT_SESSION_EMPTY ? ownerChip(node) : null;
   let status: ReactNode;
@@ -572,11 +592,16 @@ function NodeActivity({ runId, node, hint = AGENT_SESSION_EMPTY }: { runId: stri
       {status}
       {messages.length === 0 ? null : (
         <div className="node-chat-session">
+          {thread.hasOlder && !thread.loadingOlder ? (
+            <button className="btn activity-more" type="button" onClick={() => void thread.loadOlder()}>
+              Load earlier messages
+            </button>
+          ) : null}
           <VirtualMessages
             messages={messages}
-            hasOlder={false}
-            loadingOlder={false}
-            onLoadOlder={async () => {}}
+            hasOlder={thread.hasOlder}
+            loadingOlder={thread.loadingOlder}
+            onLoadOlder={thread.loadOlder}
             onOpenImage={() => {}}
             onRetry={() => {}}
             fallbackModel={node.actual_model ?? node.model_id ?? node.model ?? undefined}
@@ -625,7 +650,7 @@ function NodeBody({ runId, node, orch = false }: { runId: string; node: RunNode;
   if (isInline(node)) {
     return <InlineNotes node={node} />;
   }
-  return <NodeSession key={node.job_id ?? ""} node={node} />;
+  return <NodeSession key={node.job_id ?? ""} runId={runId} node={node} />;
 }
 
 export function RetryNodeButton({ runId, node }: { runId: string; node: RunNode }) {

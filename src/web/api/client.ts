@@ -215,8 +215,10 @@ export class ApiClient {
     return this.request("GET", `${API_BASE}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}`, runNodeSchema, { quiet: true });
   }
 
-  getNodeActivity(runId: string, nodeId: string) {
-    return this.request("GET", `${API_BASE}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/activity`, nodeActivitySchema, { quiet: true });
+  /** The owner session's live window, or with `before` one page of older history. */
+  getNodeActivity(runId: string, nodeId: string, before?: string) {
+    const query = before === undefined ? "" : `?before=${encodeURIComponent(before)}`;
+    return this.request("GET", `${API_BASE}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/activity${query}`, nodeActivitySchema, { quiet: true });
   }
 
   getDocument(kind: DocumentKind, etag: string | null): Promise<ApiResult<LoadedEnvelope>> {

@@ -15,12 +15,16 @@ export interface ActivityMessage {
   role: string;
   time: string | null;
   parts: ActivityPart[];
+  /** opencode session_message seq: the paging cursor. */
+  seq?: number;
 }
 
 export interface ActivityEnvelope {
   state: "ok" | "gone" | "unknown";
   messages: ActivityMessage[];
   next: string | null;
+  /** Cursor for an older page (`before`); null or absent at the session start. */
+  older?: string | null;
   context_tokens?: number | null;
 }
 
@@ -55,7 +59,7 @@ export function latestActivityLine(body: ActivityEnvelope | undefined | null, ma
   if (!last) {
     return null;
   }
-  const text = `${last.kind}: ${last.text}`;
+  const text = `${last.kind}: ${last.text.replace(/\s+/g, " ").trim()}`;
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
@@ -70,4 +74,17 @@ export function usesSessionActivity(node: { owner?: string | null; owner_kind?: 
 export function isInline(node: { owner?: string | null; job_id: string | null; status: string }): boolean {
   const none = (node.owner ?? "") === "" || node.owner === "coordinator";
   return none && (node.job_id === null || node.job_id === "") && node.status !== "waiting";
+}
+
+/**
+ * Merge a page into the known messages: a known id takes the newer version in place, new ids go
+ * before (`older`) or after (`newer`). When every message carries a seq the result is sorted by it.
+ */
+export function mergeActivity(known: ActivityMessage[], add: ActivityMessage[], side: "older" | "newer"): ActivityMessage[] {
+  const byId = new Map(add.map((m) => [m.id, m]));
+  const kept = known.map((m) => byId.get(m.id) ?? m);
+  const seen = new Set(known.map((m) => m.id));
+  const fresh = add.filter((m) => !seen.has(m.id));
+  const all = side === "older" ? [...fresh, ...kept] : [...kept, ...fresh];
+  return all.every((m) => typeof m.seq === "number") ? all.sort((a, b) => (a.seq as number) - (b.seq as number)) : all;
 }

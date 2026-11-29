@@ -132,6 +132,9 @@ export class HarnessesEnvelopeDto extends ZodDto {
 export class NodeActivityQueryDto extends ZodDto {
   @ZodField(z.string().max(80).optional(), { description: "Only messages after this message id." })
   after?: string;
+
+  @ZodField(z.string().regex(/^\d{1,15}$/).optional(), { description: "One page of older history: messages with a seq below this cursor (the `older` field)." })
+  before?: string;
 }
 
 @ZodObject({ description: "A node owner's recent activity." })
@@ -144,6 +147,9 @@ export class NodeActivityEnvelopeDto extends ZodDto {
 
   @ZodField(z.string().nullable(), { description: "Cursor for `after`: the newest message id." })
   next!: string | null;
+
+  @ZodField(z.string().nullable().optional(), { description: "Cursor for `before`: the seq of the oldest returned message when older history exists; null at the session start." })
+  older?: string | null;
 
   @ZodField(z.number().nullable().optional(), { description: "Context tokens of the newest assistant message (input + cache read), when opencode reports them." })
   context_tokens?: number | null;

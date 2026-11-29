@@ -368,10 +368,22 @@ export function readRunEventsHandler(ctx: ServerContext): RouteHandler {
   };
 }
 
-/** The owner session's recent activity, reduced and bounded; 404 when the node has no checkable owner. */
+/**
+ * The owner session's recent activity, reduced and bounded; 404 when the node has no checkable owner.
+ * `?before=<seq>` returns one page of older history instead (cursor: the body's `older`).
+ */
 export function readNodeActivityHandler(ctx: ServerContext, reader: OwnerActivityReader = new OwnerActivityReader(homeSpawner(ctx.paths.home))): RouteHandler {
   return async (req: Request, params: Readonly<Record<string, string>>): Promise<Response> => {
-    const after = new URL(req.url).searchParams.get("after");
+    const search = new URL(req.url).searchParams;
+    const before = search.get("before");
+    if (before !== null && before !== "") {
+      if (!/^\d{1,15}$/.test(before)) {
+        return jsonResponse(400, { error: "before must be a message seq number" });
+      }
+      const page = await reader.readOlder(params.id ?? "", params.node ?? "", Number(before));
+      return page.kind === "none" ? notFound() : jsonResponse(200, page.body);
+    }
+    const after = search.get("after");
     const result = await reader.read(params.id ?? "", params.node ?? "", after !== null && after !== "" ? after : null);
     return result.kind === "none" ? notFound() : jsonResponse(200, result.body);
   };
