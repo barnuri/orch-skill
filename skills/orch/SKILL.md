@@ -475,6 +475,10 @@ A session a person started is never rotated. Past the same threshold, the watchd
 through the shared opencode service or the session's terminal), at most once per 30 min, and tells the session.
 Set `settings.coordinator_autocompact` to `false` to turn this off.
 
+## Never sleep without a watcher
+
+The session only wakes on a user message or a background result. Before you end any turn: (1) run `run status <run> --fresh`, (2) dispatch every `ready` node now, (3) make sure `run watch <run>` is running in the background for every open run (a finished watch means the run settled, so start a new one when you add nodes), and (4) start a watcher for every other pending item (PR checks, deploys). Add nodes and dispatch them in the same turn, never "dispatch later". A run with `ready` nodes and no watcher is stalled.
+
 ## Keep the prompt free
 
 The user must be able to keep typing while a run works. Never wait for a node in the foreground. Start the watch in the background (`run wait <run> --follow`, in a loop that restarts it) with the harness's background command, and act when it reports. In opencode use a background shell command: it notifies the session when it ends, so the user can send new questions and tasks in the meantime. The dashboard watchdog (`GET /api/watchdog`) does the deterministic work (start ready nodes, liveness, done checks, retries) without any session.

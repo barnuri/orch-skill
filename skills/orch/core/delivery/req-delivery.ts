@@ -276,6 +276,8 @@ export async function deliverReqEntry(e: ReqEntry, o: DeliverReqOpts): Promise<R
   const files = e.files.filter((f) => dirty.has(f));
   const plan: string[] = [];
   const out = (state: ReqEntryState, reason: string | null, extra: Partial<ReqOutcome> = {}): ReqOutcome => ({ key: e.key, state, reason, sha: null, pr_url: null, files, tests: e.tests, plan, ...extra });
+  // A legacy entry queued before enqueue refused test-less entries: name the missing evidence, not "empty".
+  if (e.tests.length === 0) return out("blocked", `${NO_TESTS_REASON}; or take it out with \`delivery drop ${e.key} --reason "<why>"\``);
   if (files.length === 0) return out("empty", "no uncommitted files left to deliver");
   const running = o.running ?? (await runningTouched(o.home, e.repo, new Set(e.nodes.map((n) => `${e.run}/${n}`))));
   const why = blockReason(e, files, running);

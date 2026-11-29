@@ -64,7 +64,15 @@ describe("requirement delivery: local commit", () => {
     writeFileSync(join(repo, "a.ts"), "x\n");
     const r = await deliverReqEntry(entry(repo, ["a.ts"], []), { home: seedHome(), running: new Map() });
     expect(r.state).toBe("blocked");
-    expect(r.reason).toContain("no tests");
+    expect(r.reason).toContain("no test");
+  });
+
+  test("a legacy entry with no tests and no files names the missing test commands and the drop command, not 'empty'", async () => {
+    const repo = makeRepo();
+    const r = await deliverReqEntry(entry(repo, [], []), { home: seedHome(), running: new Map() });
+    expect(r.state).toBe("blocked");
+    expect(r.reason).toContain("no test commands in the requirement evidence");
+    expect(r.reason).toContain("delivery drop r1/R1/repo");
   });
 
   test("a file a running node is editing blocks the entry", async () => {

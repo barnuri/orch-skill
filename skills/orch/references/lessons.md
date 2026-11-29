@@ -89,3 +89,7 @@ Each item: what happened, the cost, the rule now.
 - New: none in runs. `tests/run.ts` still tallies 0/0 on coloured bun output (lesson 40, no guard yet).
 - **REPEATED** (priority high, 5th review): 13 owner-bind `owner-bind.test.ts` now finishes in 3.9 s and fails 1 of 4 (`actual_model` undefined, expected `copilot/claude-opus-5-5`). **REPEATED** (2nd review): 41 `core-gaps/01-hub-expect` fails 1 of 20 (`hub setup` rc 1). health passes 5 of 5 (killed at 300 s last review).
 - Guard tests, direct `bun test` with 300 s cap: liveness, visibility, core-gaps 08, 10, 11, 14 pass 14 of 14; core-gaps 01, 07, 09, 12, 13 pass 19 of 20; owner-bind 3 of 4; health 5 of 5. Guards added: none. No code changed, no commit.
+
+## 2026-11-28 stall
+
+- Session ended a turn with node e0 running and no watcher on the run, and ready nodes e1 to e4 undispatched. It slept about 29 hours until the user asked. Rule added to SKILL.md ("Never sleep without a watcher") and to the global shared.md.

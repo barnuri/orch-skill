@@ -25,6 +25,7 @@ import { loopCommands } from "./loops.ts";
 import { captured } from "../io.ts";
 import { addFeedback, readFeedback } from "../feedback.ts";
 import { syncStuckAfterResult } from "./reap.ts";
+import { archiveFinishedRuns, isArchived } from "../runs/archive.ts";
 
 const RUN_STATUSES = ["done", "error", "cancelled"];
 const RUN_START_USAGE = 'dispatch.ts run start "<title>" [--id <run-id>] [--description "<text>"] [--limit <key>=<value>]...';
@@ -577,7 +578,7 @@ export async function prune(args: string[], write: (s: string) => void = out, qu
     if (!r) continue;
     const jobs = r.nodes.map((n) => n.job_id).filter((j) => j).map(String);
     const fin = r.finished ? epochOf(String(r.finished)) : null;
-    if (RUN_STATUSES.includes(r.status) && fin !== null && fin < cutoff) {
+    if (RUN_STATUSES.includes(r.status) && fin !== null && fin < cutoff && !isArchived(home, id)) {
       for (const j of jobs) await prunePath(home, join(paths.jobs(home), j), dry, write);
       await prunePath(home, join(paths.runs(home), String(r.run_id)), dry, write);
       pruned++;
@@ -600,6 +601,9 @@ export async function prune(args: string[], write: (s: string) => void = out, qu
 }
 
 async function autoPrune(home: string): Promise<void> {
+  for (const r of await archiveFinishedRuns(home, false).catch(() => [])) {
+    if (r.status === "error") errLine(`archive ${r.runId} failed: ${r.reason}`);
+  }
   const days = settingFrom(await loadProfilesDoc(home), "retention_days", String(RETENTION_DEFAULT_DAYS));
   if (!/^[0-9]+$/.test(days) || Number(days) <= 0) return;
   await prune(["--older-than", `${days}d`], () => undefined, true).catch(() => 0);
