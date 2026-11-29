@@ -421,6 +421,9 @@ main:has(.run-page) { max-width: none; }
 .node-terminal .node-panel-head { border-bottom: 0; padding-bottom: var(--s1); }
 .node-terminal .node-session.term { border: 0; margin: 0; padding: 0; gap: var(--s2); }
 .node-terminal .node-session-head { padding: 0 var(--s4); }
+.node-terminal .node-chat-session .thread-wrap { height: 420px; }
+.node-terminal .node-chat-session .thread-scroll { height: 100%; padding: var(--s2) var(--s4) var(--s3); }
+.node-terminal .node-chat-session .thread-inner { max-width: none; }
 .node-terminal .panel-log-title { font: 500 11.5px var(--font-mono); text-transform: none; letter-spacing: 0; color: var(--tx3); }
 .node-terminal .node-messages { margin: 0; padding: var(--s3) 0 0; display: grid; gap: 0; }
 .term-stream { display: grid; gap: var(--s3); padding: 0 var(--s4) var(--s3); min-width: 0; }

@@ -6,7 +6,7 @@ const msg = (id: string, parts: unknown[], role = "assistant") => ({ id, role, t
 const raw = (...m: unknown[]) => JSON.stringify({ data: m });
 
 describe("reduceActivity", () => {
-  test("text, tool and reasoning are reduced and truncated, oldest first", () => {
+  test("text, tool and reasoning retain rich parts, oldest first", () => {
     const body = reduceActivity(
       raw(
         msg("m2", [{ type: "text", text: "x".repeat(900) }, { type: "tool", tool: "bash", input: { command: "y".repeat(500) } }, { type: "reasoning", text: "z".repeat(500) }, { type: "text", text: "4th" }]),
@@ -16,11 +16,11 @@ describe("reduceActivity", () => {
     );
     expect(body.messages.map((m) => m.id)).toEqual(["m1", "m2"]);
     const parts = body.messages[1]!.parts;
-    expect(parts.length).toBe(3);
-    expect(parts[0]!.text.length).toBe(400);
-    expect(parts[1]).toMatchObject({ kind: "tool", tool: "bash" });
-    expect(parts[1]!.text.length).toBe(120);
-    expect(parts[2]!.text.length).toBe(160);
+    expect(parts.length).toBe(4);
+    expect(parts[0]!.text.length).toBe(900);
+    expect(parts[1]).toMatchObject({ kind: "tool", tool: "bash", input: { command: "y".repeat(500) } });
+    expect(parts[1]!.text.length).toBe(500);
+    expect(parts[2]!.text.length).toBe(500);
     expect(body.next).toBe("m2");
   });
   test("after cursor returns only newer messages", () => {

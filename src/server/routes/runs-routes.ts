@@ -347,6 +347,7 @@ export function readJobChatHandler(
       job_id: jobId,
       session,
       turns: result.turns,
+      messages: result.messages,
       truncated: result.truncated,
     };
     const etag = payloadEtag(body);

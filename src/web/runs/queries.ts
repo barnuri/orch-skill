@@ -226,7 +226,7 @@ export function useJobLog(jobId: string | null) {
   });
 }
 
-export function useJobChat(jobId: string | null) {
+export function useJobChat(jobId: string | null, live = true) {
   return useQuery({
     queryKey: [runKeys.jobChat(jobId ?? "")],
     enabled: jobId !== null && jobId !== "",
@@ -237,7 +237,9 @@ export function useJobChat(jobId: string | null) {
       }
       return result.body;
     },
-    staleTime: 30_000,
+    staleTime: 1000,
+    refetchInterval: live ? 1000 : false,
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: false,
   });
 }

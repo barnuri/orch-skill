@@ -2,6 +2,12 @@ export interface ActivityPart {
   kind: "text" | "tool" | "reasoning";
   text: string;
   tool?: string;
+  id?: string;
+  input?: unknown;
+  output?: string;
+  state?: "running" | "done" | "error";
+  started_at?: string;
+  ended_at?: string;
 }
 
 export interface ActivityMessage {

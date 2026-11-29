@@ -7,15 +7,21 @@ export const ACTIVITY_MESSAGES = 20;
 export const ACTIVITY_MAX_BYTES = 8192;
 export const ACTIVITY_CACHE_MS = 5_000;
 export const ACTIVITY_TIMEOUT_MS = 3_500;
-const MAX_PARTS = 3;
-const TEXT_CHARS = 400;
-const REASONING_CHARS = 160;
-const TOOL_INPUT_CHARS = 120;
+const MAX_PARTS = 1000;
+const TEXT_CHARS = 16000;
+const REASONING_CHARS = 16000;
+const TOOL_INPUT_CHARS = 16000;
 
 export interface ActivityPart {
   kind: "text" | "tool" | "reasoning";
   text: string;
   tool?: string;
+  id?: string;
+  input?: unknown;
+  output?: string;
+  state?: "running" | "done" | "error";
+  started_at?: string;
+  ended_at?: string;
 }
 
 export interface ActivityMessage {
@@ -69,7 +75,20 @@ export function reduceMessage(raw: Record<string, unknown>): ActivityMessage {
       parts.push({ kind: "reasoning", text: clip(p.text ?? p.reasoning, REASONING_CHARS) });
     } else if (p.type === "tool") {
       const state = (p.state ?? {}) as Record<string, unknown>;
-      parts.push({ kind: "tool", tool: clip(p.tool ?? p.name, 60), text: toolLine(p.input ?? state.input) });
+      const status = state.status === "error" || p.status === "error" ? "error" : state.status === "completed" || p.status === "completed" ? "done" : "running";
+      const input = p.input ?? state.input;
+      const output = state.output ?? p.output;
+      parts.push({
+        kind: "tool",
+        id: clip(p.id ?? p.callID ?? raw.id, 120),
+        tool: clip(p.tool ?? p.name, 60),
+        text: toolLine(input),
+        input,
+        ...(typeof output === "string" ? { output: output } : {}),
+        state: status,
+        ...(iso(state.started ?? p.started) === null ? {} : { started_at: iso(state.started ?? p.started) as string }),
+        ...(iso(state.completed ?? p.completed) === null ? {} : { ended_at: iso(state.completed ?? p.completed) as string }),
+      });
     }
   }
   const time = (raw.time ?? {}) as Record<string, unknown>;

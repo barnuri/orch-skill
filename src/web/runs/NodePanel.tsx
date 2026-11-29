@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, Suspense, lazy } from "react";
 import { loadGraphPrefs, saveGraphNodeView } from "../lib/graph-prefs";
 import type { ReactNode } from "react";
-import type { ChatTurn } from "../../shared/types/chat-turn";
 import type { NodeCost } from "../../shared/types/node-cost";
 import type { RunNode } from "../../shared/types/run-node";
 import type { RunState } from "../../shared/types/run-state";
@@ -26,6 +25,8 @@ import { useNodeDuration } from "./GraphSvg";
 import { NodeActions, NodeWarnings } from "./NodeActions";
 import { NodeMessages } from "./NodeMessages";
 import { NodeStatusLine } from "./NodeStatusLine";
+import { VirtualMessages } from "../chats/VirtualMessages";
+import { sessionMessages, sessionMessagesFromParts } from "./session-messages";
 import { ORCH_TARGET, isOrchSelection, orchestratorNode, orchestratorSegments } from "../lib/orchestrator-node";
 import type { RunWithCoordinator } from "../lib/run-table";
 import { paletteClass } from "../../shared/status-palette";
@@ -385,37 +386,20 @@ function JobTranscript({ text }: { text: string }) {
   );
 }
 
-function ChatTurns({ turns, truncated, node }: { turns: readonly ChatTurn[]; truncated: boolean; node: RunNode }) {
-  const list = useRef<HTMLDivElement>(null);
-  // Oldest first, like a terminal: follow the newest turn when the count changes.
-  useEffect(() => {
-    if (list.current !== null) {
-      list.current.scrollTop = list.current.scrollHeight;
-    }
-  }, [turns.length]);
-  const model = node.actual_model ?? node.model_id ?? node.model ?? "model not reported";
+function ChatMessages({ messages, truncated, node }: { messages: ReturnType<typeof sessionMessagesFromParts>; truncated: boolean; node: RunNode }) {
   return (
-    <div className="chat-turns term-log" id="node-chat-list" ref={list} role="log" aria-label="Session chat">
-      {truncated ? <p className="term-dim chat-truncated">Older turns were dropped: the transcript is too long.</p> : null}
-      {turns.length === 0 ? <p className="term-dim">The transcript holds no turns yet.</p> : null}
-      {turns.map((turn) => (
-        <article key={turn.id} className={`chat-turn is-${turn.role}`}>
-          {turn.text === "" ? null : <AiText className={turn.role === "user" ? "term-user" : "ai-text"} text={turn.text} plain={turn.text} />}
-          {turn.tools.length === 0 ? null : (
-            <div className="chat-tools">
-              {turn.tools.map((tool, index) => (
-                <div key={index} className="chat-tool">
-                  <span className="chat-tool-name">{tool.name}</span>
-                  {tool.summary === "" ? null : <span className="chat-tool-summary mono">{tool.summary}</span>}
-                </div>
-              ))}
-            </div>
-          )}
-          {turn.role === "assistant" ? (
-            <div className="term-meta">{[node.profile ?? "agent", model, turn.timestamp === null ? "" : fmtTime(turn.timestamp)].filter((part) => part !== "").join(" · ")}</div>
-          ) : null}
-        </article>
-      ))}
+    <div className="node-chat-session" id="node-chat-list" aria-label="Session chat">
+      {truncated ? <p className="term-dim chat-truncated">Older messages were dropped: the transcript is too long.</p> : null}
+      {messages.length === 0 ? <p className="term-dim">The transcript holds no messages yet.</p> : null}
+      <VirtualMessages
+        messages={messages}
+        hasOlder={false}
+        loadingOlder={false}
+        onLoadOlder={async () => {}}
+        onOpenImage={() => {}}
+        onRetry={() => {}}
+        fallbackModel={node.actual_model ?? node.model_id ?? node.model ?? undefined}
+      />
     </div>
   );
 }
@@ -490,7 +474,7 @@ function NodeSession({ node }: { node: RunNode }) {
   let body: ReactNode;
   if (view === "chat") {
     body =
-      chat === null ? <TermSkeleton label="Reading the session chat" /> : <ChatTurns turns={chat.turns} truncated={chat.truncated} node={node} />;
+      chat === null ? <TermSkeleton label="Reading the session chat" /> : <ChatMessages messages={sessionMessagesFromParts(chat.messages, chat.job_id)} truncated={chat.truncated} node={node} />;
   } else if (jobId !== null && log.isPending) {
     body = <TermSkeleton label="Reading the session" />;
   } else if (envelope !== null) {
@@ -556,12 +540,9 @@ function NodeActivity({ runId, node, hint = AGENT_SESSION_EMPTY }: { runId: stri
   const query = useNodeActivity(runId, node.id, visible, node.status === "running" || node.status === "waiting");
   const body = query.data ?? null;
   const lines = body === null ? [] : activityLines(body);
+  const messages = body === null ? [] : sessionMessages(body, `${runId}:${node.id}`);
   const last = lines.length > 0 ? (lines[lines.length - 1]?.time ?? null) : null;
   const chip = hint === AGENT_SESSION_EMPTY ? ownerChip(node) : null;
-  const end = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    end.current?.scrollIntoView?.({ block: "nearest" });
-  }, [lines.length]);
   let status: ReactNode;
   if (body !== null && body.state === "unknown") {
     status = <p className="hint">opencode is unreachable: the activity cannot be read right now.</p>;
@@ -589,19 +570,19 @@ function NodeActivity({ runId, node, hint = AGENT_SESSION_EMPTY }: { runId: stri
       </div>
       <p className="hint">{hint}</p>
       {status}
-      <div className="chat-turns" role="log">
-        {lines.map((line) =>
-          line.kind.startsWith("tool") ? (
-            <details key={line.key} className="chat-tool">
-              <summary className="mono">{`${line.time === null ? "" : fmtTime(line.time)}  ${line.kind}`}</summary>
-              <span className="chat-tool-summary mono">{line.text}</span>
-            </details>
-          ) : (
-            <div key={line.key} className="mono">{`${line.time === null ? "" : fmtTime(line.time)}  ${line.kind}  ${line.text}`}</div>
-          ),
-        )}
-        <div ref={end} />
-      </div>
+      {messages.length === 0 ? null : (
+        <div className="node-chat-session">
+          <VirtualMessages
+            messages={messages}
+            hasOlder={false}
+            loadingOlder={false}
+            onLoadOlder={async () => {}}
+            onOpenImage={() => {}}
+            onRetry={() => {}}
+            fallbackModel={node.actual_model ?? node.model_id ?? node.model ?? undefined}
+          />
+        </div>
+      )}
     </section>
   );
 }

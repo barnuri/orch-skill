@@ -78,7 +78,8 @@ export function summarizeToolInput(input: unknown): string {
   const r = rec(input);
   for (const key of ["command", "file_path", "filePath", "path", "pattern", "url", "description", "query"]) {
     if (typeof r[key] === "string") {
-      return (r[key] as string).slice(0, 200);
+      const value = r[key] as string;
+      return value.length > 200 ? `${value.slice(0, 200)}…` : value;
     }
   }
   return "";

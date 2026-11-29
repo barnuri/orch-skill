@@ -84,6 +84,11 @@ describe("SessionChatReader.read", () => {
     }
     expect(result.turns[0]?.tools).toEqual([{ name: "Read", summary: "/tmp/x.ts" }]);
     expect(result.turns[0]?.text).toBe("reading it");
+    expect(result.messages[0]?.parts).toContainEqual(expect.objectContaining({
+      type: "tool-call",
+      name: "Read",
+      input: { file_path: "/tmp/x.ts" },
+    }));
   });
 
   test("a long tool input is cut short rather than pasted whole", () => {
@@ -100,7 +105,7 @@ describe("SessionChatReader.read", () => {
     expect(summary.endsWith("…")).toBe(true);
   });
 
-  test("thinking blocks stay private", () => {
+  test("thinking blocks become reasoning parts", () => {
     const home = claudeHomeWith([
       assistantLine([
         { type: "thinking", thinking: "secret reasoning", signature: "sig" },
@@ -113,12 +118,13 @@ describe("SessionChatReader.read", () => {
     }
     expect(result.turns).toHaveLength(1);
     expect(result.turns[0]?.text).toBe("the answer");
-    expect(JSON.stringify(result.turns)).not.toContain("secret reasoning");
+    expect(result.messages[0]?.parts).toContainEqual({ type: "reasoning", text: "secret reasoning" });
   });
 
-  test("a line whose only content is a tool result is not a turn", () => {
+  test("a tool result updates the earlier tool call", () => {
     const home = claudeHomeWith([
       userLine("go"),
+      assistantLine([{ type: "tool_use", id: "t1", name: "Read", input: { file_path: "/tmp/x" } }], "a1"),
       JSON.stringify({
         uuid: "r1",
         type: "user",
@@ -132,7 +138,8 @@ describe("SessionChatReader.read", () => {
     if (result.kind !== "ok") {
       throw new Error("expected ok");
     }
-    expect(result.turns.map((turn) => turn.id)).toEqual(["u1"]);
+    expect(result.turns.map((turn) => turn.id)).toEqual(["u1", "a1"]);
+    expect(result.messages[1]?.parts).toContainEqual(expect.objectContaining({ type: "tool-call", id: "t1", state: "done", output: "file contents" }));
   });
 
   test("one malformed line does not lose the rest of the conversation", () => {
