@@ -3,7 +3,7 @@ import { installDom } from "../test/dom";
 import { buildRunProjection, type ProjectionInput, type RunProjection } from "../../../skills/orch/core/runs/projection";
 
 const uninstall = installDom();
-const { render, screen, cleanup } = await import("@testing-library/react");
+const { render, screen, cleanup, fireEvent } = await import("@testing-library/react");
 const { NextActions } = await import("./RunNextActions");
 const { ReadyNotice } = await import("./RunHealth");
 const { RequirementsPanel } = await import("./RunRequirements");
@@ -49,10 +49,17 @@ describe("run page reads the projection", () => {
     expect(p.ready).toEqual(["c"]);
   });
 
-  test("next actions list the projection's actions in its order", async () => {
+  test("next actions use the requirements toggle and are collapsed by default", async () => {
     const p = await fromApi(buildRunProjection(input()));
     render(<NextActions actions={p.next_actions} />);
-    const items = [...document.querySelectorAll(".run-next li")].map((li) => li.getAttribute("data-kind"));
+    const panel = screen.getByLabelText("Next actions");
+    const toggle = screen.getByRole("button", { name: "Next" });
+    expect(panel.getAttribute("data-expanded")).toBe("false");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(panel.classList.contains("requirements-panel")).toBe(true);
+    expect(panel.querySelector("li")).toBeNull();
+    fireEvent.click(toggle);
+    const items = [...panel.querySelectorAll("li")].map((li) => li.getAttribute("data-kind"));
     expect(items).toEqual(p.next_actions.slice(0, 5).map((a) => a.kind));
     expect(items).toContain("fix_error");
   });

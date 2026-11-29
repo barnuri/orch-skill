@@ -356,7 +356,7 @@ export function RunOverview({ runId }: { runId: string }) {
             >
               {query.isFetching ? "Loading…" : "Refresh"}
             </button>
-            <a className="overview-page" href={overviewPageHref(runId)} target="_blank" rel="noreferrer">
+            <a className="overview-page" href={overviewPageHref(runId)} target="_blank" rel="noopener">
               Open page
             </a>
           </>

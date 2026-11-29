@@ -87,6 +87,34 @@ describe("OverviewSections", () => {
     expect(overviewPageHref("a b")).toBe("/api/runs/a%20b/overview.html");
   });
 
+  test("opened panel exposes the HTML page in a new isolated tab", () => {
+    const store = new Map<string, string>([[OVERVIEW_OPEN_KEY, "1"]]);
+    const global = globalThis as { localStorage?: unknown };
+    const previous = global.localStorage;
+    global.localStorage = { getItem: (key: string) => store.get(key) ?? null, setItem: () => {} };
+    try {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const html = renderToStaticMarkup(
+        <QueryClientProvider client={client}>
+          <RunOverviewPanel runId="R1" />
+        </QueryClientProvider>,
+      );
+      expect(html).toContain('target="_blank"');
+      expect(html).toContain('rel="noopener"');
+      expect(client.getQueryCache().getAll().length).toBe(1);
+      client.setQueryData(["run-overview:R1"], overview);
+      const populated = renderToStaticMarkup(
+        <QueryClientProvider client={client}>
+          <RunOverviewPanel runId="R1" />
+        </QueryClientProvider>,
+      );
+      expect(populated).toContain('target="_blank"');
+      expect(populated).toContain('rel="noopener"');
+    } finally {
+      global.localStorage = previous;
+    }
+  });
+
   test("the panel is collapsed by default and fetches nothing until opened", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const html = renderToStaticMarkup(

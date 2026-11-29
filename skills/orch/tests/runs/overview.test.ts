@@ -2,11 +2,18 @@ import { test, expect } from "bun:test";
 import { orch, seedHome, autoCleanup } from "../helpers";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { skillsInLog, githubSlug, pullsForCommit } from "../../core/commands/overview.ts";
+import { skillsInLog, githubSlug, normalizeRemote, pullsForCommit } from "../../core/commands/overview.ts";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fakeBin } from "../helpers";
 autoCleanup();
+
+test("remote URLs normalize across ssh and https forms", () => {
+  expect(normalizeRemote("git@github.com:acme/orch.git\n")).toBe("github.com/acme/orch");
+  expect(normalizeRemote("https://github.com/acme/orch")).toBe("github.com/acme/orch");
+  expect(normalizeRemote("ssh://git@gitlab.com/acme/orch.git")).toBe("gitlab.com/acme/orch");
+  expect(normalizeRemote("")).toBe("");
+});
 
 test("githubSlug reads owner/repo from ssh and https GitHub remotes only", () => {
   expect(githubSlug("git@github.com:acme/orch.git\n")).toBe("acme/orch");

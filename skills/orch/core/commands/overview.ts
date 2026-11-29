@@ -125,9 +125,26 @@ async function gitLog(repo: string, start: string): Promise<string[]> {
 }
 
 /** `owner/repo` of a GitHub origin remote, or "" when the repo has no GitHub origin. */
+export function normalizeRemote(remote: string): string {
+  const value = remote.trim().replace(/\/$/, "").replace(/\.git$/, "");
+  if (!value) {
+    return "";
+  }
+  const scp = value.match(/^(?:[^@/]+@)?([^:/]+):([^/].*)$/);
+  if (scp?.[1] && scp[2]) {
+    return `${scp[1].toLowerCase()}/${scp[2].toLowerCase()}`;
+  }
+  try {
+    const url = new URL(value);
+    return `${url.hostname.toLowerCase()}${url.port ? `:${url.port}` : ""}/${url.pathname.replace(/^\//, "").toLowerCase()}`;
+  } catch {
+    return value.toLowerCase();
+  }
+}
+
 export function githubSlug(remote: string): string {
-  const m = remote.trim().match(/github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/);
-  return m?.[1] ?? "";
+  const normalized = normalizeRemote(remote);
+  return normalized.startsWith("github.com/") ? normalized.slice("github.com/".length) : "";
 }
 
 /** Pull request URLs that contain a commit, from `gh api`. `null` when gh cannot answer (no gh, no auth, offline). */
@@ -184,7 +201,7 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
   const run = await loadRun(home, id);
   if (!run) return null;
   const nodes: any[] = run.nodes ?? [];
-  const repos = new Map<string, { nodes: string[]; commits: string[]; start: string }>();
+  const repos = new Map<string, { path: string; nodes: string[]; commits: string[]; starts: string[] }>();
   const models: string[] = [];
   const skills: string[] = [];
   const nodeRows: OverviewNode[] = [];
@@ -196,16 +213,20 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
     const read = (f: string) => (jobDir ? readFile(join(jobDir, f), "utf8").then((t) => t.trim()).catch(() => "") : Promise.resolve(""));
     const [repo, start, model, used] = await Promise.all([read("repo"), read("start_commit"), read("model_id"), jobDir ? skillsOfLog(join(jobDir, "log.plain")) : Promise.resolve([] as string[])]);
     const outDir = typeof n.out_dir === "string" && n.out_dir !== "" ? n.out_dir : paths.runOutDir(home, id, String(n.id));
-    return { n, repo, start, model, used, h: await handoffOf(outDir) };
+    const origin = repo ? await runAsync(["git", "-C", repo, "remote", "get-url", "origin"]) : { code: 1, stdout: "" };
+    return { n, repo, remote: origin.code === 0 ? normalizeRemote(origin.stdout) : "", start, model, used, h: await handoffOf(outDir) };
   }));
-  for (const { n, repo, start, model, used, h } of perNode) {
+  for (const { n, repo, remote, start, model, used, h } of perNode) {
     skills.push(...used);
     if (model) models.push(model);
     if (repo) {
-      const r = repos.get(repo) ?? { nodes: [], commits: [], start: "" };
+      const key = remote || repo;
+      const r = repos.get(key) ?? { path: repo, nodes: [], commits: [], starts: [] };
       r.nodes.push(String(n.id));
-      if (!r.start && start) r.start = start;
-      repos.set(repo, r);
+      if (start) {
+        r.starts.push(start);
+      }
+      repos.set(key, r);
     }
     nodeRows.push({ id: String(n.id), label: String(n.label ?? ""), status: String(n.status ?? ""), profile: String(n.profile ?? ""), model, repo, skills: used });
     handoffs.push({ id: String(n.id), status: String(n.status ?? ""), state: h.state, bytes: h.bytes, file: h.file });
@@ -213,12 +234,15 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
 
   const repoRows: OverviewRepo[] = [];
   const commits: OverviewCommit[] = [];
-  await Promise.all([...repos].map(async ([repo, r]) => { r.commits = await gitLog(repo, r.start); }));
-  for (const [repo, r] of repos) {
-    repoRows.push({ repo, nodes: r.nodes, commits: r.commits.length });
+  await Promise.all([...repos].map(async ([, r]) => {
+    const commitLists = await Promise.all(r.starts.map((start) => gitLog(r.path, start)));
+    r.commits = [...new Set(commitLists.flat())];
+  }));
+  for (const [, r] of repos) {
+    repoRows.push({ repo: r.path, nodes: r.nodes, commits: r.commits.length });
     for (const c of r.commits.slice(0, COMMIT_CAP)) {
       const sp = c.indexOf(" ");
-      commits.push({ repo, sha: sp < 0 ? c : c.slice(0, sp), subject: sp < 0 ? "" : c.slice(sp + 1) });
+      commits.push({ repo: r.path, sha: sp < 0 ? c : c.slice(0, sp), subject: sp < 0 ? "" : c.slice(sp + 1) });
     }
   }
 
@@ -226,13 +250,12 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
   const pulls: OverviewPull[] = [];
   const pullsUnavailable: string[] = [];
   const done = new Map<string, { urls: string[]; unavailable: boolean }>();
-  const lookups = [...repos].map(async ([repo, r]) => {
-    const origin = await runAsync(["git", "-C", repo, "remote", "get-url", "origin"]);
-    const slug = githubSlug(origin.stdout);
+  const lookups = [...repos].map(async ([remote, r]) => {
+    const slug = githubSlug(remote);
     if (slug === "") return;
     const shas = r.commits.slice(0, COMMIT_CAP).map((c) => c.split(" ")[0] ?? "").filter((sha) => sha !== "");
-    const found = await Promise.all(shas.map((sha) => pullsMemo(repo, slug, sha)));
-    done.set(repo, found.some((urls) => urls === null)
+    const found = await Promise.all(shas.map((sha) => pullsMemo(r.path, slug, sha)));
+    done.set(r.path, found.some((urls) => urls === null)
       ? { urls: [], unavailable: true }
       : { urls: [...new Set(found.flatMap((urls) => urls ?? []))], unavailable: false });
   });
@@ -252,16 +275,16 @@ export async function buildRunOverview(home: string, id: string, opts: BuildOver
   }
 
   const usageByRepo = new Map<string, { usd: number | null; tokens: number | null; models: Array<{ name: string; usd: number | null; tokens: number | null }> }>();
-  for (const node of nodes) {
-    const repo = String(node.repo ?? "");
-    if (!repo) continue;
-    const read = nodeUsage(node);
-    const modelName = node.actual_model ?? node.main_model ?? node.model_id ?? node.model ?? "unknown";
-    const value = usageByRepo.get(repo) ?? { usd: 0, tokens: 0, models: [] };
+  for (const node of perNode) {
+    if (!node.repo) continue;
+    const representativePath = repos.get(node.remote || node.repo)?.path ?? node.repo;
+    const read = nodeUsage(node.n);
+    const modelName = node.n.actual_model ?? node.n.main_model ?? node.n.model_id ?? node.n.model ?? "unknown";
+    const value = usageByRepo.get(representativePath) ?? { usd: 0, tokens: 0, models: [] };
     value.usd = (value.usd ?? 0) + (read.usd ?? 0);
     value.tokens = (value.tokens ?? 0) + (read.tokens ?? 0);
     value.models.push({ name: String(modelName), usd: read.usd, tokens: read.tokens });
-    usageByRepo.set(repo, value);
+    usageByRepo.set(representativePath, value);
   }
   const session_facts = {
     schemaVersion: 1 as const,

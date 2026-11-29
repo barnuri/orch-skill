@@ -88,6 +88,41 @@ test("buildRunOverview reads repos, commits, PRs, models, skills, nodes and hand
   expect(ov.handoffs.find((h) => h.id === "b")).toMatchObject({ state: "missing", bytes: 0 });
 }, 60_000);
 
+test("buildRunOverview groups worktrees by normalized origin and falls back to path without one", async () => {
+  const home = seedHome();
+  const o = orch(home, {});
+  const R = o("run", "start", "worktree grouping").out.trim();
+  o("node", "add", R, "a", "Node A");
+  o("node", "add", R, "b", "Node B");
+  o("node", "add", R, "c", "Node C");
+
+  const repoA = mkdtempSync(join(tmpdir(), "ov-worktree-a-"));
+  const repoB = mkdtempSync(join(tmpdir(), "ov-worktree-b-"));
+  const repoC = mkdtempSync(join(tmpdir(), "ov-no-origin-"));
+  for (const repo of [repoA, repoB, repoC]) {
+    git(repo, "init", "-q");
+    commit(repo, "base.txt", `base ${repo}`);
+  }
+  git(repoA, "remote", "add", "origin", "git@github.com:acme/orch.git");
+  git(repoB, "remote", "add", "origin", "https://github.com/acme/orch");
+
+  for (const [id, repo] of [["a", repoA], ["b", repoB], ["c", repoC]] as const) {
+    const job = join(home, "jobs", `job-${id}`);
+    mkdirSync(job, { recursive: true });
+    writeFileSync(join(job, "repo"), repo);
+  }
+  const run = await loadRun(home, R);
+  if (!run) throw new Error("run missing");
+  for (const node of run.nodes ?? []) node.job_id = `job-${node.id}`;
+  await saveRun(home, R, run);
+
+  const overview = await buildRunOverview(home, R);
+  expect(overview?.repos).toHaveLength(2);
+  expect(overview?.repos.find((repo) => repo.repo === repoA)).toMatchObject({ nodes: ["a", "b"], commits: 0 });
+  expect(overview?.repos.find((repo) => repo.repo === repoC)).toMatchObject({ nodes: ["c"], commits: 0 });
+  expect(overview?.session_facts.repos).toHaveLength(2);
+}, 60_000);
+
 test("buildRunOverview returns null for an unknown run and caps commits per repo", async () => {
   const home = seedHome();
   expect(await buildRunOverview(home, "20260101-000000-zzzz")).toBeNull();
