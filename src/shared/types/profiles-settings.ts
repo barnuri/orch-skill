@@ -25,7 +25,7 @@ export interface ProfilesSettings {
   herdr?: boolean;
   /** Model of coordinator sessions orch starts. */
   coordinator_model?: string;
-  /** Tokens after which a coordinator session rotates. Default 200000. */
+  /** Tokens after which a coordinator session rotates. Default 100000. */
   coordinator_rotate_tokens?: number;
   /** Lets an orchestrator start on a `[1m]` model id. Default false: such starts are refused. */
   coordinator_allow_1m?: boolean;

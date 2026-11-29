@@ -466,7 +466,7 @@ Orchestrator sessions that orch starts use `settings.coordinator_model` in `prof
 `llm-hub/copilot/claude-sonnet-5-5`). Start one with `orch orchestrator start <run>`.
 
 Keep the orchestrator context small. After each wake, check your context size. When it passes
-`settings.coordinator_rotate_tokens` (default 200000), run
+`settings.coordinator_rotate_tokens` (default 100000), run
 `orch orchestrator rotate <run> --tokens <N> --summary "<decisions, open questions, next steps>"`.
 It writes a handoff to `runs/<run>/coordinator-handoffs/`, starts a fresh orchestrator with that handoff,
 and you end your session after the current turn. Below the threshold it prints `ok` and does nothing.
@@ -475,9 +475,17 @@ A session a person started is never rotated. Past the same threshold, the watchd
 through the shared opencode service or the session's terminal), at most once per 30 min, and tells the session.
 Set `settings.coordinator_autocompact` to `false` to turn this off.
 
+## Delegate repo work
+
+The orchestrator does not edit files, run tests, run `playwright-cli`, or open PRs itself. Any step that needs more than 2 tool calls becomes a node on a cheap profile. The orchestrator only plans, dispatches, reads results, and reports.
+
 ## Never sleep without a watcher
 
-The session only wakes on a user message or a background result. Before you end any turn: (1) run `run status <run> --fresh`, (2) dispatch every `ready` node now, (3) make sure `run watch <run>` is running in the background for every open run (a finished watch means the run settled, so start a new one when you add nodes), and (4) start a watcher for every other pending item (PR checks, deploys). Add nodes and dispatch them in the same turn, never "dispatch later". A run with `ready` nodes and no watcher is stalled.
+The session only wakes on a user message or a background result. Before you end any turn: (1) run `run status <run> --fresh`, (2) dispatch every `ready` node now, (3) make sure `run watch <run>` is running in the background for every open run (a finished watch means the run settled, so start a new one when you add nodes), and (4) start a watcher for every other pending item (PR checks, deploys). Add nodes and dispatch them in the same turn, never "dispatch later". A run with `ready` nodes and no watcher is stalled. Never run a `sleep` command or a poll loop in a turn. Wait only through `run watch` or the watchdog wake.
+
+## Small runs (1-5 nodes)
+
+Do not start an orchestrator session. Add the nodes, then run `orch run advance <run> --until-done` as one background command and wait for its single notification. Use a full orchestrator only for 6 or more nodes.
 
 ## Keep the prompt free
 
@@ -533,7 +541,7 @@ Treat every substantive task as a graph, the way Claude Code's ultracode does: p
 
 When an orch run is active, or the user asks for code, UI, docs or config changes that belong to a run,
 the orch session never edits the files itself. It adds a node and dispatches it, on the node profile
-the user chose (default: `opencode-chip-exec` with `hub-copilot-mai-code-2-flash`). Then it records a
+the user chose (default: `opencode-chip-exec` with `hub-copilot-mai-code-2`; flash remains selectable but fails more often). Then it records a
 requirement for the node, so `run verify` can judge it:
 
 1. `orch node add <run-id> <node> "<label>" --profile <profile> --model <model> --role implementation`

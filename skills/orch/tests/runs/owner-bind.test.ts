@@ -282,7 +282,7 @@ test("bind by job window", () => {
   expect([nf(R, "a").owner_id, nf(R, "b").owner_id, nf(R, "c").owner_id]).toEqual(["ses_jobAXXXXXXXXXXXXXXXXXXXXXXX", "ses_jobBXXXXXXXXXXXXXXXXXXXXXXX", "ses_jobCXXXXXXXXXXXXXXXXXXXXXXX"]);
   expect([nf(R, "a").owner_kind, nf(R, "a").owner_bind]).toEqual(["session", "job"]);
   expect(runState(t.home, R).nodes.map((n: any) => n.job_id).join(",")).toBe(before);
-  expect(nf(R, "a").session).toBe("0af43496-564a-4c0f-b8ae-49ef34198318");
+  expect(nf(R, "a").session).toBe("ses_jobAXXXXXXXXXXXXXXXXXXXXXXX");
   expect([nf(R, "a").cost.usd, nf(R, "a").cost.cost_basis, nf(R, "a").cost.input_tokens, nf(R, "a").cost.output_tokens, nf(R, "a").cost.cache_read_tokens]).toEqual([1.25, "opencode-session", 1000, 200, 50]);
   expect([nf(R, "a").session_stats.session, nf(R, "a").tier]).toEqual(["ses_jobAXXXXXXXXXXXXXXXXXXXXXXX", "balance"]);
   expect([nf(R, "c").cost.usd, nf(R, "c").session_stats.final]).toEqual([2, true]);

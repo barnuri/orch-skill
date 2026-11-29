@@ -16,7 +16,7 @@ import { opencodeDbPath } from "./owners.ts";
 import { autocompactCheck, autocompactEnabledFrom, type AutocompactRecord } from "./coordinator-compact.ts";
 
 export const COORDINATOR_MODEL_DEFAULT = "hub/copilot/mai-code-2-flash";
-export const COORDINATOR_ROTATE_TOKENS_DEFAULT = 200000;
+export const COORDINATOR_ROTATE_TOKENS_DEFAULT = 100000;
 // A rotation gets this long to start the fresh orchestrator before the check may rotate again.
 export const ROTATE_COOLDOWN_MS = 15 * 60_000;
 export const ORCHESTRATOR_USAGE = "dispatch.ts orchestrator start <run> [--handoff FILE] [--dry-run] | orchestrator register <run> | orchestrator rotate <run> --tokens N [--summary TEXT] [--dry-run] | orchestrator check <run> [--dry-run]";

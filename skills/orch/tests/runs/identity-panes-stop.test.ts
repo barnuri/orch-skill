@@ -68,22 +68,25 @@ const s = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
 } });
 console.log(s.port);`;
   const hubProc = Bun.spawn(["bun", "-e", hubSrc], { stdout: "pipe" });
-  const server = { port: Number((await hubProc.stdout.getReader().read().then((r) => new TextDecoder().decode(r.value))).trim()), stop: (_?: boolean) => hubProc.kill() };
-  const home = seedHome();
-  const o = orch(home, { LLM_HUB_URL: `http://127.0.0.1:${server.port}` });
-  o("run", "start", "Selections", "--id", "wsel"); o("node", "add", "wsel", "nsel", "Solve");
-  let r = o("node", "selections", "wsel", "nsel");
-  expect(r.rc).toBe(0); expect(r.out).toMatch(/^selections: 3 new$/m);
-  const n = () => nodeOf(home, "wsel", "nsel");
-  expect(n().selection_history.map((e: any) => e.seq).join(",")).toBe("1,2,3");
-  expect(n().last_event_sequence).toBe(3);
-  expect([n().requested_selector, n().main_model, n().active_stages.join(","), n().actual_model, n().role, n().tier, n().effort])
-    .toEqual(["hub/smart-auto-balance", "llama_swap/qwen3.6-35b", "judge", "llama_swap/qwen3.6-35b", "implementation", "balance", "high"]);
-  expect(n().effort_history.map((e: any) => `${e.seq}:${e.effort}`).join(",")).toBe("1:medium,2:high");
-  expect(o("node", "selections", "wsel", "nsel").out).toMatch(/^selections: 0 new$/m);
-  expect(n().selection_history.length).toBe(3);
-  expect(o.env({ LLM_HUB_URL: "" }, "node", "selections", "wsel", "nsel").rc).toBe(2);
-  server.stop(true);
+  try {
+    const server = { port: Number((await hubProc.stdout.getReader().read().then((r) => new TextDecoder().decode(r.value))).trim()), stop: (_?: boolean) => hubProc.kill() };
+    const home = seedHome();
+    const o = orch(home, { LLM_HUB_URL: `http://127.0.0.1:${server.port}` });
+    o("run", "start", "Selections", "--id", "wsel"); o("node", "add", "wsel", "nsel", "Solve");
+    let r = o("node", "selections", "wsel", "nsel");
+    expect(r.rc).toBe(0); expect(r.out).toMatch(/^selections: 3 new$/m);
+    const n = () => nodeOf(home, "wsel", "nsel");
+    expect(n().selection_history.map((e: any) => e.seq).join(",")).toBe("1,2,3");
+    expect(n().last_event_sequence).toBe(3);
+    expect([n().requested_selector, n().main_model, n().active_stages.join(","), n().actual_model, n().role, n().tier, n().effort])
+      .toEqual(["hub/smart-auto-balance", "llama_swap/qwen3.6-35b", "judge", "llama_swap/qwen3.6-35b", "implementation", "balance", "high"]);
+    expect(n().effort_history.map((e: any) => `${e.seq}:${e.effort}`).join(",")).toBe("1:medium,2:high");
+    expect(o("node", "selections", "wsel", "nsel").out).toMatch(/^selections: 0 new$/m);
+    expect(n().selection_history.length).toBe(3);
+    expect(o.env({ LLM_HUB_URL: "" }, "node", "selections", "wsel", "nsel").rc).toBe(2);
+  } finally {
+    hubProc.kill();
+  }
 });
 
 test("herdr off, run stop, claude path, profile jobs", async () => {
@@ -134,8 +137,11 @@ test("herdr off, run stop, claude path, profile jobs", async () => {
   expect(o("tail", jid).all).toMatch(/--model/);
   const hubSrc = `const s = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) { let content = "", model = ""; try { const b = await req.json(); content = b.messages?.[0]?.content ?? ""; model = b.model ?? ""; } catch {} return Response.json({ choices: [{ message: { content: "echo:" + content + "|model=" + model } }] }); } }); console.log(s.port);`;
   const hubProc = Bun.spawn(["bun", "-e", hubSrc], { stdout: "pipe" });
-  const hub = { url: `http://127.0.0.1:${(await hubProc.stdout.getReader().read().then((x) => new TextDecoder().decode(x.value))).trim()}`, stop: () => hubProc.kill() };
-  r = o.env({ LLM_HUB_URL: hub.url }, "run", "--profile", "local-llm-fast", "ping");
-  expect(r.all).toMatch(/echo:ping.model=llama_swap\/ornith-1.5-9b/);
-  hub.stop();
+  try {
+    const hub = { url: `http://127.0.0.1:${(await hubProc.stdout.getReader().read().then((x) => new TextDecoder().decode(x.value))).trim()}`, stop: () => hubProc.kill() };
+    r = o.env({ LLM_HUB_URL: hub.url }, "run", "--profile", "local-llm-fast", "ping");
+    expect(r.all).toMatch(/echo:ping.model=llama_swap\/ornith-1.5-9b/);
+  } finally {
+    hubProc.kill();
+  }
 }, 240000);

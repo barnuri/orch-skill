@@ -434,6 +434,7 @@ export function bindApply(run: RunState, ctx: Ctx, node: string, kind: string, i
   if (!n) return;
   n.owner_kind = kind;
   n.owner_id = id;
+  if (kind === "session" && id.startsWith("ses_")) n.session = id;
   n.owner_bind = how;
   n.owner_reason = null;
   n.unowned = null;
@@ -541,6 +542,7 @@ async function jobBindRun(home: string, runId: string): Promise<string[]> {
     ops.push((r, ctx) => patch(r, node, (x) => {
       x.owner_kind = "session";
       x.owner_id = pick.id;
+      x.session = pick.id;
       x.owner_bind = "job";
       x.owner_reason = null;
       x.unowned = null;
@@ -768,7 +770,7 @@ function fillNodes(run: RunState, ix: Sess[], nowEpoch: number, stall: number, n
     }],
   });
   const fill = (n: Node, s: Sess, final: boolean) => {
-    if ((n.session ?? "") === "") n.session = s.id;
+    n.session = s.id;
     if ((n.harness ?? "") === "") n.harness = "opencode";
     if ((n.model ?? "") === "" && s.model != null) n.model = s.model;
     if ((n.model_id ?? "") === "" && s.model != null) n.model_id = s.model;
