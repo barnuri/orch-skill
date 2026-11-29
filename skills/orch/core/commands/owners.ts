@@ -434,7 +434,7 @@ export function bindApply(run: RunState, ctx: Ctx, node: string, kind: string, i
   if (!n) return;
   n.owner_kind = kind;
   n.owner_id = id;
-  if (kind === "session" && id.startsWith("ses_")) n.session = id;
+  if (kind === "session" && id.startsWith("ses_")) { n.session = id; }
   n.owner_bind = how;
   n.owner_reason = null;
   n.unowned = null;

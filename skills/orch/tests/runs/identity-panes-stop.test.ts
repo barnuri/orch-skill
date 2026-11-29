@@ -69,7 +69,7 @@ const s = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
 console.log(s.port);`;
   const hubProc = Bun.spawn(["bun", "-e", hubSrc], { stdout: "pipe" });
   try {
-    const server = { port: Number((await hubProc.stdout.getReader().read().then((r) => new TextDecoder().decode(r.value))).trim()), stop: (_?: boolean) => hubProc.kill() };
+    const server = { port: Number((await hubProc.stdout.getReader().read().then((r) => new TextDecoder().decode(r.value))).trim()) };
     const home = seedHome();
     const o = orch(home, { LLM_HUB_URL: `http://127.0.0.1:${server.port}` });
     o("run", "start", "Selections", "--id", "wsel"); o("node", "add", "wsel", "nsel", "Solve");
@@ -138,7 +138,7 @@ test("herdr off, run stop, claude path, profile jobs", async () => {
   const hubSrc = `const s = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) { let content = "", model = ""; try { const b = await req.json(); content = b.messages?.[0]?.content ?? ""; model = b.model ?? ""; } catch {} return Response.json({ choices: [{ message: { content: "echo:" + content + "|model=" + model } }] }); } }); console.log(s.port);`;
   const hubProc = Bun.spawn(["bun", "-e", hubSrc], { stdout: "pipe" });
   try {
-    const hub = { url: `http://127.0.0.1:${(await hubProc.stdout.getReader().read().then((x) => new TextDecoder().decode(x.value))).trim()}`, stop: () => hubProc.kill() };
+    const hub = { url: `http://127.0.0.1:${(await hubProc.stdout.getReader().read().then((x) => new TextDecoder().decode(x.value))).trim()}` };
     r = o.env({ LLM_HUB_URL: hub.url }, "run", "--profile", "local-llm-fast", "ping");
     expect(r.all).toMatch(/echo:ping.model=llama_swap\/ornith-1.5-9b/);
   } finally {

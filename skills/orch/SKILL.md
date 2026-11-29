@@ -541,7 +541,7 @@ Treat every substantive task as a graph, the way Claude Code's ultracode does: p
 
 When an orch run is active, or the user asks for code, UI, docs or config changes that belong to a run,
 the orch session never edits the files itself. It adds a node and dispatches it, on the node profile
-the user chose (default: `opencode-chip-exec` with `hub-copilot-mai-code-2`; flash remains selectable but fails more often). Then it records a
+the user chose (default: `opencode-chip-exec` with `hub-copilot-mai-code-2`. Flash remains selectable, but it fails more often). Then it records a
 requirement for the node, so `run verify` can judge it:
 
 1. `orch node add <run-id> <node> "<label>" --profile <profile> --model <model> --role implementation`
