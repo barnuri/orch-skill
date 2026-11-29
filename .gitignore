@@ -43,3 +43,4 @@ tools/ui-lanes/.vite-cache/
 tools/ui-lanes/.out/
 tools/ui-lanes/test-results/
 tools/ui-lanes/playwright-report/
+logs/
