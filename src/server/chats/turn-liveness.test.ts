@@ -47,7 +47,8 @@ describe("TurnLiveness heartbeat (fake clock)", () => {
     live.note("c", { type: "usage", input_tokens: 1, output_tokens: 1, cost_usd: null, model: null });
     expect(live.verdict("c", true).kind).toBe("ok");
     clock.t += 300_000;
-    const dead = live.verdict("c", true);
+    expect(live.verdict("c", true).kind).toBe("stalled");
+    const dead = live.verdict("c", null);
     expect(dead.kind).toBe("dead");
     expect(dead.kind === "dead" && dead.message).toBe("The agent stopped responding (no output for 5 min). Retry, or change the model in chat settings.");
     live.setWaiting("c", true);
@@ -63,7 +64,8 @@ describe("TurnLiveness heartbeat (fake clock)", () => {
     live.begin("cloud", "m-cloud");
     clock.t += 6 * 60_000;
     expect(live.verdict("local", true).kind).toBe("stalled");
-    expect(live.verdict("cloud", true).kind).toBe("dead");
+    expect(live.verdict("cloud", null).kind).toBe("dead");
+    expect(live.verdict("cloud", true).kind).toBe("stalled");
   });
 
   test("a gone process is dead after a short grace, not at once", () => {
@@ -111,7 +113,7 @@ async function waitFor(check: () => boolean, ms = 30_000): Promise<void> {
 }
 
 describe("a turn that hangs or crashes never stays streaming", () => {
-  test("hang: stall is reported, then the turn is failed with a clear message and the chat is idle", async () => {
+  test("hang: a live process is kept and shown as stalled, never killed for silence, and stop ends it", async () => {
     process.env.FAKE_SLOW_TICKS = "2";
     process.env.FAKE_SLOW_SLEEP = "0.05";
     const { service, home } = boot(FAKE_SLOW, { liveness: { stallMs: 400, deadMs: 1200, tickMs: 100 } });
@@ -121,17 +123,13 @@ describe("a turn that hangs or crashes never stays streaming", () => {
     service.subscribe(chat.id, null, (e) => events.push(e));
     const sent = service.sendMessage(chat.id, { content: "go" });
     await waitFor(() => events.some((e) => e.event === "activity" && e.data.state === "writing"));
-    await waitFor(() => events.some((e) => e.event === "activity" && Number(e.data.idle_ms) >= 400));
+    await waitFor(() => events.some((e) => e.event === "activity" && Number(e.data.idle_ms) >= 2000));
     expect(service.store.getMessage(sent.assistant_message_id)?.status).toBe("streaming");
-    await waitFor(() => service.store.getMessage(sent.assistant_message_id)?.status === "error");
-    const row = service.store.getMessage(sent.assistant_message_id);
-    expect(row?.error).toMatch(/^The agent stopped responding \(no output for \d+ s\)\. Retry, or change the model in chat settings\.$/);
-    expect(row?.content).toContain("t0");
+    expect(await service.stop(chat.id)).toBe(true);
     await service.settled(chat.id);
     expect(service.chat(chat.id).status).toBe("idle");
     expect(service.store.streamingRows()).toEqual([]);
     expect(service.liveness.snapshot(chat.id)).toBeNull();
-    expect(events.filter((e) => e.event === "done")).toHaveLength(1);
   }, 180_000);
 
   test("crash: a harness that exits non-zero ends as an error naming the exit code", async () => {

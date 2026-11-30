@@ -121,7 +121,8 @@ export class TurnLiveness {
     if (alive === false && idle >= EXIT_GRACE_MS) {
       return { kind: "dead", idle_ms: idle, message: EXITED_MESSAGE };
     }
-    if (idle >= beat.deadMs) {
+    // A live process is still working (a local model can prefill for minutes without output), so silence alone never kills it.
+    if (alive !== true && idle >= beat.deadMs) {
       return { kind: "dead", idle_ms: idle, message: silentMessage(idle) };
     }
     return idle >= this.stallMs ? { kind: "stalled", idle_ms: idle } : { kind: "ok" };
