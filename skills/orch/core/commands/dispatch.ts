@@ -426,11 +426,14 @@ async function retryDispatchLocked(home: string, runId: string, nodeId: string, 
   let mode = "";
   let resume = "";
   let dispatchPrompt = prompt;
+  // opencode shells do not see ORCH_NODE_OUT, so every retry message names the folder itself.
+  const outDir = await nodeOutDir(home, runId, nodeId, run);
+  const literalOut = (t: string) => t.replaceAll("${ORCH_NODE_OUT}", outDir).replaceAll("$ORCH_NODE_OUT", outDir);
   if (!noDispatch && (prompt || supplied) && prevSession && target === oldAdapter && resumeOk(target, prevSession)) {
     mode = "resumed";
     resume = prevSession;
     const continuation = supplied || (earlyEnd ? EARLY_END_MESSAGE : "") || `The previous attempt stopped with: ${summary || "unknown error"}.\nContinue the same task from where you left off; check $ORCH_NODE_OUT for any partial handoff or notes from the previous attempt.\n`;
-    dispatchPrompt = continuation;
+    dispatchPrompt = literalOut(continuation);
   } else if (!noDispatch && prompt) {
     mode = "restarted";
     let original = prompt;
@@ -442,9 +445,9 @@ async function retryDispatchLocked(home: string, runId: string, nodeId: string, 
       }
       original = await f.text();
     }
-    dispatchPrompt = earlyEnd
-      ? `${supplied || EARLY_END_MESSAGE}\nThe previous attempt on ${oldProfile || "unknown profile"} ended without a handoff. Partial work may already exist in the repo and in $ORCH_NODE_OUT.\n\n${withHandoffFooter(original, await nodeOutDir(home, runId, nodeId, run), runId, nodeId)}\n`
-      : `Previous attempt on ${oldProfile || "unknown profile"} failed with: ${summary || "unknown error"}.\nPartial work may already exist in the repo and in $ORCH_NODE_OUT. Inspect before changing files and continue carefully.\n\n${withHandoffFooter(original, await nodeOutDir(home, runId, nodeId, run), runId, nodeId)}\n`;
+    dispatchPrompt = literalOut(earlyEnd
+      ? `${supplied || EARLY_END_MESSAGE}\nThe previous attempt on ${oldProfile || "unknown profile"} ended without a handoff. Partial work may already exist in the repo and in $ORCH_NODE_OUT.\n\n${withHandoffFooter(original, outDir, runId, nodeId)}\n`
+      : `Previous attempt on ${oldProfile || "unknown profile"} failed with: ${summary || "unknown error"}.\nPartial work may already exist in the repo and in $ORCH_NODE_OUT. Inspect before changing files and continue carefully.\n\n${withHandoffFooter(original, outDir, runId, nodeId)}\n`);
   }
   const now = nowIso();
   await mutateRun(home, runId, (r, ctx) => {
