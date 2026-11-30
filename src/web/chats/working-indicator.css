@@ -25,16 +25,13 @@
 .error-body { flex: 1 1 220px; min-width: 0; display: grid; gap: var(--s1); }
 .error-title { margin: 0; font-weight: 600; }
 .error-fix { margin: 0; color: var(--tx); }
-.error-raw { color: var(--tx2); font-size: var(--fs-meta); }
-.error-raw summary { cursor: pointer; min-height: 28px; display: flex; align-items: center; }
-.error-raw summary:focus-visible { outline: 2px solid var(--accb); outline-offset: 2px; }
-.error-raw pre { margin: var(--s2) 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.error-raw { color: var(--tx2); font-size: var(--fs-meta); margin: var(--s2) 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .error-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .error-actions .btn { min-height: 36px; }
 .error-actions .btn:focus-visible { outline: 2px solid var(--accb); outline-offset: 2px; }
 .msg-foot-quiet { opacity: 0.9; }
 @media (pointer: coarse) {
-  .working-stop, .working .link-btn, .error-actions .btn, .error-raw summary { min-height: 44px; }
+  .working-stop, .working .link-btn, .error-actions .btn { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .working-dots i { animation: none; transition: none; opacity: 0.8; }

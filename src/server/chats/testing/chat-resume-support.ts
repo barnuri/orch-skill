@@ -26,7 +26,7 @@ export const HARNESSES: readonly string[] = ["opencode", "cursor-agent", "pi", "
 export const REAL_TURN_TIMEOUT_MS: number = 300_000;
 
 export const PROFILES = {
-  models: { m: { slug: "m", harnesses: HARNESSES } },
+  models: { m: { slug: "prov/m", harnesses: HARNESSES } },
   profiles: Object.fromEntries(HARNESSES.map((h) => [h, { harness: h, model: "m" }])),
 };
 

@@ -79,6 +79,28 @@ describe("resolveLaunch", () => {
     return r.ok ? "" : r.error;
   };
 
+  test("chat pickers hide a hub-unserved model and an opencode slug with no provider; launch refuses them with the reason", () => {
+    const doc = {
+      models: {
+        "hub-ok": { slug: "hub/copilot/claude-sonnet-5-5", harnesses: ["opencode"] },
+        "hub-gone": { slug: "hub/claude-sonnet-5-5", harnesses: ["opencode"], tags: ["hub", "hub-unserved"] },
+        "bare": { slug: "claude-sonnet-5-5", harnesses: ["opencode"] },
+      },
+      profiles: { "oc-all": { harness: "opencode", model: "hub-ok", allowed_models: ["*"] } },
+    };
+    const path = home(doc);
+    const models = (use: "chat" | "runs"): string[] => buildOptions(path, ["opencode"], use).harnesses[0]?.profiles[0]?.models.map((m) => m.id) ?? [];
+    expect(models("chat")).toEqual(["hub-ok"]);
+    expect(models("runs")).toEqual(["hub-ok", "hub-gone", "bare"]);
+    const refused = (model: string): string => {
+      const r = resolveLaunch(path, "opencode", "oc-all", model);
+      return r.ok ? "" : r.error;
+    };
+    expect(refused("hub-gone")).toContain("llm-hub does not serve it");
+    expect(refused("bare")).toContain("provider/model");
+    expect(refused("hub-ok")).toBe("");
+  });
+
   test("rejects a disabled harness, a disabled profile, a foreign profile and an unknown profile", () => {
     expect(err("pi", "pi-main", null)).toContain("disabled");
     expect(err("claude", "c-off", null)).toContain("disabled");

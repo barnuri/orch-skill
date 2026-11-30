@@ -16,6 +16,8 @@ export const SYNC_HUB_USAGE = "dispatch.ts model sync-hub\n";
 const NON_CHAT = /embed|whisper|parakeet|ivrit|marengo|pegasus|rerank|tts|transcri|moderat|safeguard|image|dall|sora|flux|stable-diffusion|canvas|reel/i;
 const CONTEXT = 200000;
 const OUTPUT = 32768;
+/** Tag on a catalog model whose "hub/<id>" slug the hub does not list. The server's chat pickers hide it. */
+export const UNSERVED_TAG = "hub-unserved";
 // Same rule as the user-scope gen-llm-hub-provider.py: limit.context keeps the real window, and a window above
 // BIG_WINDOW gets the compaction cap in limit.input. opencode sizes the compaction summary from limit.context minus
 // the prompt, so a context capped below the real window clamps the summary of a large prompt to 1,024 tokens.
@@ -137,6 +139,22 @@ export async function modelSyncHub(args: string[]): Promise<number> {
     }
   }
 
+  // An opencode catalog model routed to the hub ("hub/<id>") that the hub no longer lists gets the UNSERVED_TAG,
+  // so the chat pickers hide it; the tag comes off when the hub lists the id again.
+  const served = new Set(ids.map(hubSlug));
+  let unserved = 0;
+  for (const spec of Object.values<any>(doc.models)) {
+    if (typeof spec?.slug !== "string" || !spec.slug.startsWith("hub/") || !(spec.harnesses ?? []).includes("opencode")) continue;
+    const tags: string[] = Array.isArray(spec.tags) ? spec.tags : [];
+    const missing = !served.has(spec.slug);
+    if (missing && !tags.includes(UNSERVED_TAG)) {
+      spec.tags = [...tags, UNSERVED_TAG];
+    } else if (!missing && tags.includes(UNSERVED_TAG)) {
+      spec.tags = tags.filter((t) => t !== UNSERVED_TAG);
+    }
+    if (missing) unserved++;
+  }
+
   let profilesUpdated = 0;
   let providerAdded = 0;
   for (const p of Object.values<any>(doc.profiles ?? {})) {
@@ -163,6 +181,6 @@ export async function modelSyncHub(args: string[]): Promise<number> {
   profilesCommit(home, doc);
   return out(
     `model sync-hub: ${ids.length} hub models, ${chat.length} chat-capable, ${added} new catalog entries, ` +
-      `${providerAdded} provider entries added or refreshed in ${profilesUpdated} profiles\n`,
+      `${providerAdded} provider entries added or refreshed in ${profilesUpdated} profiles, ${unserved} catalog models not served\n`,
   );
 }

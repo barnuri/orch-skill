@@ -128,14 +128,13 @@ describe("ErrorNotice content", () => {
     expect(s.fix).toContain(fix);
     expect(s.title).toMatch(/^[A-Z][^A-Z]*$|^The [a-z ]+$/);
   });
-  test("raw error is expandable, Copy details is offered, Retry only when given", () => {
+  test("raw error is shown as text, Copy details is offered, Retry only when given", () => {
     cleanup();
     render(<ErrorNotice error="agent exited with code 3: boom" />);
     expect(screen.queryByTestId("error-retry")).toBeNull();
     expect(screen.getByText("Copy details")).toBeTruthy();
-    const details = document.querySelector("details.error-raw") as HTMLDetailsElement;
-    expect(details.open).toBe(false);
-    expect(details.querySelector("pre")?.textContent).toBe("agent exited with code 3: boom");
+    expect(document.querySelector("details.error-raw")).toBeNull();
+    expect(screen.getByTestId("error-raw").textContent).toBe("agent exited with code 3: boom");
   });
 });
 

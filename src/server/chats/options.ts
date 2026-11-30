@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { harnessUsage, usageRefusal } from "../../shared/profile-usage";
 
-interface ModelSpec { slug?: string; harnesses?: string[]; description?: string; behaves_as?: string; cost?: string; quality?: string }
+interface ModelSpec { slug?: string; harnesses?: string[]; description?: string; behaves_as?: string; cost?: string; quality?: string; tags?: string[] }
 interface ProfileSpec {
   usage?: string[];
   harness?: string; model?: string; allowed_models?: string[]; enabled?: boolean; description?: string;
@@ -71,7 +71,21 @@ function matches(id: string, slug: string, entry: string): boolean {
   return entry === id || entry === slug;
 }
 
-function modelsOf(doc: ProfilesDoc, profile: ProfileSpec): ModelOption[] {
+/**
+ * Why a chat cannot run a model, or null. `dispatch.ts model sync-hub` tags a hub model the hub does not list
+ * ("hub-unserved"), and opencode needs a `provider/model` slug.
+ */
+export function chatModelUnusable(harness: string, spec: ModelSpec, slug: string): string | null {
+  if ((spec.tags ?? []).includes("hub-unserved")) {
+    return "llm-hub does not serve it";
+  }
+  if (harness === "opencode" && !slug.includes("/")) {
+    return "opencode needs a provider/model slug";
+  }
+  return null;
+}
+
+function modelsOf(doc: ProfilesDoc, profile: ProfileSpec, use: "chat" | "runs" = "runs"): ModelOption[] {
   const allowed = profile.allowed_models ?? [];
   const out: ModelOption[] = [];
   for (const [id, spec] of Object.entries(doc.models ?? {})) {
@@ -80,6 +94,9 @@ function modelsOf(doc: ProfilesDoc, profile: ProfileSpec): ModelOption[] {
       continue;
     }
     if (allowed.length > 0 && !allowed.some((entry) => matches(id, slug, entry))) {
+      continue;
+    }
+    if (use === "chat" && chatModelUnusable(profile.harness ?? "", spec, slug) !== null) {
       continue;
     }
     out.push({ id, label: modelName(slug), slug, description: spec.description ?? "", default: id === profile.model });
@@ -137,7 +154,7 @@ export function buildOptions(home: string, harnessIds: readonly string[], use: "
   const harnesses: HarnessOption[] = harnessIds.map((id) => {
     const enabled = !disabled.has(id);
     const profiles = entries.filter(([name, p]) => p.harness === id && notForChat[name] === undefined).map(([name, p]): ProfileOption => {
-      const models = modelsOf(doc, p);
+      const models = modelsOf(doc, p, use);
       const problem = problemOf(p, profileEnvSource(home, models.find((m) => m.default)?.slug ?? ""));
       return {
         name, description: p.description ?? "", enabled: enabled && p.enabled !== false, configured: problem === null, problem, models,
@@ -196,6 +213,11 @@ export function resolveLaunch(home: string, harness: string, profileName: string
     chosen = models.find((m) => m.default);
   }
   const slug = chosen?.slug ?? "";
+  const spec = chosen === undefined ? undefined : doc.models?.[chosen.id];
+  const unusable = spec === undefined ? null : chatModelUnusable(harness, spec, slug);
+  if (unusable !== null) {
+    return { ok: false, error: `model "${chosen?.id ?? ""}" cannot run in a chat: ${unusable}` };
+  }
   const vars = profileEnvSource(home, slug);
   const problem = problemOf(profile, vars);
   if (problem !== null) {

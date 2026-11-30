@@ -7,7 +7,7 @@ interface Props {
   onRetry?: (() => void) | undefined;
 }
 
-/** A failed reply: what happened in one line, the fix in one sentence, the raw error on demand. The only place the thread turns red. */
+/** A failed reply: what happened in one line, the fix in one sentence, the raw error as text. The only place the thread turns red. */
 export function ErrorNotice({ error, onRetry }: Props) {
   const { title, fix } = summarizeError(error);
   const raw = (error ?? "").trim() === "" ? "No details were reported." : (error as string);
@@ -20,10 +20,7 @@ export function ErrorNotice({ error, onRetry }: Props) {
       <div className="error-body">
         <p className="error-title">{title}</p>
         <p className="error-fix">{fix}</p>
-        <details className="error-raw">
-          <summary>Show the raw error</summary>
-          <pre className="mono">{raw}</pre>
-        </details>
+        <pre className="error-raw mono" data-testid="error-raw">{raw}</pre>
       </div>
       <div className="error-actions">
         {onRetry !== undefined ? <button type="button" className="btn" data-testid="error-retry" onClick={onRetry}>Retry</button> : null}
