@@ -2,7 +2,7 @@
 export const COMMON_HEADERS = {
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",
-  "Referrer-Policy": "no-referrer",
+  "Referrer-Policy": "same-origin",
 } as const;
 
 const JSON_CONTENT_TYPE: string = "application/json; charset=utf-8";

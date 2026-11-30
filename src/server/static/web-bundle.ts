@@ -4,7 +4,7 @@ import { type Encoding, MIN_COMPRESS_BYTES, compressBytes, pickEncoding } from "
 
 const WEB_DIR: string = resolve(import.meta.dir, "../../web");
 const ENTRIES: readonly string[] = ["index.html", "chat.html"];
-const SECURITY = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" } as const;
+const SECURITY = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin" } as const;
 // Compress text types only; images and fonts are already compact.
 const COMPRESSIBLE = /^(text\/|application\/(javascript|json)|image\/svg)/;
 

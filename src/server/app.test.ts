@@ -211,7 +211,7 @@ describe("common headers", () => {
       const res = await srv.api(path);
       expect(res.headers.get("cache-control")).toBe("no-store");
       expect(res.headers.get("x-content-type-options")).toBe("nosniff");
-      expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(res.headers.get("referrer-policy")).toBe("same-origin");
       expect(res.headers.get("set-cookie")).toBeNull();
     });
   }
