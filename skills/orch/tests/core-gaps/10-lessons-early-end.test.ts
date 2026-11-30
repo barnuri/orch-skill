@@ -28,8 +28,9 @@ test("P7 early end: node retry --early-end resumes the claude session with the c
   const job2 = lastLine(r.out);
   await finish(t.home, job2);
   const text = log(t.home, job2);
+  const outDir = t.o("node", "out", "r1", "e").out.trim();
   expect(text).toContain(`--resume\n${session}`);
-  expect(text).toContain("You ended early. Read your task and handoff notes, continue, and write handoff.md in $ORCH_NODE_OUT before you finish");
+  expect(text).toContain(`You ended early. Read your task and handoff notes, continue, and write handoff.md in ${outDir} before you finish`);
   expect(text).not.toContain("TASK ONE");
   const n = t.node("e");
   expect([n.resumes, n.attempts.length, n.attempts[0].retry_mode, n.attempts[0].retry_session, n.prompt, n.unverified ?? null]).toEqual([1, 1, "resumed", session, "TASK ONE", null]);

@@ -98,7 +98,7 @@ export async function createGapNodes(home: string, runId: string, gaps: Gap[]): 
     // Orch dispatches this itself from the service: the job runs in the repo of the nodes this gap belongs to, never the service cwd.
     const related = g.kind === "request" ? ((await loadLedger(home, runId)).requirements.find((r) => String(r.id) === g.id)?.nodes ?? []) : [g.id];
     const gapEnv = { ...process.env, HARNESS_ORCH_HOME: home, ORCH_AUTO_DISPATCH: "1", ORCH_DISPATCH_REPO_HINT: related.join(",") };
-    const add = Bun.spawn([process.execPath, BIN, "node", "add", runId, id, label, "--profile", "opencode-chip-exec", "--model", "hub-copilot-mai-code-2-flash", "--role", "implementation"], { stdin: "ignore", stdout: "pipe", stderr: "pipe", env: gapEnv });
+    const add = Bun.spawn([process.execPath, BIN, "node", "add", runId, id, label, "--profile", "opencode-chip-exec", "--model", "hub-copilot-mai-code-2", "--role", "implementation"], { stdin: "ignore", stdout: "pipe", stderr: "pipe", env: gapEnv });
     await add.exited;
     if (add.exitCode !== 0) continue;
     const run2 = Bun.spawn([process.execPath, BIN, "node", "dispatch", runId, id, "--force", AGENT_RULES_LINE + prompt], { stdin: "ignore", stdout: "pipe", stderr: "pipe", env: gapEnv });

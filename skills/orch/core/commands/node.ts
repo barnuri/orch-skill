@@ -7,6 +7,8 @@ import { currentRunResolve } from "../state/current-run.ts";
 import { acquireLock } from "../state/lock.ts";
 import { orchHome } from "../state/home.ts";
 import { enqueueNode } from "../delivery/enqueue-node.ts";
+import { canonicalModelRef } from "../adapters/routing.ts";
+import { loadProfilesDoc } from "../state/settings.ts";
 import { appendEvents, loadRun, saveRun, type RunState } from "../state/store.ts";
 import { cloneRunForDryRun } from "../state/node-files.ts";
 import {
@@ -132,7 +134,11 @@ export async function nodeAdd(args: string[]): Promise<number> {
     errLine((e as Error).message);
     return 2;
   }
-  return mutateRun(orchHome(), runId, (run, ctx) => applyAdd(run, a, ctx));
+  const home = orchHome();
+  const canonical = canonicalModelRef((await loadProfilesDoc(home)) as any, a.model);
+  a.model = canonical.model;
+  a.modelId = canonical.modelId;
+  return mutateRun(home, runId, (run, ctx) => applyAdd(run, a, ctx));
 }
 
 export async function nodeUpdate(args: string[]): Promise<number> {

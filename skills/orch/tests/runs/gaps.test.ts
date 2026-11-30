@@ -48,6 +48,7 @@ test("open requirements create gap nodes while an unrelated node is running", as
   const run = (await loadRun(home, R))!;
   expect(run.nodes.some((n: any) => n.id === "gap-R1")).toBe(true);
   expect(run.nodes.some((n: any) => n.id === "gap-R2")).toBe(true);
+  expect(run.nodes.find((n: any) => n.id === "gap-R1")?.model).toBe("hub-copilot-mai-code-2");
 });
 
 test("a done node whose owner stopped is a gap until a coordinator result is recorded", async () => {

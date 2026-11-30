@@ -49,7 +49,9 @@ function jobFile(jobDir: string, name: string): string {
 // A handoff the job wrote to <repo>/agent-spec/<slug>/handoff.md instead of $ORCH_NODE_OUT, when that file is newer than the attempt start.
 function specHandoffSince(jobDir: string, attemptStartMs: number): string | null {
   const repo = jobFile(jobDir, "repo");
-  if (!repo || !Number.isFinite(attemptStartMs)) return null;
+  if (!repo || !Number.isFinite(attemptStartMs)) {
+    return null;
+  }
   let newest: { file: string; mtime: number } | null = null;
   for (const rel of new Bun.Glob("agent-spec/*/handoff.md").scanSync({ cwd: repo })) {
     const file = join(repo, rel);
@@ -58,6 +60,19 @@ function specHandoffSince(jobDir: string, attemptStartMs: number): string | null
     if (!newest || st.mtimeMs > newest.mtime) newest = { file, mtime: st.mtimeMs };
   }
   return newest?.file ?? null;
+}
+
+function literalNodeOutHandoffSince(jobDir: string, attemptStartMs: number): string | null {
+  const repo = jobFile(jobDir, "repo");
+  if (!repo || !Number.isFinite(attemptStartMs)) return null;
+  for (const name of ["$ORCH_NODE_OUT", "${ORCH_NODE_OUT}"]) {
+    const file = join(repo, name, "handoff.md");
+    const st = statSync(file, { throwIfNoEntry: false });
+    if (st && st.size > 0 && st.mtimeMs >= attemptStartMs) {
+      return file;
+    }
+  }
+  return null;
 }
 
 function recordMissingHandoffFeedback(home: string, runId: string, nodeId: string): void {
@@ -366,8 +381,25 @@ async function runSyncBody(home: string, runId: string, rest: string[]): Promise
         // A generated handoff from an earlier attempt is evidence, not the job's own report.
         return existsSync(file) && Bun.file(file).size > 0 && !readFileSync(file, "utf8").startsWith("# Generated handoff");
       }).catch(() => false));
+      const attemptStartMs = Date.parse(String(n.dispatched_at ?? ""));
+      const literalFile = commitHandoff === "" && !ownHandoff ? literalNodeOutHandoffSince(jobDir, attemptStartMs) : null;
+      if (literalFile) {
+        const outDir = await Bun.file(join(jobDir, "node")).text().then((v) => {
+          const [runOut, nodeOut] = v.trim().split("/");
+          return paths.runOutDir(home, runOut || runId, nodeOut || node);
+        }).catch(() => paths.runOutDir(home, runId, node));
+        mkdirSync(outDir, { recursive: true });
+        writeFileSync(join(outDir, "handoff.md"), `> Moved by run sync from ${literalFile}: the job wrote to a folder literally named $ORCH_NODE_OUT.\n\n${readFileSync(literalFile, "utf8")}`);
+        await trashPath(home, literalFile);
+        const literalDir = join(literalFile, "..");
+        try {
+          if ((await readdir(literalDir)).length === 0) await trashPath(home, literalDir);
+        } catch {
+          /* source directory is already gone */
+        }
+      }
       // The job wrote its handoff into the repo's agent-spec/ instead of $ORCH_NODE_OUT: copy it across.
-      const specFile = commitHandoff === "" && !ownHandoff ? specHandoffSince(jobDir, Date.parse(String(n.dispatched_at ?? ""))) : null;
+      const specFile = commitHandoff === "" && !ownHandoff && !literalFile ? specHandoffSince(jobDir, attemptStartMs) : null;
       if (specFile) {
         const outDir = await Bun.file(join(jobDir, "node")).text().then((v) => {
           const [runOut, nodeOut] = v.trim().split("/");
@@ -376,7 +408,7 @@ async function runSyncBody(home: string, runId: string, rest: string[]): Promise
         mkdirSync(outDir, { recursive: true });
         writeFileSync(join(outDir, "handoff.md"), `> Copied by run sync from ${specFile}: the job wrote it to agent-spec/, not $ORCH_NODE_OUT.\n\n${readFileSync(specFile, "utf8")}`);
       }
-      if (commitHandoff !== "" || (generatedHandoff !== "" && !ownHandoff && !specFile)) {
+      if (commitHandoff !== "" || (generatedHandoff !== "" && !ownHandoff && !literalFile && !specFile)) {
         const outDir = await Bun.file(join(jobDir, "node")).text().then((v) => {
           const [runOut, nodeOut] = v.trim().split("/");
           return paths.runOutDir(home, runOut ?? runId, nodeOut ?? node);
@@ -389,7 +421,7 @@ async function runSyncBody(home: string, runId: string, rest: string[]): Promise
         }
       }
       await mutateRun(home, runId, (r, ctx) => {
-        if (commitHandoff === "" && !ownHandoff && !specFile) {
+        if (commitHandoff === "" && !ownHandoff && !literalFile && !specFile) {
           setStatus(r, node, "error", "", "ended early without handoff", "", "", ctx);
           return;
         }

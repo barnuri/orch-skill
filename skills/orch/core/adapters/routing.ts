@@ -60,6 +60,12 @@ export function modelSlugResolve(cat: Catalog, profile: string, ref: string): st
   return hit ? (hit as any).slug : ref;
 }
 
+export function canonicalModelRef(cat: Catalog, ref: string): { model: string; modelId: string | null } {
+  const spec = cat.models?.[ref];
+  if (!spec) return { model: ref, modelId: null };
+  return { model: spec.slug || ref, modelId: ref };
+}
+
 export function modelIdAllowed(cat: Catalog, profile: string, modelId: string): boolean {
   const prof = cat.profiles?.[profile];
   if (!prof) return false;

@@ -230,7 +230,7 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
   if ((run as any).muted === true) env.ORCH_MUTED = "1";
   if (isProfile) {
     // An explicit node model overrides the profile model. ORCH_MODEL_ID is the per-job seam loadProfile reads.
-    const ov = nodeModelOverride((await loadProfilesDoc(home)) as any, targetName, String(node.model ?? ""));
+    const ov = nodeModelOverride((await loadProfilesDoc(home)) as any, targetName, String(node.model_id || node.model || ""));
     if (ov.error) throw new OpError(`node dispatch: ${nodeId}: ${ov.error}`);
     if (ov.modelId) env.ORCH_MODEL_ID = ov.modelId;
   }
@@ -330,10 +330,11 @@ export function resumeSessionOf(n: Record<string, any>, adapter: string): string
   return own;
 }
 
-// Every node prompt ends with where its handoff goes. A prompt that already names ORCH_NODE_OUT (the footer does too) is left as is, so a retry or resume never adds a second footer.
+// Every node prompt names the absolute handoff path. Expand ORCH_NODE_OUT before checking for an existing footer, so retries do not duplicate it.
 export function withHandoffFooter(prompt: string, outDir: string, runId: string, nodeId: string): string {
-  if (prompt.includes("ORCH_NODE_OUT")) return prompt;
-  return `${prompt.trimEnd()}\n\n---\nHandoff: write ${outDir}/handoff.md ($ORCH_NODE_OUT/handoff.md). agent-spec/ is not the handoff.\nThen record: dispatch.ts node result ${runId} ${nodeId} --verdict full|partial|blocked --summary "<one sentence>" --follow-up "<findings or none>"\n`;
+  const expandedPrompt = prompt.replaceAll("${ORCH_NODE_OUT}", outDir).replaceAll("$ORCH_NODE_OUT", outDir);
+  if (expandedPrompt.includes(outDir)) return expandedPrompt;
+  return `${expandedPrompt.trimEnd()}\n\n---\nHandoff: write ${outDir}/handoff.md. agent-spec/ is not the handoff.\nThen record: dispatch.ts node result ${runId} ${nodeId} --verdict full|partial|blocked --summary "<one sentence>" --follow-up "<findings or none>"\n`;
 }
 
 // A prompt that only points at the node goal gets the goal text appended, so the agent does not need a lookup.

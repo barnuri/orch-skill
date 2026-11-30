@@ -2,8 +2,10 @@
 // Port of lib/runs/batch.sh. Every op is checked in order against the in-memory run. When any op is
 // invalid, nothing is written. Otherwise the run, its events and owner files are written once.
 import { existsSync, statSync } from "node:fs";
+import { canonicalModelRef, type Catalog } from "../adapters/routing.ts";
 import { orchHome } from "../state/home.ts";
 import { acquireLock } from "../state/lock.ts";
+import { loadProfilesDoc } from "../state/settings.ts";
 import { appendEvents, loadRun, saveRun, type RunState } from "../state/store.ts";
 import {
   applyAdd,
@@ -146,9 +148,15 @@ export function parseLines(text: string): Line[] {
 }
 
 // Applies one op. Returns its summary (`add x "label"`, `report x`, `update x -> done`).
-function applyOp(run: RunState, args: string[], ctx: Ctx): string {
+function applyOp(run: RunState, args: string[], ctx: Ctx, catalog: Catalog): string {
   const [verb, ...rest] = args;
-  if (verb === "add") return applyAdd(run, parseAddArgs(rest), ctx);
+  if (verb === "add") {
+    const add = parseAddArgs(rest);
+    const canonical = canonicalModelRef(catalog, add.model);
+    add.model = canonical.model;
+    add.modelId = canonical.modelId;
+    return applyAdd(run, add, ctx);
+  }
   if (verb === "report") return applyReport(run, parseReportArgs(rest), ctx);
   return applyUpdate(run, parseUpdateArgs(rest), ctx);
 }
@@ -186,6 +194,7 @@ export async function nodeBatch(args: string[]): Promise<number> {
   }
   const lines = parseLines(text);
   if (lines.length === 0) return usageFail("node batch: no ops");
+  const catalog = (await loadProfilesDoc(home)) as Catalog;
 
   const lock = await acquireLock(home, `run-${runId}`, BATCH_LOCK_TRIES, BATCH_LOCK_SLEEP_MS);
   if (!lock) return usageFail(`node batch: run ${runId} is locked by another batch`);
@@ -203,7 +212,7 @@ export async function nodeBatch(args: string[]): Promise<number> {
         continue;
       }
       try {
-        summaries.push({ line: l.line, summary: applyOp(run, l.args ?? [], ctx) });
+        summaries.push({ line: l.line, summary: applyOp(run, l.args ?? [], ctx, catalog) });
       } catch (e) {
         if (!(e instanceof OpError)) throw e;
         errs.push(`line ${l.line}: ${trimnl(e.message)}`);

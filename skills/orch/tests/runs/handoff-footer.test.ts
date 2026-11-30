@@ -21,7 +21,8 @@ test("withHandoffFooter adds one footer and skips a prompt that already has one"
   expect(f).toContain("dispatch.ts node result R1 n ");
   expect(f.length - f.indexOf("---")).toBeLessThan(400);
   expect(withHandoffFooter(f, "/o/n", "R1", "n")).toBe(f);
-  expect(withHandoffFooter("Write $ORCH_NODE_OUT/handoff.md", "/o/n", "R1", "n")).toBe("Write $ORCH_NODE_OUT/handoff.md");
+  expect(withHandoffFooter("Write $ORCH_NODE_OUT/handoff.md", "/o/n", "R1", "n")).toBe("Write /o/n/handoff.md");
+  expect(withHandoffFooter("Write ${ORCH_NODE_OUT}/handoff.md", "/o/n", "R1", "n")).toBe("Write /o/n/handoff.md");
 });
 
 test("node dispatch appends the handoff footer once, and retry and resume do not duplicate it", async () => {
@@ -63,7 +64,10 @@ test("a prompt that already names ORCH_NODE_OUT gets no footer", async () => {
   const job = lastLine(o("node", "dispatch", R, "b", "claude", "Write $ORCH_NODE_OUT/handoff.md").out);
   await waitUntil(() => exited(home, job), 30);
   const log = readFileSync(join(home, "jobs", job, "log"), "utf8");
+  const outDir = o("node", "out", R, "b").out.trim();
   expect(count(log, FOOTER_MARK)).toBe(0);
+  expect(log).toContain(`${outDir}/handoff.md`);
+  expect(log).not.toContain("$ORCH_NODE_OUT");
 });
 
 test("run sync copies a fresh agent-spec handoff into $ORCH_NODE_OUT instead of ending the node early", () => {

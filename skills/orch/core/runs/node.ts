@@ -181,6 +181,7 @@ export interface AddArgs {
   role: string;
   tier: string;
   model: string;
+  modelId?: string | null;
   planBacked: boolean;
   acceptance: string;
   /** Set by an engine that makes nodes itself (the loop runner): the watchdog never retries or verifies these. */
@@ -190,7 +191,7 @@ export interface AddArgs {
 
 // argv after `node add <run>`: <id> <label> [flags]. Checks the enumerations, as cmd_node_add does.
 export function parseAddArgs(args: string[]): AddArgs {
-  const a: AddArgs & { planFile?: string; planTask?: string } = { id: args[0] ?? "", label: args[1] ?? "", after: "", profile: "", role: "", tier: "", model: "", planBacked: false, acceptance: "", origin: "" };
+  const a: AddArgs & { planFile?: string; planTask?: string } = { id: args[0] ?? "", label: args[1] ?? "", after: "", profile: "", role: "", tier: "", model: "", modelId: null, planBacked: false, acceptance: "", origin: "" };
   let i = 2;
   while (i < args.length) {
     const k = args[i];
@@ -246,7 +247,7 @@ export function applyAdd(run: RunState, a: AddArgs, ctx: Ctx): string {
     profile: nn(profile),
     adapter: null,
     model: nn(a.model),
-    model_id: null,
+    model_id: a.modelId ?? null,
     job_id: null,
     session: null,
     started: null,
