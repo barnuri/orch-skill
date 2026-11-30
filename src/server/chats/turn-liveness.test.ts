@@ -57,6 +57,15 @@ describe("TurnLiveness heartbeat (fake clock)", () => {
     expect(live.snapshot("c")?.state).toBe("thinking");
   });
 
+  test("a per-turn dead window leaves a local turn stalled while the default cloud window is dead", () => {
+    const { clock, live } = make();
+    live.begin("local", "m-local", 15 * 60_000);
+    live.begin("cloud", "m-cloud");
+    clock.t += 6 * 60_000;
+    expect(live.verdict("local", true).kind).toBe("stalled");
+    expect(live.verdict("cloud", true).kind).toBe("dead");
+  });
+
   test("a gone process is dead after a short grace, not at once", () => {
     const { clock, live } = make();
     live.begin("c", "m");

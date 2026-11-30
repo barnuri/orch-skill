@@ -1,4 +1,4 @@
-import type { ChatActivity } from "../../shared/chat-activity";
+import { type ChatActivity, LOCAL_DEAD_MS } from "../../shared/chat-activity";
 import { type AutomationPart, type ChatPart, parseParts, partsForToolCall } from "../../shared/chat-parts";
 import { answerPrompt, answerProblem, type QuestionPart, questionPartFromTool } from "../../shared/chat-question";
 import { existsSync, mkdirSync, statSync } from "node:fs";
@@ -261,6 +261,15 @@ export class ChatService {
     return [...latest.values()];
   }
 
+  private deadMsFor(chat: ChatRow): number | undefined {
+    const resolved = resolveLaunch(this.home, chat.harness, chat.profile, chat.model_id);
+    if (!resolved.ok) {
+      return undefined;
+    }
+    const slug = resolved.launch.modelSlug;
+    return slug.startsWith("hub/local/") || slug.startsWith("hub/llama_swap/") ? LOCAL_DEAD_MS : undefined;
+  }
+
   private parserFor(meta: TurnMeta): TurnParser {
     if (meta.parser === "claude") {
       return new ClaudeParser(meta.session_id);
@@ -280,7 +289,7 @@ export class ChatService {
     this.store.updateChat(chat.id, { status: "running" }, false);
     const turn: Turn = { assistantId: meta.message_id, stopRequested: false, detached: false, session: null, pid: meta.pid, abort: new AbortController(), promise: Promise.resolve() };
     this.turns.set(chat.id, turn);
-    this.liveness.begin(chat.id, meta.message_id);
+    this.liveness.begin(chat.id, meta.message_id, this.deadMsFor(chat));
     const parser = this.parserFor(meta);
     turn.promise = this.consume(chat, turn, (onReplay) => turnEvents(paths, meta, parser, { signal: turn.abort.signal, replayUntil: meta.offset, onReplay }), () => parser.sessionId() ?? meta.session_id);
   }
@@ -725,7 +734,7 @@ export class ChatService {
     this.emit(chatId, { event: "status", data: { chat_id: chatId, status: "running" } });
     const turn: Turn = { assistantId: assistant.id, stopRequested: false, detached: false, session: null, pid: null, abort: new AbortController(), promise: Promise.resolve() };
     this.turns.set(chatId, turn);
-    this.liveness.begin(chatId, assistant.id);
+    this.liveness.begin(chatId, assistant.id, this.deadMsFor(chat));
     this.emitActivity(chatId, turn);
     const fresh = this.chat(chatId);
     this.artifactTurnStart(fresh, assistant.id);

@@ -19,9 +19,11 @@ const PROFILES = {
   models: {
     "m-a": { slug: "alpha", harnesses: ["claude", "copilot"] },
     "m-b": { slug: "beta", harnesses: ["claude"], behaves_as: "claude-haiku-4-5" },
+    "local-m": { slug: "hub/local/example", harnesses: ["claude"] },
+    "swap-m": { slug: "hub/llama_swap/example", harnesses: ["claude"] },
   },
   profiles: {
-    main: { harness: "claude", model: "m-a", usage: ["chat", "runs"], flags: ["--dangerously-skip-permissions"], env: { ANTHROPIC_MODEL: "${PROFILE_MODEL}" } },
+    main: { harness: "claude", model: "m-a", allowed_models: ["m-a", "m-b", "local-m", "swap-m"], usage: ["chat", "runs"], flags: ["--dangerously-skip-permissions"], env: { ANTHROPIC_MODEL: "${PROFILE_MODEL}" } },
     cp: { harness: "copilot", model: "m-a", usage: ["chat", "runs"] },
   },
 };
@@ -43,7 +45,7 @@ function ctxFor(home: string): ServerContext {
   };
 }
 
-function setup(idleMs?: number): { service: ChatService; home: TempHome; log: string; lines: () => Array<Record<string, any>> } {
+function setup(idleMs?: number, liveness?: ConstructorParameters<typeof ChatService>[1] extends infer T ? T extends { liveness?: infer L } ? L : never : never): { service: ChatService; home: TempHome; log: string; lines: () => Array<Record<string, any>> } {
   const home = TempHome.create();
   home.write("profiles.json", JSON.stringify(PROFILES));
   const log = home.resolve("agent.log");
@@ -51,7 +53,7 @@ function setup(idleMs?: number): { service: ChatService; home: TempHome; log: st
   process.env.ORCH_CHAT_CLAUDE_BIN = FAKE_CLAUDE;
   process.env.ORCH_CHAT_DISPATCH = FAKE_DISPATCH;
   process.env.FAKE_AGENT_LOG = log;
-  const service = new ChatService(ctxFor(home.path), { idleMs });
+  const service = new ChatService(ctxFor(home.path), { idleMs, liveness });
   cleanup.push(() => service.dispose());
   const lines = (): Array<Record<string, any>> => readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
   return { service, home, log, lines };
@@ -80,6 +82,24 @@ async function turn(service: ChatService, chatId: string, content: string, attac
 }
 
 describe("detached claude turns", () => {
+  test("local hub slugs use the longer dead window without changing the stall window", async () => {
+    const clock = { t: 1_000_000 };
+    const { service } = setup(undefined, { now: () => clock.t, tickMs: 60_000 });
+    for (const modelId of ["local-m", "swap-m"]) {
+      const chat = service.createChat({ harness: "claude", profile: "main", model_id: modelId });
+      service.sendMessage(chat.id, { content: "SLOW" });
+      clock.t += 6 * 60_000;
+      expect(service.liveness.verdict(chat.id, true).kind).toBe("stalled");
+      await service.stop(chat.id);
+      clock.t += 1;
+    }
+    const cloud = service.createChat({ harness: "claude", profile: "main", model_id: "m-a" });
+    service.sendMessage(cloud.id, { content: "SLOW" });
+    clock.t += 6 * 60_000;
+    expect(service.liveness.verdict(cloud.id, true).kind).toBe("dead");
+    await service.stop(cloud.id);
+  });
+
   test("each turn is one detached process that resumes the stored session; the message is written as it goes with usage and the session id", async () => {
     const { service, lines } = setup();
     const chat = service.createChat({ harness: "claude", profile: "main", model_id: "m-b" });
@@ -320,7 +340,7 @@ describe("one-process-per-turn fallback (copilot)", () => {
     const { service } = setup();
     const chat = service.createChat({ harness: "copilot", profile: "cp" });
     const bad = await turn(service, chat.id, "FAIL");
-    expect(service.store.getMessage(bad.assistant)?.error).toContain("code 4: boom");
+    expect(service.store.getMessage(bad.assistant)?.error?.replace(/\x1b\[[0-9;]*m/g, "")).toContain("code 4: boom");
     const r = service.sendMessage(chat.id, { content: "SLOW" });
     await waitFor(() => service.store.getMessage(r.assistant_message_id)?.content.includes("tick") === true);
     await service.stop(chat.id);

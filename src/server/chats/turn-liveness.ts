@@ -12,6 +12,7 @@ interface Beat {
   lastEvent: number;
   lastOutput: number | null;
   tool: { id: string; name: string; started: number } | null;
+  deadMs: number;
   /** Set while a question waits for the person: nothing is wrong with a silent agent then. */
   waiting: boolean;
 }
@@ -34,9 +35,9 @@ export class TurnLiveness {
     this.deadMs = opts.deadMs ?? DEAD_MS;
   }
 
-  begin(chatId: string, messageId: string): void {
+  begin(chatId: string, messageId: string, deadMs: number = this.deadMs): void {
     const t = this.now();
-    this.beats.set(chatId, { messageId, state: "starting", since: t, lastEvent: t, lastOutput: null, tool: null, waiting: false });
+    this.beats.set(chatId, { messageId, state: "starting", since: t, lastEvent: t, lastOutput: null, tool: null, deadMs, waiting: false });
   }
 
   end(chatId: string): void {
@@ -120,7 +121,7 @@ export class TurnLiveness {
     if (alive === false && idle >= EXIT_GRACE_MS) {
       return { kind: "dead", idle_ms: idle, message: EXITED_MESSAGE };
     }
-    if (idle >= this.deadMs) {
+    if (idle >= beat.deadMs) {
       return { kind: "dead", idle_ms: idle, message: silentMessage(idle) };
     }
     return idle >= this.stallMs ? { kind: "stalled", idle_ms: idle } : { kind: "ok" };

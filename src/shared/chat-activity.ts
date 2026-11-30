@@ -4,6 +4,7 @@ export type ActivityState = "starting" | "thinking" | "writing" | "tool" | "wait
 
 export const STALL_MS = 45_000;
 export const DEAD_MS = 5 * 60_000;
+export const LOCAL_DEAD_MS = 15 * 60_000;
 
 export interface ChatActivity {
   state: ActivityState;
