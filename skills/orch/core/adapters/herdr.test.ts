@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildJobTerminalName, resetAppCache, closeEndedJob, hcJobTail, hcEnabled, hcSweep, herdrCommand, herdrEnabled, jobGoneNote, startJob, sweep } from "./herdr.ts";
+import { buildJobTerminalName, resetAppCache, writeLauncher, closeEndedJob, hcJobTail, hcEnabled, hcSweep, herdrCommand, herdrEnabled, jobGoneNote, startJob, sweep } from "./herdr.ts";
 
 // A herdr stub: answers status/workspace/tab/pane calls from a call log, records every call.
 function setup() {
@@ -393,5 +393,15 @@ esac
     await withEnv({ PATH: `${s.bin}:${process.env.PATH}`, ORCH_HC: "1" }, async () => { await new Promise((r) => setTimeout(r, 20)); expect(await hcSweep(s.home)).toBe(1); });
     expect(existsSync(join(bad, "hc_term"))).toBe(true);
     expect(existsSync(join(ok, "hc_term"))).toBe(false);
+  });
+  test("launcher exports PATH before it checks for bun", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "launcher-"));
+    const file = join(dir, "launch.sh");
+    await withEnv({ PATH: "/opt/bun-dir:/usr/bin" }, async () => writeLauncher(file, dir, "launch.ts", null));
+    const text = readFileSync(file, "utf8");
+    const exportAt = text.indexOf("export PATH=");
+    const checkAt = text.indexOf("command -v bun");
+    expect(exportAt).toBeGreaterThan(-1);
+    expect(checkAt).toBeGreaterThan(exportAt);
   });
 });
