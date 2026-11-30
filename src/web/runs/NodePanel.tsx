@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, Suspense, lazy } from "react";
-import { loadGraphPrefs, saveGraphNodeView } from "../lib/graph-prefs";
+import { useEffect, useRef, useState, useSyncExternalStore, Suspense, lazy } from "react";
+import { getGraphNodeView, saveGraphNodeView, subscribeGraphNodeView } from "../lib/graph-prefs";
 import type { ReactNode } from "react";
 import type { NodeCost } from "../../shared/types/node-cost";
 import type { RunNode } from "../../shared/types/run-node";
@@ -27,7 +27,7 @@ import { NodeActions, NodeWarnings } from "./NodeActions";
 import { NodeMessages } from "./NodeMessages";
 import { NodeStatusLine } from "./NodeStatusLine";
 import { VirtualMessages } from "../chats/VirtualMessages";
-import { sessionMessages, sessionMessagesFromParts } from "./session-messages";
+import { sessionMessages, sessionMessagesFromLog, sessionMessagesFromParts } from "./session-messages";
 import { ORCH_TARGET, isOrchSelection, orchestratorNode, orchestratorSegments } from "../lib/orchestrator-node";
 import type { RunWithCoordinator } from "../lib/run-table";
 import { paletteClass } from "../../shared/status-palette";
@@ -472,31 +472,35 @@ function boundOpencodeSession(node: RunNode): boolean {
 }
 
 /** The whole session of one node: the conversation its harness had (default) or the raw output, plus the resume command. */
-function NodeSession({ runId, node }: { runId: string; node: RunNode }) {
+function NodeSession({ runId, node, activityTarget = node.id, orchestrator = false }: { runId: string; node: RunNode; activityTarget?: string; orchestrator?: boolean }) {
   const jobId = node.job_id !== null && node.job_id !== "" ? node.job_id : null;
   const log = useJobLog(jobId);
   const chatQuery = useJobChat(jobId);
-  const [picked, setPicked] = useState<"chat" | "output" | null>(() => loadGraphPrefs().nodeView);
+  const picked = useSyncExternalStore(subscribeGraphNodeView, getGraphNodeView, () => null);
   const jsonl = chatQuery.data ?? null;
   const opencode = boundOpencodeSession(node);
-  const activityEnabled = opencode && jsonl === null && (jobId === null || chatQuery.isError);
-  const activityQuery = useNodeActivity(runId, node.id, activityEnabled, node.status === "running" || node.status === "waiting");
+  const activityEnabled = orchestrator || (opencode && jsonl === null && (jobId === null || chatQuery.isError));
+  const activityQuery = useNodeActivity(runId, activityTarget, activityEnabled, node.status === "running" || node.status === "waiting");
   const activity = activityQuery.data ?? null;
-  const thread = useActivityThread(runId, node.id, activity);
+  const thread = useActivityThread(runId, activityTarget, activity);
   const activityMessages =
     activity === null || activity.state !== "ok"
       ? null
       : sessionMessages({ ...activity, messages: thread.messages.length > 0 ? thread.messages : activity.messages }, `${runId}:${node.id}`);
+  const envelope = log.data ?? null;
+  const activityOutput = activityMessages === null ? "" : activityMessages.map((message) => message.content || (message.parts ?? []).map((part) => "text" in part ? part.text : "").filter(Boolean).join("\n")).filter(Boolean).join("\n\n");
+  const rawOutput = envelope?.text ?? (node.log_tail.length > 0 ? node.log_tail.join("\n") : activityOutput);
+  const fallbackMessages = rawOutput === "" ? [] : sessionMessagesFromLog(rawOutput, jobId ?? `${runId}:${node.id}`);
   const chat =
     jsonl !== null
       ? { messages: sessionMessagesFromParts(jsonl.messages, jsonl.job_id), turns: jsonl.turns.length, truncated: jsonl.truncated }
-      : activityMessages === null
-        ? null
-        : { messages: activityMessages, turns: activityMessages.length, truncated: false };
-  // Still finding out whether a conversation exists: show the chat skeleton, not the output.
+      : activityMessages !== null
+        ? { messages: activityMessages, turns: activityMessages.length, truncated: false }
+        : fallbackMessages.length > 0
+          ? { messages: fallbackMessages, turns: fallbackMessages.length, truncated: false, fallback: true }
+          : null;
   const pending = (jobId !== null && chatQuery.isPending) || (activityEnabled && activityQuery.isPending);
-  const view = chat === null && !pending ? "output" : (picked ?? "chat");
-  const envelope = log.data ?? null;
+  const view = picked ?? "chat";
 
   let heading: string;
   if (view === "chat") {
@@ -519,6 +523,8 @@ function NodeSession({ runId, node }: { runId: string; node: RunNode }) {
     body = <JobTranscript text={envelope.text} />;
   } else if (node.log_tail.length > 0) {
     body = <pre className="transcript node-output"><AnsiLog text={node.log_tail.join("\n")} /></pre>;
+  } else if (activityOutput !== "") {
+    body = <JobTranscript text={activityOutput} />;
   } else {
     body =
       jobId !== null && log.isError ? (
@@ -540,7 +546,6 @@ function NodeSession({ runId, node }: { runId: string; node: RunNode }) {
       aria-pressed={view === id}
       disabled={!enabled}
       onClick={() => {
-        setPicked(id);
         saveGraphNodeView(id);
       }}
     >
@@ -552,11 +557,12 @@ function NodeSession({ runId, node }: { runId: string; node: RunNode }) {
       <div className="node-session-head">
         <h3 className="panel-log-title">{heading}</h3>
         <div className="session-tabs" role="group" aria-label="Session view">
-          {tab("chat", "Chat", chat !== null)}
+          {tab("chat", "Chat", chat !== null || pending)}
           {tab("output", "Output", true)}
         </div>
         {command === null ? null : <CopyButton command={command} />}
       </div>
+      {view === "chat" && chat !== null && "fallback" in chat ? <p className="hint">No structured transcript is available. This chat was built from the raw output.</p> : null}
       {body}
       <TokensLine node={node} />
     </section>
@@ -662,7 +668,7 @@ const ORCH_HINT = "The orchestrator's own session, read from its opencode sessio
 
 function NodeBody({ runId, node, orch = false }: { runId: string; node: RunNode; orch?: boolean }) {
   if (orch) {
-    return <NodeActivity runId={runId} node={node} hint={ORCH_HINT} />;
+    return <NodeSession key="orchestrator" runId={runId} node={node} activityTarget={ORCH_TARGET} orchestrator />;
   }
   if (usesSessionActivity(node)) {
     return <NodeActivity runId={runId} node={node} />;

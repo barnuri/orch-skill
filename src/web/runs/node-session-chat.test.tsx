@@ -149,21 +149,26 @@ describe("NodePanel session: chat vs ANSI fallback", () => {
     expect(view.container.querySelector(".job-transcript")).toBeNull();
   });
 
-  test("no chat (404) falls back to the raw output with ANSI colours as spans", async () => {
-    serve({ chat: { status: 404, body: { error: "no chat" } }, log: { status: 200, body: logEnvelope("plain line\n\u001b[31mred failure\u001b[0m\n\u001b[1mbold\u001b[0m") } });
+  test("no chat (404) builds chat from the job log and keeps ANSI output in the raw view", async () => {
+    serve({ chat: { status: 404, body: { error: "no chat" } }, log: { status: 200, body: logEnvelope("starting work\n$ bun test\nall tests pass\n\u001b[31mred failure\u001b[0m\n\u001b[1mbold\u001b[0m") } });
     const view = mount(quietClient(), node({ adapter: "opencode" }));
     await settle();
-    expect(view.container.querySelector("#node-chat-list")).toBeNull();
+    const list = view.container.querySelector("#node-chat-list");
+    expect(list).not.toBeNull();
+    expect(list?.textContent).toContain("starting work");
+    expect(list?.textContent).toContain("all tests pass");
+    expect(list?.querySelector("[data-testid=tool-card]")?.textContent).toContain("bun test");
+    const chatTab = [...view.container.querySelectorAll("button.session-tab")].find((b) => b.textContent === "Chat") as HTMLButtonElement;
+    expect(chatTab.disabled).toBe(false);
+    expect(chatTab.getAttribute("aria-pressed")).toBe("true");
+
+    act(() => chatTab.nextElementSibling?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     const log = view.container.querySelector(".job-transcript[role=log]");
     expect(log).not.toBeNull();
-    expect(log?.textContent).toContain("plain line");
+    expect(log?.textContent).toContain("starting work");
     expect(log?.textContent).not.toContain("\u001b");
     expect(log?.querySelector(".ansi-error-fg-1")?.textContent).toBe("red failure");
     expect(log?.querySelector(".ansi-bold")?.textContent).toBe("bold");
-    const chatTab = [...view.container.querySelectorAll("button.session-tab")].find((b) => b.textContent === "Chat") as HTMLButtonElement;
-    expect(chatTab.disabled).toBe(true);
-    const outputTab = [...view.container.querySelectorAll("button.session-tab")].find((b) => b.textContent === "Output") as HTMLButtonElement;
-    expect(outputTab.getAttribute("aria-pressed")).toBe("true");
   });
 });
 

@@ -1,10 +1,12 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { installDom } from "../test/dom";
 
-import { GRAPH_ACTIVITY_EXPANDED_KEY, GRAPH_FOLLOW_KEY, GRAPH_HIDE_DONE_KEY, GRAPH_MODE_KEY, GRAPH_SCALE_KEY, ZOOM_MAX, ZOOM_MIN } from "./constants";
+import { GRAPH_ACTIVITY_EXPANDED_KEY, GRAPH_FOLLOW_KEY, GRAPH_HIDE_DONE_KEY, GRAPH_MODE_KEY, GRAPH_NODE_VIEW_KEY, GRAPH_SCALE_KEY, ZOOM_MAX, ZOOM_MIN } from "./constants";
 import {
   DEFAULT_GRAPH_PREFS,
   clampZoom,
   loadGraphPrefs,
+  subscribeGraphNodeView,
   saveGraphActivityExpanded,
   saveGraphFollow,
   saveGraphHideDone,
@@ -12,6 +14,9 @@ import {
   saveGraphScale,
   saveGraphNodeView,
 } from "./graph-prefs";
+
+const uninstall = installDom();
+afterEach(() => localStorage.clear());
 
 function memoryStorage(initial: Record<string, string> = {}): Pick<Storage, "getItem" | "setItem"> & { data: Map<string, string> } {
   const data = new Map(Object.entries(initial));
@@ -132,7 +137,19 @@ describe("node view pref", () => {
     expect(loadGraphPrefs(storage).nodeView).toBeNull();
     saveGraphNodeView("output", storage);
     expect(loadGraphPrefs(storage).nodeView).toBe("output");
-    store.set("orch.graph.nodeView", "bogus");
+    store.set(GRAPH_NODE_VIEW_KEY, "bogus");
     expect(loadGraphPrefs(storage).nodeView).toBeNull();
+  });
+
+  test("subscribers update for local writes and storage events", () => {
+    const seen: Array<string | null> = [];
+    const unsubscribe = subscribeGraphNodeView((view) => seen.push(view));
+    saveGraphNodeView("output");
+    localStorage.setItem(GRAPH_NODE_VIEW_KEY, "chat");
+    window.dispatchEvent(Object.assign(new Event("storage"), { key: GRAPH_NODE_VIEW_KEY, newValue: "chat" }));
+    localStorage.setItem(GRAPH_NODE_VIEW_KEY, "bogus");
+    window.dispatchEvent(Object.assign(new Event("storage"), { key: GRAPH_NODE_VIEW_KEY, newValue: "bogus" }));
+    expect(seen).toEqual(["output", "chat", null]);
+    unsubscribe();
   });
 });

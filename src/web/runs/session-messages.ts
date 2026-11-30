@@ -81,6 +81,43 @@ export function sessionMessagesFromParts(messages: SessionChatMessage[], chatId:
   return messages.flatMap((source): Message[] => rowsOf(baseOf(source.id, chatId, source.timestamp), source.role, source.parts));
 }
 
+const TOOL_LINE = /^(?:[$>]|tool|run|command)\s+(.+)$/i;
+
+function logToolPart(line: string, index: number): ChatPart | null {
+  const match = TOOL_LINE.exec(line);
+  if (match === null) {
+    return null;
+  }
+  const command = match[1]?.trim() ?? "";
+  return command === "" ? null : { type: "tool-call", id: `log-tool-${index}`, name: "command", summary: command, input: { command }, state: "done" };
+}
+
+export function sessionMessagesFromLog(text: string, chatId: string): Message[] {
+  const lines = text.split("\n").map((line) => line.replaceAll(/\u001b\[[0-?]*[ -/]*[@-~]/g, "").trimEnd());
+  const parts: ChatPart[] = [];
+  const output: string[] = [];
+  const rows: Message[] = [];
+  const flush = (): void => {
+    const content = output.join("\n").trim();
+    if (content !== "") {
+      rows.push(...rowsOf(baseOf(`log-${rows.length}`, chatId, null), "assistant", [{ type: "text", text: content }]));
+    }
+    output.length = 0;
+  };
+  for (const line of lines) {
+    const tool = logToolPart(line, parts.length);
+    if (tool === null) {
+      output.push(line);
+      continue;
+    }
+    flush();
+    parts.push(tool);
+    rows.push(...rowsOf(baseOf(`log-tool-${parts.length}`, chatId, null), "assistant", [tool]));
+  }
+  flush();
+  return rows;
+}
+
 export function sessionMessages(body: ActivityEnvelope, chatId: string): Message[] {
   // "idle" and other marker rows carry no parts: nothing to show.
   return body.messages.filter((source) => source.parts.length > 0).flatMap((source): Message[] => {

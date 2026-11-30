@@ -152,8 +152,46 @@ export function saveGraphActivityExpanded(expanded: boolean, storage: PrefStorag
   }
 }
 
+type NodeViewListener = (view: NodeView | null) => void;
+
+const nodeViewListeners = new Set<NodeViewListener>();
+let nodeViewStorageListener: ((event: StorageEvent) => void) | null = null;
+
+export function getGraphNodeView(): NodeView | null {
+  return loadGraphPrefs().nodeView;
+}
+
+export function subscribeGraphNodeView(listener: NodeViewListener): () => void {
+  nodeViewListeners.add(listener);
+  if (nodeViewStorageListener === null && typeof window !== "undefined") {
+    nodeViewStorageListener = (event: StorageEvent): void => {
+      if (event.key !== null && event.key !== GRAPH_NODE_VIEW_KEY) {
+        return;
+      }
+      const view = getGraphNodeView();
+      for (const current of nodeViewListeners) {
+        current(view);
+      }
+    };
+    window.addEventListener("storage", nodeViewStorageListener);
+  }
+  return (): void => {
+    nodeViewListeners.delete(listener);
+    if (nodeViewListeners.size === 0 && nodeViewStorageListener !== null && typeof window !== "undefined") {
+      window.removeEventListener("storage", nodeViewStorageListener);
+      nodeViewStorageListener = null;
+    }
+  };
+}
+
 export function saveGraphNodeView(view: NodeView, storage: PrefStorage | null = defaultStorage()): void {
-  if (storage !== null && (view === "chat" || view === "output")) {
-    writeValue(storage, GRAPH_NODE_VIEW_KEY, view);
+  if (storage === null || (view !== "chat" && view !== "output")) {
+    return;
+  }
+  writeValue(storage, GRAPH_NODE_VIEW_KEY, view);
+  if (storage === defaultStorage()) {
+    for (const listener of nodeViewListeners) {
+      listener(view);
+    }
   }
 }

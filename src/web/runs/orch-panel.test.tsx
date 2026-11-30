@@ -12,11 +12,26 @@ const { RunTable } = await import("./RunTable");
 const { orchestratorSegments, orchThread, orchAsks } = await import("../lib/orchestrator-node");
 
 const realFetch = globalThis.fetch;
+const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+const realLayout = ["clientHeight", "offsetHeight", "clientWidth", "offsetWidth"].map((key) => [key, Object.getOwnPropertyDescriptor(proto, key)] as const);
+for (const key of ["clientHeight", "offsetHeight"]) {
+  Object.defineProperty(proto, key, { configurable: true, get(this: HTMLElement) { return this.classList?.contains("virtual-thread") ? 600 : 88; } });
+}
+for (const key of ["clientWidth", "offsetWidth"]) {
+  Object.defineProperty(proto, key, { configurable: true, get: () => 900 });
+}
 afterEach(() => {
   cleanup();
   globalThis.fetch = realFetch;
+  localStorage.clear();
 });
-afterAll(uninstall);
+afterAll(() => {
+  for (const [key, descriptor] of realLayout) {
+    if (descriptor === undefined) delete proto[key];
+    else Object.defineProperty(proto, key, descriptor);
+  }
+  uninstall();
+});
 
 const iso = (msAgo: number): string => new Date(Date.now() - msAgo).toISOString();
 const task: RunNode = { id: "n1", label: "n1", status: "running", profile: null, adapter: null, job_id: null, started: iso(5000), finished: null, error: null, log_tail: [] };
@@ -54,7 +69,7 @@ const Panel = (props: React.ComponentProps<typeof RawPanel>) => (
 );
 
 describe("orchestrator panel", () => {
-  test("selecting the orchestrator shows its transcript, composer and status line", async () => {
+  test("selecting the orchestrator shows its transcript with Chat and Output, composer and status line", async () => {
     const calls = serve();
     const view = render(<Panel run={run()} selectedId="__main__" maxAttempts={5} flash={0} />);
     await settle();
@@ -64,6 +79,14 @@ describe("orchestrator panel", () => {
     expect(text).toContain("use sqlite (delivered)");
     expect(view.container.querySelector("details.node-details")).not.toBeNull();
     expect(screen.getByLabelText("Message to the orchestrator")).toBeTruthy();
+    const chat = [...view.container.querySelectorAll("button.session-tab")].find((button) => button.textContent === "Chat") as HTMLButtonElement;
+    const output = [...view.container.querySelectorAll("button.session-tab")].find((button) => button.textContent === "Output") as HTMLButtonElement;
+    expect(chat).toBeDefined();
+    expect(chat.disabled).toBe(false);
+    expect(output.disabled).toBe(false);
+    fireEvent.click(output);
+    await settle();
+    expect(view.container.querySelector(".job-transcript")?.textContent ?? "").toContain("planning the run");
     const line = view.container.querySelector("footer.node-statusline") as HTMLElement;
     expect(line.getAttribute("aria-label")).toBe("Orchestrator status line");
     expect(line.textContent).toContain("context 12.3k");
