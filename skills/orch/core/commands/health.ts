@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { orchHome, paths } from "../state/home.ts";
 import { appendEvents, loadRun, type RunState } from "../state/store.ts";
 import { isoToEpoch } from "../state/timing.ts";
+import { expandNodeOut, nodeOutPath } from "../runs/node-out.ts";
 import { loadProfilesDoc, maxParallelCapFrom, runCapFrom, settingFrom, UNLIMITED_PARALLEL } from "../state/settings.ts";
 import { acquireLock } from "../state/lock.ts";
 import { BIN_ORCH, isUint, runLimited } from "../state/proc.ts";
@@ -169,11 +170,17 @@ async function appendHealthEvents(home: string, run: string, evs: Array<[string,
   await appendEvents(home, run, evs.map(([kind, node, from, to, note]) => ({ at: nowIso(), kind, node: nn(node), from: nn(from), to: nn(to), note: nn(note), by: BY })));
 }
 
+// opencode shells do not see ORCH_NODE_OUT, so a nudge names the node's out folder itself.
+export function nudgeBody(home: string, run: string, n: { node: string; text: string }, state: RunState | null): { text: string; delivery: "queue" } {
+  return { text: expandNodeOut(String(n.text), nodeOutPath(home, run, n.node, state)), delivery: "queue" };
+}
+
 async function sendNudges(home: string, run: string, line: Snap): Promise<string[]> {
   const bin = Bun.which("opencode", { PATH: process.env.PATH ?? "" });
   const sent: string[] = [];
+  const state = await loadRun(home, run);
   for (const n of line._nudge as any[]) {
-    const body = { text: n.text, delivery: "queue" };
+    const body = nudgeBody(home, run, n, state);
     // Shared service first: an HTTP POST from this process. The CLI (a full opencode process) only when the service is not healthy.
     let ok: boolean, detail: string;
     const via = await nudgeViaService(n.session, body);

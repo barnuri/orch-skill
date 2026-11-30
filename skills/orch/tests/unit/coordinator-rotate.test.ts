@@ -20,6 +20,8 @@ test("orchestrator prompt forbids tests and foreground subagents, argv pins the 
   expect(p).toMatch(/never start foreground subagents/);
   expect(p).toMatch(/Do not run tests/);
   expect(p).toMatch(/\/h\.md/);
+  expect(p).toMatch(/opencode-chip-exec on hub-copilot-mai-code-2/);
+  expect(p).toMatch(/never mai-code-2-flash for implementation/);
   expect(coordinatorArgv("m/x", "go")).toEqual(["opencode", "run", "--model", "m/x", "go"]);
 });
 

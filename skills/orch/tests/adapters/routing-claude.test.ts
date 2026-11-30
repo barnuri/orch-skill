@@ -105,7 +105,7 @@ done > "${capture}/listing"` });
   const models = readJson(join(capture, "models.json"));
   expect([models.providers.hub.baseUrl, models.providers.hub.api, models.providers.hub.apiKey]).toEqual(["http://hub:9/v1", "openai-completions", "llm-hub"]);
   expect(models.providers.hub.compat).toEqual({ supportsDeveloperRole: false, supportsReasoningEffort: false, supportsUsageInStreaming: false, maxTokensField: "max_tokens", requiresToolResultName: true });
-  expect(models.providers.hub.models).toEqual([{ id: "qwen3-coder", name: "qwen3-coder", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 131072, maxTokens: 32768 }]);
+  expect(models.providers.hub.models).toEqual([{ id: "qwen3-coder", name: "qwen3-coder", reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200000, maxTokens: 32768 }]);
   expect(Object.keys(models.providers)).toEqual(["hub"]);
   const listing = readText(join(capture, "listing"));
   expect(listing).toMatch(new RegExp(`^skills -> ${user}/skills$`, "m"));

@@ -20,6 +20,7 @@ import { inboxFiles, markDelivered, readMsg } from "./inbox.ts";
 import { pauseGuard } from "./pause.ts";
 import { closureProblems } from "../runs/closure.ts";
 import { learningAfterFinish } from "./suggest.ts";
+import { expandNodeOut } from "../runs/node-out.ts";
 
 export const NODE_DISPATCH_USAGE = "dispatch.ts node dispatch <run-id> <node-id> (--profile <name> | <adapter>) <prompt|@file> [args...]";
 export const NODE_RETRY_USAGE = "dispatch.ts node retry <run-id> <node-id> [--profile P | <adapter>] [--no-dispatch] [--force] [--early-end] [<prompt|@file>]";
@@ -332,7 +333,7 @@ export function resumeSessionOf(n: Record<string, any>, adapter: string): string
 
 // Every node prompt names the absolute handoff path. Expand ORCH_NODE_OUT before checking for an existing footer, so retries do not duplicate it.
 export function withHandoffFooter(prompt: string, outDir: string, runId: string, nodeId: string): string {
-  const expandedPrompt = prompt.replaceAll("${ORCH_NODE_OUT}", outDir).replaceAll("$ORCH_NODE_OUT", outDir);
+  const expandedPrompt = expandNodeOut(prompt, outDir);
   if (expandedPrompt.includes(outDir)) return expandedPrompt;
   return `${expandedPrompt.trimEnd()}\n\n---\nHandoff: write ${outDir}/handoff.md. agent-spec/ is not the handoff.\nThen record: dispatch.ts node result ${runId} ${nodeId} --verdict full|partial|blocked --summary "<one sentence>" --follow-up "<findings or none>"\n`;
 }
@@ -428,7 +429,7 @@ async function retryDispatchLocked(home: string, runId: string, nodeId: string, 
   let dispatchPrompt = prompt;
   // opencode shells do not see ORCH_NODE_OUT, so every retry message names the folder itself.
   const outDir = await nodeOutDir(home, runId, nodeId, run);
-  const literalOut = (t: string) => t.replaceAll("${ORCH_NODE_OUT}", outDir).replaceAll("$ORCH_NODE_OUT", outDir);
+  const literalOut = (t: string) => expandNodeOut(t, outDir);
   if (!noDispatch && (prompt || supplied) && prevSession && target === oldAdapter && resumeOk(target, prevSession)) {
     mode = "resumed";
     resume = prevSession;

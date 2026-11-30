@@ -385,7 +385,7 @@ function piAgentDir(model: string, e: Env): string {
         api: "openai-completions",
         apiKey: e.LLM_HUB_KEY ? "$LLM_HUB_KEY" : "llm-hub",
         compat: { supportsDeveloperRole: false, supportsReasoningEffort: false, supportsUsageInStreaming: false, maxTokensField: "max_tokens", requiresToolResultName: true },
-        models: [{ id: model, name: model, reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 131072, maxTokens: 32768 }],
+        models: [{ id: model, name: model, reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200000, maxTokens: 32768 }],
       },
     },
   };

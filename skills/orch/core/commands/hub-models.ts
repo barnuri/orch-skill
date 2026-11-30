@@ -1,5 +1,6 @@
 // `model sync-hub`: reads the llm-hub model list (GET <LLM_HUB_URL>/v1/models) and adds the chat-capable
-// models to the catalog and to the opencode provider config of every profile that allows any model.
+// models to the catalog and to the opencode provider config of every profile that allows any model. It also
+// refreshes the limit and cost of the hub models every profile already declares.
 // Writes only through profilesCommit, like the other profile subcommands.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,6 +16,59 @@ export const SYNC_HUB_USAGE = "dispatch.ts model sync-hub\n";
 const NON_CHAT = /embed|whisper|parakeet|ivrit|marengo|pegasus|rerank|tts|transcri|moderat|safeguard|image|dall|sora|flux|stable-diffusion|canvas|reel/i;
 const CONTEXT = 200000;
 const OUTPUT = 32768;
+// Same rule as the user-scope gen-llm-hub-provider.py: limit.context keeps the real window, and a window above
+// BIG_WINDOW gets the compaction cap in limit.input. opencode sizes the compaction summary from limit.context minus
+// the prompt, so a context capped below the real window clamps the summary of a large prompt to 1,024 tokens.
+export const WINDOW_CAP = 200000;
+const BIG_WINDOW = 800000;
+
+export interface HubModel {
+  id: string;
+  context_window?: number;
+  max_output_tokens?: number;
+  llm_hub_price?: { input_usd_per_1m?: number; output_usd_per_1m?: number; cache_read_usd_per_1m?: number; cache_write_usd_per_1m?: number } | null;
+}
+
+/** The opencode provider entry for one hub model: real window, compaction cap, and price (opencode records $0 without it). */
+export function hubProviderEntry(m: HubModel): { id: string; limit: { context: number; output: number; input?: number }; cost?: Record<string, number> } {
+  const ctx = typeof m.context_window === "number" && m.context_window > 0 ? m.context_window : CONTEXT;
+  const out = typeof m.max_output_tokens === "number" && m.max_output_tokens > 0 ? m.max_output_tokens : OUTPUT;
+  const limit: { context: number; output: number; input?: number } = { context: ctx, output: out };
+  if (ctx > BIG_WINDOW) limit.input = Math.min(ctx, WINDOW_CAP);
+  const p = m.llm_hub_price;
+  const entry: ReturnType<typeof hubProviderEntry> = { id: m.id, limit };
+  if (p?.input_usd_per_1m) {
+    entry.cost = { input: p.input_usd_per_1m, output: p.output_usd_per_1m ?? 0, cache_read: p.cache_read_usd_per_1m ?? 0, cache_write: p.cache_write_usd_per_1m ?? 0 };
+  }
+  return entry;
+}
+
+/**
+ * Refresh the hub provider models of one OPENCODE_CONFIG_CONTENT: every existing entry gets the hub's limit and
+ * cost (its id and other fields stay), and with addMissing every chat model gets an entry. Returns the changed count.
+ */
+export function refreshHubModels(models: Record<string, any>, hub: Map<string, HubModel>, addMissing: boolean): number {
+  let n = 0;
+  for (const [key, entry] of Object.entries(models)) {
+    const m = hub.get(String(entry?.id ?? key));
+    if (!m) continue;
+    const fresh = hubProviderEntry(m);
+    const next = { ...entry, limit: fresh.limit, ...(fresh.cost ? { cost: fresh.cost } : {}) };
+    if (JSON.stringify(next) !== JSON.stringify(entry)) {
+      models[key] = next;
+      n++;
+    }
+  }
+  if (!addMissing) return n;
+  for (const [id, m] of hub) {
+    const modelKey = hubSlug(id).slice("hub/".length);
+    if (models[modelKey] === undefined) {
+      models[modelKey] = hubProviderEntry(m);
+      n++;
+    }
+  }
+  return n;
+}
 
 export function isChatModel(id: string): boolean {
   return !NON_CHAT.test(id);
@@ -45,14 +99,14 @@ function hubEnv(home: string): { url: string; key: string } | null {
   return url === "" ? null : { url, key: read("LLM_HUB_KEY") };
 }
 
-async function fetchHubIds(url: string, key: string): Promise<string[]> {
+async function fetchHubModels(url: string, key: string): Promise<HubModel[]> {
   const res = await fetch(`${url}/v1/models`, {
     headers: key === "" ? {} : { Authorization: `Bearer ${key}` },
     signal: AbortSignal.timeout(20000),
   });
   if (!res.ok) throw new Error(`hub answered HTTP ${res.status}`);
-  const body = (await res.json()) as { data?: Array<{ id?: unknown }> };
-  return (body.data ?? []).map((m) => m.id).filter((id): id is string => typeof id === "string");
+  const body = (await res.json()) as { data?: Array<Record<string, unknown>> };
+  return (body.data ?? []).filter((m): m is HubModel & Record<string, unknown> => typeof m?.id === "string") as HubModel[];
 }
 
 export async function modelSyncHub(args: string[]): Promise<number> {
@@ -61,13 +115,15 @@ export async function modelSyncHub(args: string[]): Promise<number> {
   if (!(await ensureHome(home))) return 1;
   const env = hubEnv(home);
   if (env === null) return err("model sync-hub: LLM_HUB_URL is not set in the orch env file\n", 1);
-  let ids: string[];
+  let listed: HubModel[];
   try {
-    ids = await fetchHubIds(env.url, env.key);
+    listed = await fetchHubModels(env.url, env.key);
   } catch (e) {
     return err(`model sync-hub: ${(e as Error).message}\n`, 1);
   }
+  const ids = listed.map((m) => m.id);
   const chat = [...new Set(ids.filter(isChatModel))].sort();
+  const chatModels = new Map(listed.filter((m) => isChatModel(m.id)).map((m) => [m.id, m] as const));
   const doc: any = await Bun.file(paths.profiles(home)).json();
   doc.models ??= {};
 
@@ -84,7 +140,6 @@ export async function modelSyncHub(args: string[]): Promise<number> {
   let profilesUpdated = 0;
   let providerAdded = 0;
   for (const p of Object.values<any>(doc.profiles ?? {})) {
-    if (!Array.isArray(p.allowed_models) || !p.allowed_models.includes("*")) continue;
     const raw = p.env?.OPENCODE_CONFIG_CONTENT;
     if (typeof raw !== "string") continue;
     let cfg: any;
@@ -96,14 +151,8 @@ export async function modelSyncHub(args: string[]): Promise<number> {
     const hub = cfg?.provider?.hub;
     if (hub?.options?.baseURL !== "{env:LLM_HUB_V1_URL}") continue;
     hub.models ??= {};
-    let n = 0;
-    for (const id of chat) {
-      const modelKey = hubSlug(id).slice("hub/".length);
-      if (hub.models[modelKey] === undefined) {
-        hub.models[modelKey] = { id, limit: { context: CONTEXT, output: OUTPUT } };
-        n++;
-      }
-    }
+    const addAll = Array.isArray(p.allowed_models) && p.allowed_models.includes("*");
+    const n = refreshHubModels(hub.models, chatModels, addAll);
     if (n > 0) {
       p.env.OPENCODE_CONFIG_CONTENT = JSON.stringify(cfg);
       providerAdded += n;
@@ -114,6 +163,6 @@ export async function modelSyncHub(args: string[]): Promise<number> {
   profilesCommit(home, doc);
   return out(
     `model sync-hub: ${ids.length} hub models, ${chat.length} chat-capable, ${added} new catalog entries, ` +
-      `${providerAdded} provider entries added to ${profilesUpdated} profiles\n`,
+      `${providerAdded} provider entries added or refreshed in ${profilesUpdated} profiles\n`,
   );
 }

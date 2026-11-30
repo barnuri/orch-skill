@@ -22,3 +22,12 @@ test("node brief names ORCH_NODE_GOAL and ORCH_NODE_GOAL_FILE", () => {
   expect(r.out).toContain("$ORCH_NODE_GOAL_FILE");
   expect(r.out).toContain("$ORCH_NODE_GOAL");
 });
+
+test("node brief names the absolute out folder, not $ORCH_NODE_OUT (opencode shells do not see it)", () => {
+  const home = seedHome(), o = orch(home);
+  const R = o("run", "start", "brief out").out.trim();
+  expect(o.in('{"op":"add","id":"a","goal":"Alpha"}\n', "node", "batch", R).rc).toBe(0);
+  const out = o("node", "brief", R, "a").out;
+  expect(out).not.toContain("$ORCH_NODE_OUT");
+  expect(out).toContain(`write handoff.md (the long detail) in ${home}/runs/${R}/out/a,`);
+});

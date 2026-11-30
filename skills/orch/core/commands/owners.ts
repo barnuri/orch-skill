@@ -16,6 +16,7 @@ import { addFeedback, readFeedback } from "../feedback.ts";
 import { applyReport, ensureResult, ev, findNode, ownerParse, parseReportArgs, setStatus, SMART_AUTO_TIERS, type Ctx } from "../runs/node.ts";
 import { loadEnvFile, nodeSelectionsText } from "./selections.ts";
 import { mutateRun, resolveRun } from "./node.ts";
+import { nodeOutPath } from "../runs/node-out.ts";
 
 const OWNER_BY = "owner-liveness";
 const BINDER = "owner-binder";
@@ -1257,7 +1258,7 @@ export async function nodeBrief(args: string[]): Promise<number> {
   process.stdout.write(`You are node "${nodeId}" of orch run "${runId}". Your task is in $ORCH_NODE_GOAL and in the file $ORCH_NODE_GOAL_FILE. Keep the run graph true with these orch commands:
 - At least every 5 minutes while you work: orch node ping ${runId} ${nodeId} --note "<what you just did>" [--progress 3/10]
 - When you know your real model and token numbers: orch node report ${runId} ${nodeId} --model <model> --input-tokens N --output-tokens N --note "<summary>"
-- When the work is finished: write handoff.md (the long detail) in $ORCH_NODE_OUT, then right after it record the one-line result: orch node result ${runId} ${nodeId} --verdict full|partial|blocked --summary "<one sentence>" --follow-up "<findings or none>". (Inside the node, "orch node result --verdict ... --summary ... --follow-up ..." works too: it reads ORCH_RUN_ID and ORCH_NODE_ID.) blocked needs a summary. The main session reads handoff.md only when the result says partial, blocked or has a follow_up.
+- When the work is finished: write handoff.md (the long detail) in ${nodeOutPath(home, runId, nodeId, run)}, then right after it record the one-line result: orch node result ${runId} ${nodeId} --verdict full|partial|blocked --summary "<one sentence>" --follow-up "<findings or none>". (Inside the node, "orch node result --verdict ... --summary ... --follow-up ..." works too: it reads ORCH_RUN_ID and ORCH_NODE_ID.) blocked needs a summary. The main session reads handoff.md only when the result says partial, blocked or has a follow_up.
 - When the work is finished AND verified (tests ran, output read): orch node update ${runId} ${nodeId} done
 - On failure: orch node update ${runId} ${nodeId} error --error "<reason>"
 Rules: never redirect a command to /dev/null (no >/dev/null, no 2>/dev/null). Read the result of every orch command. Never mark done before you verified the work.

@@ -69,7 +69,7 @@ export function coordinatorPrompt(run: string, handoff: string | null): string {
     `You are the orch orchestrator for run ${run}. Load the orch skill first.`,
     "Dispatch every task as an orch node (dispatch.ts node add / node dispatch); never start foreground subagents.",
     "Do not run tests or typecheck yourself; child nodes run targeted tests and report results.",
-    "Profiles: implementation nodes use opencode-chip-exec (Haiku, mai models). Sonnet (opencode-sonnet-verify) is only for the final review node. Never change a node to another profile to get around a failure: replace the node with `node replace` (same goal and prompt) and keep the profile.",
+    "Profiles: implementation nodes use opencode-chip-exec on hub-copilot-mai-code-2 (its default; never mai-code-2-flash for implementation: it needs about twice the attempts). Sonnet (opencode-sonnet-verify) is only for the final review node. Never change a node to another profile to get around a failure: replace the node with `node replace` (same goal and prompt) and keep the profile.",
     "Failures: a node that errors is retried by the run watch; after its attempts run out, use `node replace`. Never mark a node done by hand.",
   ];
   if (handoff) lines.push(`Continue from the handoff of the previous orchestrator: read ${handoff} first.`);
