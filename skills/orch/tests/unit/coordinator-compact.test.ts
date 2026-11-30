@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { join } from "node:path";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { Database } from "bun:sqlite";
 import { DISPATCH, seedHome, runCmd, editJson, tempDir, autoCleanup } from "../helpers";
@@ -50,12 +50,45 @@ test("autocompact setting, idempotency id and notice", () => {
   expect(autocompactEnabledFrom({})).toBe(true);
   expect(autocompactEnabledFrom({ settings: { coordinator_autocompact: true } })).toBe(true);
   expect(autocompactEnabledFrom({ settings: { coordinator_autocompact: false } })).toBe(false);
-  expect(compactIdempotencyId("r1", 812_345)).toBe("orch-compact-r1-810000");
-  expect(compactIdempotencyId("r1", 815_000)).toBe("orch-compact-r1-820000");
+  expect(compactIdempotencyId("r1", 812_345)).toBe("msg_orch-compact-r1-810000");
+  expect(compactIdempotencyId("r1", 815_000)).toBe("msg_orch-compact-r1-820000");
   const n = compactNotice("r1", 812_345, 200_000);
   expect(n).toMatch(/^orch compacted this session at 812k tokens \(threshold 200k\)\. Each turn re-reads the whole context/);
   expect(n).toContain("orch orchestrator rotate r1 --tokens 812345");
 });
+
+test("service compaction sends an OpenCode-compatible message id", async () => {
+  const dir = tempDir("orch-compact-service-");
+  const seen = join(dir, "seen.json");
+  const script = join(dir, "service.ts");
+  writeFileSync(script, `
+    const s = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
+      if (req.method === "GET" && new URL(req.url).pathname === "/api/info") return Response.json({ version: "2.4.3" });
+      const body = await req.json();
+      await Bun.write(${JSON.stringify(seen)}, JSON.stringify({ path: new URL(req.url).pathname, body }));
+      if (typeof body.id !== "string" || !body.id.startsWith("msg_")) return Response.json({ message: "Expected a string starting with msg_" }, { status: 400 });
+      return Response.json({ data: { id: body.id } });
+    } });
+    process.stdout.write(String(s.port));
+  `);
+  const child = Bun.spawn([process.execPath, script], { stdout: "pipe" });
+  try {
+    const port = Number(new TextDecoder().decode((await child.stdout.getReader().read()).value).trim());
+    const service = join(dir, "service.json");
+    writeFileSync(service, JSON.stringify({ url: `http://127.0.0.1:${port}`, password: "", version: "2.4.3", pid: child.pid }));
+    process.env.ORCH_OPENCODE_SERVICE_JSON = service;
+    const { compactViaService } = await import("../../core/adapters/opencode-service.ts");
+    const result = await compactViaService("ses_test", compactIdempotencyId("r1", 812_345));
+    expect(result?.ok).toBe(true);
+    expect(JSON.parse(readFileSync(seen, "utf8"))).toEqual({
+      path: "/api/session/ses_test/compact",
+      body: { id: "msg_orch-compact-r1-810000" },
+    });
+  } finally {
+    delete process.env.ORCH_OPENCODE_SERVICE_JSON;
+    child.kill();
+  }
+}, 10_000);
 
 test("requestCompaction: service first, terminal fallback, failure with both reasons", async () => {
   let calls: string[] = [];
@@ -131,7 +164,7 @@ test("autocompactCheck: compacts once, tells the session, waits for a reading be
 
   const line = await autocompactCheck({ ...base, tokens: 812_000, last: null, nowMs: Date.now() }, routes({ service: { ok: true, detail: "http 200" } }, calls));
   expect(line).toBe("person-started: compacted at 812k via service");
-  expect(calls).toEqual([`service orch-compact-${R}-810000`]);
+  expect(calls).toEqual([`service msg_orch-compact-${R}-810000`]);
   expect(last()).toMatchObject({ tokens: 812_000, ok: true, armed: false });
   const inbox = runCmd([process.execPath, DISPATCH, "node", "inbox", R, "orch"], { home, env: {} }).all;
   expect(inbox).toContain("orch compacted this session at 812k tokens (threshold 200k)");

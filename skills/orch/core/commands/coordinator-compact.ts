@@ -46,7 +46,7 @@ export function autocompactVerdict(tokens: number, threshold: number, last: Auto
 }
 
 export function compactIdempotencyId(run: string, tokens: number): string {
-  return `orch-compact-${run}-${Math.round(tokens / 10_000) * 10_000}`;
+  return `msg_orch-compact-${run}-${Math.round(tokens / 10_000) * 10_000}`;
 }
 
 export const kTokens = (n: number): string => `${Math.round(n / 1000)}k`;
