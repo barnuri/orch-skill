@@ -270,6 +270,12 @@ export function applyAdd(run: RunState, a: AddArgs, ctx: Ctx): string {
   });
   run.edges = [...(run.edges ?? []), ...kept.map((d) => [d, a.id])];
   ev(ctx, "add", a.id, "", "waiting", a.label);
+  // New work in a finished run reopens it, so the watchdog and `run advance` track the new node.
+  if (run.status === "done" || run.status === "error") {
+    ev(ctx, "reopen", a.id, String(run.status), "running", "node added to a finished run");
+    run.status = "running";
+    run.finished = null;
+  }
   return `add ${a.id} "${a.label}"`;
 }
 

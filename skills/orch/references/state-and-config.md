@@ -272,6 +272,7 @@ One file per item, written only by `dispatch.ts feedback …` and the `/api/feed
   500. `last_event_sequence` is the highest stored `seq`, so `node selections` never re-appends an
   event. `requested_selector`, `main_model` (the model that served the latest solver stage) and
   `active_stages` (stages with no completion yet) are taken from the latest events.
+- `node add` also reopens a finished (`done` or `error`) run: it sets the run to `running` and clears `finished`, so a done run can take more work.
 - `node retry` and `run retry` reopen a finished run, reset failed nodes to `waiting`, archive
   their current fields into `attempts`, and redispatch unless `--no-dispatch` is set. Same-harness
   retries resume a recorded harness session when the adapter supports it. Manual retries are not
