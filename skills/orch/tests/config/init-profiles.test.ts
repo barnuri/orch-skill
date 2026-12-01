@@ -89,10 +89,10 @@ test("migrations", () => {
 
   // bench migration
   const bench = () => ({ settings: { default_profile: "local-qwen", planner_profile: "copilot-planner", retention_days: 7, budget_threshold: 85, disabled_harnesses: ["cursor-agent", "local-llm", "opencode", "pi"] },
-    models: { "local-lfm-8b": { slug: "llama_swap/lfm2.5-8b-a1b", harnesses: ["local-llm", "claude", "cursor-agent"], description: "" },
-      "local-lfm-2.6b": { slug: "llama_swap/lfm2.5-2.6b", harnesses: ["local-llm"], description: "" }, "local-qwen3-4b": { slug: "llama_swap/qwen3-4b-2507", harnesses: ["local-llm"], description: "" },
-      "local-ornith-1.0-35b": { slug: "llama_swap/ornith-1.0-35b", harnesses: ["claude", "cursor-agent"], description: "", behaves_as: "claude-haiku-4-5-20251001" }, "cursor-auto": { slug: "auto", harnesses: ["cursor-agent"], description: "" } },
-    profiles: { "claude-llm-hub": { harness: "claude", model: "local-ornith-1.0-35b", allowed_models: ["llama_swap*"], parallel_ok: true, fallback: "cursor-llm-hub", flags: [], env: { ANTHROPIC_BASE_URL: "${LLM_HUB_URL}", ANTHROPIC_MODEL: "mine" }, auth: [] },
+    models: { "local-lfm-8b": { slug: "local/lfm2.5-8b-a1b", harnesses: ["local-llm", "claude", "cursor-agent"], description: "" },
+      "local-lfm-2.6b": { slug: "local/lfm2.5-2.6b", harnesses: ["local-llm"], description: "" }, "local-qwen3-4b": { slug: "local/qwen3-4b-2507", harnesses: ["local-llm"], description: "" },
+      "local-ornith-1.0-35b": { slug: "local/ornith-1.0-35b", harnesses: ["claude", "cursor-agent"], description: "", behaves_as: "claude-haiku-4-5-20251001" }, "cursor-auto": { slug: "auto", harnesses: ["cursor-agent"], description: "" } },
+    profiles: { "claude-llm-hub": { harness: "claude", model: "local-ornith-1.0-35b", allowed_models: ["local*"], parallel_ok: true, fallback: "cursor-llm-hub", flags: [], env: { ANTHROPIC_BASE_URL: "${LLM_HUB_URL}", ANTHROPIC_MODEL: "mine" }, auth: [] },
       "cursor-llm-hub": { harness: "cursor-agent", model: "local-lfm-8b", enabled: false, ...E },
       "local-qwen": { harness: "local-llm", model: "local-lfm-8b", allowed_models: ["local-lfm-8b", "local-qwen3-4b"], ...E }, "local-qwen3": { harness: "local-llm", model: "local-qwen3-4b", fallback: "local-qwen", ...E } } });
   const marks = ["copilot-planner", "claude-planner", "claude-tiers"];
@@ -105,7 +105,7 @@ test("migrations", () => {
   expect(["local-lfm-8b", "local-lfm-2.6b", "local-qwen3-4b"].filter((k) => k in p.models).length).toBe(0);
   expect(Object.keys(p.profiles).filter((k) => k !== "claude-llm-hub" && k !== "copilot-default").sort().join(" "))
     .toBe("claude-llm-hub-planner claude-smart-auto copilot-llm-hub copilot-smart-auto local-llm-fast opencode-llm-hub opencode-smart-auto pi-llm-hub pi-smart-auto");
-  expect(p.models[p.profiles["local-llm-fast"].model].slug).toBe("llama_swap/ornith-1.5-9b");
+  expect(p.models[p.profiles["local-llm-fast"].model].slug).toBe("local/ornith-1.5-9b");
   expect(p.models["local-ornith-1.0-35b"].harnesses.join(",")).toBe("claude");
   expect(p.settings.disabled_harnesses).toEqual(["cursor-agent", "local-llm", "opencode", "pi"]);
   expect(existsSync(join(m.home, ".bench-local-migrated"))).toBe(true);

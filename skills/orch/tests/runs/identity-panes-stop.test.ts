@@ -54,9 +54,9 @@ test("worker identity headers", () => {
 
 test("node selections from a fake hub", async () => {
   const events: Record<string, any[]> = { "wsel/nsel/1": [
-    { seq: 1, worker_key: "k", attempt_key: "a1", stage: "solver", state: "selected", model: "llama_swap/qwen3.6-35b", requested_selector: "hub/smart-auto-balance", tier: "balance", role: "implementation", ts_ms: 1000, sent_effort: "medium" },
-    { seq: 2, worker_key: "k", attempt_key: "a1", stage: "solver", state: "completed", model: "llama_swap/qwen3.6-35b", requested_selector: "hub/smart-auto-balance", tier: "balance", role: "implementation", ts_ms: 2000, selected_effort: "high", sent_effort: "medium" },
-    { seq: 3, worker_key: "k", attempt_key: "a1", stage: "judge", state: "started", model: "llama_swap/ornith-1.5-35b", requested_selector: "hub/smart-auto-balance", tier: "balance", role: "review", ts_ms: 3000, selected_effort: "high" },
+    { seq: 1, worker_key: "k", attempt_key: "a1", stage: "solver", state: "selected", model: "local/qwen3.6-35b", requested_selector: "hub/smart-auto-balance", tier: "balance", role: "implementation", ts_ms: 1000, sent_effort: "medium" },
+    { seq: 2, worker_key: "k", attempt_key: "a1", stage: "solver", state: "completed", model: "local/qwen3.6-35b", requested_selector: "hub/smart-auto-balance", tier: "balance", role: "implementation", ts_ms: 2000, selected_effort: "high", sent_effort: "medium" },
+    { seq: 3, worker_key: "k", attempt_key: "a1", stage: "judge", state: "started", model: "local/ornith-1.5-35b", requested_selector: "hub/smart-auto-balance", tier: "balance", role: "review", ts_ms: 3000, selected_effort: "high" },
   ] };
   const hubSrc = `const events = ${JSON.stringify(events)};
 const s = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
@@ -79,7 +79,7 @@ console.log(s.port);`;
     expect(n().selection_history.map((e: any) => e.seq).join(",")).toBe("1,2,3");
     expect(n().last_event_sequence).toBe(3);
     expect([n().requested_selector, n().main_model, n().active_stages.join(","), n().actual_model, n().role, n().tier, n().effort])
-      .toEqual(["hub/smart-auto-balance", "llama_swap/qwen3.6-35b", "judge", "llama_swap/qwen3.6-35b", "implementation", "balance", "high"]);
+      .toEqual(["hub/smart-auto-balance", "local/qwen3.6-35b", "judge", "local/qwen3.6-35b", "implementation", "balance", "high"]);
     expect(n().effort_history.map((e: any) => `${e.seq}:${e.effort}`).join(",")).toBe("1:medium,2:high");
     expect(o("node", "selections", "wsel", "nsel").out).toMatch(/^selections: 0 new$/m);
     expect(n().selection_history.length).toBe(3);
@@ -140,7 +140,7 @@ test("herdr off, run stop, claude path, profile jobs", async () => {
   try {
     const hub = { url: `http://127.0.0.1:${(await hubProc.stdout.getReader().read().then((x) => new TextDecoder().decode(x.value))).trim()}` };
     r = o.env({ LLM_HUB_URL: hub.url }, "run", "--profile", "local-llm-fast", "ping");
-    expect(r.all).toMatch(/echo:ping.model=llama_swap\/ornith-1.5-9b/);
+    expect(r.all).toMatch(/echo:ping.model=local\/ornith-1.5-9b/);
   } finally {
     hubProc.kill();
   }

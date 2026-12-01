@@ -83,7 +83,7 @@ test("node dispatch with claude-native", async () => {
   expect(o("run", "sync", "disp-1").all).toMatch(/^b.error$/m);
   expect(node(1).profile).toBe("local-llm-fast");
   expect(node(1).model_id).toBe("local-ornith-1.5-9b");
-  expect(node(1).model).toBe("llama_swap/ornith-1.5-9b");
+  expect(node(1).model).toBe("local/ornith-1.5-9b");
   expect(node(1).adapter).toBe("local-llm");
   hub.stop();
 }, 180000);

@@ -22,7 +22,7 @@ function event(overrides: Partial<SelectionEvent>): SelectionEvent {
     tier: "balance",
     role: "implementation",
     stage: "solver",
-    model: "llama_swap/qwen3.6-35b",
+    model: "local/qwen3.6-35b",
     state: "selected",
     reason_code: null,
     policy_version: null,
@@ -55,7 +55,7 @@ function node(overrides: Partial<RunNode>): RunNode {
 describe("formatSelectionLine", () => {
   test("names the stage, state, model and reason of a selection", () => {
     expect(formatSelectionLine(event({ seq: 7, reason_code: "role_fit" }))).toBe(
-      "#7 · solver · selected · llama_swap/qwen3.6-35b · role_fit",
+      "#7 · solver · selected · local/qwen3.6-35b · role_fit",
     );
   });
 
@@ -63,7 +63,7 @@ describe("formatSelectionLine", () => {
     const line = formatSelectionLine(
       event({ seq: 8, state: "completed", selected_effort: "low", sent_effort: "medium", latency_ms: 820 }),
     );
-    expect(line).toBe("#8 · solver · completed · llama_swap/qwen3.6-35b · effort medium · 820 ms");
+    expect(line).toBe("#8 · solver · completed · local/qwen3.6-35b · effort medium · 820 ms");
   });
 
   test("marks a selection with no model rather than hiding the line", () => {
@@ -74,7 +74,7 @@ describe("formatSelectionLine", () => {
 
   test("uses the selected effort when no effort was sent", () => {
     expect(formatSelectionLine(event({ seq: 3, selected_effort: "high" }))).toBe(
-      "#3 · solver · selected · llama_swap/qwen3.6-35b · effort high",
+      "#3 · solver · selected · local/qwen3.6-35b · effort high",
     );
   });
 });

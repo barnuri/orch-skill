@@ -203,7 +203,7 @@ const seedPayments = (h: string) => seedRun(h, "Ship the payments service", [
 ], false);
 
 const seedBench = (h: string) => seedRun(h, "Nightly benchmark sweep", [
-  ["warmup", "Warm the llama_swap model cache", "claude-llm-hub", "claude", "done"],
+  ["warmup", "Warm the local model cache", "claude-llm-hub", "claude", "done"],
   ["bench", "Benchmark qwen3.6-35b on 40 prompts", "claude-llm-hub", "claude", "done", "warmup"],
   ["report", "Summarise latency and cost", "claude-haiku", "claude", "done", "bench"],
 ], true);
@@ -279,7 +279,7 @@ async function seedGraph(home: string): Promise<string | null> {
   await retryNode(run, "ui");
   await graphState(home, run, "ui", "copilot-default", "copilot", "running", "auto", "copilot-auto");
   await graphState(home, run, "sdk", "opencode-default", "opencode", "error", "", "", null, 0, 0, "tsc: 3 type errors");
-  await graphState(home, run, "tests", "claude-llm-hub", "claude", "done", "llama_swap/qwen3.6-35b", "local-qwen3.6-35b", 0, 41800, 6410);
+  await graphState(home, run, "tests", "claude-llm-hub", "claude", "done", "local/qwen3.6-35b", "local-qwen3.6-35b", 0, 41800, 6410);
   await nodeStatus(home, run, "docs", "skipped", { error: "blocked by sdk", adapter: "claude", profile: "claude-haiku" });
   return run;
 }

@@ -36,7 +36,7 @@ const LINE_HINTS = {
   auth: "one auth key per line",
   tags: "one tag per line",
 } as const;
-const ALLOWED_MODELS_HINT = "restrict spawn models by catalog id or slug prefix (e.g. llama_swap*); * or empty = any model for the harness";
+const ALLOWED_MODELS_HINT = "restrict spawn models by catalog id or slug prefix (e.g. local*); * or empty = any model for the harness";
 
 type LineKey = "flags" | "auth" | "tags" | "strengths" | "avoid_for" | "example_tasks";
 type EnumKey = "cost" | "quality" | "speed" | "risk" | "min_complexity" | "max_complexity";

@@ -244,7 +244,7 @@ function migrateBenchLocal(d: Obj, tpl: Obj): void {
   }
   for (const p of Object.values<any>(d.profiles)) {
     const ref = String(d.models[p.model ?? ""]?.slug ?? p.model ?? "");
-    if (p.harness === "claude" && ref.startsWith("llama_swap/")) p.env = { ...pins, ...(p.env ?? {}) };
+    if (p.harness === "claude" && (ref.startsWith("local/") || ref.startsWith("llama_swap/"))) p.env = { ...pins, ...(p.env ?? {}) };
   }
   const gone: string[] = [];
   const cl = d.profiles["cursor-llm-hub"];

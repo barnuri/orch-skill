@@ -21,7 +21,7 @@ function documentWithProfile(spec: Mutable): Mutable {
   document["settings"] = { default_profile: "x", retention_days: 7, budget_threshold: 85 };
   document["models"] = {
     "claude-sonnet": { slug: "sonnet", harnesses: ["claude"], description: "workhorse" },
-    "local-qwen3.6-35b": { slug: "llama_swap/qwen3.6-35b", harnesses: ["claude"], description: "hub" },
+    "local-qwen3.6-35b": { slug: "local/qwen3.6-35b", harnesses: ["claude"], description: "hub" },
   };
   document["profiles"] = { x: { harness: "claude", model: "claude-sonnet", usage: ["runs"], ...spec } };
   return document;
@@ -310,7 +310,7 @@ describe("profilesIssues", () => {
     const document = loadTemplate();
     // The local models live in the gitignored profiles.local.json overlay, not the template.
     (document["models"] as Mutable)["local-qwen3.6-35b"] = {
-      slug: "llama_swap/qwen3.6-35b",
+      slug: "local/qwen3.6-35b",
       harnesses: ["claude"],
     };
     const profiles = document["profiles"] as Mutable;
@@ -318,7 +318,7 @@ describe("profilesIssues", () => {
       harness: "claude",
       usage: ["runs"],
       model: "local-qwen3.6-35b",
-      allowed_models: ["llama_swap*"],
+      allowed_models: ["local*"],
       flags: [],
       env: {},
       auth: [],
@@ -336,7 +336,7 @@ describe("profilesIssues", () => {
   test("profile model must fall inside allowed_models patterns", () => {
     const document = documentWithProfile({
       model: "claude-sonnet",
-      allowed_models: ["llama_swap*"],
+      allowed_models: ["local*"],
     });
     expect(issuesFor(document)).toEqual([
       { path: "profiles.x.model", reason: "not in allowed_models" },

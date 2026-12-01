@@ -16,13 +16,13 @@ const DOC = {
   models: {
     "m-a": { slug: "alpha", harnesses: ["claude"], description: "A" },
     "m-b": { slug: "beta", harnesses: ["claude"], behaves_as: "claude-haiku" },
-    "hub-x": { slug: "llama_swap/x", harnesses: ["claude", "pi"] },
+    "hub-x": { slug: "local/x", harnesses: ["claude", "pi"] },
     "cp-1": { slug: "cp1", harnesses: ["copilot"] },
   },
   profiles: {
     "c-main": { harness: "claude", model: "m-a", description: "main", flags: ["--flag"], env: { LIT: "literal", FROM: "${SOME_TEST_VAR_X}" }, auth: [] },
     "c-narrow": { harness: "claude", model: "m-a", allowed_models: ["m-a"] },
-    "c-hub": { harness: "claude", model: "hub-x", allowed_models: ["llama_swap*"], auth: ["ORCH_TEST_UNSET_AUTH"] },
+    "c-hub": { harness: "claude", model: "hub-x", allowed_models: ["local*"], auth: ["ORCH_TEST_UNSET_AUTH"] },
     "c-off": { harness: "claude", model: "m-a", enabled: false },
     "cp-main": { harness: "copilot", model: "cp-1" },
     "pi-main": { harness: "pi", model: "hub-x" },

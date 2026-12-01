@@ -14,9 +14,9 @@ test("profile pick, model list, suggest scan/apply, profile sanity", () => {
   expect(out).toMatch(/^profile=/m); expect(out).toMatch(/^model=/m);
   expect(o("model", "list", "--profile", "claude-default").all).toMatch(/claude-sonnet/);
   editJson(pf, (p) => {
-    p.models["local-lfm-8b"] = { slug: "llama_swap/lfm2.5-8b-a1b", harnesses: ["local-llm", "claude"], description: "bench winner" };
-    p.models["local-qwen3-4b"] = { slug: "llama_swap/qwen3-4b-2507", harnesses: ["local-llm", "claude"], description: "backup" };
-    p.profiles["claude-llm-hub"] = { harness: "claude", model: "local-lfm-8b", allowed_models: ["llama_swap*"], flags: [], env: {}, auth: [] };
+    p.models["local-lfm-8b"] = { slug: "local/lfm2.5-8b-a1b", harnesses: ["local-llm", "claude"], description: "bench winner" };
+    p.models["local-qwen3-4b"] = { slug: "local/qwen3-4b-2507", harnesses: ["local-llm", "claude"], description: "backup" };
+    p.profiles["claude-llm-hub"] = { harness: "claude", model: "local-lfm-8b", allowed_models: ["local*"], flags: [], env: {}, auth: [] };
   });
   out = o("model", "list", "--profile", "claude-llm-hub").all;
   expect(out).toMatch(/local-lfm-8b/); expect(out).toMatch(/local-qwen3-4b/); expect(out).not.toMatch(/claude-sonnet/);
@@ -124,7 +124,7 @@ done > "${capture}/listing"` });
   expect(existsSync(join(jobDir, "pi-agent/models.json"))).toBe(true);
   r = o("run", "--profile", "pi-llm-hub", "x");
   expect(r.rc).toBe(0);
-  expect(joined(r.all)).toMatch(/^--model hub\/llama_swap\/ornith-1\.5-35b --approve --no-session -p x --thinking off env/);
+  expect(joined(r.all)).toMatch(/^--model hub\/local\/ornith-1\.5-35b --approve --no-session -p x --thinking off env/);
 
   const hubShims = fakeBin({
     copilot: `printf '%s\\n' "$@"\nprintf 'env %s %s %s %s\\n' "$COPILOT_PROVIDER_BASE_URL" "$COPILOT_PROVIDER_TYPE" "$COPILOT_MODEL" "$COPILOT_OFFLINE"`,
@@ -133,13 +133,13 @@ done > "${capture}/listing"` });
   const oh = orch(home, { PATH: `${hubShims}:${process.env.PATH}`, LLM_HUB_URL: "http://127.0.0.1:8888", LLM_HUB_KEY: "dummy", LLM_HUB_V1_URL: undefined });
   r = oh("run", "--profile", "copilot-llm-hub", "x");
   expect(r.rc).toBe(0);
-  expect(joined(r.all)).toMatch(/^-p x --silent --model llama_swap\/qwen3\.6-35b --allow-all-tools --allow-all-paths --allow-all --yolo --no-ask-user --autopilot --no-auto-update --no-custom-instructions --disable-builtin-mcps env/);
-  expect(r.all).toMatch(/^env http:\/\/127\.0\.0\.1:8888\/v1 openai llama_swap\/qwen3\.6-35b true$/m);
+  expect(joined(r.all)).toMatch(/^-p x --silent --model local\/qwen3\.6-35b --allow-all-tools --allow-all-paths --allow-all --yolo --no-ask-user --autopilot --no-auto-update --no-custom-instructions --disable-builtin-mcps env/);
+  expect(r.all).toMatch(/^env http:\/\/127\.0\.0\.1:8888\/v1 openai local\/qwen3\.6-35b true$/m);
   r = oh("run", "--profile", "opencode-llm-hub", "x");
   expect(r.rc).toBe(0);
-  expect(joined(r.all)).toMatch(/^run x --auto --standalone -m llama_swap\/qwen3-coder-next config/);
+  expect(joined(r.all)).toMatch(/^run x --auto --standalone -m local\/qwen3-coder-next config/);
   const cfg = JSON.parse(r.out.split("\n").find((l) => l.startsWith("config "))!.slice(7));
-  expect([cfg.provider.llama_swap.options.baseURL, cfg.provider.llama_swap.options.apiKey, cfg.provider.llama_swap.models["qwen3-coder-next"].id]).toEqual(["{env:LLM_HUB_V1_URL}", "{env:LLM_HUB_KEY}", "llama_swap/qwen3-coder-next"]);
+  expect([cfg.provider.local.options.baseURL, cfg.provider.local.options.apiKey, cfg.provider.local.models["qwen3-coder-next"].id]).toEqual(["{env:LLM_HUB_V1_URL}", "{env:LLM_HUB_KEY}", "local/qwen3-coder-next"]);
   const tpl = readJson(join(import.meta.dir, "../../templates/profiles.json"));
   const disables = Object.entries<any>(tpl.profiles).filter(([k]) => k.startsWith("opencode-")).flatMap(([, v]) => Object.keys(v.env ?? {})).filter((k) => k.startsWith("OPENCODE_DISABLE"));
   expect(disables.length).toBe(0);

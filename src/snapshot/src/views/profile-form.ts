@@ -32,7 +32,7 @@ const AUTH_HINT: string = "one auth key per line";
 const TAGS_HINT: string = "one tag per line";
 const PRIORITY_MAX: string = "10";
 const ALLOWED_MODELS_HINT: string =
-  "restrict spawn models by catalog id or slug prefix (e.g. llama_swap*); empty = any model for the harness";
+  "restrict spawn models by catalog id or slug prefix (e.g. local*); empty = any model for the harness";
 
 let newName: string = "";
 
