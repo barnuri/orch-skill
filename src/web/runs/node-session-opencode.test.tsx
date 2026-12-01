@@ -133,13 +133,13 @@ describe("NodePanel session: opencode job node with a bound session", () => {
     expect(button()).toBeUndefined();
   });
 
-  test("an opencode job node with no bound session keeps the raw output and never asks for activity", async () => {
+  test("an opencode job node with no bound session builds chat from raw output and never asks for activity", async () => {
     const urls = serve();
     const view = mount(node({ owner_kind: "job", owner_id: "j1" }));
     await settle();
     expect(urls.some((u) => u.endsWith("/activity"))).toBe(false);
-    expect(view.container.querySelector("#node-chat-list")).toBeNull();
-    expect(view.container.querySelector(".job-transcript")?.textContent).toContain("raw output");
-    expect(tab(view.container, "Chat").disabled).toBe(true);
+    expect(view.container.querySelector("#node-chat-list")?.textContent).toContain("raw output");
+    expect(tab(view.container, "Chat").disabled).toBe(false);
+    expect(tab(view.container, "Chat").getAttribute("aria-pressed")).toBe("true");
   });
 });
