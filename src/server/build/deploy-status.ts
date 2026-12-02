@@ -62,6 +62,7 @@ export async function readDeployInfo(home: string, root: string): Promise<Deploy
     deployed_at: cur?.deployed_at ?? null,
     behind: cur === null ? null : await commitsBehind(root, cur.sha),
     failed,
+    missing: [],
   };
 }
 

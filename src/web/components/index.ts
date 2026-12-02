@@ -8,6 +8,8 @@ export { HarnessMark } from "./HarnessMark";
 export { IconButton } from "./IconButton";
 export { KpiTile } from "./KpiTile";
 export { PageHead } from "./PageHead";
+export { Pagination } from "./Pagination";
+export { SearchField } from "./SearchField";
 export { Panel, PanelBox } from "./Panel";
 export { RunStrip } from "./RunStrip";
 export { Segmented, Labelled } from "./Segmented";

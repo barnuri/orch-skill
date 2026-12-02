@@ -84,6 +84,25 @@ describe("GET /api/build", () => {
   });
 });
 
+describe("POST /api/build/deploy", () => {
+  test("requires an existing deploy and accepts once", async () => {
+    installFake(true);
+    srv = startTestServer();
+    const refused = await srv.api("/api/build/deploy", { method: "POST" });
+    expect(refused.status).toBe(409);
+    mkdirSync(join(srv.home.path, "deploy"), { recursive: true });
+    writeFileSync(join(srv.home.path, "deploy", "current.json"), JSON.stringify({ sha: "a".repeat(40), ref: "origin/master", deployed_at: "2026-01-01T00:00:00Z", tests: "passed" }));
+    const script = join(dir, "deploy.ts");
+    writeFileSync(script, `import { appendFileSync } from "node:fs";\nappendFileSync("${dir}/calls", "deploy\\n");\n`);
+    process.env["ORCH_DEPLOY_SCRIPT"] = script;
+    const accepted = await srv.api("/api/build/deploy", { method: "POST" });
+    expect(accepted.status).toBe(202);
+    await waitForCalls(1);
+    expect(calls()).toBe(1);
+    delete process.env["ORCH_DEPLOY_SCRIPT"];
+  });
+});
+
 describe("POST /api/build/restart", () => {
   test("not installed answers 409 with the manual command and runs nothing", async () => {
     installFake(false);

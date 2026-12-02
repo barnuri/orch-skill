@@ -27,7 +27,16 @@ export const SETTINGS_KEYS = [
   "disabled_harnesses",
   "harness_usage",
   "herdr",
+  "herdr_space",
+  "herdr_linger_sec",
+  "limits",
   "llm_hub",
+  "max_load",
+  "stall_minutes",
+  "stuck_after_result_min",
+  "reap_after_result_min",
+  "orchestrator_idle_minutes",
+  "opencode_shared_service",
   "chat_roots",
   "schedule_grace_hours",
   "monitor_allow_link_local",
@@ -121,7 +130,9 @@ export const MAX_MODEL_LEN = 128;
 export const MAX_FLAGS = 32;
 export const MAX_FLAG_LEN = 256;
 export const MAX_ENV = 32;
-export const MAX_ENV_VALUE_LEN = 64 * 1024;
+// 256 KiB: an inline OPENCODE_CONFIG_CONTENT with the llm-hub model catalog is ~76 KiB.
+// The macOS ARG_MAX (1 MiB, env + argv) still fits.
+export const MAX_ENV_VALUE_LEN = 256 * 1024;
 export const MAX_AUTH = 32;
 export const MAX_MEMORY_ENTRIES = 10000;
 export const MAX_SUGGESTIONS = 500;

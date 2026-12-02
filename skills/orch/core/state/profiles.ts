@@ -8,7 +8,7 @@ import { paths } from "./home.ts";
 import { stamp } from "./trash.ts";
 
 export const TEMPLATES_DIR = resolve(import.meta.dir, "../../templates");
-const MIGRATION_VERSION = "2";
+const MIGRATION_VERSION = "3";
 type Obj = Record<string, any>;
 
 export const overlayFile = (env: NodeJS.ProcessEnv = process.env) => env.ORCH_PROFILES_OVERLAY || join(TEMPLATES_DIR, "profiles.local.json");
@@ -140,6 +140,12 @@ function migrateMain(d: Obj, seedCopilot: boolean): void {
   });
   alt(d.settings, "max_attempts", 5);
   alt(d.settings.learning, "auto_apply_safe", true);
+  // llm-hub model slugs are the hub's own ids. Only the Smart Auto selectors carry "hub/" there.
+  for (const m of Object.values<any>(d.models)) {
+    if (typeof m?.slug === "string" && Array.isArray(m.tags) && m.tags.includes("hub") && m.slug.startsWith("hub/") && !m.slug.startsWith("hub/smart-auto")) {
+      m.slug = m.slug.slice("hub/".length);
+    }
+  }
   for (const name of Object.keys(d.profiles)) {
     const p = d.profiles[name];
     const m = p.model ?? "";

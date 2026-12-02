@@ -177,11 +177,21 @@ export class BuildService {
       return null;
     }
     let behind: number | null = null;
+    let missing: BuildCommit[] = [];
     if (cur !== null) {
-      const n = (await this.git(["rev-list", "--count", `${cur.sha}..master`], signal).catch(() => "")).trim();
-      behind = /^\d+$/.test(n) ? Number(n) : null;
+      const hasOrigin = (await this.git(["rev-parse", "--verify", "--quiet", "origin/master"], signal).catch(() => "")).trim() !== "";
+      const range = `${cur.sha}..${hasOrigin ? "origin/master" : "master"}`;
+      const [n, log] = await Promise.all([
+        this.git(["rev-list", "--count", range], signal).catch(() => ""),
+        this.git(["log", `--format=%H${FIELD}%s${FIELD}%cI`, "-n", String(MAX_COMMITS), range], signal).catch(() => ""),
+      ]);
+      behind = /^\d+$/.test(n.trim()) ? Number(n.trim()) : null;
+      missing = log.split("\n").filter((line) => line !== "").map((line) => {
+        const [s = "", subject = "", date = ""] = line.split(FIELD);
+        return { sha: s, subject, date };
+      });
     }
-    return { sha: cur?.sha ?? null, short: cur === null ? null : cur.sha.slice(0, 7), ref: cur?.ref ?? null, deployed_at: cur?.deployed_at ?? null, behind, failed };
+    return { sha: cur?.sha ?? null, short: cur === null ? null : cur.sha.slice(0, 7), ref: cur?.ref ?? null, deployed_at: cur?.deployed_at ?? null, behind, failed, missing };
   }
 
   private async compute(signal: AbortSignal): Promise<Core> {

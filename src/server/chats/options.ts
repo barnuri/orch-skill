@@ -17,9 +17,8 @@ interface ProfilesDoc {
 
 export interface ModelOption { id: string; label: string; slug: string; description: string; default: boolean }
 
-/** The name a model shows as: its slug without the "hub/" routing prefix, the name llm-hub knows it by. */
 export function modelName(slug: string): string {
-  return slug.startsWith("hub/") ? slug.slice("hub/".length) : slug;
+  return slug;
 }
 export interface ProfileOption { name: string; description: string; enabled: boolean; configured: boolean; problem: string | null; models: ModelOption[] }
 export interface HarnessOption { id: string; label: string; enabled: boolean; available: boolean; persistent: boolean; efforts: string[]; memory: "process" | "session" | "replay"; profiles: ProfileOption[] }
@@ -237,7 +236,14 @@ export function resolveLaunch(home: string, harness: string, profileName: string
     env[key] = ref === undefined ? value : (vars[ref] as string);
   }
   const behavesAs = chosen === undefined ? "" : (doc.models?.[chosen.id]?.behaves_as ?? "");
-  return { ok: true, launch: { harness, modelSlug: slug, behavesAs, flags: profile.flags ?? [], env } };
+  // The installed opencode service auto-loads llm-hub's provider and model catalog. Avoid embedding the
+  // full catalog in every profile: hub/<id> maps to the service provider llm-hub/hub/<id>. Profiles with
+  // an explicit OPENCODE_CONFIG_CONTENT keep their inline provider/model reference unchanged.
+  const modelSlug = harness === "opencode" && env.OPENCODE_CONFIG_CONTENT === undefined
+    && (slug.startsWith("hub/") || slug.startsWith("local/") || (chosen !== undefined && (doc.models?.[chosen.id]?.tags?.includes("hub") ?? false)))
+    ? `llm-hub/${slug}`
+    : slug;
+  return { ok: true, launch: { harness, modelSlug, behavesAs, flags: profile.flags ?? [], env } };
 }
 
 /**

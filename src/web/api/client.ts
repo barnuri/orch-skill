@@ -109,6 +109,10 @@ export class ApiClient {
     return this.request("POST", `${API_BASE}/build/restart`, restartSchema);
   }
 
+  requestDeploy(): Promise<ApiResult<RestartAcceptedDto>> {
+    return this.request("POST", `${API_BASE}/build/deploy`, restartSchema);
+  }
+
   getRuns(etag: string | null, bypassCache = false) {
     const suffix = bypassCache ? "?cache=skip" : "";
     return this.request("GET", `${API_BASE}/runs${suffix}`, runsSchema, { etag });

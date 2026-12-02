@@ -13,6 +13,7 @@ import type { ChatStore } from "./store";
 import { blobPath } from "./uploads";
 import { attachesNatively } from "./sessions/types";
 import { OpencodeServerPool, readServeRecord, SERVE_IDLE_MS, servePaths } from "./sessions/opencode-server";
+import { modelForAttachments } from "./sessions/opencode-session";
 
 const FAKE = resolve(import.meta.dir, "testing/fake-opencode-json.ts");
 const PROFILES = {
@@ -118,6 +119,19 @@ describe("opencode as a chat harness", () => {
     await turn(service, chat.id, "one");
     unlinkSync(`${process.env.FAKE_STATE}/${service.chat(chat.id).session_id ?? ""}`);
     expect(await turn(service, chat.id, "two")).toBe("turns=1");
+  });
+
+  test("image attachments move Smart Auto to a vision-capable service model", () => {
+    const models = [
+      { providerID: "llm-hub", id: "hub/smart-auto-balance", baseURL: "http://hub/v1", input: ["text"] },
+      { providerID: "llm-hub", id: "copilot/claude-sonnet-5-5", baseURL: "http://hub/v1", input: ["text", "image"] },
+    ];
+    expect(modelForAttachments("llm-hub/hub/smart-auto-balance", ["shot.png"], models))
+      .toBe("llm-hub/copilot/claude-sonnet-5-5");
+    expect(modelForAttachments("llm-hub/hub/smart-auto-balance", ["notes.txt"], models))
+      .toBe("llm-hub/hub/smart-auto-balance");
+    expect(modelForAttachments("llm-hub/custom", ["shot.jpg"], null))
+      .toBe("llm-hub/custom");
   });
 
   test("attachments go as -f file parts (an extensionless image gets its extension) and stay out of the prompt", async () => {

@@ -65,6 +65,9 @@ export class DeployInfoDto extends ZodDto {
 
   @ZodField(z.string().nullable(), { description: "Reason of the last deploy, when it failed." })
   failed!: string | null;
+
+  @ZodField(z.array(BuildCommitDto.schema).default([]), { description: "Newest commits on the followed ref (origin/master, else master) the deployed sha does not contain, capped at 20." })
+  missing!: BuildCommitDto[];
 }
 
 @ZodObject({ description: "Whether the running server includes the code on disk." })

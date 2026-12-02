@@ -8,14 +8,14 @@ test("embeddings, speech and video ids are not chat models", () => {
   expect(isChatModel("copilot/claude-opus-5-5[1m]")).toBe(true);
 });
 
-test("slug keeps an existing hub/ prefix and adds one otherwise", () => {
+test("slug is the exact llm-hub id", () => {
   expect(hubSlug("hub/smart-auto-balance")).toBe("hub/smart-auto-balance");
-  expect(hubSlug("copilot/claude-opus-5-5[1m]")).toBe("hub/copilot/claude-opus-5-5[1m]");
+  expect(hubSlug("copilot/claude-opus-5-5[1m]")).toBe("copilot/claude-opus-5-5[1m]");
 });
 
 test("catalog key is hub- plus the slug without its prefix, with unsafe characters replaced", () => {
   expect(hubCatalogKey("hub/smart-auto-balance")).toBe("hub-smart-auto-balance");
-  expect(hubCatalogKey("hub/copilot/claude-opus-5-5[1m]")).toBe("hub-copilot-claude-opus-5-5-1m");
+  expect(hubCatalogKey("copilot/claude-opus-5-5[1m]")).toBe("hub-copilot-claude-opus-5-5-1m");
 });
 
 test("hub provider entry keeps the real window in limit.context and caps compaction in limit.input", () => {

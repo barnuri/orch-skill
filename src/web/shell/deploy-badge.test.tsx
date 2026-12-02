@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { deployText } from "./DeployBadge";
 
-const base = { sha: "a".repeat(40), short: "aaaaaaa", ref: "master", deployed_at: "2026-11-24T10:00:00Z", behind: 0, failed: null };
+const base = { sha: "a".repeat(40), short: "aaaaaaa", ref: "master", deployed_at: "2026-11-24T10:00:00Z", behind: 0, failed: null, missing: [] };
 
 describe("deployText", () => {
   test("clean", () => expect(deployText(base)).toBe("deployed aaaaaaa"));

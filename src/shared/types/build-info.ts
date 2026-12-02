@@ -11,6 +11,7 @@ export interface DeployInfo {
   deployed_at: string | null;
   behind: number | null;
   failed: string | null;
+  missing: BuildCommit[];
 }
 
 export interface BuildInfo {

@@ -154,6 +154,25 @@ describe("resolveLaunch", () => {
     }
   });
 
+  test("opencode catalog models use the shared service without OPENCODE_CONFIG_CONTENT", () => {
+    const path = home({
+      models: {
+        hub: { slug: "hub/smart-auto-balance", harnesses: ["opencode"] },
+        local: { slug: "local/qwen3-coder-next", harnesses: ["opencode"] },
+      },
+      profiles: { oc: { harness: "opencode", model: "hub", allowed_models: ["*"], env: { OPENCODE_DISABLE_DEFAULT_PLUGINS: "1" } } },
+    });
+    const cases = [["hub", "llm-hub/hub/smart-auto-balance"], ["local", "llm-hub/local/qwen3-coder-next"]] as const;
+    for (const [id, slug] of cases) {
+      const r = resolveLaunch(path, "opencode", "oc", id);
+      expect(r.ok).toBe(true);
+      if (r.ok) {
+        expect(r.launch.modelSlug).toBe(slug);
+        expect(r.launch.env.OPENCODE_CONFIG_CONTENT).toBeUndefined();
+      }
+    }
+  });
+
   test("<home>/env names and the derived LLM_HUB_V1_URL reach the agent's env, for opencode's {env:NAME} inside OPENCODE_CONFIG_CONTENT", () => {
     const t = TempHome.create();
     t.write("profiles.json", JSON.stringify({

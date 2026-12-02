@@ -9,6 +9,9 @@ import { choiceFromUsage, usageFromChoice } from "../../shared/profile-usage";
 import type { UsageChoice } from "../../shared/profile-usage";
 import { Button } from "../components/Button";
 import { Checkbox } from "../components/Checkbox";
+import { Pagination } from "../components/Pagination";
+import { SearchField } from "../components/SearchField";
+import { Segmented } from "../components/Segmented";
 import { useConfirm } from "../components/ConfirmDialog";
 import { Select } from "../components/Select";
 import type { SelectOption } from "../components/Select";
@@ -27,6 +30,7 @@ import { envLinesToObject, linesOf, objectToEnvLines } from "../lib/field-issues
 import { SanityTestButton } from "./SanityPanel";
 
 const NEW_TARGET = "new";
+const MODEL_PAGE_SIZE = 10;
 const RENAME_HINT = "to rename, add a new profile and delete this one";
 const DEFAULT_DELETE_HINT = "set a different default first";
 const DUPLICATE_NAME = "a profile with this name already exists";
@@ -100,6 +104,9 @@ export function ProfileForm({ doc, target, enums, editor }: { doc: ProfilesDocum
         : structuredClone(existing),
   );
   const [name, setName] = useState("");
+  const [tab, setTab] = useState("identity");
+  const [modelSearch, setModelSearch] = useState("");
+  const [modelPage, setModelPage] = useState(0);
   const [lines, setLines] = useState<Record<LineKey | "env", string>>(() => ({
     flags: (spec?.flags ?? []).join("\n"),
     env: objectToEnvLines(spec?.env ?? {}),
@@ -172,6 +179,13 @@ export function ProfileForm({ doc, target, enums, editor }: { doc: ProfilesDocum
   ];
   const allowed = spec.allowed_models;
   const patterns = (allowed ?? []).filter((entry) => isAllowedModelPattern(entry));
+  const filteredModelIds = modelIds.filter((id) => {
+    const slug = models[id]?.slug ?? "";
+    return `${id} ${slug} ${models[id]?.description ?? ""}`.toLocaleLowerCase().includes(modelSearch.trim().toLocaleLowerCase());
+  });
+  const modelPageCount = Math.max(1, Math.ceil(filteredModelIds.length / MODEL_PAGE_SIZE));
+  const currentModelPage = Math.min(modelPage, modelPageCount - 1);
+  const pagedModelIds = filteredModelIds.slice(currentModelPage * MODEL_PAGE_SIZE, (currentModelPage + 1) * MODEL_PAGE_SIZE);
 
   const buildDocument = (typed: string, finalSpec: ProfileSpec): ProfilesDocument => {
     const profiles: Record<string, ProfileSpec> = {};
@@ -230,6 +244,12 @@ export function ProfileForm({ doc, target, enums, editor }: { doc: ProfilesDocum
     <IssuesProvider value={matched}>
       <form className="form profile-form" onSubmit={submit}>
         <IssueList issues={matched.unmatched} />
+        <Segmented label="Profile editor section" value={tab} options={[
+          { value: "identity", label: "Identity" },
+          { value: "routing", label: "Routing" },
+          { value: "advanced", label: "Advanced" },
+        ]} onChange={setTab} />
+        <div className="profile-form-section" hidden={tab !== "identity"}>
         <FormSection title="Identity" />
         <Field label="Name" path={base} hint={isNew ? undefined : RENAME_HINT}>
           {({ id, invalid }) => (
@@ -300,6 +320,8 @@ export function ProfileForm({ doc, target, enums, editor }: { doc: ProfilesDocum
             />
           )}
         </Field>
+        </div>
+        <div className="profile-form-section" hidden={tab !== "routing"}>
         <FormSection title="Model" />
         <Field label="Default model" path={`${base}.model`}>
           {({ id, invalid }) => (
@@ -331,15 +353,16 @@ export function ProfileForm({ doc, target, enums, editor }: { doc: ProfilesDocum
             />
           </div>
           <div className="check-list" hidden={allowed === undefined}>
+            <SearchField value={modelSearch} label="Search allowed models" placeholder="Search models" onChange={(value) => { setModelSearch(value); setModelPage(0); }} />
             {patterns.map((pattern) => (
               <p key={pattern} className="hint mono">{`pattern: ${pattern}`}</p>
             ))}
-            {modelIds.map((id) => {
+            {pagedModelIds.map((id) => {
               const slug = models[id]?.slug ?? "";
               return (
                 <div key={id} className="check-row">
                   <Checkbox
-                    label={slug !== "" && slug !== id ? `${id} (${slug})` : id}
+                    label={slug !== "" && slug !== id ? `${slug} · ${id}` : slug || id}
                     checked={allowedByEntries(models, allowed ?? [], id)}
                     onChange={(checked) => {
                       update({ allowed_models: toggleAllowedModel(allowed ?? [], id, checked, modelIds, models) });
@@ -348,7 +371,8 @@ export function ProfileForm({ doc, target, enums, editor }: { doc: ProfilesDocum
                 </div>
               );
             })}
-            {modelIds.length === 0 ? <p className="hint">No models in catalog for this harness.</p> : null}
+            {filteredModelIds.length === 0 ? <p className="hint">No models match this search.</p> : null}
+            <Pagination page={currentModelPage} pageCount={modelPageCount} total={filteredModelIds.length} pageSize={MODEL_PAGE_SIZE} onChange={setModelPage} />
           </div>
           <div className="hint">{ALLOWED_MODELS_HINT}</div>
           <FieldErrors path={`${base}.allowed_models`} />
@@ -425,6 +449,8 @@ export function ProfileForm({ doc, target, enums, editor }: { doc: ProfilesDocum
           />
           <FieldErrors path={`${base}.parallel_ok`} />
         </div>
+        </div>
+        <div className="profile-form-section" hidden={tab !== "advanced"}>
         <FormSection title="Tags & hints" />
         {lineField("tags", "Tags", 2, LINE_HINTS.tags)}
         {lineField("strengths", "Strengths", 2, LINE_HINTS.tags)}
@@ -447,6 +473,7 @@ export function ProfileForm({ doc, target, enums, editor }: { doc: ProfilesDocum
           )}
         </Field>
         {lineField("auth", "Auth keys", 2, LINE_HINTS.auth)}
+        </div>
         <div className="actions">
           <Button variant="primary" type="submit" disabled={editor.saving}>
             Save

@@ -125,6 +125,10 @@ test("opencode nodes use the shared service when healthy and the same version, e
     const base = { PATH: `${sh}:${process.env.PATH}`, ORCH_OPENCODE_SERVICE_JSON: svc.file, ORCH_OPENCODE_CLI_VERSION: "2.4.1" };
     const argv = (env: Record<string, string>, ...a: string[]) => orch(home, { ...base, ...env })("run", "opencode", "x", ...a).all.replace(/\n/g, " ").trim();
     expect(argv({})).toBe("run x --auto");
+    // Catalog-backed hub models use the shared opencode service without an inline config.
+    expect(argv({}, "-m", "hub/smart-auto-balance")).toBe("run x --auto -m llm-hub/hub/smart-auto-balance");
+    expect(argv({ ORCH_NODE_TIER: "fast" }, "-m", "hub/smart-auto-balance")).toBe("run x --auto -m llm-hub/hub/smart-auto-fast");
+    expect(argv({}, "-m", "local/qwen3-coder-next")).toBe("run x --auto -m llm-hub/local/qwen3-coder-next");
     // Per-node config with no model the service serves: that node keeps a private server.
     expect(argv({ OPENCODE_CONFIG_CONTENT: "{}" })).toBe("run x --auto --standalone");
     // Hub and smart-auto nodes: the model is mapped to the service's provider, so no private server starts.
@@ -162,7 +166,7 @@ test("hub-profile nodes map to the service's hub provider even when its model li
   const { opencodeSharedModelArgs } = await import("../../core/adapters/spawn.ts");
   const cfg = JSON.stringify({ provider: { hub: { options: { baseURL: "{env:LLM_HUB_V1_URL}" }, models: { "claude-sonnet-5-5": { id: "copilot/claude-sonnet-5-5" } } } } });
   const env = { OPENCODE_CONFIG_CONTENT: cfg, LLM_HUB_V1_URL: "http://127.0.0.1:8888/v1" } as any;
-  const served = [{ providerID: "llm-hub", id: "hub/smart-auto-balance", baseURL: "http://localhost:8888/v1" }];
+  const served = [{ providerID: "llm-hub", id: "hub/smart-auto-balance", baseURL: "http://localhost:8888/v1", input: ["text"] }];
   expect(opencodeSharedModelArgs(["-m", "hub/claude-sonnet-5-5"], env, served)).toEqual(["-m", "llm-hub/copilot/claude-sonnet-5-5"]);
   // A provider on another base URL than any service provider keeps its private server.
   const other = { ...env, LLM_HUB_V1_URL: "http://127.0.0.1:9999/v1" };

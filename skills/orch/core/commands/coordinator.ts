@@ -15,7 +15,7 @@ import { nowIso } from "../state/clock.ts";
 import { opencodeDbPath } from "./owners.ts";
 import { autocompactCheck, autocompactEnabledFrom, type AutocompactRecord } from "./coordinator-compact.ts";
 
-export const COORDINATOR_MODEL_DEFAULT = "hub/copilot/mai-code-2-flash";
+export const COORDINATOR_MODEL_DEFAULT = "copilot/mai-code-2-flash";
 export const COORDINATOR_ROTATE_TOKENS_DEFAULT = 100000;
 // A rotation gets this long to start the fresh orchestrator before the check may rotate again.
 export const ROTATE_COOLDOWN_MS = 15 * 60_000;
@@ -81,6 +81,13 @@ export function coordinatorArgv(model: string, prompt: string): string[] {
   return ["opencode", "run", "--model", model, prompt];
 }
 
+/** Without an inline provider, the shared opencode service serves llm-hub ids as llm-hub/<id>. */
+export function coordinatorServiceModel(model: string): string {
+  if (model.startsWith("llm-hub/")) return model;
+  const id = model.startsWith("hub/") && !model.startsWith("hub/smart-auto") ? model.slice("hub/".length) : model;
+  return `llm-hub/${id}`;
+}
+
 function flag(args: string[], name: string): string | null {
   const i = args.indexOf(name);
   return i >= 0 && i + 1 < args.length ? args[i + 1]! : null;
@@ -90,7 +97,10 @@ const out = (s: string): number => (process.stdout.write(s), 0);
 const err = (s: string, code: number): number => (process.stderr.write(s), code);
 
 async function launch(home: string, run: string, handoff: string | null, dry: boolean): Promise<number> {
-  const { model, allow1m } = coordinatorSettingsFrom(await loadProfilesDoc(home));
+  const doc = await loadProfilesDoc(home);
+  const { model: configured, allow1m } = coordinatorSettingsFrom(doc);
+  const cfg = (doc as any)?.profiles?.["opencode-chip-exec"]?.env?.OPENCODE_CONFIG_CONTENT;
+  const model = typeof cfg === "string" ? configured : coordinatorServiceModel(configured);
   if (is1mModel(model) && !allow1m) {
     return err(`orchestrator: model ${model} is a [1m] model; set settings.coordinator_allow_1m to true to run an orchestrator on it, or set settings.coordinator_model to a non-[1m] model\n`, 2);
   }
@@ -103,7 +113,6 @@ async function launch(home: string, run: string, handoff: string | null, dry: bo
   process.env.ORCH_COORDINATOR_JOB = jobDir;
   // The coordinator needs the provider definition that the chip profile carries, or its model is unknown.
   // The job's launcher exports whatever env.json holds, so the config reaches opencode.
-  const cfg = ((await loadProfilesDoc(home)) as any)?.profiles?.["opencode-chip-exec"]?.env?.OPENCODE_CONFIG_CONTENT;
   if (typeof cfg === "string") {
     // The provider config reads {env:LLM_HUB_V1_URL} and {env:LLM_HUB_KEY}: give the job both, as node jobs get them.
     const base = (process.env.LLM_HUB_URL || "http://127.0.0.1:8888").replace(/\/+$/, "").replace(/\/v1$/, "");

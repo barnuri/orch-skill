@@ -112,6 +112,10 @@ export async function loadProfile(home: string, name: string, e: Env): Promise<P
   const refusal = e.ORCH_USE === "any" ? null : usageRefusal(cat, name, e.ORCH_USE === "chat" ? "chat" : "runs");
   if (refusal) return fail(2, `${refusal}\n`);
   const flags = (Array.isArray(prof.flags) ? prof.flags : []).filter((f: unknown) => f !== null && f !== false).map(String);
+  const selectedModel = cat.models?.[modelId];
+  if (selectedModel && Array.isArray(selectedModel.tags) && selectedModel.tags.includes("hub")) {
+    e.PROFILE_MODEL_HUB = "1";
+  }
   for (const [key, raw] of Object.entries(prof.env ?? {})) {
     if (!IDENT.test(key)) return fail(2, `profile ${name}: env key "${key}" is not a valid variable name\n`);
     let value = String(raw);
@@ -133,7 +137,7 @@ export async function loadProfile(home: string, name: string, e: Env): Promise<P
 
 // hub_tier_model: a Smart Auto selector moved to <tier>; any other model comes back unchanged.
 export function hubTierModel(model: string, tier: string): string {
-  if (tier === "" || !(model === "hub/smart-auto" || model.startsWith("hub/smart-auto-"))) return model;
+  if (tier === "" || !/(^|\/)hub\/smart-auto(?:-|$)/.test(model)) return model;
   const base = model.replace(new RegExp(`-(${SMART_AUTO_TIERS.join("|")})$`), "");
   return `${base}-${tier}`;
 }
@@ -291,6 +295,21 @@ async function adapterOpencode(prompt: string, args: string[], e: Env): Promise<
   const bin = await resolveBin("adapter_opencode", "opencode", e);
   if (!bin) return 127;
   opencodeSmartAutoConfig(e);
+  // The opencode service auto-loads llm-hub models. Catalog-backed hub/model refs therefore do not
+  // need a duplicated OPENCODE_CONFIG_CONTENT. Keep custom inline providers on their existing path.
+  const serviceModel = (value: string): string =>
+    e.OPENCODE_CONFIG_CONTENT === undefined
+      && (e.PROFILE_MODEL_HUB === "1" || value.startsWith("hub/") || value.startsWith("local/"))
+      ? value.startsWith("llm-hub/") ? value : `llm-hub/${hubTierModel(value, e.ORCH_NODE_TIER ?? "")}`
+      : value;
+  for (let i = 0; i < args.length; i += 1) {
+    if (e.OPENCODE_CONFIG_CONTENT === undefined && (args[i] === "-m" || args[i] === "--model")) {
+      if (args[i + 1] !== undefined) args[i + 1] = serviceModel(args[i + 1]!);
+    } else if (e.OPENCODE_CONFIG_CONTENT === undefined && (args[i]?.startsWith("-m=") || args[i]?.startsWith("--model="))) {
+      const value = args[i]!.slice(args[i]!.indexOf("=") + 1);
+      args[i] = `${args[i]!.slice(0, args[i]!.indexOf("=") + 1)}${serviceModel(value)}`;
+    }
+  }
   let session: string[] = [];
   if ((e.ORCH_RESUME_SESSION ?? "").startsWith("ses")) session = ["--session", e.ORCH_RESUME_SESSION!];
   if (e.ORCH_SESSION_TITLE && session.length === 0) session = ["--title", e.ORCH_SESSION_TITLE];

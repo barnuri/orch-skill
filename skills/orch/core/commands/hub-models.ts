@@ -63,7 +63,7 @@ export function refreshHubModels(models: Record<string, any>, hub: Map<string, H
   }
   if (!addMissing) return n;
   for (const [id, m] of hub) {
-    const modelKey = hubSlug(id).slice("hub/".length);
+    const modelKey = id.replace(/^hub\//, "");
     if (models[modelKey] === undefined) {
       models[modelKey] = hubProviderEntry(m);
       n++;
@@ -76,12 +76,10 @@ export function isChatModel(id: string): boolean {
   return !NON_CHAT.test(id);
 }
 
-// The hub's own name for a model: opencode's `-m hub/<rest>` sends <rest> to the hub.
 export function hubSlug(id: string): string {
-  return id.startsWith("hub/") ? id : `hub/${id}`;
+  return id;
 }
 
-// The catalog key for a hub model: "hub-" plus the slug, with characters outside [A-Za-z0-9._-] turned to "-".
 export function hubCatalogKey(slug: string): string {
   return `hub-${slug.replace(/^hub\//, "").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "")}`;
 }
@@ -144,8 +142,8 @@ export async function modelSyncHub(args: string[]): Promise<number> {
   const served = new Set(ids.map(hubSlug));
   let unserved = 0;
   for (const spec of Object.values<any>(doc.models)) {
-    if (typeof spec?.slug !== "string" || !spec.slug.startsWith("hub/") || !(spec.harnesses ?? []).includes("opencode")) continue;
-    const tags: string[] = Array.isArray(spec.tags) ? spec.tags : [];
+    if (typeof spec?.slug !== "string" || !Array.isArray(spec.tags) || !spec.tags.includes("hub") || !(spec.harnesses ?? []).includes("opencode")) continue;
+    const tags: string[] = spec.tags;
     const missing = !served.has(spec.slug);
     if (missing && !tags.includes(UNSERVED_TAG)) {
       spec.tags = [...tags, UNSERVED_TAG];

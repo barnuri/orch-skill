@@ -3,6 +3,7 @@ import { Controller, Get, Post, Response as ResponseSchema } from "@barnuri/hono
 import { BuildInfoDto, RestartAcceptedDto, RestartRefusedDto } from "../../../shared/dto/build";
 import type { BuildInfo } from "../../../shared/types/build-info";
 import { BuildService } from "../../build/build-service";
+import { Deployer } from "../../build/deployer";
 import { MANUAL_COMMAND, REPO_ROOT, RESTART_DELAY_MS, Restarter, SERVICE_COMMAND } from "../../build/restart";
 import { chatServiceFor } from "../../chats/service";
 import { jsonResponse } from "../../http/responses";
@@ -15,12 +16,14 @@ const BUSY_TTL_MS = 3000;
 export class BuildController {
   private readonly build: BuildService;
   private readonly restarter: Restarter;
+  private readonly deployer: Deployer;
   private busyCache: { at: number; value: BuildInfo["busy"] } | null = null;
 
   constructor(private readonly ctx: ServerContext) {
     this.build = new BuildService({ root: REPO_ROOT, home: ctx.paths.home });
     this.build.start();
     this.restarter = new Restarter(ctx.paths.home);
+    this.deployer = new Deployer(ctx.paths.home);
   }
 
   private busy(): BuildInfo["busy"] {
@@ -50,6 +53,23 @@ export class BuildController {
   @ResponseSchema(BuildInfoDto.schema, { description: "The build state." })
   async getBuild(): Promise<Response> {
     return jsonResponse(200, { ...this.build.current(), busy: this.busy() });
+  }
+
+  @Post("/build/deploy", {
+    summary: "Deploy the latest eligible origin/master commit",
+    description: "Starts scripts/deploy.ts detached. It fetches origin, waits for GitHub checks by returning before any pending deploy, and preserves the current deploy on failure.",
+  })
+  @ResponseSchema(RestartAcceptedDto.schema, { status: 202, description: "The deploy started." })
+  @ResponseSchema(RestartRefusedDto.schema, { status: 409, description: "No existing deploy, or a deploy is already running." })
+  async deploy(): Promise<Response> {
+    const outcome = this.deployer.request();
+    if (outcome.kind === "accepted") {
+      return jsonResponse(202, { ok: true, restart_in_ms: 0 });
+    }
+    if (outcome.kind === "already") {
+      return jsonResponse(409, { error: "deploy already requested", command: "bun scripts/deploy.ts" });
+    }
+    return jsonResponse(409, { error: "no current deploy", command: "bun scripts/deploy.ts" });
   }
 
   @Post("/build/restart", {

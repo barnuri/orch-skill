@@ -696,15 +696,19 @@ function profilesMapIssues(
  * with dotted paths (e.g. `profiles.claude-hub.env.KEY`) instead of stopping
  * at the first one, so the dashboard can attach each issue to its field.
  */
-// defaults: the profile defaults block. max_parallel is an integer 1..32, parallel_ok a boolean.
+// defaults: the profile defaults block. max_parallel is -1 (unlimited) or an integer 1..32, as
+// `settings set defaults.max_parallel` accepts. parallel_ok is a boolean.
 // Other keys are checked for name only here; profile-level validation covers their shapes.
 function defaultsIssues(defaults: unknown): Issue[] {
   if (!isPlainObject(defaults)) {
     return [{ path: "defaults", reason: MUST_BE_OBJECT }];
   }
   const issues = unknownKeyIssues(defaults, DEFAULTS_KEYS, "defaults");
-  if ("max_parallel" in defaults && !isIntegerInRange(defaults["max_parallel"], 1, 32)) {
-    issues.push({ path: "defaults.max_parallel", reason: "must be an integer 1-32" });
+  if (
+    "max_parallel" in defaults
+    && !(defaults["max_parallel"] === -1 || isIntegerInRange(defaults["max_parallel"], 1, 32))
+  ) {
+    issues.push({ path: "defaults.max_parallel", reason: "must be -1 or an integer 1-32" });
   }
   if ("usage" in defaults) {
     issues.push(...usageIssues("defaults.usage", defaults["usage"]));

@@ -3,6 +3,8 @@ import type { ProfileSpec } from "../../shared/types/profile-spec";
 import type { ProfilesDocument } from "../../shared/types/profiles-document";
 import "./pages.css";
 import { Button } from "../components/Button";
+import { Pagination } from "../components/Pagination";
+import { SearchField } from "../components/SearchField";
 import { Chip } from "../components/Chip";
 import { HarnessMark } from "../components/HarnessMark";
 import { PageHead } from "../components/PageHead";
@@ -31,6 +33,7 @@ import { SettingsForm } from "./SettingsForm";
 import { NotificationsSection } from "../pwa/NotificationsSection";
 
 const DESC_MAX = 48;
+const PROFILE_PAGE_SIZE = 12;
 const CORRUPT_HINT = "profiles.json could not be parsed — fix it in an editor and this page picks it up.";
 
 function Counts({ spec }: { spec: ProfileSpec }) {
@@ -201,6 +204,8 @@ export function ProfilesPage() {
   useEscapeToClose(editor);
   const [hideDisabled, setHideDisabled] = useState(loadHideDisabled);
   const [useFilter, setUseFilter] = useState<UsageFilter>("all");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
   const base = editor.base;
   const doc = base === null ? null : asProfilesDocument(base.document);
   const off = doc === null ? new Set<string>() : disabledHarnessSet(doc);
@@ -240,7 +245,13 @@ export function ProfilesPage() {
       </>
     );
   }
-  const entries = visibleProfiles(doc.profiles, hideDisabled, off).filter(([name]) => useFilter === "all" || profileUseState(doc, name, useFilter).on);
+  const entries = visibleProfiles(doc.profiles, hideDisabled, off)
+    .filter(([name, spec]) => (useFilter === "all" || profileUseState(doc, name, useFilter).on)
+      && `${name} ${spec.description ?? ""} ${spec.model ?? ""} ${spec.harness}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
+    .sort(([a], [b]) => Number(doc.settings.default_profile === b) - Number(doc.settings.default_profile === a) || a.localeCompare(b));
+  const pageCount = Math.max(1, Math.ceil(entries.length / PROFILE_PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount - 1);
+  const pagedEntries = entries.slice(currentPage * PROFILE_PAGE_SIZE, (currentPage + 1) * PROFILE_PAGE_SIZE);
   const target = editor.target;
   const editingProfile = typeof target === "string" && target !== "";
   return (
@@ -248,15 +259,22 @@ export function ProfilesPage() {
       <PageHead title="Profiles" subtitle={sub} toolbar={toolbar} />
       <DocNotices kind="profiles" editor={editor} />
       <div className="layout profile-layout">
-        {entries.length === 0 ? (
-          <EmptyState title={count === 0 ? "No profiles yet" : "No usable profiles"}>{count === 0 ? "Add one from the panel on the right." : "Every profile is disabled. Show disabled to see them all."}</EmptyState>
-        ) : (
-          <div className="runs">
-            {entries.map(([name, spec]) => (
-              <ProfileRow key={name} name={name} spec={spec} doc={doc} editor={editor} />
-            ))}
+        <section className="profile-catalog" aria-label="Profile catalog">
+          <div className="profile-catalog-tools">
+            <SearchField value={search} label="Search profiles" placeholder="Search profiles, models, or harnesses" onChange={(value) => { setSearch(value); setPage(0); }} />
+            <span className="profile-result-count">{`${entries.length} shown · ${count} total`}</span>
           </div>
-        )}
+          {entries.length === 0 ? (
+            <EmptyState title={count === 0 ? "No profiles yet" : "No matching profiles"}>{count === 0 ? "Add one from the panel on the right." : "Change the search or filters to see more profiles."}</EmptyState>
+          ) : (
+            <div className="runs profile-list">
+              {pagedEntries.map(([name, spec]) => (
+                <ProfileRow key={name} name={name} spec={spec} doc={doc} editor={editor} />
+              ))}
+            </div>
+          )}
+          <Pagination page={currentPage} pageCount={pageCount} total={entries.length} pageSize={PROFILE_PAGE_SIZE} onChange={setPage} />
+        </section>
         {editingProfile ? (
           <Panel profile title={target === "new" ? "New profile" : target} onClose={editor.cancel}>
             <ProfileForm key={editor.session} doc={doc} target={target} enums={base.enums} editor={editor} />

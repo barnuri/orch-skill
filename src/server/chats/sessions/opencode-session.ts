@@ -1,3 +1,6 @@
+import { extname } from "node:path";
+
+import { serviceModels, type ServiceModel } from "../../../../skills/orch/core/adapters/opencode-service";
 import { withLanguageHint } from "../language";
 import type { Launch } from "../options";
 import { buildReplayPrompt } from "./history-replay";
@@ -130,6 +133,24 @@ export class OpencodeParser implements TurnParser {
 
 const NO_SESSION_ID = "opencode did not report its session id; later messages replay the conversation in the prompt.";
 const FILES_ONLY_PROMPT = "See the attached files.";
+const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
+
+/** Smart Auto advertises text-only, but llm-hub exposes concrete vision models through the same service. */
+export function modelForAttachments(requested: string, attachments: readonly string[], models: ServiceModel[] | null): string {
+  if (!attachments.some((path) => IMAGE_EXTENSIONS.has(extname(path).toLowerCase())) || requested === "" || models === null) {
+    return requested;
+  }
+  const slash = requested.indexOf("/");
+  const providerID = slash > 0 ? requested.slice(0, slash) : "";
+  const modelID = slash > 0 ? requested.slice(slash + 1) : requested;
+  const current = models.find((m) => m.providerID === providerID && m.id === modelID);
+  if (current?.input.includes("image") === true) return requested;
+  const candidates = models.filter((m) => m.providerID === providerID && m.input.includes("image"));
+  const preferred = candidates.find((m) => m.id.includes("claude-sonnet"))
+    ?? candidates.find((m) => m.id.includes("claude-opus"))
+    ?? candidates[0];
+  return preferred === undefined ? requested : `${preferred.providerID}/${preferred.id}`;
+}
 
 /**
  * opencode as a chat harness (event shape verified against opencode 2.3.0 run output: `{type,timestamp,sessionID,part|error}`): each turn runs `opencode run --format json --auto [--session <id>] -m <model> [-f <file>]... <prompt>`
@@ -171,7 +192,9 @@ export class OpencodeSession implements AgentSession {
       const parts = attachments.filter(attachesNatively);
       const body = withAttachments(prompt.trim() === "" && parts.length > 0 ? FILES_ONLY_PROMPT : prompt, attachments.filter((p) => !attachesNatively(p)));
       const text = replay ? buildReplayPrompt(history, body, this.params.replayBudget).prompt : body;
-      const out = yield* this.once(session, text, parts, this.attempt++ === 0 ? turnId : `${turnId}.r${this.attempt - 1}`, turnId, standalone);
+      const requestedModel = this.launch.modelSlug;
+      const effectiveModel = modelForAttachments(requestedModel, parts, requestedModel.startsWith("llm-hub/") ? await serviceModels() : null);
+      const out = yield* this.once(session, text, parts, this.attempt++ === 0 ? turnId : `${turnId}.r${this.attempt - 1}`, turnId, standalone, effectiveModel);
       if (out === null) {
         return;
       }
@@ -205,7 +228,7 @@ export class OpencodeSession implements AgentSession {
     }
   }
 
-  private async *once(session: string | null, text: string, attachments: readonly string[], id: string, messageId: string, forceStandalone: boolean): AsyncGenerator<AgentEvent, Outcome | null> {
+  private async *once(session: string | null, text: string, attachments: readonly string[], id: string, messageId: string, forceStandalone: boolean, modelSlug: string = this.launch.modelSlug): AsyncGenerator<AgentEvent, Outcome | null> {
     const { launch } = this;
     const env: Record<string, string | undefined> = { ...process.env, ...launch.env, HARNESS_ORCH_HOME: this.params.home };
     // opencode 2.x rejects --pure. The turn attaches to this profile's long-lived `opencode serve` (started with the
@@ -223,8 +246,8 @@ export class OpencodeSession implements AgentSession {
     if (session !== null) {
       args.push("--session", session);
     }
-    if (launch.modelSlug !== "") {
-      args.push("-m", this.params.effort == null ? launch.modelSlug : `${launch.modelSlug}#${this.params.effort}`);
+    if (modelSlug !== "") {
+      args.push("-m", this.params.effort == null ? modelSlug : `${modelSlug}#${this.params.effort}`);
     }
     // `opencode run` has no --dir flag: the directory is the cwd of the spawned process (startTurn gets cwd below).
     args.push(...launch.flags.filter((flag) => flag !== "--pure" && flag !== "--standalone"));
@@ -249,7 +272,7 @@ export class OpencodeSession implements AgentSession {
     if (server !== null) {
       this.servers?.lease(target, started.meta.pid);
     }
-    const parser = new OpencodeParser(session, launch.modelSlug === "" ? null : launch.modelSlug);
+    const parser = new OpencodeParser(session, modelSlug === "" ? null : modelSlug);
     try {
       const end = yield* tailTurn(started.paths, started.meta, parser, { signal });
       if (end.kind === "aborted") {

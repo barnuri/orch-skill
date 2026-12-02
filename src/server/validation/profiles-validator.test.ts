@@ -61,13 +61,30 @@ describe("profilesIssues", () => {
     expect(issuesFor(document)).toEqual([{ path: "settings.theme", reason: "unknown key" }]);
   });
 
-  test("settings.llm_hub written by `hub setup` is accepted", () => {
+  test("settings written by orch commands and the Herdr adapter are accepted", () => {
     const document = loadTemplate();
-    (document["settings"] as Mutable)["llm_hub"] = {
-      mode: "smart-auto",
-      harness: "opencode",
-      role_tiers: { planning: "intelligence" },
-    };
+    Object.assign(document["settings"] as Mutable, {
+      llm_hub: {
+        mode: "smart-auto",
+        harness: "opencode",
+        role_tiers: { planning: "intelligence" },
+      },
+      limits: { run_usd: 10, profile_pct: { opencode: 25 } },
+      herdr_space: "off",
+      herdr_linger_sec: 30,
+      max_load: 8,
+      stall_minutes: 15,
+      stuck_after_result_min: 5,
+      reap_after_result_min: 0,
+      orchestrator_idle_minutes: 30,
+      opencode_shared_service: true,
+    });
+    expect(issuesFor(document)).toEqual([]);
+  });
+
+  test("defaults.max_parallel accepts -1 for unlimited", () => {
+    const document = loadTemplate();
+    document["defaults"] = { max_parallel: -1, parallel_ok: true };
     expect(issuesFor(document)).toEqual([]);
   });
 
@@ -259,9 +276,13 @@ describe("profilesIssues", () => {
     expect(issuesFor(documentWithProfile({ env: { A: 1 } }))).toEqual([
       { path: "profiles.x.env.A", reason: "must be a string" },
     ]);
-    expect(issuesFor(documentWithProfile({ env: { A: "v".repeat(64 * 1024 + 1) } }))).toEqual([
-      { path: "profiles.x.env.A", reason: "at most 65536 characters" },
+    expect(issuesFor(documentWithProfile({ env: { A: "v".repeat(256 * 1024 + 1) } }))).toEqual([
+      { path: "profiles.x.env.A", reason: "at most 262144 characters" },
     ]);
+    const catalog = JSON.stringify({ provider: { hub: {
+      models: Object.fromEntries(Array.from({ length: 418 }, (_, i) => [`m${i}`, { id: `hub/m${i}` }])),
+    } } });
+    expect(issuesFor(documentWithProfile({ env: { OPENCODE_CONFIG_CONTENT: catalog } }))).toEqual([]);
     expect(issuesFor(documentWithProfile({ env: { A: "a\nb" } }))).toEqual([
       { path: "profiles.x.env.A", reason: "must not contain control characters" },
     ]);
