@@ -100,7 +100,7 @@ export function serviceProblem(): string | null {
   return null;
 }
 
-export interface ServiceModel { providerID: string; id: string; baseURL: string }
+export interface ServiceModel { providerID: string; id: string; baseURL: string; input: readonly string[] }
 
 /** The models the service serves (GET /api/model), or null when it does not answer. */
 export async function serviceModels(ms = 3000): Promise<ServiceModel[] | null> {
@@ -113,7 +113,12 @@ export async function serviceModels(ms = 3000): Promise<ServiceModel[] | null> {
     const list: any[] = Array.isArray(j?.data) ? j.data : [];
     return list
       .filter((m) => typeof m?.id === "string" && typeof m?.providerID === "string" && m.enabled !== false)
-      .map((m) => ({ providerID: m.providerID, id: m.id, baseURL: String(m.settings?.baseURL ?? "") }));
+      .map((m) => ({
+        providerID: m.providerID,
+        id: m.id,
+        baseURL: String(m.settings?.baseURL ?? ""),
+        input: Array.isArray(m.capabilities?.input) ? m.capabilities.input.filter((v: unknown) => typeof v === "string") : [],
+      }));
   } catch { return null; }
 }
 
