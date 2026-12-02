@@ -121,7 +121,7 @@ export class BuildService {
 
   private empty(error: string | null, head: string | null = null): Core {
     return {
-      deploy: null,
+      deploy: this.bootDeploy(),
       boot_at: this.bootAt,
       boot_head: this.bootHead,
       head,
@@ -165,6 +165,18 @@ export class BuildService {
     }
     changed.sort((a, b) => b.ms - a.ms);
     return { count: changed.length, newest: changed.slice(0, MAX_FILES).map((f) => ({ path: f.path, mtime: new Date(f.ms).toISOString() })) };
+  }
+
+  private bootDeployCache: DeployInfo | null | undefined;
+
+  /** Deploy state from current.json alone (no git), read once, so the header shows the version before the first check. */
+  private bootDeploy(): DeployInfo | null {
+    if (this.bootDeployCache !== undefined) return this.bootDeployCache;
+    if (this.home === null) return (this.bootDeployCache = null);
+    const cur = readCurrent(this.home);
+    const failed = lastFailure(this.home);
+    if (cur === null && failed === null) return (this.bootDeployCache = null);
+    return (this.bootDeployCache = { sha: cur?.sha ?? null, short: cur === null ? null : cur.sha.slice(0, 7), ref: cur?.ref ?? null, deployed_at: cur?.deployed_at ?? null, behind: null, failed, missing: [] });
   }
 
   private async deployInfo(signal: AbortSignal): Promise<DeployInfo | null> {

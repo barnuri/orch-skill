@@ -206,7 +206,7 @@ describe("BuildService", () => {
     expect(readFileSync(out, "utf8").trim().split(/\s+/)[0]).toBe("19");
   });
 
-  test("deploy info comes from the refresh, not the request", async () => {
+  test("before the first refresh the deploy comes from current.json; the refresh adds the git detail", async () => {
     const dir = repo();
     const home = mkdtempSync(join(tmpdir(), "orch-build-home-"));
     dirs.push(home);
@@ -214,9 +214,16 @@ describe("BuildService", () => {
     const head = git(dir, "rev-parse", "HEAD");
     writeFileSync(join(home, "deploy/current.json"), JSON.stringify({ sha: head, ref: "master", deployed_at: "2026-01-01T00:00:00Z", tests: "ok" }));
     const svc = new BuildService({ root: dir, home });
-    expect(svc.current().deploy).toBeNull();
+    expect(svc.current().deploy).toMatchObject({ short: head.slice(0, 7), behind: null, missing: [] });
     const r = await svc.refresh();
     expect(r.deploy?.short).toBe(head.slice(0, 7));
+    expect(r.deploy?.behind).toBe(0);
+    writeFileSync(join(dir, "later.txt"), "x");
+    git(dir, "add", "later.txt");
+    git(dir, "commit", "-q", "-m", "later work");
+    const after = await svc.refresh();
+    expect(after.deploy?.behind).toBe(1);
+    expect(after.deploy?.missing.map((c) => c.subject)).toEqual(["later work"]);
   });
 
   test("isTracked", () => {
