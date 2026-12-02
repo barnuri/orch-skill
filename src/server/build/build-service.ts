@@ -108,7 +108,7 @@ export class BuildService {
     this.periodic.stop();
   }
 
-  /** The last refresh result; before the first one ends, the boot HEAD with no other detail. Never runs git or reads a file. */
+  /** The last refresh result; before the first one ends, the boot HEAD and current.json with no other detail. Never runs git. */
   current(): Core {
     return this.periodic.get() ?? this.empty(null, this.bootHead);
   }
@@ -167,16 +167,13 @@ export class BuildService {
     return { count: changed.length, newest: changed.slice(0, MAX_FILES).map((f) => ({ path: f.path, mtime: new Date(f.ms).toISOString() })) };
   }
 
-  private bootDeployCache: DeployInfo | null | undefined;
-
-  /** Deploy state from current.json alone (no git), read once, so the header shows the version before the first check. */
+  /** Deploy state from current.json alone (no git), so the header shows the version before the first check. */
   private bootDeploy(): DeployInfo | null {
-    if (this.bootDeployCache !== undefined) return this.bootDeployCache;
-    if (this.home === null) return (this.bootDeployCache = null);
+    if (this.home === null) return null;
     const cur = readCurrent(this.home);
     const failed = lastFailure(this.home);
-    if (cur === null && failed === null) return (this.bootDeployCache = null);
-    return (this.bootDeployCache = { sha: cur?.sha ?? null, short: cur === null ? null : cur.sha.slice(0, 7), ref: cur?.ref ?? null, deployed_at: cur?.deployed_at ?? null, behind: null, failed, missing: [] });
+    if (cur === null && failed === null) return null;
+    return { sha: cur?.sha ?? null, short: cur === null ? null : cur.sha.slice(0, 7), ref: cur?.ref ?? null, deployed_at: cur?.deployed_at ?? null, behind: null, failed, missing: [] };
   }
 
   private async deployInfo(signal: AbortSignal): Promise<DeployInfo | null> {

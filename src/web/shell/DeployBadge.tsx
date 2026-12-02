@@ -23,10 +23,10 @@ export function deployText(d: DeployInfo | null | undefined): string {
 export function DeployBadge() {
   const build = useBuild();
   const toast = useToast();
-  // The deployed sha when the user pressed Update now; the page reloads once the server reports another one.
+  // The server head when the user pressed Update now; the page reloads once the server reports another one.
   const [pendingFrom, setPendingFrom] = useState<string | null>(null);
   const d = build.data?.deploy ?? null;
-  const sha = d?.sha ?? null;
+  const sha = build.data?.head ?? null;
 
   useEffect(() => {
     if (pendingFrom === null) return undefined;
