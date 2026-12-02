@@ -1,4 +1,6 @@
-import { extname } from "node:path";
+import { extname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 
 import { serviceModels, type ServiceModel } from "../../../../skills/orch/core/adapters/opencode-service";
 import { withLanguageHint } from "../language";
@@ -135,6 +137,22 @@ const NO_SESSION_ID = "opencode did not report its session id; later messages re
 const FILES_ONLY_PROMPT = "See the attached files.";
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
 
+/**
+ * The hub catalog env (OPENCODE_MODELS_URL, LLM_HUB_API_KEY) from ~/.config/opencode/service.json. The dashboard
+ * process does not have it, so a turn server or standalone run without it loads no llm-hub models ("Model
+ * unavailable"). Only keys the process env lacks are filled in.
+ */
+export function hubCatalogEnv(file: string = join(homedir(), ".config", "opencode", "service.json")): Record<string, string> {
+  try {
+    const env = JSON.parse(readFileSync(file, "utf8"))?.env;
+    if (env === null || typeof env !== "object") return {};
+    const keep = ["OPENCODE_MODELS_URL", "LLM_HUB_API_KEY"];
+    return Object.fromEntries(keep.flatMap((k) => (typeof env[k] === "string" && process.env[k] === undefined ? [[k, env[k]]] : [])));
+  } catch {
+    return {};
+  }
+}
+
 /** Smart Auto advertises text-only, but llm-hub exposes concrete vision models through the same service. */
 export function modelForAttachments(requested: string, attachments: readonly string[], models: ServiceModel[] | null): string {
   if (!attachments.some((path) => IMAGE_EXTENSIONS.has(extname(path).toLowerCase())) || requested === "" || models === null) {
@@ -230,7 +248,7 @@ export class OpencodeSession implements AgentSession {
 
   private async *once(session: string | null, text: string, attachments: readonly string[], id: string, messageId: string, forceStandalone: boolean, modelSlug: string = this.launch.modelSlug): AsyncGenerator<AgentEvent, Outcome | null> {
     const { launch } = this;
-    const env: Record<string, string | undefined> = { ...process.env, ...launch.env, HARNESS_ORCH_HOME: this.params.home };
+    const env: Record<string, string | undefined> = { ...hubCatalogEnv(), ...process.env, ...launch.env, HARNESS_ORCH_HOME: this.params.home };
     // opencode 2.x rejects --pure. The turn attaches to this profile's long-lived `opencode serve` (started with the
     // same env, so it read the profile's OPENCODE_CONFIG_CONTENT; the shared background service would not). When that
     // server is down, `--standalone` starts a private one for this turn, as the dispatch.ts opencode adapter does.
