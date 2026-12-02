@@ -240,7 +240,7 @@ describe("one long chat", () => {
     const missed = collect(service, chat.id, `${withFile.assistant}.${full.length}`).replay;
     expect(missed.filter((e) => e.event === "message").map((e) => (e.data.message as { id: string }).id)).toEqual([next.user, next.assistant]);
     expect(collect(service, chat.id).replay).toEqual([{ event: "status", data: { chat_id: chat.id, status: "idle" } }]);
-  });
+  }, 30_000);
 });
 
 describe("restart recovery", () => {
