@@ -18,6 +18,7 @@ import { useArtifacts } from "./artifacts/use-artifacts";
 import { Composer } from "./Composer";
 import { ConversationView } from "./ConversationView";
 import { QueueBubbles, QueueCounter, QueueTray } from "./MessageQueue";
+import { queueApi } from "./queue-api";
 import { EMPTY_QUEUE, waiting } from "./queue-logic";
 import { WaitingIndicator } from "./WorkingIndicator";
 import type { QueueSnapshot } from "./queue-logic";
@@ -301,7 +302,8 @@ function ChatViewBody({ chatId, onOpenDrawer }: { chatId: string; onOpenDrawer: 
           tail={<>{awaitingAnswer ? <WaitingIndicator /> : null}<QueueBubbles items={thread.queue.items} /></>}
           tailKey={waiting(thread.queue).length + (awaitingAnswer ? 100 : 0)}
           onRetry={(text) => {
-            void send(text, []).then((failure) => {
+            // A queue paused by a dashboard restart or a failed reply would hold the retry forever: resume it first.
+            void queueApi.resume(chat.id).then(() => send(text, [])).then((failure) => {
               if (failure !== null) {
                 toast("error", failure);
               }
