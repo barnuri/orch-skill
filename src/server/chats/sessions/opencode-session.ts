@@ -143,6 +143,11 @@ export class OpencodeSession implements AgentSession {
   private readonly handle = new TurnHandle();
   private attempt = 0;
 
+  /** The running turn's pid, so the liveness check never fails a turn whose process is still alive. */
+  get processId(): number | null {
+    return this.handle.processId;
+  }
+
   constructor(private readonly params: SessionParams, private readonly bin: string, private readonly launch: Launch, private readonly servers: OpencodeServerPool | null = null) {
     this.sessionId = params.resumeSessionId?.startsWith("ses") === true ? params.resumeSessionId : null;
   }

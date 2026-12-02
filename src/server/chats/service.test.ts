@@ -21,9 +21,10 @@ const PROFILES = {
     "m-b": { slug: "beta", harnesses: ["claude"], behaves_as: "claude-haiku-4-5" },
     "local-m": { slug: "hub/local/example", harnesses: ["claude"] },
     "swap-m": { slug: "hub/llama_swap/example", harnesses: ["claude"] },
+    "uncensored-m": { slug: "hub/local-uncensored/example", harnesses: ["claude"] },
   },
   profiles: {
-    main: { harness: "claude", model: "m-a", allowed_models: ["m-a", "m-b", "local-m", "swap-m"], usage: ["chat", "runs"], flags: ["--dangerously-skip-permissions"], env: { ANTHROPIC_MODEL: "${PROFILE_MODEL}" } },
+    main: { harness: "claude", model: "m-a", allowed_models: ["m-a", "m-b", "local-m", "swap-m", "uncensored-m"], usage: ["chat", "runs"], flags: ["--dangerously-skip-permissions"], env: { ANTHROPIC_MODEL: "${PROFILE_MODEL}" } },
     cp: { harness: "copilot", model: "m-a", usage: ["chat", "runs"] },
   },
 };
@@ -85,18 +86,18 @@ describe("detached claude turns", () => {
   test("local hub slugs use the longer dead window without changing the stall window", async () => {
     const clock = { t: 1_000_000 };
     const { service } = setup(undefined, { now: () => clock.t, tickMs: 60_000 });
-    for (const modelId of ["local-m", "swap-m"]) {
+    for (const modelId of ["local-m", "swap-m", "uncensored-m"]) {
       const chat = service.createChat({ harness: "claude", profile: "main", model_id: modelId });
       service.sendMessage(chat.id, { content: "SLOW" });
       clock.t += 6 * 60_000;
-      expect(service.liveness.verdict(chat.id, true).kind).toBe("stalled");
+      expect(service.liveness.verdict(chat.id, null).kind).toBe("stalled");
       await service.stop(chat.id);
       clock.t += 1;
     }
     const cloud = service.createChat({ harness: "claude", profile: "main", model_id: "m-a" });
     service.sendMessage(cloud.id, { content: "SLOW" });
     clock.t += 6 * 60_000;
-    expect(service.liveness.verdict(cloud.id, true).kind).toBe("dead");
+    expect(service.liveness.verdict(cloud.id, null).kind).toBe("dead");
     await service.stop(cloud.id);
   });
 

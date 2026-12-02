@@ -290,6 +290,19 @@ describe("opencode turns attach to a long-lived opencode serve", () => {
     expect(servePids()).toEqual([serve ?? -1]);
     expect(modes(log).every((x) => SERVER_MODE.test(x))).toBe(true);
   });
+
+  test("a running turn exposes its live pid, so silence alone never fails it", async () => {
+    process.env.FAKE_SLOW_SECONDS = "2";
+    const { service } = setup();
+    const chat = service.createChat({ harness: "opencode", profile: "oc" });
+    const r = service.sendMessage(chat.id, { content: "long" });
+    await until(() => storeOf(service).getMessage(r.assistant_message_id)?.content === "slow:");
+    const turns = (service as unknown as { turns: Map<string, { session: { processId?: number | null } | null }> }).turns;
+    const pid = turns.get(chat.id)?.session?.processId ?? null;
+    expect(pid).not.toBeNull();
+    expect(alive(pid ?? 0)).toBe(true);
+    await service.settled(chat.id);
+  });
 });
 
 describe("the serve record and its lifetime", () => {

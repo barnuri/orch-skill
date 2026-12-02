@@ -267,7 +267,8 @@ export class ChatService {
       return undefined;
     }
     const slug = resolved.launch.modelSlug;
-    return slug.startsWith("hub/local/") || slug.startsWith("hub/llama_swap/") ? LOCAL_DEAD_MS : undefined;
+    // Every llm-hub local group (hub/local/, hub/local-uncensored/, ...) and llama-swap serves on this machine.
+    return /^hub\/(local(-[\w-]+)?|llama_swap)\//.test(slug) ? LOCAL_DEAD_MS : undefined;
   }
 
   private parserFor(meta: TurnMeta): TurnParser {
