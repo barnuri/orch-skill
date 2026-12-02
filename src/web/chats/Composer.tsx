@@ -13,6 +13,7 @@ import { skillsApi } from "../api/skills";
 import { filterMenu, insertMenuItem, menuAction, slashContext } from "../../shared/slash-commands";
 import type { SkillSuggestion } from "../../shared/slash-commands";
 import { SlashMenu } from "./SlashMenu";
+import { OverflowMenu } from "../components/OverflowMenu";
 
 interface Pending {
   key: number;
@@ -366,11 +367,6 @@ export function Composer({ chatId, blocked, running, toolbar, onSend, onStop, on
             e.target.value = "";
           }}
         />
-        {onSchedule === undefined ? null : (
-          <button type="button" className="icon-btn composer-clock" aria-label="Schedule, loop or monitor" title="Schedule this prompt, repeat it, or watch something" disabled={blocked !== null} data-testid="composer-clock" onClick={() => { onSchedule(text.trim()); }}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
-          </button>
-        )}
         <button type="button" className="icon-btn composer-attach" aria-label="Attach files" title="Attach files" onClick={() => { fileInput.current?.click(); }}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="m21 11-9 9a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8" />
@@ -418,24 +414,34 @@ export function Composer({ chatId, blocked, running, toolbar, onSend, onStop, on
         >
           <MicIcon />
         </button>
-        {voice !== undefined ? (
-          <button
-            type="button"
-            className={`icon-btn composer-voice${talking ? " is-on" : ""}`}
-            aria-label={talking ? "Open voice conversation" : "Start voice conversation"}
-            title={talking ? "Voice conversation is open" : "Voice conversation: talk hands-free, replies are read aloud"}
-            aria-pressed={talking}
-            disabled={blocked !== null || recording}
-            onClick={() => {
-              if (!talking) {
-                dictation.clearError();
-                voice.start();
-              }
-            }}
-          >
-            <WaveIcon />
-          </button>
-        ) : null}
+        {onSchedule === undefined && voice === undefined ? null : (
+          <OverflowMenu label="More: schedule, voice conversation" className="composer-more" up active={talking}>
+            {onSchedule === undefined ? null : (
+              <button type="button" className="composer-clock" aria-label="Schedule, loop or monitor" disabled={blocked !== null} data-testid="composer-clock" onClick={() => { onSchedule(text.trim()); }}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+                Schedule, loop or monitor
+              </button>
+            )}
+            {voice === undefined ? null : (
+              <button
+                type="button"
+                className={`composer-voice${talking ? " is-on" : ""}`}
+                aria-label={talking ? "Open voice conversation" : "Start voice conversation"}
+                aria-pressed={talking}
+                disabled={blocked !== null || recording}
+                onClick={() => {
+                  if (!talking) {
+                    dictation.clearError();
+                    voice.start();
+                  }
+                }}
+              >
+                <WaveIcon />
+                {talking ? "Voice conversation is open" : "Voice conversation (hands-free)"}
+              </button>
+            )}
+          </OverflowMenu>
+        )}
         {running ? (
           <button type="button" className="btn danger composer-stop" onClick={onStop}>
             Stop

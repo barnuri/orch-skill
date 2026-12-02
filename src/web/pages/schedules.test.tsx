@@ -140,12 +140,13 @@ describe("schedule mute toggle", () => {
     });
   });
 
-  test("a muted schedule shows a slashed bell and offers Unmute", async () => {
+  test("a muted schedule shows a muted tag and offers Unmute", async () => {
     serve([schedule({ muted: true })], () => json(200, { ok: true }));
     page();
     const bell = await screen.findByRole("button", { name: "Unmute nightly pull" });
     expect(bell.getAttribute("aria-pressed")).toBe("true");
-    expect(bell.querySelectorAll("path")).toHaveLength(3);
+    expect(bell.textContent).toBe("Unmute notifications");
+    expect(screen.getByText("muted")).toBeTruthy();
   });
 });
 

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { chatsApi } from "../api/chats";
 import { describeFailure } from "../api/result";
 import { Select } from "../components/Select";
+import { OverflowMenu } from "../components/OverflowMenu";
 import { useToast } from "../components/Toast";
 import { autoLabel } from "../../shared/auto-model";
 import { isAutoChat, isLive, messageDurationMs, modelLabel, resolvePickers } from "../lib/chat-logic";
@@ -119,14 +120,13 @@ export function Header({ chat, options, modelUsed, expected = false, lastReply, 
             </>
           )}
         </div>
-        <span className="chat-summary mono" data-testid="picker-summary">
-          {pickerSummary(chat, options, modelUsed, expected)}
-        </span>
-        <span className="chat-session-note" data-testid="session-note">{sessionNote(chat, options)}</span>
-        <span className="chat-folder-row">
+        <div className="chat-meta">
+          <span className="chat-summary mono" data-testid="picker-summary">
+            {pickerSummary(chat, options, modelUsed, expected)}
+          </span>
           <FolderChip path={chat.effective_cwd} inherited={chat.cwd == null} subfolder={chat.cwd == null ? chat.subfolder : null} onClick={() => { setPickingFolder(true); }} />
-          {chat.status === "running" ? <span className="chat-session-note">A change applies from the next message.</span> : null}
-        </span>
+          <span className="chat-session-note" data-testid="session-note">{sessionNote(chat, options)}{chat.status === "running" ? " · a change applies from the next message" : ""}</span>
+        </div>
         {pickingFolder ? (
           <FolderPicker title="Folder for this chat" current={chat.cwd ?? null} onPick={pickFolder} onClose={() => { setPickingFolder(false); }} />
         ) : null}
@@ -135,17 +135,17 @@ export function Header({ chat, options, modelUsed, expected = false, lastReply, 
       <LastReplyStats reply={lastReply} />
       <QueueCounter snapshot={queue} />
       {automation === null ? null : <AutomationButton api={automation} />}
-      <button type="button" className="btn chat-head-ws" aria-haspopup="dialog" onClick={() => { setWorkspace(true); }} data-testid="workspace-btn">
-        Workspace
-      </button>
-      <div className="chat-head-actions">
-        <div className="move-select">
-          <Select aria-label="Move to project" value={chat.project_id ?? NO_PROJECT} options={projectOptions} onChange={(v) => void move(v)} />
+      <OverflowMenu label="More chat actions" className="chat-head-more">
+        <button type="button" aria-haspopup="dialog" onClick={() => { setWorkspace(true); }} data-testid="workspace-btn">Workspace</button>
+        <div className="ovm-row">
+          <span>Project</span>
+          <div className="move-select">
+            <Select aria-label="Move to project" value={chat.project_id ?? NO_PROJECT} options={projectOptions} onChange={(v) => void move(v)} />
+          </div>
         </div>
-        <button type="button" className="btn" onClick={() => void archive()}>
-          {chat.archived_at === null ? "Archive" : "Unarchive"}
-        </button>
-      </div>
+        <div className="ovm-sep" />
+        <button type="button" onClick={() => void archive()}>{chat.archived_at === null ? "Archive chat" : "Unarchive chat"}</button>
+      </OverflowMenu>
     </div>
   );
 }

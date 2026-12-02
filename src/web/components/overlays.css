@@ -12,3 +12,32 @@ dialog.confirm h2 { overflow-wrap: anywhere; }
   dialog.confirm .actions button { min-height: var(--touch-coarse); flex: 1 1 0; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+
+/* OverflowMenu: a quiet "more" button with a small panel. */
+.ovm { position: relative; display: inline-flex; flex: none; }
+.ovm-trigger { color: var(--tx2); border-color: transparent; background: transparent; }
+.ovm-trigger:hover, .ovm-trigger[aria-expanded="true"] { background: var(--hover); color: var(--tx); }
+.ovm-trigger.is-on { color: var(--acc); background: var(--accs); }
+.ovm-trigger svg { width: 18px; height: 18px; }
+.ovm-panel {
+  position: absolute; z-index: 30; top: calc(100% + 6px); min-width: 220px; display: none; flex-direction: column; gap: 2px; padding: var(--s1);
+  background: var(--panel); border: 1px solid var(--border-strong); border-radius: var(--r-lg); box-shadow: var(--shadow);
+}
+.ovm-panel[data-open] { display: flex; }
+.ovm-panel[data-align="end"] { inset-inline-end: 0; }
+.ovm-panel[data-align="start"] { inset-inline-start: 0; }
+.ovm-panel[data-up] { top: auto; bottom: calc(100% + 6px); }
+.ovm-panel > :is(button, a, .ovm-row) {
+  display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: 36px; padding: 6px var(--s3); box-sizing: border-box;
+  border: 0; border-radius: var(--r-md); background: transparent; color: var(--tx); font: inherit; text-align: start; text-decoration: none; cursor: pointer;
+}
+.ovm-panel > :is(button, a):hover:not(:disabled) { background: var(--hover); }
+.ovm-panel > button:disabled { color: var(--tx3); cursor: not-allowed; }
+.ovm-panel > button.is-danger { color: var(--wa); }
+.ovm-panel > button.is-on { color: var(--acc); }
+.ovm-panel > .ovm-row { cursor: default; flex-direction: column; align-items: stretch; gap: 4px; }
+.ovm-panel > .ovm-row > span { font-size: var(--fs-micro); color: var(--tx3); }
+.ovm-panel svg { width: 16px; height: 16px; flex: none; }
+.ovm-sep { height: 1px; margin: var(--s1) 0; background: var(--line); }
+.ovm-trigger:focus-visible, .ovm-panel :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (pointer: coarse) { .ovm-panel > :is(button, a) { min-height: var(--touch-coarse, 44px); } }

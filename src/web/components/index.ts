@@ -18,3 +18,4 @@ export { ErrorBoundary } from "./ErrorBoundary";
 export { PageLoader, Skeleton, SlowLoadNote, SLOW_LOAD_MS, useSlowLoad } from "./Skeleton";
 export { ToastProvider, useToast } from "./Toast";
 export { Toggle } from "./Toggle";
+export { OverflowMenu } from "./OverflowMenu";

@@ -12,6 +12,7 @@ import "./pages.css";
 import { PageHead } from "../components/PageHead";
 import { PanelBox } from "../components/Panel";
 import { RunStrip } from "../components/RunStrip";
+import { OverflowMenu } from "../components/OverflowMenu";
 import { Labelled, Segmented } from "../components/Segmented";
 import { Select } from "../components/Select";
 import { Skeleton } from "../components/Skeleton";
@@ -220,6 +221,7 @@ function ScheduleRow({
           <h3 className="sched-name">{schedule.name}</h3>
           <span className="sched-kind">{schedule.target === undefined ? schedule.kind : "chat"}</span>
           {health === "paused" ? <Chip status="default">paused</Chip> : <StatusChip status={schedule.last_status} />}
+          {schedule.muted === true ? <span className="sched-muted muted" title="Notifications muted">muted</span> : null}
         </div>
         <div className="sched-sub">
           <span className="mono">{schedule.cron}</span>
@@ -256,41 +258,40 @@ function ScheduleRow({
         />
         <Button
           disabled={busy}
-          aria-label={schedule.muted === true ? `Unmute ${schedule.name}` : `Mute ${schedule.name}`}
-          aria-pressed={schedule.muted === true}
-          title={schedule.muted === true ? "Muted: no notifications. Click to unmute" : "Mute notifications for this schedule"}
-          data-testid="sched-mute"
-          onClick={() => {
-            onAct(schedule.muted === true ? "unmute" : "mute");
-          }}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-            {schedule.muted === true ? <path d="M3 3l18 18" /> : null}
-          </svg>
-        </Button>
-        <Button
-          disabled={busy}
           onClick={() => {
             onAct("run");
           }}
         >
           Run now
         </Button>
-        {schedule.target === undefined ? (
-          <Button disabled={busy} aria-label={`Edit ${schedule.name}`} onClick={onEdit}>
-            Edit
-          </Button>
-        ) : (
-          <a className="btn" href={`#/chats/${encodeURIComponent(schedule.target.chat_id)}`}>Edit in chat</a>
-        )}
         <Button aria-expanded={open} onClick={onToggleOpen}>
           {open ? "Hide runs" : `Runs (${schedule.runs.length})`}
         </Button>
-        <Button variant="danger" disabled={busy} aria-label={`Delete ${schedule.name}`} onClick={onRemove}>
-          Delete
-        </Button>
+        <OverflowMenu label={`More actions for ${schedule.name}`}>
+          {schedule.target === undefined ? (
+            <button type="button" disabled={busy} aria-label={`Edit ${schedule.name}`} onClick={onEdit}>
+              Edit
+            </button>
+          ) : (
+            <a href={`#/chats/${encodeURIComponent(schedule.target.chat_id)}`}>Edit in chat</a>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            aria-label={schedule.muted === true ? `Unmute ${schedule.name}` : `Mute ${schedule.name}`}
+            aria-pressed={schedule.muted === true}
+            data-testid="sched-mute"
+            onClick={() => {
+              onAct(schedule.muted === true ? "unmute" : "mute");
+            }}
+          >
+            {schedule.muted === true ? "Unmute notifications" : "Mute notifications"}
+          </button>
+          <div className="ovm-sep" />
+          <button type="button" className="is-danger" disabled={busy} aria-label={`Delete ${schedule.name}`} onClick={onRemove}>
+            Delete
+          </button>
+        </OverflowMenu>
       </div>
       {open ? (
         <div className="sched-detail">

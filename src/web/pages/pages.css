@@ -123,3 +123,33 @@
   .profile-list { max-height: 52dvh; }
 }
 
+
+/* ---- Schedules: calmer rows, one primary action row ---- */
+.sched-row { grid-template-columns: minmax(0, 1fr) 150px 96px auto; gap: var(--s2) var(--s4); transition: background var(--t-fast); }
+.sched-row:not(.is-editing):hover { background: var(--hover); }
+.sched-head { gap: var(--s2); }
+.sched-name { font-size: var(--fs-read, 15px); }
+.sched-kind { text-transform: uppercase; letter-spacing: .06em; font-size: var(--fs-micro); }
+.sched-muted { font-size: var(--fs-micro); }
+.sched-sub { color: var(--tx2); align-items: baseline; }
+.sched-meaning { color: var(--tx2); }
+.sched-what { font-size: var(--fs-meta); color: var(--tx3); }
+.sched-desc { color: var(--tx1); -webkit-line-clamp: 1; line-clamp: 1; }
+.sched-history { align-content: center; }
+.sched-next-label { text-transform: uppercase; letter-spacing: .06em; }
+.sched-actions { justify-content: flex-end; flex-wrap: nowrap; }
+.sched-actions .ovm-trigger { min-height: 32px; min-width: 32px; }
+.sched-bulk { margin: var(--s2) 0; }
+.sched-bulk-hint { color: var(--tx3); }
+.sched-detail { background: var(--inset); border-radius: var(--r-md); border-top: 0; padding: var(--s3); margin-top: var(--s2); }
+.sched-run { padding-block: 6px; border-bottom: 1px solid var(--line); }
+.sched-run-wrap:last-child .sched-run { border-bottom: 0; }
+@media (max-width: 1100px) {
+  .sched-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .sched-history, .sched-next { grid-column: auto; }
+  .sched-actions { grid-column: 1 / -1; flex-wrap: wrap; }
+}
+@media (max-width: 600px) {
+  .sched-row { grid-template-columns: 1fr; }
+  .sched-actions { justify-content: flex-start; }
+}

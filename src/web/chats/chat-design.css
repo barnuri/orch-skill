@@ -169,3 +169,20 @@
 @media (prefers-reduced-motion: reduce) {
   .thread, .composer-row, .jump-pill, .msg-foot :is(.msg-meta, .msg-speak), .msg-act, .copy-btn, .link-btn, .code-copy { transition: none; }
 }
+
+/* ---- Calm header: title, one meta line, a few actions ---- */
+.chat-head { align-items: flex-start; padding-block: var(--s3); }
+.chat-head > .btn, .chat-head > .ovm, .chat-head > .chat-stats { align-self: center; }
+.chat-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-width: 0; font-size: var(--fs-meta); }
+.chat-meta .chat-summary { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.chat-meta .chat-session-note:empty { display: none; }
+.chat-head-more .ovm-panel { min-width: 240px; }
+.chat-head-more .move-select { width: 100%; }
+.ovm-panel .select, .ovm-panel .move-select { width: 100%; }
+
+/* ---- Composer: attach, text, dictate, more, send ---- */
+.composer-more .ovm-trigger { min-height: 44px; min-width: 44px; }
+.composer-more .ovm-panel { min-width: 260px; }
+.composer-more .ovm-panel .composer-clock, .composer-more .ovm-panel .composer-voice { min-height: 36px; min-width: 0; }
+.composer-more .composer-voice.is-on { color: var(--acc); background: var(--accs); }
+.composer-send { min-height: 44px; }
