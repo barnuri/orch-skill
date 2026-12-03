@@ -13,6 +13,7 @@ import { PageHead } from "../components/PageHead";
 import { PanelBox } from "../components/Panel";
 import { RunStrip } from "../components/RunStrip";
 import { OverflowMenu } from "../components/OverflowMenu";
+import { RunOutput } from "./RunOutput";
 import { Labelled, Segmented } from "../components/Segmented";
 import { Select } from "../components/Select";
 import { Skeleton } from "../components/Skeleton";
@@ -125,13 +126,11 @@ function RunRow({
   schedule,
   run,
   index,
-  log,
   onLoadLog,
 }: {
   schedule: Schedule;
   run: ScheduleRun;
   index: number;
-  log: string | undefined;
   onLoadLog: (schedule: Schedule, index: number, run: ScheduleRun) => void;
 }) {
   return (
@@ -154,11 +153,10 @@ function RunRow({
               onLoadLog(schedule, index, run);
             }}
           >
-            {log === undefined ? "Output" : "Reload output"}
+            View output
           </Button>
         )}
       </div>
-      {log === undefined ? null : <pre className="sched-log">{log.length > 0 ? log : "(no output)"}</pre>}
     </div>
   );
 }
@@ -298,7 +296,7 @@ function ScheduleRow({
           {schedule.prompt !== null || schedule.command !== null ? <pre className="sched-full">{schedule.prompt ?? schedule.command ?? ""}</pre> : null}
           {schedule.runs.length === 0 ? <p className="sub">No runs yet. Use Run now to try it.</p> : null}
           {schedule.runs.map((run, index) => (
-            <RunRow key={`${run.started_at}-${index}`} schedule={schedule} run={run} index={index} log={logs.get(`${schedule.id}:${run.started_at}`)} onLoadLog={onLoadLog} />
+            <RunRow key={`${run.started_at}-${index}`} schedule={schedule} run={run} index={index} onLoadLog={onLoadLog} />
           ))}
         </div>
       ) : null}
@@ -613,6 +611,7 @@ export function SchedulesPage() {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [logs, setLogs] = useState<ReadonlyMap<string, string>>(new Map());
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [viewing, setViewing] = useState<{ id: string; index: number } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [bulkRunning, setBulkRunning] = useState<BulkAction | null>(null);
   const [bulkReport, setBulkReport] = useState<BulkReport | null>(null);
@@ -698,9 +697,14 @@ export function SchedulesPage() {
   };
   const loadLog = async (schedule: Schedule, index: number, run: ScheduleRun): Promise<void> => {
     const key = `${schedule.id}:${run.started_at}`;
-    setLogs((current) => new Map(current).set(key, "Loading…"));
+    setViewing({ id: schedule.id, index });
+    setLogs((current) => {
+      const next = new Map(current);
+      next.delete(key);
+      return next;
+    });
     const result = await api.getScheduleRunLog(schedule.id, index);
-    setLogs((current) => new Map(current).set(key, result.kind === "ok" ? result.body.text : "Could not load the output."));
+    setLogs((current) => new Map(current).set(key, result.kind === "ok" ? result.body.text : "Could not load the output. Press Reload to try again."));
   };
 
   const sub = list === null ? "Loading…" : "Each one runs a prompt or a shell command on a cron timetable. The dashboard server checks them every 30 s.";
@@ -715,8 +719,27 @@ export function SchedulesPage() {
     </Button>
   );
   const shown = list === null ? [] : visibleSchedules(list, filter);
+  const viewSchedule = viewing === null ? undefined : list?.find((x) => x.id === viewing.id);
+  const viewRun = viewing === null ? undefined : viewSchedule?.runs[viewing.index];
   return (
     <>
+      {viewing !== null && viewSchedule !== undefined && viewRun !== undefined ? (
+        <RunOutput
+          scheduleName={viewSchedule.name}
+          run={viewRun}
+          text={logs.get(`${viewSchedule.id}:${viewRun.started_at}`)}
+          position={{ index: viewing.index, total: viewSchedule.runs.length }}
+          onClose={() => { setViewing(null); }}
+          onReload={() => void loadLog(viewSchedule, viewing.index, viewRun)}
+          onStep={(delta) => {
+            const index = viewing.index + delta;
+            const run = viewSchedule.runs[index];
+            if (run !== undefined) {
+              void loadLog(viewSchedule, index, run);
+            }
+          }}
+        />
+      ) : null}
       <PageHead title="Schedules" subtitle={sub} toolbar={formOpen ? undefined : add} />
       {formOpen ? (
         <ScheduleForm

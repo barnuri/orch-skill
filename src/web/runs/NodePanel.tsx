@@ -9,7 +9,7 @@ import { Chip } from "../components/Chip";
 import { useToast } from "../components/Toast";
 import { api } from "../api/client";
 import { describeFailure } from "../api/result";
-import { ansiSegments } from "../lib/ansi";
+import { AnsiLog } from "../components/AnsiLog";
 import { fmtTime, fmtTokens, fmtUsd } from "../lib/format";
 import { AFTER_THE_FACT, UNOWNED_TITLE, handoffText, lastActivity, nodeFlags, ownerChip, ownerIdShort, ownerStateLabel, ownerText, resultChip, resultLabel } from "../lib/node-flags";
 import { AGENT_SESSION_EMPTY, INLINE_EMPTY, activityLines, isInline, usesSessionActivity } from "../lib/owner-activity";
@@ -53,26 +53,6 @@ function AiText({ text, className, plain }: { text: string; className: string; p
         <ChatMarkdown text={text} />
       </Suspense>
     </div>
-  );
-}
-
-/** A log with its colour: each run of text is a span, so a log line stays text and nothing is injected as HTML. */
-function AnsiLog({ text }: { text: string }) {
-  return (
-    <>
-      {ansiSegments(text).map((seg, i) => {
-        const { base, rgb, bold, dim } = seg.style;
-        const fg = base === null ? "" : base === 1 || base === 9 ? `ansi-error-fg-${base}` : `ansi-fg-${base}`;
-        const cls = [fg, bold ? "ansi-bold" : "", dim ? "ansi-dim" : ""].filter(Boolean).join(" ");
-        return cls === "" && rgb === null ? (
-          seg.text
-        ) : (
-          <span key={i} className={cls || undefined} style={rgb !== null ? { color: rgb } : undefined}>
-            {seg.text}
-          </span>
-        );
-      })}
-    </>
   );
 }
 
