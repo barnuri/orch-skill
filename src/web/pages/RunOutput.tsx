@@ -47,7 +47,7 @@ export function RunOutput({ scheduleName, run, text, position, onClose, onReload
       node.showModal();
     }
   }, []);
-  const lines = useMemo(() => (text === undefined ? [] : text.replace(/\n$/, "").split("\n")), [text]);
+  const lines = useMemo(() => (text === undefined || text.trim() === "" ? [] : text.replace(/\n$/, "").split("\n")), [text]);
   const stats = useMemo(() => logStats(lines), [lines]);
   const markdown = text !== undefined && looksLikeMarkdown(text);
   const mode: View = view ?? (markdown ? "markdown" : "log");

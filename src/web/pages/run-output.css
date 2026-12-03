@@ -12,7 +12,7 @@ dialog.run-output::backdrop { background: color-mix(in srgb, #000 62%, transpare
 .ro-nav { display: flex; align-items: center; gap: var(--s2); }
 .ro-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s3); padding: var(--s2) var(--s4); border-bottom: 1px solid var(--line); background: var(--panel); }
 .ro-spacer { flex: 1; }
-.ro-search { min-width: 180px; }
+.ro-search { width: 220px; flex: 0 1 220px; }
 .ro-wrap { display: inline-flex; align-items: center; gap: var(--s1); font-size: var(--fs-ctl); color: var(--tx2); }
 .ro-body { flex: 1; min-height: 0; overflow: auto; background: var(--inset); }
 .ro-note { margin: var(--s5) auto; max-width: 52ch; text-align: center; color: var(--tx2); }
