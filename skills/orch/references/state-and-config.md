@@ -82,6 +82,7 @@ serve/log              stdout+stderr of a backgrounded server, 0600
 | `harness` | adapter name: `claude`, `cursor-agent`, `opencode`, `local-llm`, `copilot`, `pi` |
 | `model` | catalog **id** (not raw slug); resolved to `models[id].slug` at spawn |
 | `allowed_models` | whitelist of catalog ids and/or slug prefix patterns (`llama_swap*`); omitted = all models for this profile's harness |
+| `smart_auto` | optional hub policy: `include` and `exclude` are arrays of glob strings, `tier` is `efficiency`, `balance`, `intelligence` or `fast`, and `min_context` is a non-negative integer token count |
 | `description`, `cost`, `quality`, `speed`, `risk`, `tags`, `strengths`, `avoid_for`, … | routing metadata for `profile pick` and the dashboard |
 | `flags` | appended verbatim after the model flag |
 | `env` | exported at spawn time. A value that is exactly `${NAME}` is replaced by the caller's environment variable; anything else is a literal. Partial interpolation is unsupported on purpose. |
@@ -101,6 +102,19 @@ serve/log              stdout+stderr of a backgrounded server, 0600
 | `settings.auto_kill_ghosts` | `false` (default). `true` lets `sync` kill ghost runners whose home is missing, record is missing or home is a temp test home older than 30 min, after a three-look re-judge. `false` only reports them. See SKILL.md "Ghost loops and runners" |
 
 ### Local (llm-hub) profiles
+
+On a hub model route, `node add` and `node dispatch` accept `--sa-include GLOBS` and
+`--sa-exclude GLOBS` as comma-separated lists. `node batch` add accepts `sa_include` and
+`sa_exclude` as arrays or comma-separated strings. Dispatch stores these as node fields and
+reuses them on retry. At dispatch, `ORCH_SMART_AUTO_INCLUDE` replaces the node include list,
+which replaces the profile include list. An empty list clears the lower-priority include list.
+Orch records a node warning when an override replaces a profile include list. Excludes from the
+profile, node and `ORCH_SMART_AUTO_EXCLUDE` are combined. A node tier takes precedence over the
+profile tier, then the model selector tier applies.
+
+`hub resolve --profile P [<tier> [<role>]]`, `profile pick`, and Smart Auto dispatch send the
+effective filters and minimum context to the hub's resolve API. The first two have no node
+overrides. Dispatch refuses to start a job if the hub returns 409 for an empty pool.
 
 The template ships `claude-llm-hub`, `claude-llm-hub-planner`, `copilot-llm-hub`,
 `opencode-llm-hub`, `pi-llm-hub` and `local-llm-fast`, each on a model that passed the 2026-10-04
@@ -266,8 +280,9 @@ One file per item, written only by `dispatch.ts feedback …` and the `/api/feed
 - Node options from `node add`: `role` (planning, investigation, implementation, validation,
   conversation), `tier` (efficiency, balance, intelligence, fast), `plan_backed` (boolean) and
   `acceptance` (free text). Each is `null` or `false` when the node was added without it.
-- `worker_identity` is `<run>/<node>/<attempt>` for a Claude dispatch and `null` otherwise.
-  `metadata_transport` is `headers` (Claude), `preset-model` (other harnesses) or `null` (claude-native).
+- `worker_identity` is `<run>/<node>/<attempt>` for a dispatch with `metadata_transport: "headers"`
+  (Claude, OpenCode, and Copilot or pi on a hub route). Other harnesses record `preset-model`
+  and no worker identity. `claude-native` records neither.
 - `selection_history` holds the hub's selection events for the node, ordered by `seq` and capped at
   500. `last_event_sequence` is the highest stored `seq`, so `node selections` never re-appends an
   event. `requested_selector`, `main_model` (the model that served the latest solver stage) and
@@ -417,16 +432,16 @@ dispatch.ts start (--profile <name> | <adapter>) <prompt|@file> [pass-through ar
 dispatch.ts status <job-id> | tail <job-id> [-n N] | wait <job-id> [--timeout S] [--interval S] | list
 
 dispatch.ts run start "<title>" [--id <run-id>]
-dispatch.ts node add <run-id> <node-id> "<label>" [--after a,b] [--profile P] [--role R] [--tier T] [--model M] [--plan-backed] [--acceptance "<checks>"]
+dispatch.ts node add <run-id> <node-id> "<label>" [--after a,b] [--profile P] [--role R] [--tier T] [--model M] [--sa-include GLOBS] [--sa-exclude GLOBS] [--plan-backed] [--acceptance "<checks>"]
 dispatch.ts node report <run-id> <node-id> [--model M] [--input-tokens N] [--output-tokens N] [--cache-read-tokens N] [--usd X] [--note "text"]
 dispatch.ts node selections <run-id> <node-id>
-dispatch.ts node dispatch <run-id> <node-id> [--profile <name> | <adapter>] <prompt|@file> [args…]
+dispatch.ts node dispatch <run-id> <node-id> [--profile <name> | <adapter>] <prompt|@file> [--sa-include GLOBS] [--sa-exclude GLOBS] [args…]
 dispatch.ts node retry <run-id> <node-id> [--profile P | <adapter>] [--no-dispatch] [<prompt|@file>]
 dispatch.ts node reap <run-id> <node-id> [--reason "<text>"] [--force]   # finished-but-alive: kill the job tree, keep the result, node done
 dispatch.ts node update <run-id> <node-id> [<status>] [--job J] [--error "msg"] [--at <iso>] [--owner <text>] [--force] [--after a,b|'*'|""] [--needs-user "reason"|--clear-needs-user] [--hold "reason"|--clear-hold]
 dispatch.ts node ping <run-id> <node-id> [--note "text"] [--progress "3/10"]
 dispatch.ts node batch <run-id> [--file F] [--dry-run]   # NDJSON ops on stdin or in F, one per line:
-    {"op":"add","id":X,"goal"|"label":T,"after":"a,b"|[..],"profile","role","tier","model","plan_backed":bool,"acceptance"}
+    {"op":"add","id":X,"goal"|"label":T,"after":"a,b"|[..],"profile","role","tier","model","sa_include","sa_exclude","plan_backed":bool,"acceptance"}
     {"op":"report","id":X,"model","input_tokens","output_tokens","cache_read_tokens","usd","note"}
     {"op":"update","id":X,"status":S (optional),"job","error","at","owner","force":bool,
      "after":"a,b"|[..]|"*"|"","needs_user":"reason","clear_needs_user":true,"hold":"reason","clear_hold":true}

@@ -135,6 +135,12 @@ the model brain. orch runs the graph, loops and monitors.
   `/api/smart-auto/outcome` for a node with acceptance checks that ended done. `hub resolve <tier> [<role>]`
   previews a pick.
 
+Set `profiles.<name>.smart_auto` to constrain the hub's pool with include or exclude globs,
+a tier, or minimum context. Use `--sa-include` and `--sa-exclude` on `node add` or `node dispatch`
+for one node. Includes use environment, node, then profile precedence. Excludes are combined.
+Dispatch refuses to start a job when the resulting Smart Auto pool is empty. See
+[State and Config](references/state-and-config.md#local-llm-hub-profiles) for the policy fields.
+
 ## Step 2 — `claude-native` means "here"
 
 If the target is `claude-native`, stop and do the work directly in this session — nothing to
@@ -916,10 +922,9 @@ clear message (exit 127 / 1) — report it, do not retry. Contract and how to ad
 
 Smart Auto metadata travels per harness. `claude` sends `x-llm-hub-smart-auto-worker`
 (`<run>/<node>/<attempt>`), `-parent`, `-role` and `-tier` in `ANTHROPIC_CUSTOM_HEADERS`, keeping any
-headers the environment already set. `opencode` sends the same headers through its `hub` provider's
-`options.headers`. `copilot` and `pi` cannot send headers: their node records
-`metadata_transport: "preset-model"` and `worker_identity: null`, and their `hub/smart-auto-*` model
-id moves to the node's tier (`hub/smart-auto-balance` → `hub/smart-auto-fast`).
+unrelated headers the environment already set. For hub models, `opencode` sends these headers
+through its provider's `options.headers` on a private server, `copilot` uses
+`COPILOT_PROVIDER_HEADERS`, and `pi` uses provider headers in its job's `models.json`.
 
 ## Security
 

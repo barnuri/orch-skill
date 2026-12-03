@@ -1,11 +1,14 @@
 // Shared settings readers over profiles.json. Same rules as setting_get / setting_uint / max_parallel_cap in config.sh.
 import { paths } from "./home.ts";
 import { readJson } from "./store.ts";
+import { validateSmartAutoProfiles } from "../adapters/smart-auto.ts";
 
-type Doc = { settings?: Record<string, any>; defaults?: Record<string, any>; profiles?: Record<string, any> };
+type Doc = { settings?: Record<string, any>; defaults?: Record<string, any>; profiles?: Record<string, any>; models?: Record<string, any> };
 
 async function loadDoc(home: string): Promise<Doc> {
-  return readJson<Doc>(paths.profiles(home)).catch(() => ({}));
+  const doc = await readJson<Doc>(paths.profiles(home)).catch((): Doc => ({}));
+  validateSmartAutoProfiles(doc?.profiles);
+  return doc;
 }
 
 export function settingFrom(doc: Doc, key: string, dflt: string): string {

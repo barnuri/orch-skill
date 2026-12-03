@@ -4,6 +4,7 @@ import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { profileAllowedFor } from "../../../../src/shared/profile-usage.ts";
+import { isSmartAutoModel, validateSmartAutoProfiles } from "./smart-auto.ts";
 
 export const PROFILE_PICK_USAGE = 'dispatch.ts profile pick "<task>" [--complexity trivial|small|medium|large] [--kind K]';
 export const MODEL_LIST_USAGE = "dispatch.ts model list [--profile P] [--harness H]";
@@ -16,7 +17,9 @@ const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
 const hasHarness = (m: any, h: string) => Array.isArray(m?.harnesses) && m.harnesses.includes(h);
 
 export async function readCatalog(file: string): Promise<Catalog> {
-  return JSON.parse(await readFile(file, "utf8"));
+  const cat: Catalog = JSON.parse(await readFile(file, "utf8"));
+  validateSmartAutoProfiles(cat?.profiles);
+  return cat;
 }
 
 // harness_disabled: settings.disabled_harnesses lists the harness.
@@ -79,7 +82,7 @@ export function modelIdAllowed(cat: Catalog, profile: string, modelId: string): 
 // profile model applies. A Smart Auto selector stays with the hub (""). A concrete model must be on the
 // profile's harness and in allowed_models; otherwise the error text says why.
 export function nodeModelOverride(cat: Catalog, profile: string, ref: string): { modelId: string; error: string } {
-  if (ref === "" || /(^|\/)smart-auto(-|$)/.test(ref)) return { modelId: "", error: "" };
+  if (ref === "" || isSmartAutoModel(ref)) return { modelId: "", error: "" };
   const prof = cat.profiles?.[profile];
   if (!prof) return { modelId: "", error: "" };
   const byId = cat.models?.[ref];
@@ -124,8 +127,8 @@ function memoryBoost(mem: any[], name: string, kind: string): number {
   return mem.filter((e) => e.profile === name && e.outcome === "success" && (kind === "" || (e.task_kind ?? "") === kind)).length;
 }
 
-// profile pick: the lowest score wins. Returns the output lines, or null when no profile is available.
-export function profilePick(cat: Catalog, mem: any[], complexity: string, kind: string, budgetOk: boolean): string[] | null {
+// profile pick: the lowest score wins.
+export function profilePick(cat: Catalog, mem: any[], complexity: string, kind: string, budgetOk: boolean): { name: string; modelId: string | null; reason: string } | null {
   const disabled = list(cat.settings?.disabled_harnesses);
   const scored = Object.entries(cat.profiles ?? {})
     .filter(([name, p]) => p.enabled !== false && !disabled.includes(p.harness) && profileAllowedFor(cat, name, "runs") && inBand(p, complexity))
@@ -140,10 +143,7 @@ export function profilePick(cat: Catalog, mem: any[], complexity: string, kind: 
   let reason = `complexity=${complexity}`;
   if (kind) reason += ` kind=${kind}`;
   if (!budgetOk) reason += " budget_tight";
-  const out = [`profile=${pick}`];
-  if (modelId) out.push(`model=${modelId}`);
-  out.push(`reason=${reason}`);
-  return out;
+  return { name: pick, modelId, reason };
 }
 
 // budget_check (dispatch.ts): true when every rate-limit window is below the threshold, or when

@@ -32,7 +32,17 @@ export async function adapterUtil(a: string[]): Promise<number> {
         if (e instanceof HubError && e.rc === 2) process.stderr.write(e.message);
         return e instanceof HubError ? e.rc : 1;
       }
-    case "hub-node-expect": return hubNodeExpect(a[1] ?? "", a[2] ?? "", a[3] ?? "", a[4] ?? "", a[5] ?? "");
+    case "hub-node-expect": {
+      const [, runId = "", nodeId = "", tier = "", role = "", worker = ""] = a;
+      if (!hubModeOn(await cat()) || (!tier && !role)) { return 0; }
+      try {
+        return await hubNodeExpect(home, runId, nodeId, await loadEnv(home), { tier: (tier || "balance"), role, worker, parent: runId });
+      } catch (error) {
+        if (!(error instanceof HubError)) { throw error; }
+        process.stderr.write(`${error.message}\n`);
+        return error.rc;
+      }
+    }
     case "hub-node-settle": return hubNodeSettle(a[1] ?? "", a[2] ?? "", a[3] ?? "");
     case "dispatch-with-profile": return dispatchWithProfile(home, a[1] ?? "", a[2] ?? "", a.slice(3), await loadEnv(home));
     default:

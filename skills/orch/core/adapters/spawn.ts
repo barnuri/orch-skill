@@ -16,7 +16,7 @@ import {
   type Catalog,
 } from "./routing.ts";
 import { usageRefusal } from "../../../../src/shared/profile-usage.ts";
-import { SMART_AUTO_TIERS } from "./hub.ts";
+import { isHubModel, mergeSmartAuto, modelArg, modelArgIndex, SmartAutoConfigError, SMART_AUTO_TIERS, type SmartAutoPolicy } from "./smart-auto.ts";
 import { serviceModels, sharedServiceUsable, type ServiceModel } from "./opencode-service.ts";
 import { loadProfilesDoc, settingFrom } from "../state/settings.ts";
 import { harnessFindBinary } from "./harness.ts";
@@ -74,6 +74,7 @@ export interface LoadedProfile {
   modelId: string;
   behavesAs: string;
   flags: string[];
+  smartAuto?: SmartAutoPolicy;
 }
 export type ProfileResult = { ok: true; profile: LoadedProfile } | { ok: false; rc: number };
 
@@ -92,7 +93,8 @@ export async function loadProfile(home: string, name: string, e: Env): Promise<P
   let cat: Catalog;
   try {
     cat = await readCatalog(paths.profiles(home));
-  } catch {
+  } catch (error) {
+    if (error instanceof SmartAutoConfigError) { return fail(2, `${error.message}\n`); }
     return fail(1, `orch: cannot read ${paths.profiles(home)}\n`);
   }
   const prof = cat.profiles?.[name];
@@ -115,7 +117,7 @@ export async function loadProfile(home: string, name: string, e: Env): Promise<P
   const selectedModel = cat.models?.[modelId];
   if (selectedModel && Array.isArray(selectedModel.tags) && selectedModel.tags.includes("hub")) {
     e.PROFILE_MODEL_HUB = "1";
-  }
+  } else { delete e.PROFILE_MODEL_HUB; }
   for (const [key, raw] of Object.entries(prof.env ?? {})) {
     if (!IDENT.test(key)) return fail(2, `profile ${name}: env key "${key}" is not a valid variable name\n`);
     let value = String(raw);
@@ -132,7 +134,7 @@ export async function loadProfile(home: string, name: string, e: Env): Promise<P
   for (const v of Array.isArray(prof.auth) ? prof.auth : []) {
     if (!IDENT.test(String(v)) || !e[String(v)]) return fail(PROFILE_UNCONFIGURED_RC, `profile ${name}: required auth env var ${v} is not set\n`);
   }
-  return { ok: true, profile: { name, harness, model, modelId, behavesAs, flags } };
+  return { ok: true, profile: { name, harness, model, modelId, behavesAs, flags, smartAuto: prof.smart_auto } };
 }
 
 // hub_tier_model: a Smart Auto selector moved to <tier>; any other model comes back unchanged.
@@ -143,21 +145,38 @@ export function hubTierModel(model: string, tier: string): string {
 }
 
 export function smartAutoHeaders(e: Env): string[] {
-  if (!e.ORCH_RUN_ID || !e.ORCH_NODE_ID || !e.ORCH_NODE_ATTEMPT) return [];
-  if (!(e.ORCH_NODE_ROLE || e.ORCH_NODE_TIER || e.ORCH_NODE_ACCEPTANCE)) return [];
-  const h = [`${SMART_AUTO_HEADER_WORKER}: ${e.ORCH_RUN_ID}/${e.ORCH_NODE_ID}/${e.ORCH_NODE_ATTEMPT}`, `${SMART_AUTO_HEADER_PARENT}: ${e.ORCH_RUN_ID}`];
-  if (e.ORCH_NODE_ROLE) h.push(`${SMART_AUTO_HEADER_ROLE}: ${e.ORCH_NODE_ROLE}`);
-  if (e.ORCH_NODE_TIER) h.push(`${SMART_AUTO_HEADER_TIER}: ${e.ORCH_NODE_TIER}`);
+  const h: string[] = [];
+  const hubRoute = e.ORCH_SMART_AUTO_HUB_ROUTE === "1";
+  const policy: SmartAutoPolicy = hubRoute ? JSON.parse(e.ORCH_NODE_SMART_AUTO_POLICY ?? "{}") : {};
+  if (e.ORCH_RUN_ID && e.ORCH_NODE_ID && e.ORCH_NODE_ATTEMPT && (hubRoute || e.ORCH_NODE_ROLE || e.ORCH_NODE_TIER || e.ORCH_NODE_ACCEPTANCE)) {
+    h.push(`${SMART_AUTO_HEADER_WORKER}: ${e.ORCH_RUN_ID}/${e.ORCH_NODE_ID}/${e.ORCH_NODE_ATTEMPT}`, `${SMART_AUTO_HEADER_PARENT}: ${e.ORCH_RUN_ID}`);
+    if (e.ORCH_NODE_ROLE) { h.push(`${SMART_AUTO_HEADER_ROLE}: ${e.ORCH_NODE_ROLE}`); }
+    if (e.ORCH_NODE_TIER) { h.push(`${SMART_AUTO_HEADER_TIER}: ${e.ORCH_NODE_TIER}`); }
+  } else if (policy.tier) { h.push(`${SMART_AUTO_HEADER_TIER}: ${policy.tier}`); }
+  if (policy.include?.length) { h.push(`x-llm-hub-smart-auto-include: ${policy.include.join(",")}`); }
+  if (policy.exclude?.length) { h.push(`x-llm-hub-smart-auto-exclude: ${policy.exclude.join(",")}`); }
+  if (policy.min_context !== undefined) { h.push(`x-llm-hub-smart-auto-min-context: ${policy.min_context}`); }
   return h;
 }
 
-export function claudeCustomHeaders(e: Env): string {
-  const inherited = (e.ANTHROPIC_CUSTOM_HEADERS ?? "")
+function mergeHeaderLines(existing: string | undefined, headers: string[]): string {
+  const inherited = (existing ?? "")
     .split("\n")
     .filter((l) => !/^\s*x-llm-hub-smart-auto-/i.test(l))
     .join("\n")
     .replace(/\n+$/, "");
-  return [inherited, ...smartAutoHeaders(e)].filter((s) => s !== "").join("\n");
+  return [inherited, ...headers].filter((s) => s !== "").join("\n");
+}
+
+export function claudeCustomHeaders(e: Env): string {
+  return mergeHeaderLines(e.ANTHROPIC_CUSTOM_HEADERS, smartAutoHeaders(e));
+}
+
+function headerObject(lines: string[]): Record<string, string> {
+  return Object.fromEntries(lines.map((line) => {
+    const split = line.indexOf(": ");
+    return [line.slice(0, split), line.slice(split + 2)];
+  }));
 }
 
 async function resolveBin(caller: string, name: string, e: Env): Promise<string | null> {
@@ -243,21 +262,34 @@ async function adapterCursor(prompt: string, args: string[], e: Env): Promise<nu
   return (await exec([bin, "-p", prompt, "--output-format", "text", ...session, ...args], e)).rc;
 }
 
-function opencodeSmartAutoConfig(e: Env): void {
+function opencodeSmartAutoConfig(e: Env, args: string[]): boolean {
+  if (e.ORCH_SMART_AUTO_HUB_ROUTE !== "1") { return false; }
   const lines = smartAutoHeaders(e);
-  if (lines.length === 0) return;
-  const h: Record<string, string> = {};
-  for (const l of lines) {
-    const m = /^([^:]+): (.*)$/.exec(l);
-    if (m) h[m[1]!] = m[2]!;
+  if (lines.length === 0) { return false; }
+  const modelIndex = modelArgIndex(args);
+  const ref = modelArg(args);
+  const cfg = JSON.parse(e.OPENCODE_CONFIG_CONTENT ?? "{}");
+  const slash = ref.indexOf("/");
+  const configured = slash > 0 ? cfg.provider?.[ref.slice(0, slash)] : undefined;
+  if (configured) {
+    configured.options ??= {};
+    const inherited = Object.entries(configured.options.headers ?? {}).filter(([key]) => !key.toLowerCase().startsWith("x-llm-hub-smart-auto-"));
+    configured.options.headers = { ...Object.fromEntries(inherited), ...headerObject(lines) };
+  } else {
+    if (!e.LLM_HUB_V1_URL || !ref) { throw new SmartAutoConfigError("opencode: Smart Auto headers require a hub model and LLM_HUB_V1_URL"); }
+    const id = ref.replace(/^llm-hub\//, "");
+    const provider = "orch-llm-hub";
+    cfg.provider ??= {};
+    cfg.provider[provider] = {
+      npm: "@ai-sdk/openai-compatible",
+      name: "llm-hub",
+      options: { baseURL: e.LLM_HUB_V1_URL, apiKey: e.LLM_HUB_KEY ? "{env:LLM_HUB_KEY}" : "llm-hub", headers: headerObject(lines) },
+      models: { [id]: { id, limit: { context: 131072, output: 32768 } } },
+    };
+    args.splice(modelIndex, args[modelIndex]?.includes("=") ? 1 : 2, "-m", `${provider}/${id}`);
   }
-  try {
-    const cfg = JSON.parse(e.OPENCODE_CONFIG_CONTENT ?? "");
-    if (cfg?.provider?.hub == null) return;
-    cfg.provider.hub.options = cfg.provider.hub.options ?? {};
-    cfg.provider.hub.options.headers = { ...(cfg.provider.hub.options.headers ?? {}), ...h };
-    e.OPENCODE_CONFIG_CONTENT = JSON.stringify(cfg);
-  } catch {}
+  e.OPENCODE_CONFIG_CONTENT = JSON.stringify(cfg);
+  return true;
 }
 
 // Flags that orch reads for itself (node add / dispatch). None of them may reach `opencode run`.
@@ -294,7 +326,12 @@ async function opencodeSharedWanted(): Promise<boolean> {
 async function adapterOpencode(prompt: string, args: string[], e: Env): Promise<number> {
   const bin = await resolveBin("adapter_opencode", "opencode", e);
   if (!bin) return 127;
-  opencodeSmartAutoConfig(e);
+  let privateConfig: boolean;
+  try {
+    privateConfig = opencodeSmartAutoConfig(e, args);
+  } catch (error) {
+    return (err(`opencode: ${error instanceof Error ? error.message : String(error)}\n`), 2);
+  }
   // The opencode service auto-loads llm-hub models. Catalog-backed hub/model refs therefore do not
   // need a duplicated OPENCODE_CONFIG_CONTENT. Keep custom inline providers on their existing path.
   const serviceModel = (value: string): string =>
@@ -314,11 +351,10 @@ async function adapterOpencode(prompt: string, args: string[], e: Env): Promise<
   if ((e.ORCH_RESUME_SESSION ?? "").startsWith("ses")) session = ["--session", e.ORCH_RESUME_SESSION!];
   if (e.ORCH_SESSION_TITLE && session.length === 0) session = ["--title", e.ORCH_SESSION_TITLE];
   let { server, rest } = opencodeArgs(args);
+  if (privateConfig && server !== "--standalone") { return (err("opencode: --server cannot use per-node Smart Auto headers\n"), 2); }
   // Shared service: no private server per node (measured: 96 MB and 6 s against 495 MB and 48 s with --standalone).
-  // OPENCODE_CONFIG_CONTENT is read by the server process only. A node that sets it (hub and smart-auto profiles)
-  // uses the shared service when the service serves the same upstream model: its model ref is rewritten to the
-  // service's provider and the per-node config is dropped. Otherwise it keeps its own private server.
-  if (server === "--standalone" && (await opencodeSharedWanted()) && (await sharedServiceUsable())) {
+  // The shared server cannot read per-node headers. Without headers, reuse it if it serves the same upstream model.
+  if (!privateConfig && server === "--standalone" && (await opencodeSharedWanted()) && (await sharedServiceUsable())) {
     if (!e.OPENCODE_CONFIG_CONTENT) server = "";
     else {
       const mapped = opencodeSharedModelArgs(rest, e, await serviceModels());
@@ -373,6 +409,9 @@ export function opencodeSharedModelArgs(rest: string[], e: Env, served: ServiceM
 async function adapterCopilot(prompt: string, args: string[], e: Env): Promise<number> {
   const bin = await resolveBin("adapter_copilot", "copilot", e);
   if (!bin) return 127;
+  const headers = mergeHeaderLines(e.COPILOT_PROVIDER_HEADERS, e.ORCH_SMART_AUTO_HUB_ROUTE === "1" ? smartAutoHeaders(e) : []);
+  if (headers) { e.COPILOT_PROVIDER_HEADERS = headers; }
+  else { delete e.COPILOT_PROVIDER_HEADERS; }
   const sid = e.ORCH_RESUME_SESSION || e.ORCH_SESSION_ID;
   return (await exec([bin, "-p", prompt, "--silent", ...(sid ? ["--session-id", sid] : []), ...args], e)).rc;
 }
@@ -403,6 +442,9 @@ function piAgentDir(model: string, e: Env): string {
         baseUrl: e.LLM_HUB_V1_URL,
         api: "openai-completions",
         apiKey: e.LLM_HUB_KEY ? "$LLM_HUB_KEY" : "llm-hub",
+        // pi evaluates env and command references in headers. Escape both for literal glob strings.
+        ...(e.ORCH_SMART_AUTO_HUB_ROUTE === "1" ? { headers: headerObject(smartAutoHeaders(e).map((line) => line.replace(/: (.*)$/, (_, value: string) =>
+          `: ${value.replace(/\$/g, () => "$$").replace(/^!/, "$!")}`))) } : {}),
         compat: { supportsDeveloperRole: false, supportsReasoningEffort: false, supportsUsageInStreaming: false, maxTokensField: "max_tokens", requiresToolResultName: true },
         models: [{ id: model, name: model, reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200000, maxTokens: 32768 }],
       },
@@ -442,7 +484,7 @@ async function adapterLocalLlm(prompt: string, _args: string[], e: Env): Promise
   try {
     const res = await fetch(`${e.LLM_HUB_V1_URL}/chat/completions`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(e.ORCH_SMART_AUTO_HUB_ROUTE === "1" ? headerObject(smartAutoHeaders(e)) : {}) },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(Number(e.LLM_HUB_TIMEOUT || 120) * 1000),
     });
@@ -455,7 +497,14 @@ async function adapterLocalLlm(prompt: string, _args: string[], e: Env): Promise
   }
 }
 
+export function adapterModel(adapter: string, e: Env): string {
+  if (adapter === "claude") { return e.ANTHROPIC_MODEL ?? ""; }
+  if (adapter === "copilot") { return e.COPILOT_MODEL ?? ""; }
+  return adapter === "pi" || adapter === "local-llm" ? e.LLM_HUB_MODEL ?? "" : "";
+}
+
 export async function adapterDispatch(adapter: string, prompt: string, args: string[], e: Env): Promise<number> {
+  if (e.ORCH_SMART_AUTO_HUB_ROUTE === undefined) { configureSmartAuto(e, isHubModel(modelArg(args) || adapterModel(adapter, e))); }
   switch (adapter) {
     case "claude-native":
       out("claude-native: no subprocess spawned; do this work directly in the current session\n");
@@ -472,10 +521,19 @@ export async function adapterDispatch(adapter: string, prompt: string, args: str
   }
 }
 
+function configureSmartAuto(e: Env, hubRoute: boolean, profile?: SmartAutoPolicy): void {
+  e.ORCH_SMART_AUTO_HUB_ROUTE = hubRoute ? "1" : "0";
+  if (hubRoute && !(e.ORCH_RUN_ID && e.ORCH_NODE_ID && e.ORCH_NODE_SMART_AUTO_POLICY !== undefined)) {
+    e.ORCH_NODE_SMART_AUTO_POLICY = JSON.stringify(mergeSmartAuto(profile, {}, e).policy);
+  }
+}
+
 export async function dispatchWithProfile(home: string, name: string, prompt: string, args: string[], e: Env): Promise<number> {
   const r = await loadProfile(home, name, e);
   if (!r.ok) return r.rc;
   const p = r.profile;
+  const explicitModel = modelArg([...p.flags, ...args]);
+  configureSmartAuto(e, explicitModel ? isHubModel(explicitModel) : isHubModel(p.model, p.modelId) || e.PROFILE_MODEL_HUB === "1", p.smartAuto);
   let model = p.model;
   const modelArgs: string[] = [];
   if (p.behavesAs) {

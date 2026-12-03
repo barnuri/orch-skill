@@ -69,6 +69,7 @@ export const PROFILE_KEYS = [
   "harness",
   "model",
   "allowed_models",
+  "smart_auto",
   "description",
   "cost",
   "quality",

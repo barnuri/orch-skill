@@ -32,6 +32,11 @@ function issuesFor(document: unknown): Issue[] {
 }
 
 describe("profilesIssues", () => {
+  test("validates the Smart Auto policy with the CLI rules", () => {
+    expect(issuesFor(documentWithProfile({ smart_auto: { include: ["hub/*"], tier: "fast", min_context: 200000 } }))).toEqual([]);
+    expect(issuesFor(documentWithProfile({ smart_auto: { exclude: "hub/*" } }))).toContainEqual(expect.objectContaining({ path: "profiles.x.smart_auto.exclude" }));
+  });
+
   test("the shipped template has no issues", () => {
     expect(issuesFor(loadTemplate())).toEqual([]);
   });

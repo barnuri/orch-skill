@@ -1,5 +1,6 @@
 import { CHAT_ROOTS_MAX, chatRootProblem, SCHEDULE_GRACE_MAX_HOURS } from "../../shared/chat-settings";
 import type { Issue } from "../../shared/types/issue";
+import { SmartAutoConfigError, validateSmartAutoProfiles } from "../../../skills/orch/core/adapters/smart-auto.ts";
 import {
   isValidAllowedModelEntry,
   modelAllowEntryMatches,
@@ -595,6 +596,13 @@ function profileIssues(
     return issues;
   }
   issues.push(...unknownKeyIssues(spec, PROFILE_KEYS, path));
+  try {
+    validateSmartAutoProfiles({ [name]: { smart_auto: spec["smart_auto"] } });
+  } catch (error) {
+    if (!(error instanceof SmartAutoConfigError)) { throw error; }
+    const split = error.message.indexOf(" ");
+    issues.push({ path: error.message.slice(0, split), reason: error.message.slice(split + 1) });
+  }
   issues.push(...harnessIssues(`${path}.harness`, spec, harnesses));
   let modelWellFormed = true;
   if ("model" in spec) {

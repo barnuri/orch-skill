@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { join } from "node:path";
 import { mkdirSync, writeFileSync, existsSync, readFileSync, lstatSync } from "node:fs";
-import { orch, seedHome, editJson, readJson, readText, runState, fakeBin, fakeHub, tempDir, pathWithout, runCmd, DISPATCH, autoCleanup } from "../helpers";
+import { orch, seedHome, editJson, readJson, readText, runState, nodeOf, fakeBin, fakeHub, tempDir, pathWithout, runCmd, DISPATCH, autoCleanup } from "../helpers";
 autoCleanup();
 
 const joined = (s: string) => s.replace(/\n/g, " ").trim();
@@ -178,7 +178,7 @@ test("session id, resumed retry, jq batching", () => {
   expect(joined(log)).toContain(`--resume ${rs}`);
   expect(log).toMatch(/Continue the same task from where you left off/);
   expect(log).not.toMatch(/full original task/);
-  const n = runState(home, "resume-retry").nodes[0];
+  const n = nodeOf(home, "resume-retry", "a");
   expect([n.attempts[0].retry_mode, n.attempts[0].retry_session, n.prompt]).toEqual(["resumed", rs, "full original task"]);
 
   home = seedHome();

@@ -5,16 +5,17 @@ import { mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { loadHold, waitForLoad } from "../state/load.ts";
-import { spawnNode } from "../adapters/spawn.ts";
+import { adapterModel, loadEnv, spawnNode } from "../adapters/spawn.ts";
 import { gitToplevel, resolveNodeRepo } from "../runs/repo.ts";
-import { hubNodeExpect } from "../adapters/hub.ts";
-import { nodeModelOverride } from "../adapters/routing.ts";
+import { HubError, hubNodeExpect } from "../adapters/hub.ts";
+import { modelIdResolve, modelSlugResolve, nodeModelOverride } from "../adapters/routing.ts";
+import { isHubModel, isSmartAutoModel, mergeSmartAuto, modelArg, smartAutoTierOf } from "../adapters/smart-auto.ts";
 import { orchHome, paths } from "../state/home.ts";
 import { loadRun, type RunState } from "../state/store.ts";
 import { nowIso } from "../state/clock.ts";
 import { loadProfilesDoc } from "../state/settings.ts";
 import { acquireLock } from "../state/lock.ts";
-import { archiveAttempt, ev, findNode, OpError, setStatus, SMART_AUTO_TIERS } from "../runs/node.ts";
+import { archiveAttempt, ev, findNode, nodeSmartAutoGlobs, OpError, setStatus } from "../runs/node.ts";
 import { errLine, mutateRun, resolveRun } from "./node.ts";
 import { inboxFiles, markDelivered, readMsg } from "./inbox.ts";
 import { pauseGuard } from "./pause.ts";
@@ -22,7 +23,7 @@ import { closureProblems } from "../runs/closure.ts";
 import { learningAfterFinish } from "./suggest.ts";
 import { expandNodeOut } from "../runs/node-out.ts";
 
-export const NODE_DISPATCH_USAGE = "dispatch.ts node dispatch <run-id> <node-id> (--profile <name> | <adapter>) <prompt|@file> [args...]";
+export const NODE_DISPATCH_USAGE = "dispatch.ts node dispatch <run-id> <node-id> (--profile <name> | <adapter>) <prompt|@file> [--sa-include GLOBS] [--sa-exclude GLOBS] [args...]";
 export const NODE_RETRY_USAGE = "dispatch.ts node retry <run-id> <node-id> [--profile P | <adapter>] [--no-dispatch] [--force] [--early-end] [<prompt|@file>]";
 export const RUN_FINISH_USAGE = "dispatch.ts run finish <run-id> [--status done|error|cancelled] [--force --reason T] [--no-gate]";
 export const RUN_RETRY_USAGE = "dispatch.ts run retry <run-id> [--profile P] [--no-dispatch]";
@@ -117,11 +118,6 @@ async function inboxAnswersPrefix(home: string, runId: string, node: string): Pr
   return body ? `Unread answers from the coordinator:\n${body}\n` : "";
 }
 
-export function smartAutoTierOf(model: string): string {
-  const m = /smart-auto-([a-z]+)$/.exec(model);
-  return m && SMART_AUTO_TIERS.includes(m[1]!) ? m[1]! : "";
-}
-
 export interface DispatchOpts {
   force?: boolean;
   resume?: string;
@@ -182,7 +178,15 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
     const answers = await inboxAnswersPrefix(home, runId, nodeId);
     if (inject || answers) prompt = `${answers}${rawPrompt}\n\n${inject}`;
   }
-  const passArgs = rest.slice(promptIdx + 1);
+  const passArgs: string[] = [];
+  const filters = { include: node.sa_include as string[] | undefined, exclude: node.sa_exclude as string[] | undefined };
+  for (let i = promptIdx + 1; i < rest.length; i++) {
+    const arg = rest[i]!;
+    if (arg === "--") { passArgs.push(...rest.slice(i)); break; }
+    if (arg === "--sa-include" || arg === "--sa-exclude") {
+      filters[arg === "--sa-include" ? "include" : "exclude"] = nodeSmartAutoGlobs(rest[++i], `node dispatch: ${arg}`);
+    } else { passArgs.push(arg); }
+  }
 
   // The job runs in the node's repo, never in the cwd of whichever process dispatches (the dashboard service for heal, retry and advance).
   const found = o.repo ? { repo: o.repo, from: "caller" } : await resolveNodeRepo(home, runId, run, nodeId, o.repoHint ?? []);
@@ -207,13 +211,21 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
     return fail(`node dispatch: cannot create ${outDir}`, 1);
   }
   const attempt = ((node.attempts ?? []) as any[]).length + 1;
-  let tier = String(node.tier ?? "");
-  let newTier = "";
-  if (!tier && isProfile) {
-    const doc = await loadProfilesDoc(home);
-    tier = smartAutoTierOf(String(doc.profiles?.[targetName]?.model ?? ""));
-    newTier = tier;
-  }
+  const cat = await loadProfilesDoc(home);
+  const profileSpec = isProfile ? cat.profiles?.[targetName] : undefined;
+  const loadedEnv = await loadEnv(home);
+  const ov = isProfile ? nodeModelOverride(cat, targetName, String(node.model_id || node.model || "")) : { modelId: "", error: "" };
+  if (ov.error) { throw new OpError(`node dispatch: ${nodeId}: ${ov.error}`); }
+  const selectedId = isProfile ? ov.modelId || loadedEnv.ORCH_MODEL_ID || modelIdResolve(cat, targetName) || "" : "";
+  const ref = selectedId || String(profileSpec?.model ?? "");
+  const flags = Array.isArray(profileSpec?.flags) ? profileSpec.flags.filter((flag: unknown) => flag !== null && flag !== false).map(String) : [];
+  const explicitModel = modelArg([...flags, ...passArgs]);
+  const targetModel = explicitModel || (isProfile ? modelSlugResolve(cat, targetName, ref) ?? ref : adapterModel(targetName, loadedEnv));
+  const tags = cat.models?.[selectedId]?.tags;
+  const hubRoute = isHubModel(targetModel, explicitModel ? "" : selectedId) || (!explicitModel && Array.isArray(tags) && tags.includes("hub"));
+  const smartRoute = hubRoute && isSmartAutoModel(targetModel);
+  const { policy, includeOverride } = hubRoute ? mergeSmartAuto(profileSpec?.smart_auto, filters, loadedEnv) : { policy: {}, includeOverride: undefined };
+  const tier = String(node.tier || policy.tier || smartAutoTierOf(targetModel));
   const env: Record<string, string> = {
     ORCH_NODE_OUT: outDir,
     ORCH_NODE_GOAL: nodeGoal,
@@ -227,15 +239,30 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
     ORCH_NODE_ROLE: String(node.role ?? ""),
     ORCH_NODE_TIER: tier,
     ORCH_NODE_ACCEPTANCE: String(node.acceptance ?? ""),
+    ORCH_NODE_SMART_AUTO_POLICY: JSON.stringify(policy),
+    ORCH_SMART_AUTO_HUB_ROUTE: hubRoute ? "1" : "0",
   };
   if ((run as any).muted === true) env.ORCH_MUTED = "1";
-  if (isProfile) {
-    // An explicit node model overrides the profile model. ORCH_MODEL_ID is the per-job seam loadProfile reads.
-    const ov = nodeModelOverride((await loadProfilesDoc(home)) as any, targetName, String(node.model_id || node.model || ""));
-    if (ov.error) throw new OpError(`node dispatch: ${nodeId}: ${ov.error}`);
-    if (ov.modelId) env.ORCH_MODEL_ID = ov.modelId;
+  if (ov.modelId) { env.ORCH_MODEL_ID = ov.modelId; }
+  // Keep dispatch overrides even when the preflight refuses the job.
+  if (filters.include !== node.sa_include || filters.exclude !== node.sa_exclude || includeOverride) {
+    const rc = await mutateRun(home, runId, (r, ctx) => {
+      const n = findNode(r, nodeId);
+      if (!n) { throw new OpError(`node ${nodeId}: not in this run`); }
+      if (filters.include !== undefined) { n.sa_include = filters.include; }
+      if (filters.exclude !== undefined) { n.sa_exclude = filters.exclude; }
+      if (includeOverride) { ev(ctx, "warning", nodeId, "", "", `${includeOverride} replaces the profile Smart Auto include list`); }
+    });
+    if (rc !== 0) { return { rc, jobId: "" }; }
   }
-  await hubNodeExpect(runId, nodeId, tier, String(node.role ?? ""), `${runId}/${nodeId}/${attempt}`).catch(() => 0);
+  if (smartRoute) {
+    try {
+      await hubNodeExpect(home, runId, nodeId, loadedEnv, { ...policy, tier: tier || "balance", role: String(node.role ?? ""), worker: `${runId}/${nodeId}/${attempt}`, parent: runId });
+    } catch (error) {
+      if (!(error instanceof HubError)) { throw error; }
+      return fail(error.message, error.rc);
+    }
+  }
   let jobId: string;
   try {
     ({ jobId } = await spawnNode({ home, runId, nodeId, target: { kind: isProfile ? "profile" : "adapter", name: targetName }, prompt, args: passArgs, env, repo: found.repo, resumeSession: o.resume || process.env.ORCH_RESUME_SESSION || undefined }));
@@ -246,11 +273,11 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
   await Bun.write(join(jobDir, "node"), `${runId}/${nodeId}\n`);
   const adapter = await readTrim(join(jobDir, "adapter"));
   const [profile, session, model, modelId] = await Promise.all(["profile", "session", "model", "model_id"].map((f) => readTrim(join(jobDir, f))));
-  const transport = adapter === "claude" || adapter === "opencode" ? "headers" : adapter === "claude-native" ? "" : "preset-model";
+  const transport = adapter === "claude" || adapter === "opencode" || (hubRoute && (adapter === "pi" || adapter === "copilot")) ? "headers" : adapter === "claude-native" ? "" : "preset-model";
   const rc = await mutateRun(home, runId, (r, ctx) => {
     const n = findNode(r, nodeId);
     if (!n) throw new OpError(`node ${nodeId}: not in this run`);
-    if (newTier) n.tier = newTier;
+    if (!node.tier && tier) n.tier = tier;
     n.repo = found.repo;
     if (String(n.needs_user ?? "").startsWith("dispatch refused:")) n.needs_user = null;
     n.metadata_transport = transport || null;

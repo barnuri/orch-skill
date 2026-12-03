@@ -5,11 +5,15 @@ import { join } from "node:path";
 import { harnessUsage, profileAllowedFor, profileUsage, type Use } from "../../../../src/shared/profile-usage.ts";
 import { orchHome, paths } from "../state/home.ts";
 import { ensureHome } from "../state/profiles.ts";
+import { HubError, hubResolveJson } from "../adapters/hub.ts";
+import { loadEnv } from "../adapters/spawn.ts";
+import { isSmartAutoModel, mergeSmartAuto, smartAutoTierOf } from "../adapters/smart-auto.ts";
 import {
   PROFILE_PICK_USAGE,
   MODEL_LIST_USAGE,
   budgetCheck,
   modelListText,
+  modelSlugResolve,
   profilePick,
   readCatalog,
   setting,
@@ -126,8 +130,25 @@ export async function profilePickCommand(args: string[]): Promise<number> {
   const cat = await loadCatalog(home);
   const budgetOk = await budgetCheck(cat);
   const mem = await loadMemory(home);
-  const lines = profilePick(cat, mem, complexity, kind, budgetOk);
-  if (!lines) return err("profile pick: no profile available\n", 2);
+  const pick = profilePick(cat, mem, complexity, kind, budgetOk);
+  if (!pick) { return err("profile pick: no profile available\n", 2); }
+  const { name, modelId, reason } = pick;
+  const lines = [`profile=${name}`, ...(modelId ? [`model=${modelId}`] : []), `reason=${reason}`];
+  const profile = cat.profiles?.[name];
+  const ref = String(modelId ?? profile?.model ?? "");
+  const model = modelSlugResolve(cat, name, ref) ?? ref;
+  if (isSmartAutoModel(model) || isSmartAutoModel(ref)) {
+    const e = await loadEnv(home);
+    const { policy } = mergeSmartAuto(profile?.smart_auto, {}, e);
+    const tier = policy.tier || smartAutoTierOf(model) || smartAutoTierOf(ref) || "balance";
+    try {
+      const expected = await hubResolveJson(e, { ...policy, tier });
+      if (expected) { lines.push(`hub_expected=${expected.model}`); }
+    } catch (error) {
+      if (!(error instanceof HubError)) { throw error; }
+      return err(`${error.message}\n`, error.rc);
+    }
+  }
   return out(lines.join("\n") + "\n");
 }
 

@@ -9,10 +9,11 @@ import { epochOf, nowIso } from "../state/clock.ts";
 import { paths } from "../state/home.ts";
 import { readJson, type RunState } from "../state/store.ts";
 import { ENGINE_ORIGINS, isEngineNode } from "../../../../src/shared/engine-node.ts";
+import { parseSmartAutoGlobs, SmartAutoConfigError, SMART_AUTO_TIERS } from "../adapters/smart-auto.ts";
 
 export const NODE_STATUSES = ["waiting", "running", "done", "error", "skipped", "stopped", "covered", "blocked-user"];
 export const WORK_ROLES = ["planning", "investigation", "implementation", "validation", "conversation"];
-export const SMART_AUTO_TIERS = ["efficiency", "balance", "intelligence", "fast"];
+export { SMART_AUTO_TIERS } from "../adapters/smart-auto.ts";
 export const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const ID_PATTERN_TEXT = "^[A-Za-z0-9][A-Za-z0-9._-]*$";
 const ADVANCE_INTERVAL_DEFAULT = 15;
@@ -26,7 +27,7 @@ const HUB_ROLE_TIERS_DEFAULT: Record<string, string> = {
 };
 
 export const USAGE = {
-  add: 'dispatch.ts node add <run-id> <node-id> "<label>" [--after a,b] [--profile P] [--role R] [--tier T] [--model M] [--plan-backed] [--acceptance "<checks>"] [--origin loop|watch]',
+  add: 'dispatch.ts node add <run-id> <node-id> "<label>" [--after a,b] [--profile P] [--role R] [--tier T] [--model M] [--sa-include GLOBS] [--sa-exclude GLOBS] [--plan-backed] [--acceptance "<checks>"] [--origin loop|watch]',
   report: "dispatch.ts node report <run-id> <node-id> [--model M] [--input-tokens N] [--output-tokens N] [--cache-read-tokens N] [--usd X] [--note \"text\"]",
   update: `dispatch.ts node update <run-id> <node-id> [${NODE_STATUSES.join("|")}] [--job J] [--error "msg"] [--at <iso>] [--owner <text>] [--force] [--reason T] [--after a,b|'*'|""] [--needs-user "reason"|--clear-needs-user] [--hold "reason"|--clear-hold]`,
   batch: "dispatch.ts node batch <run-id> [--file F] [--dry-run]   (one JSON op per line on stdin or in F)",
@@ -171,6 +172,15 @@ function nextValue(args: string[], i: number): string {
   return args[i + 1] ?? "";
 }
 
+export function nodeSmartAutoGlobs(value: string | undefined, source: string): string[] {
+  try {
+    return parseSmartAutoGlobs(value, source);
+  } catch (error) {
+    if (!(error instanceof SmartAutoConfigError)) { throw error; }
+    throw new OpError(error.message);
+  }
+}
+
 // ---- add -----------------------------------------------------------------------------------------
 
 export interface AddArgs {
@@ -182,6 +192,8 @@ export interface AddArgs {
   tier: string;
   model: string;
   modelId?: string | null;
+  sa_include?: string[];
+  sa_exclude?: string[];
   planBacked: boolean;
   acceptance: string;
   /** Set by an engine that makes nodes itself (the loop runner): the watchdog never retries or verifies these. */
@@ -201,6 +213,8 @@ export function parseAddArgs(args: string[]): AddArgs {
       case "--role": a.role = nextValue(args, i); i++; break;
       case "--tier": a.tier = nextValue(args, i); i++; break;
       case "--model": a.model = nextValue(args, i); i++; break;
+      case "--sa-include": a.sa_include = nodeSmartAutoGlobs(args[++i], "node add: --sa-include"); break;
+      case "--sa-exclude": a.sa_exclude = nodeSmartAutoGlobs(args[++i], "node add: --sa-exclude"); break;
       case "--plan-backed": a.planBacked = true; break;
       case "--plan": a.planFile = nextValue(args, i); i++; break;
       case "--task": a.planTask = nextValue(args, i); i++; break;
@@ -263,6 +277,8 @@ export function applyAdd(run: RunState, a: AddArgs, ctx: Ctx): string {
     attempts: [],
     role: nn(a.role),
     tier: nn(tier),
+    ...(a.sa_include !== undefined ? { sa_include: a.sa_include } : {}),
+    ...(a.sa_exclude !== undefined ? { sa_exclude: a.sa_exclude } : {}),
     plan_backed: a.planBacked,
     acceptance: nn(a.acceptance),
     ...(a.origin ? { origin: a.origin } : {}),

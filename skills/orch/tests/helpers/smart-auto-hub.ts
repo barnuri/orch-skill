@@ -12,7 +12,11 @@ const srv = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   }
   const body = await req.text();
   appendFileSync(process.env.HUB_POSTS!, `${u.pathname} ${body}\n`);
-  if (u.pathname === "/api/smart-auto/resolve") { const r = JSON.parse(body); return Response.json({ model: "expected/" + r.tier, tier: r.tier, role: r.role ?? null, reason: "fresh", alternatives: [] }); }
+  if (u.pathname === "/api/smart-auto/resolve") {
+    const r = JSON.parse(body);
+    if (r.exclude?.includes("*")) { return Response.json({ error: "empty pool" }, { status: 409 }); }
+    return Response.json({ model: "expected/" + r.tier, tier: r.tier, role: r.role ?? null, reason: "fresh", alternatives: [] });
+  }
   if (u.pathname === "/api/smart-auto/outcome") return Response.json({});
   return Response.json({}, { status: 404 });
 } });

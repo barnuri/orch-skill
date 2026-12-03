@@ -5,6 +5,7 @@ import { USAGE } from "./usage.ts";
 import { orchHome } from "./state/home.ts";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { SmartAutoConfigError } from "./adapters/smart-auto.ts";
 
 export const VERSION = "0.1.0";
 
@@ -241,7 +242,11 @@ async function announceHook(argv: string[]): Promise<void> {
 }
 
 export async function main(argv: string[], opts: { direct?: boolean } = {}): Promise<number> {
-  const rc = await mainInner(argv, opts);
+  const rc = await mainInner(argv, opts).catch((error: unknown) => {
+    if (!(error instanceof SmartAutoConfigError)) { throw error; }
+    process.stderr.write(`${error.message}\n`);
+    return 2;
+  });
   await announceHook(argv);
   return rc;
 }

@@ -22,7 +22,7 @@ test("mixed batch applies like single commands", () => {
   const b = nodeOf(home, R, "b");
   expect([b.role, b.tier]).toEqual(["planning", "balance"]);
   expect(runState(home, R).edges[0]).toEqual(["a", "b"]);
-  expect(events(home, R).map((e) => e.kind).join(" ")).toBe("add add status note status note");
+  expect(events(home, R).filter((e) => e.node).map((e) => e.kind).join(" ")).toBe("add add status note status note");
   expect(a.unverified).toBe(true);
   expect(r.all).toMatch(/done without handoff: a /);
 

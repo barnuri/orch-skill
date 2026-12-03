@@ -29,7 +29,7 @@ export const BATCH_LOCK_TRIES = 150; // 30 s at 200 ms: NODE_BATCH_LOCK_WAIT_SEC
 export const BATCH_LOCK_SLEEP_MS = 200;
 
 const KNOWN: Record<string, string[]> = {
-  add: ["op", "id", "label", "goal", "after", "profile", "role", "tier", "model", "plan_backed", "acceptance"],
+  add: ["op", "id", "label", "goal", "after", "profile", "role", "tier", "model", "plan_backed", "acceptance", "sa_include", "sa_exclude"],
   report: ["op", "id", "model", "input_tokens", "output_tokens", "cache_read_tokens", "usd", "note"],
   update: ["op", "id", "status", "job", "error", "at", "owner", "force", "after", "needs_user", "clear_needs_user", "hold", "clear_hold"],
 };
@@ -69,6 +69,16 @@ function afterList(o: Obj): string[] {
   return s === "" ? [] : ["--after", s];
 }
 
+function globList(o: Obj, key: string, flag: string): string[] {
+  const value = o[key];
+  if (value === undefined) { return []; }
+  if (typeof value === "string") { return [flag, value]; }
+  if (Array.isArray(value) && value.every((entry) => typeof entry === "string" && entry.trim() && !entry.includes(","))) {
+    return [flag, value.join(",")];
+  }
+  throw new OpError(`"${key}" must be a comma-separated string or an array of non-empty glob strings`);
+}
+
 function updateAfter(o: Obj): string[] {
   if (!("after" in o)) return [];
   const v = o.after;
@@ -92,7 +102,7 @@ export function buildOp(obj: unknown): string[] {
     return [
       "add", id, label, ...afterList(o), ...opt(o, "profile", "--profile"), ...opt(o, "role", "--role"),
       ...opt(o, "tier", "--tier"), ...opt(o, "model", "--model"), ...flagOf(o, "plan_backed", "--plan-backed"),
-      ...opt(o, "acceptance", "--acceptance"),
+      ...opt(o, "acceptance", "--acceptance"), ...globList(o, "sa_include", "--sa-include"), ...globList(o, "sa_exclude", "--sa-exclude"),
     ];
   }
   if (op === "report") {
