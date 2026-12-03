@@ -98,7 +98,7 @@ export function RunOutput({ scheduleName, run, text, position, onClose, onReload
           <Chip status={status}>{label}</Chip>
           <span className="muted">{rel(run.started_at)}</span>
           <span className="muted">{run.status === "running" ? "running…" : fmtDur(run.started_at, run.ended_at)}</span>
-          {run.exit === null ? null : <span className={run.exit === 0 ? "muted mono" : "ro-exit mono"}>{`exit ${run.exit}`}</span>}
+          {run.exit === null ? null : <span className={run.exit === 0 ? "muted mono" : "ro-exit-error mono"}>{`exit ${run.exit}`}</span>}
         </div>
         <div className="ro-nav">
           <Button aria-label="Older run" disabled={position.index >= position.total - 1} onClick={() => { onStep(1); }}>←</Button>

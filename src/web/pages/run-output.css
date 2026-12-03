@@ -8,7 +8,7 @@ dialog.run-output::backdrop { background: color-mix(in srgb, #000 62%, transpare
 .ro-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .ro-title { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s3); min-width: 0; }
 .ro-title h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; overflow-wrap: anywhere; }
-.ro-exit { color: var(--status-error); }
+.ro-exit-error { color: var(--status-error); }
 .ro-nav { display: flex; align-items: center; gap: var(--s2); }
 .ro-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2) var(--s3); padding: var(--s2) var(--s4); border-bottom: 1px solid var(--line); background: var(--panel); }
 .ro-spacer { flex: 1; }
