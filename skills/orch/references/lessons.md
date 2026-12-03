@@ -22,8 +22,8 @@ Rule: every time the coordinator makes a bookkeeping mistake, add an entry here 
 
 Each item: what happened, the cost, the rule now.
 
-14. **REPEATED** (priority high, seen again 2026-11-16 12:31-14:07Z) **Agents ended their turn early and the node turned `done` with no handoff.** Four nodes (`scripts-reorg` twice, `run-watchdog`, `node-real-duration`, `model-effort-fix`) stopped after a text-only message. Cost: about 80 minutes for a file move, and a half-merged tree. Rule: write `handoff.md` first and update it; the watchdog marks done without a handoff `error` and resumes the same session with a "continue" message.
-15. **REPEATED** (priority high, seen again 2026-11-16 12:31-14:07Z) **Several workers ran one node.** My manual dispatch, the engine and watchdog retries started about 12 jobs in minutes and they edited the same files. Rule: one live job per node; check the jobs dir before a manual dispatch; the engine claim is per attempt.
+14. **REPEATED** (priority critical, seen again 2026-11-16 12:31-14:07Z and 2026-11-22 to 2026-12-01: 219 early ends) **Agents ended their turn early and the node turned `done` with no handoff.** Four nodes (`scripts-reorg` twice, `run-watchdog`, `node-real-duration`, `model-effort-fix`) stopped after a text-only message. Cost: about 80 minutes for a file move, and a half-merged tree. Rule: write `handoff.md` first and update it; the watchdog marks done without a handoff `error` and resumes the same session with a "continue" message.
+15. **REPEATED** (priority critical, seen again 2026-11-16 12:31-14:07Z and 2026-11-22 to 2026-12-01: 6 nodes) **Several workers ran one node.** My manual dispatch, the engine and watchdog retries started about 12 jobs in minutes and they edited the same files. Rule: one live job per node; check the jobs dir before a manual dispatch; the engine claim is per attempt.
 16. **A manual reset to `waiting` was blocked by the old claim.** `model-effort-fix` sat waiting twice. Rule: a reset must release the claim file of that attempt.
 17. **Nodes share one working tree, so one unfinished edit breaks everyone.** `core/state/timing.ts` had a syntax error and every `node update` failed. Rule: one worktree per code node when they run in parallel, and a syntax check (`bash -n`, `dispatch.ts run status`) before any commit.
 18. **Full test suites ran inside nodes.** The bash suite took 8 to 12 minutes, four times in one node. Rule: only touched tests, a 5 minute cap, full suite once in `final-gate-full`.
@@ -43,7 +43,7 @@ Each item: what happened, the cost, the rule now.
 ## 2026-11-18 review
 
 - Runs: 20261117-160316-0d9c (done, 24 nodes, 27 min dep-to-start lag); 20261117-190137-8cad (running, 30 nodes, 163 min lag, `openapi-review` ready 22:14Z and still waiting at 05:01Z).
-- New: 28 **REPEATED** (priority high, seen again 2026-11-18 07:26-10:33Z) a ready node with no `auto_dispatch` waited 6 h 47 min unflagged; 29 **REPEATED** (priority high, seen again 2026-11-18 06:19-08:12Z) an errored node waited 43 min for its retry; 30 two sibling nodes asked the same question (m6, m7).
+- New: 28 **REPEATED** (priority critical, seen again 2026-11-18 07:26-10:33Z and 2026-11-22 to 2026-11-27) a ready node with no `auto_dispatch` waited 6 h 47 min unflagged; 29 **REPEATED** (priority critical, seen again 2026-11-18 06:19-08:12Z and 2026-11-22 to 2026-11-30) an errored node waited 43 min for its retry; 30 two sibling nodes asked the same question (m6, m7).
 - **REPEATED** (priority high): 15 duplicate starts: 2 nodes ran 3 times, 4 nodes ran twice.
 - Guard tests: visibility, liveness, health, core-gaps 08-11 pass 18 of 18. owner-bind (13) fails 1 of 4. No guard test: 9, 17, 23, 28-30.
 - Guard tasks: agent-spec/learning/2026-11-18-ready-node-idle.md, agent-spec/learning/2026-11-18-owner-bind-guard-fails.md. No code changed, no commit.
@@ -93,3 +93,11 @@ Each item: what happened, the cost, the rule now.
 ## 2026-11-28 stall
 
 - Session ended a turn with node e0 running and no watcher on the run, and ready nodes e1 to e4 undispatched. It slept about 29 hours until the user asked. Rule added to SKILL.md ("Never sleep without a watcher") and to the global shared.md.
+
+## 2026-12-02 review
+
+- Runs: 56 changed since 2026-11-22 (872 nodes, 944 jobs). Ready-to-start lag 16676 min (gates 4281, the 2026-11-28 stall 6956), 0 min after the 2026-11-28 watchdog guard; error idle 4118 min (752 after 2026-11-28); 284 retries; 219 early ends without handoff on 141 nodes; 6 nodes with overlapping jobs (28 min); 0 repeated asks; no claim or cap events.
+- New: 42 provider quota/budget errors (HTTP 429, "Budget exceeded") classed as early end, resume fails in 20 s, merge1 and hf1 sat in error 675 min; 43 plain `node retry` bypasses the early-end resume cap, and flash/haiku models cause 149 of 219 early ends; 44 hc launches fail silently (54 jobs with no pid or log, errored 1 s later); 45 lesson guards fail on green master because CI runs only `tests/unit/`.
+- **REPEATED** (priority critical): 14 early end (219), 15 duplicate jobs (6 nodes), 28 ready node idle (until 2026-11-27), 29 error idle (merge1 262 min, hf1 413 min on 2026-11-30).
+- Guard tests (16 files, 48 s): 96 pass, 14 fail: core-gaps 10 (lesson 14) 2, core-gaps 11 P20 (15) 1, `core/adapters/herdr.test.ts` (36) 11. owner-bind (13) and core-gaps 01 (41) now pass. No guard test: 9, 17, 23, 30, 37-40.
+- Guards added: task files agent-spec/learning/2026-12-02-{quota-error-is-not-early-end,early-end-cheap-models,hc-launch-silent-fail,guard-tests-rot-outside-ci}.md. No code changed, no commit.
