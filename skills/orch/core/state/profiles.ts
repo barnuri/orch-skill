@@ -8,7 +8,7 @@ import { paths } from "./home.ts";
 import { stamp } from "./trash.ts";
 
 export const TEMPLATES_DIR = resolve(import.meta.dir, "../../templates");
-const MIGRATION_VERSION = "3";
+const MIGRATION_VERSION = "4";
 type Obj = Record<string, any>;
 
 export const overlayFile = (env: NodeJS.ProcessEnv = process.env) => env.ORCH_PROFILES_OVERLAY || join(TEMPLATES_DIR, "profiles.local.json");
