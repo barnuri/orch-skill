@@ -18,7 +18,7 @@ import { nodeUsage } from "../../../../src/shared/run-usage.ts";
 
 export const ADVISE_USAGE = "dispatch.ts advise plan <run> [--plan FILE] | advise review <run> <node>";
 export const STATS_ADVISOR_USAGE = "stats advisor [--json]";
-export const ADVISOR_MODEL_DEFAULT = "copilot/claude-opus-5-5";
+export const ADVISOR_MODEL_DEFAULT = "hub/smart-auto-intelligence";
 export const ADVISOR_COORDINATOR_MODEL_DEFAULT = "llm-hub/copilot/claude-sonnet-5-5[1m]";
 export const ADVISOR_MAX_OUTPUT_DEFAULT = 600;
 /** Largest plan or handoff text sent to the advisor; the rest is cut. */
@@ -90,7 +90,7 @@ async function hubPrice(model: string): Promise<Price | null> {
   }
 }
 
-export interface AdvisorReply { text: string; input_tokens: number; output_tokens: number; usd: number | null }
+export interface AdvisorReply { text: string; input_tokens: number; output_tokens: number; usd: number | null; served_model?: string }
 
 /** One chat completion on the hub: no tools, output capped. Tests replace it through ORCH_ADVISOR_FAKE. */
 async function askAdvisor(model: string, prompt: string, maxOutput: number): Promise<AdvisorReply> {
@@ -105,11 +105,14 @@ async function askAdvisor(model: string, prompt: string, maxOutput: number): Pro
   });
   if (!res.ok) throw new Error(`hub answered HTTP ${res.status}`);
   const body = (await res.json()) as { choices?: Array<{ message?: { content?: string } }>; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number } };
+  // A smart-auto id (hub/smart-auto-*) is served by a concrete model: price and log that one.
+  const served = res.headers.get("x-llm-hub-model") || model;
   return {
+    served_model: served,
     text: body.choices?.[0]?.message?.content ?? "",
     input_tokens: body.usage?.prompt_tokens ?? 0,
     output_tokens: body.usage?.completion_tokens ?? 0,
-    usd: callUsd(body.usage, await hubPrice(model)),
+    usd: callUsd(body.usage, await hubPrice(served)),
   };
 }
 
@@ -137,7 +140,7 @@ async function consult(home: string, run: string, s: AdvisorSettings, kind: "pla
   const v = kind === "review" ? parseVerdict(reply.text) : null;
   recordAdvisorMode(home, run, s, "unknown");
   appendFileSync(advisorLog(home, run), JSON.stringify({
-    at: nowIso(), kind, node, model: s.model, verdict: v?.verdict ?? null, reason: v?.reason ?? null,
+    at: nowIso(), kind, node, model: s.model, served_model: reply.served_model ?? s.model, verdict: v?.verdict ?? null, reason: v?.reason ?? null,
     input_tokens: reply.input_tokens, output_tokens: reply.output_tokens, usd: reply.usd,
   }) + "\n");
   const note = kind === "plan" ? "advisor plan review" : `advisor review: ${v!.verdict}${v!.reason ? ` (${v!.reason})` : ""}`;

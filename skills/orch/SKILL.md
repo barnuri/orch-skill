@@ -490,7 +490,7 @@ Set `settings.coordinator_autocompact` to `false` to turn this off.
 ## Advisor (experiment E18)
 
 E18 is off by default. Turn it on with `settings.advisor.enabled: true` in `profiles.json` (optional keys: `model`,
-default `copilot/claude-opus-5-5`; `coordinator_model`, default `llm-hub/copilot/claude-sonnet-5-5[1m]`;
+default `hub/smart-auto-intelligence` (llm-hub picks the model; the log records it as `served_model`); `coordinator_model`, default `llm-hub/copilot/claude-sonnet-5-5[1m]`;
 `max_output_tokens`, default 600). With E18 on, `orch orchestrator start` runs the orchestrator on the advisor
 coordinator model, and the orchestrator consults the advisor at two points only:
 
