@@ -146,6 +146,13 @@ function migrateMain(d: Obj, seedCopilot: boolean): void {
       m.slug = m.slug.slice("hub/".length);
     }
   }
+  // The pinned Claude models need the hub's vendor id: a bare "claude-*" id has no hub price, so their nodes recorded $0.
+  for (const m of Object.values<any>(d.models)) {
+    if (typeof m?.slug === "string" && Array.isArray(m.tags) && m.tags.includes("hub") && m.tags.includes("pinned") && /^claude-[a-z]+-\d/.test(m.slug)) {
+      m.slug = `copilot/${m.slug}`;
+      m.tags = m.tags.filter((t: unknown) => t !== "hub-unserved");
+    }
+  }
   for (const name of Object.keys(d.profiles)) {
     const p = d.profiles[name];
     const m = p.model ?? "";

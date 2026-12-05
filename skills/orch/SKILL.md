@@ -487,6 +487,21 @@ A session a person started is never rotated. Past the same threshold, the watchd
 through the shared opencode service or the session's terminal), at most once per 30 min, and tells the session.
 Set `settings.coordinator_autocompact` to `false` to turn this off.
 
+## Advisor (experiment E18)
+
+E18 is off by default. Turn it on with `settings.advisor.enabled: true` in `profiles.json` (optional keys: `model`,
+default `copilot/claude-opus-5-5`; `coordinator_model`, default `llm-hub/copilot/claude-sonnet-5-5[1m]`;
+`max_output_tokens`, default 600). With E18 on, `orch orchestrator start` runs the orchestrator on the advisor
+coordinator model, and the orchestrator consults the advisor at two points only:
+
+- Once per run, after the nodes are added and before dispatch: `dispatch.ts advise plan <run> [--plan FILE]`. Apply the advice.
+- Once per finished node: `dispatch.ts advise review <run> <node>`. It prints `ACCEPT` or `REDO: <reason>`. On REDO, retry the node with the reason.
+
+Each consult is one chat call with no tools and a capped output. Executor nodes never get an advisor. With E18 off,
+both commands print a no-op answer. Each call is logged to `runs/<run>/advisor.jsonl` (tokens, usd, verdict) and the
+run mode to `runs/<run>/advisor-mode.json`. `orch stats advisor [--json]` compares E18 on and off: full-verdict
+share, retries per done node, advisor calls and cost, and cost per done node.
+
 ## Delegate repo work
 
 The orchestrator does not edit files, run tests, run `playwright-cli`, or open PRs itself. Any step that needs more than 2 tool calls becomes a node on a cheap profile. The orchestrator only plans, dispatches, reads results, and reports.

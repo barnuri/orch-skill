@@ -135,6 +135,9 @@ export async function modelSyncHub(args: string[]): Promise<number> {
       doc.models[key] = { slug, harnesses: ["opencode"], description: `llm-hub ${id}`, tags: ["hub", "hub-discovered"] };
       added++;
     }
+    // The real window, so a reader of the catalog does not fall back to a small default and compact early.
+    const win = chatModels.get(id)?.context_window;
+    if (typeof win === "number" && win > 0) doc.models[key].context_window = win;
   }
 
   // An opencode catalog model routed to the hub ("hub/<id>") that the hub no longer lists gets the UNSERVED_TAG,

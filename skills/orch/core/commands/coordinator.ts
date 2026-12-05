@@ -13,6 +13,7 @@ import { loadProfilesDoc, settingFrom, settingUintFrom } from "../state/settings
 import { appendEvents, loadRun } from "../state/store.ts";
 import { nowIso } from "../state/clock.ts";
 import { opencodeDbPath } from "./owners.ts";
+import { advisorSettingsFrom, recordAdvisorMode } from "./advise.ts";
 import { autocompactCheck, autocompactEnabledFrom, type AutocompactRecord } from "./coordinator-compact.ts";
 
 export const COORDINATOR_MODEL_DEFAULT = "copilot/mai-code-2-flash";
@@ -64,7 +65,7 @@ export function latestPromptTokens(sessionId: string, dbPath: string = opencodeD
   }
 }
 
-export function coordinatorPrompt(run: string, handoff: string | null): string {
+export function coordinatorPrompt(run: string, handoff: string | null, advisor = false): string {
   const lines = [
     `You are the orch orchestrator for run ${run}. Load the orch skill first.`,
     "Dispatch every task as an orch node (dispatch.ts node add / node dispatch); never start foreground subagents.",
@@ -72,6 +73,9 @@ export function coordinatorPrompt(run: string, handoff: string | null): string {
     "Profiles: implementation nodes use opencode-chip-exec on hub-copilot-mai-code-2 (its default; never mai-code-2-flash for implementation: it needs about twice the attempts). Sonnet (opencode-sonnet-verify) is only for the final review node. Never change a node to another profile to get around a failure: replace the node with `node replace` (same goal and prompt) and keep the profile.",
     "Failures: a node that errors is retried by the run watch; after its attempts run out, use `node replace`. Never mark a node done by hand.",
   ];
+  if (advisor) {
+    lines.push("Advisor (E18): after you add the plan's nodes and before you dispatch them, run `dispatch.ts advise plan <run>` once and apply its advice. When a node ends, run `dispatch.ts advise review <run> <node>` once: on REDO, retry the node with the reason; on ACCEPT, go on. Do not ask the advisor anything else.");
+  }
   if (handoff) lines.push(`Continue from the handoff of the previous orchestrator: read ${handoff} first.`);
   return lines.join(" ");
 }
@@ -98,14 +102,19 @@ const err = (s: string, code: number): number => (process.stderr.write(s), code)
 
 async function launch(home: string, run: string, handoff: string | null, dry: boolean): Promise<number> {
   const doc = await loadProfilesDoc(home);
-  const { model: configured, allow1m } = coordinatorSettingsFrom(doc);
+  const adv = advisorSettingsFrom(doc);
+  const base = coordinatorSettingsFrom(doc);
+  // E18 on: the coordinator runs on the advisor coordinator model ([1m] allowed) and consults the advisor.
+  const configured = adv.enabled ? adv.coordinatorModel : base.model;
+  const allow1m = adv.enabled || base.allow1m;
   const cfg = (doc as any)?.profiles?.["opencode-chip-exec"]?.env?.OPENCODE_CONFIG_CONTENT;
   const model = typeof cfg === "string" ? configured : coordinatorServiceModel(configured);
   if (is1mModel(model) && !allow1m) {
     return err(`orchestrator: model ${model} is a [1m] model; set settings.coordinator_allow_1m to true to run an orchestrator on it, or set settings.coordinator_model to a non-[1m] model\n`, 2);
   }
-  const argv = coordinatorArgv(model, coordinatorPrompt(run, handoff));
+  const argv = coordinatorArgv(model, coordinatorPrompt(run, handoff, adv.enabled));
   if (dry) return out(JSON.stringify(argv) + "\n");
+  recordAdvisorMode(home, run, adv, model);
   const jobDir = join(paths.jobs(home), `coordinator-${run}-${Date.now()}`);
   mkdirSync(jobDir, { recursive: true });
   process.env.ORCH_RUN_ID = run;
