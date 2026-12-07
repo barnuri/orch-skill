@@ -393,6 +393,8 @@ orch memory add --profile claude-llm-hub --outcome success --kind "implement" --
 orch suggest list --pending                 # review before applying profile/metadata changes
 ```
 
+**Close every run whose work is done.** When no node is `waiting`, `running` or `blocked-user` and every requirement is closed, run `orch run finish <run-id> --status done --cover-stopped --reason "<why>"` in the same turn. `--cover-stopped` marks each stopped or errored node `covered`, so the run counter (`run status`, status line, dashboard: `handled/total`) reads N/N. A watchdog ping `run-finishable` means exactly this: close the run. Never answer a watchdog ping "stale" before `run status <run-id>` shows no unhandled node. A rule such as "never `run advance`, `heal` or `watch` on run X" does not forbid `run finish` or `node update … covered`.
+
 `run finish` with default `settings.learning` auto-appends memory rows and scans for gaps.
 Add one memory row per profile actually used, honest about the outcome — this is what Step 1
 reads next time. Check `#/suggestions` for profile/model description and routing hints.

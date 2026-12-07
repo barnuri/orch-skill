@@ -87,7 +87,7 @@ interface GoalStallState {
 interface GoalStalls {
   stalls: Record<string, GoalStallState>;
 }
-type GoalStall = "ready-undispatched" | "running-idle" | "requirements-unowned" | "watch-missing" | "ask-unanswered";
+type GoalStall = "ready-undispatched" | "running-idle" | "requirements-unowned" | "watch-missing" | "ask-unanswered" | "run-finishable";
 
 const INFRA_ERROR: RegExp = /stuck starting|dispatch exit|exit=unknown|model (is )?(unavailable|not available)|process died|job vanished|job (is )?gone/i;
 const CLI_SOURCE_ERROR: RegExp = /ReferenceError|TypeError|SyntaxError|Cannot find module|is not defined|(?:usage|dispatch)\.ts/i;
@@ -1024,7 +1024,11 @@ export class WatchdogService {
     const active = new Set(nodes.filter((n) => ["waiting", "running", "blocked-user"].includes(n.status ?? "")).map((n) => n.id));
     const unowned = this.readRequirements(runId).filter((r) => !["done", "superseded", "waived"].includes(r.status) && !r.nodes.some((id) => active.has(id)));
     if (unowned.length > 0) found.push({ kind: "requirements-unowned", signature: unowned.map((r) => r.id).sort().join(","), since: now, message: `open requirements have no ready/running node: ${unowned.map((r) => `${r.id} (${r.text})`).join("; ")}. Run: dispatch.ts run heal ${runId}, then dispatch.ts run advance ${runId}` });
-    if (!this.watchAlive(runId)) found.push({ kind: "watch-missing", signature: "run-watch", since: now, message: `run watch is not live. Start it: dispatch.ts run watch ${runId}` });
+    const asksOpen = this.pendingAskFiles(runId).length > 0;
+    // Nothing is waiting, running or blocked and every requirement is closed: the run is over. Name the exact close command and skip the watch nudge, because a run with no active node needs no watch.
+    const finishable = active.size === 0 && unowned.length === 0 && !asksOpen && nodes.length > 0;
+    if (finishable) found.push({ kind: "run-finishable", signature: "finish", since: now, message: `no node is active and every requirement is closed. Close the run now: dispatch.ts run finish ${runId} --status done --cover-stopped --reason "<why the stopped or errored nodes are superseded>". Do not answer this as stale.` });
+    if (!finishable && !this.watchAlive(runId)) found.push({ kind: "watch-missing", signature: "run-watch", since: now, message: `run watch is not live. Start it: dispatch.ts run watch ${runId}` });
     const asks = this.pendingAskFiles(runId);
     if (asks.length > 0) found.push({ kind: "ask-unanswered", signature: asks.map((a) => a.id).sort().join(","), since: Math.min(...asks.map((a) => a.at)), message: `open coordinator asks: ${asks.map((a) => `${a.id} from ${a.from}: ${a.text}`).join(" | ")}. Answer and dispatch follow-up: dispatch.ts run messages ${runId} retry` });
 

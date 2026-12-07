@@ -229,6 +229,18 @@ describe("watchdog", () => {
     f.home.dispose();
   });
 
+  test("goal loop: a run with no active node and all requirements closed gets one run-finishable nudge, no watch-missing", async () => {
+    const f = fixture();
+    f.set([{ id: "a", status: "done" }, { id: "b", status: "stopped" }]);
+    await f.tick();
+    f.clock.ms += 121_000;
+    await f.tick();
+    const messages = f.actions().filter((x) => x.startsWith("node tell"));
+    expect(messages.filter((x) => x.includes("run-finishable") && x.includes("run finish") && x.includes("--cover-stopped"))).toHaveLength(1);
+    expect(messages.filter((x) => x.includes("watch-missing"))).toHaveLength(0);
+    f.home.dispose();
+  });
+
   test("goal loop: muted, finished and resolved runs stop nudges", async () => {
     const f = fixture();
     f.set([{ id: "a", status: "waiting", updated: new Date(T0 - 121_000).toISOString() }], { muted: true });

@@ -29,3 +29,22 @@ test("run carry skips moved nodes with a reason and leaves the run open when wor
   expect(a.skip_reason).toMatch(/moved to run/);
   expect(old.status).toBe("done");
 }, 120_000);
+
+test("run finish --cover-stopped marks stopped and errored nodes covered, then closes the run", () => {
+  const home = seedHome();
+  const o = orch(home);
+  o("run", "start", "Cover", "--id", "cs-1");
+  o("node", "add", "cs-1", "a", "work a");
+  o("node", "add", "cs-1", "b", "work b");
+  o("node", "update", "cs-1", "a", "stopped", "--force", "--reason", "t");
+  o("node", "update", "cs-1", "b", "done", "--force", "--reason", "t");
+  expect(o("run", "finish", "cs-1", "--status", "done", "--cover-stopped").rc).toBe(2);
+  const r = o("run", "finish", "cs-1", "--status", "done", "--cover-stopped", "--force", "--reason", "superseded by run cs-2");
+  expect(r.rc).toBe(0);
+  const s = runState(home, "cs-1");
+  expect(s.status).toBe("done");
+  const a = s.nodes.find((n: any) => n.id === "a");
+  expect(a.status).toBe("covered");
+  expect(a.covered_note).toBe("superseded by run cs-2");
+  expect(s.nodes.find((n: any) => n.id === "b").status).toBe("done");
+}, 120_000);

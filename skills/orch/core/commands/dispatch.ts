@@ -25,7 +25,7 @@ import { expandNodeOut } from "../runs/node-out.ts";
 
 export const NODE_DISPATCH_USAGE = "dispatch.ts node dispatch <run-id> <node-id> (--profile <name> | <adapter>) <prompt|@file> [--sa-include GLOBS] [--sa-exclude GLOBS] [args...]";
 export const NODE_RETRY_USAGE = "dispatch.ts node retry <run-id> <node-id> [--profile P | <adapter>] [--no-dispatch] [--force] [--early-end] [<prompt|@file>]";
-export const RUN_FINISH_USAGE = "dispatch.ts run finish <run-id> [--status done|error|cancelled] [--force --reason T] [--no-gate]";
+export const RUN_FINISH_USAGE = "dispatch.ts run finish <run-id> [--status done|error|cancelled] [--force --reason T] [--cover-stopped] [--no-gate]";
 export const RUN_RETRY_USAGE = "dispatch.ts run retry <run-id> [--profile P] [--no-dispatch]";
 const RUN_STATUSES = ["done", "error", "cancelled"];
 export const VALID_HARNESSES = ["claude", "cursor-agent", "opencode", "local-llm", "copilot", "pi"];
@@ -554,12 +554,14 @@ export async function runFinish(args: string[]): Promise<number> {
   let status = "";
   let force = false;
   let noGate = false;
+  let coverStopped = false;
   let reason = "";
   const rest = args.slice(1);
   for (let i = 0; i < rest.length; i++) {
     if (rest[i] === "--status") status = rest[++i] ?? "";
     else if (rest[i] === "--force") force = true;
     else if (rest[i] === "--no-gate") noGate = true;
+    else if (rest[i] === "--cover-stopped") coverStopped = true;
     else if (rest[i] === "--reason") {
       reason = rest[i + 1] ?? "";
       if (reason === "" || reason.startsWith("--")) return (errLine(`run finish: --reason expects a text, not a flag\n  usage: ${RUN_FINISH_USAGE}`), 2);
@@ -567,10 +569,22 @@ export async function runFinish(args: string[]): Promise<number> {
     }
     else return (errLine(`run finish: unknown argument ${rest[i]}`), 2);
   }
-  if (force && !reason) return (errLine(`run finish: --force needs --reason "<why>"\n  usage: ${RUN_FINISH_USAGE}`), 2);
+  if ((force || coverStopped) && !reason) return (errLine(`run finish: --force and --cover-stopped need --reason "<why>"\n  usage: ${RUN_FINISH_USAGE}`), 2);
   const home = orchHome();
   const runId = await resolveRun(home, runArg);
   if (runId === null) return 1;
+  // --cover-stopped: a stopped or errored node whose work is done elsewhere counts as handled (status covered), so the run counter reads N/N.
+  if (coverStopped) {
+    const rcCover = await mutateRun(home, runId, (run, ctx) => {
+      for (const n of run.nodes) {
+        if (n.status !== "stopped" && n.status !== "error") continue;
+        const prev = String(n.status);
+        Object.assign(n, { status: "covered", covered_note: reason, finished: n.finished ?? ctx.now });
+        ev(ctx, "status", n.id, prev, "covered", `run finish --cover-stopped: ${reason}`);
+      }
+    });
+    if (rcCover !== 0) return rcCover;
+  }
   const pre = await loadRun(home, runId);
   if (!pre) return (errLine(`run ${runId}: unknown run`), 2);
   // The closure gate holds even with --force (only --no-gate, used by the UI's Mark done, skips it): a run never becomes done while work is open.
