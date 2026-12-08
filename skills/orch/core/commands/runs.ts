@@ -20,7 +20,7 @@ import { errLine, mutateRun, resolveRun } from "./node.ts";
 import { nodeReady } from "./run.ts";
 import { ensureHome } from "./serve.ts";
 import { gitToplevel } from "../runs/repo.ts";
-import { retryDispatch, profileRequire, nodeLiveJob } from "./dispatch.ts";
+import { retryDispatch, profileRequire, nodeLiveJob, EARLY_END_ERROR } from "./dispatch.ts";
 import { ownerReportLines, ownersVerifyRun } from "./owners.ts";
 import { loopCommands } from "./loops.ts";
 import { captured } from "../io.ts";
@@ -422,7 +422,7 @@ async function runSyncBody(home: string, runId: string, rest: string[]): Promise
       }
       await mutateRun(home, runId, (r, ctx) => {
         if (commitHandoff === "" && !ownHandoff && !literalFile && !specFile) {
-          setStatus(r, node, "error", "", "ended early without handoff", "", "", ctx);
+          setStatus(r, node, "error", "", EARLY_END_ERROR, "", "", ctx);
           return;
         }
         if (exitCode === "0" && commitHandoff === "") {
@@ -560,7 +560,10 @@ async function autoRetryErrors(home: string, runId: string): Promise<number> {
       errLine(`auto-retry: ${id} still has a live job; not retried`);
       continue;
     }
-    const r = await retryDispatch(home, runId, id, override, false, reason, "", false);
+    // An early end first gets one resume of the same session that asks for the handoff, before any replacement attempt.
+    const earlyEnd = n.error === EARLY_END_ERROR && Number(n.resumes ?? 0) === 0;
+    if (earlyEnd) reason = "auto retry: early end, resume once for the handoff";
+    const r = await retryDispatch(home, runId, id, override, false, reason, "", false, earlyEnd);
     if (r.rc !== 0) return r.rc;
     retried.push(id);
     slots--;

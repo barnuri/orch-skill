@@ -104,6 +104,6 @@ headers; other harnesses are not claimed to carry them until their header suppor
 3. If the harness takes a model flag, add a `case` arm in `dispatch_with_profile()`.
 4. If `classify` should ever pick it, add a branch to `classify_cmd()` in `scripts/dispatch.ts`
    (and the adapter list in its `usage()`), then extend the `classify prints → Use` table in
-   `SKILL.md`.
+   `references/profiles-and-models.md`.
 5. Add tests under `tests/adapters/` (run with `tests/run.ts`): at minimum the "binary missing" path (strip its dir from
    `PATH` with `path_without`) and, via a fake CLI shim on a temp `PATH`, the exact argv shape.

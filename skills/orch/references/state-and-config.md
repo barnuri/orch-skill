@@ -99,7 +99,7 @@ serve/log              stdout+stderr of a backgrounded server, 0600
 | `settings.llm_hub` | `{mode: "smart-auto"\|"off", harness, role_tiers: {role: tier}}`, written by `hub setup`/`hub off`. With `smart-auto`, nodes default to `<harness>-smart-auto` and get their tier from their role |
 | `settings.retention_days` | auto-prune cutoff at `run start`; `0` disables |
 | `settings.budget_threshold` | `budget-check` trip point (%); env `HARNESS_ORCH_BUDGET_THRESHOLD` overrides |
-| `settings.auto_kill_ghosts` | `false` (default). `true` lets `sync` kill ghost runners whose home is missing, record is missing or home is a temp test home older than 30 min, after a three-look re-judge. `false` only reports them. See SKILL.md "Ghost loops and runners" |
+| `settings.auto_kill_ghosts` | `false` (default). `true` lets `sync` kill ghost runners whose home is missing, record is missing or home is a temp test home older than 30 min, after a three-look re-judge. `false` only reports them. See `references/loops-and-schedules.md` "Ghost loops and runners" |
 
 ### Local (llm-hub) profiles
 
@@ -118,7 +118,7 @@ overrides. Dispatch refuses to start a job if the hub returns 409 for an empty p
 
 The template ships `claude-llm-hub`, `claude-llm-hub-planner`, `copilot-llm-hub`,
 `opencode-llm-hub`, `pi-llm-hub` and `local-llm-fast`, each on a model that passed the 2026-10-04
-local-llm benchmark final matrix (choice guide: SKILL.md, *Local models (llm-hub)*). Two env
+local-llm benchmark final matrix (choice guide: `profiles-and-models.md`, *Local models (llm-hub)*). Two env
 references they rely on are filled in by orch, not by the user:
 
 - `${PROFILE_MODEL}` is the profile's resolved model slug. The claude profiles pin every Claude

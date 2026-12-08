@@ -165,7 +165,7 @@ that never holds edits), not the working tree, so it shows only committed, teste
 Review finished runs once a day and after any run longer than 2 hours. Look for idle time caused by wrong
 statuses, missed notifications or bugs, and fix the cause in the skill or dispatcher. The orch skill must
 run deterministic steps (tests, commits, restarts, status reads) directly and start every ready node at
-once. The rule text is in `skills/orch/SKILL.md`, section "Learn from runs, and keep them fast".
+once. The rule text is in `skills/orch/SKILL.md`, section "Learn from runs, and keep them fast", and the review steps in `skills/orch/references/requirements-and-delivery.md`, section "Finish and learn".
 
 ## Verification
 
