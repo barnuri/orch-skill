@@ -32,4 +32,4 @@ install         install-cli
 attribution     req-delivery
 req-flow        req-delivery req-lifecycle
 delivery        req-delivery
-spawn           req-delivery
+spawn           req-delivery opencode-hub-cost

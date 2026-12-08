@@ -1,7 +1,7 @@
 // Adapter spawn: `run` (sync, stdio inherited) and `start` (detached job, stdio to job files).
 // Ported from lib/adapters/adapters.sh and the run/start part of dispatch.ts. Bun built-ins only.
 // ${VAR} references in a profile's env are resolved into the spawn env only, never written to state.
-import { existsSync, mkdirSync, readdirSync, symlinkSync, lstatSync, unlinkSync, writeFileSync, renameSync, openSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, lstatSync, unlinkSync, writeFileSync, renameSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { homedir, tmpdir } from "node:os";
 import { orchHome, paths } from "../state/home.ts";
@@ -21,6 +21,7 @@ import { serviceModels, sharedServiceUsable, type ServiceModel } from "./opencod
 import { loadProfilesDoc, settingFrom } from "../state/settings.ts";
 import { harnessFindBinary } from "./harness.ts";
 import { writeStatusSnapshot } from "../delivery/attribution.ts";
+import { hubProviderEntry, type HubModel } from "../commands/hub-models.ts";
 
 export const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi".split(" ");
 export const PROFILE_UNCONFIGURED_RC = 3;
@@ -262,7 +263,53 @@ async function adapterCursor(prompt: string, args: string[], e: Env): Promise<nu
   return (await exec([bin, "-p", prompt, "--output-format", "text", ...session, ...args], e)).rc;
 }
 
-function opencodeSmartAutoConfig(e: Env, args: string[]): boolean {
+const HUB_MODELS_TTL_MS = 3_600_000;
+const HUB_MODELS_TIMEOUT_MS = 2000;
+const DEFAULT_HUB_LIMIT = { context: 131072, output: 32768 };
+
+/**
+ * The hub's GET /v1/models list. A cache file in the orch home answers for one hour, so a spawn makes at most one
+ * short fetch per hour. A failed fetch falls back to the stale cache. null when neither works: the caller keeps its default.
+ */
+export async function hubModelList(e: Env, home: string = orchHome(), now: number = Date.now()): Promise<HubModel[] | null> {
+  const url = e.LLM_HUB_V1_URL;
+  if (!url) { return null; }
+  const file = join(home, "cache", "hub-models.json");
+  let cached: { url?: string; at?: number; data?: HubModel[] } | null = null;
+  try {
+    const parsed = JSON.parse(readFileSync(file, "utf8"));
+    if (parsed?.url === url && Array.isArray(parsed.data)) { cached = parsed; }
+  } catch {}
+  if (cached && typeof cached.at === "number" && now - cached.at < HUB_MODELS_TTL_MS) { return cached.data!; }
+  try {
+    const res = await fetch(`${url}/models`, {
+      headers: e.LLM_HUB_KEY ? { Authorization: `Bearer ${e.LLM_HUB_KEY}` } : {},
+      signal: AbortSignal.timeout(HUB_MODELS_TIMEOUT_MS),
+    });
+    if (!res.ok) { return cached?.data ?? null; }
+    const body = (await res.json()) as { data?: unknown[] };
+    const data = (Array.isArray(body?.data) ? body.data : []).filter((m): m is HubModel => typeof (m as HubModel)?.id === "string");
+    try {
+      mkdirSync(join(home, "cache"), { recursive: true });
+      writeAtomic(file, JSON.stringify({ url, at: now, data }) + "\n");
+    } catch {}
+    return data;
+  } catch {
+    return cached?.data ?? null;
+  }
+}
+
+/** The orch-llm-hub model entry: the hub's price and limits when its catalog lists the id (opencode records $0 without a cost). */
+export function orchHubModelEntry(id: string, hub: HubModel[] | null): Record<string, unknown> {
+  const fallback = { id, limit: { ...DEFAULT_HUB_LIMIT } };
+  const m = hub?.find((x) => x.id === id);
+  if (!m) { return fallback; }
+  const fresh = hubProviderEntry(m);
+  const known = typeof m.context_window === "number" && m.context_window > 0;
+  return { id, limit: known ? fresh.limit : fallback.limit, ...(fresh.cost ? { cost: fresh.cost } : {}) };
+}
+
+export async function opencodeSmartAutoConfig(e: Env, args: string[], hubModels: () => Promise<HubModel[] | null> = () => hubModelList(e)): Promise<boolean> {
   if (e.ORCH_SMART_AUTO_HUB_ROUTE !== "1") { return false; }
   const lines = smartAutoHeaders(e);
   if (lines.length === 0) { return false; }
@@ -284,7 +331,7 @@ function opencodeSmartAutoConfig(e: Env, args: string[]): boolean {
       npm: "@ai-sdk/openai-compatible",
       name: "llm-hub",
       options: { baseURL: e.LLM_HUB_V1_URL, apiKey: e.LLM_HUB_KEY ? "{env:LLM_HUB_KEY}" : "llm-hub", headers: headerObject(lines) },
-      models: { [id]: { id, limit: { context: 131072, output: 32768 } } },
+      models: { [id]: orchHubModelEntry(id, await hubModels().catch(() => null)) },
     };
     args.splice(modelIndex, args[modelIndex]?.includes("=") ? 1 : 2, "-m", `${provider}/${id}`);
   }
@@ -328,7 +375,7 @@ async function adapterOpencode(prompt: string, args: string[], e: Env): Promise<
   if (!bin) return 127;
   let privateConfig: boolean;
   try {
-    privateConfig = opencodeSmartAutoConfig(e, args);
+    privateConfig = await opencodeSmartAutoConfig(e, args);
   } catch (error) {
     return (err(`opencode: ${error instanceof Error ? error.message : String(error)}\n`), 2);
   }
