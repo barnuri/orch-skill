@@ -173,7 +173,7 @@ clipboard on a phone, opt in to a second listener: `bun skills/orch/scripts/disp
 URL with its certificate source and expiry. With Tailscale and HTTPS Certificates enabled (admin console, DNS page)
 the certificate is real and trusted with no step. Otherwise orch makes a local certificate authority: open
 `http://<machine>:6724/trust` on the phone once and follow the steps (iOS profile, Android install, QR code).
-`serve tls info|renew|trust-help` and the `serve.json` keys are in `skills/orch/references/state-and-config.md`.
+`serve tls info|renew|trust-help` and the `serve.json` keys are in `skills/orch/references/serve-and-cli.md`.
 
 ## Herdr: watch every job in a pane
 
@@ -330,7 +330,8 @@ The dashboard's `#/profiles` and `#/memory` views edit the same two files with v
 ETag check, which is the safer route while a run is in flight.
 
 Schemas, exit codes, and the full state layout:
-[`skills/orch/references/state-and-config.md`](skills/orch/references/state-and-config.md).
+[`skills/orch/references/state-and-config.md`](skills/orch/references/state-and-config.md). Subcommand grammar
+and the Serve API: [`skills/orch/references/serve-and-cli.md`](skills/orch/references/serve-and-cli.md).
 
 ## Retention
 

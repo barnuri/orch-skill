@@ -1053,7 +1053,7 @@ export class ChatService {
         flush();
         handle(ev, false);
         if (asked && !askedStopped && !turn.stopRequested) {
-          // No harness has a live channel for an answer (see chat-harnesses.md): end the run here, the answer starts the next turn.
+          // No harness has a live channel for an answer (see chat-features.md): end the run here, the answer starts the next turn.
           askedStopped = true;
           await this.endProcess(turn);
         }

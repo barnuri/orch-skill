@@ -22,8 +22,9 @@ directory, stated by the harness when it loads the skill). Below, `orch <sub>` i
 hand-edit the files it owns — every mutation goes through a subcommand so the dashboard stays true.
 
 Everything user-facing lives in `~/.harness-orch/` (override with `HARNESS_ORCH_HOME`):
-`profiles.json`, `memory.json`, `runs/`, `jobs/`, `serve.token`, `serve/`. Schemas and the full
-subcommand grammar: [state-and-config.md](references/state-and-config.md).
+`profiles.json`, `memory.json`, `runs/`, `jobs/`, `serve.token`, `serve/`. Schemas:
+[state-and-config.md](references/state-and-config.md). Full subcommand grammar:
+[serve-and-cli.md](references/serve-and-cli.md).
 
 ## Local overlay
 
@@ -274,7 +275,8 @@ Rules in these files are not repeated here.
 - Read `references/watching-runs.md` before you act on a `run wait` or health event (stalled, dead, unowned, needs-user, held).
 - Read `references/loops-and-schedules.md` before you start, stop or debug a loop, watch, ghost runner or schedule.
 - Read `references/dashboard-and-ops.md` before bootstrap, dashboard down or restart, a run artifact, orch feedback, pruning, or exposing the server.
-- Read `references/state-and-config.md` before you read or change `profiles.json`, `memory.json` or run state, or need a subcommand's full grammar.
+- Read `references/state-and-config.md` before you read or change `profiles.json`, `memory.json` or run state.
+- Read `references/serve-and-cli.md` before you change `serve.json` or the Serve API, or need a subcommand's full grammar.
 - Read `references/agent-rules.md`, `references/subagent-preamble.md` before a node prompt.
-- Read `references/herdr.md`, `references/status-bridge.md`, `references/chat-harnesses.md`, `references/harness-adapters.md`, `references/adapter-contract.md` before you change herdr panes, announcements, dashboard chats or adapters.
+- Read `references/herdr.md`, `references/status-bridge.md`, `references/chat-harnesses.md`, `references/chat-features.md`, `references/harness-adapters.md`, `references/adapter-contract.md` before you change herdr panes, announcements, dashboard chats or adapters.
 - Read `references/lessons.md` before you change how runs are driven.
