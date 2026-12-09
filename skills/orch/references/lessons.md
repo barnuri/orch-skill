@@ -101,3 +101,10 @@ Each item: what happened, the cost, the rule now.
 - **REPEATED** (priority critical): 14 early end (219), 15 duplicate jobs (6 nodes), 28 ready node idle (until 2026-11-27), 29 error idle (merge1 262 min, hf1 413 min on 2026-11-30).
 - Guard tests (16 files, 48 s): 96 pass, 14 fail: core-gaps 10 (lesson 14) 2, core-gaps 11 P20 (15) 1, `core/adapters/herdr.test.ts` (36) 11. owner-bind (13) and core-gaps 01 (41) now pass. No guard test: 9, 17, 23, 30, 37-40.
 - Guards added: task files agent-spec/learning/2026-12-02-{quota-error-is-not-early-end,early-end-cheap-models,hc-launch-silent-fail,guard-tests-rot-outside-ci}.md. No code changed, no commit.
+
+## 2026-12-07 review
+
+- Runs: 11 changed since 2026-12-02 (543 nodes, 593 attempts, 0 min overlapping jobs, 8 done without handoff, 61 attempts under 1 min, error idle 3432 min, ready-to-start lag 8031 min, 18 asks, 0 repeated questions). Still running: `20261204-130213-af55`, `herdr-qa-fixes`.
+- New: 46 `skill-final` ready 25 h undispatched (1541 min) while the watchdog sent 94 `ready-undispatched` nudges, no `auto_dispatch`; 47 1 s attempts (`RC5`-`RC7`, `verify-R1`, `fix-exclusions`) left in `error` 798 + 1162 min; 48 five guards fail (13, 14, 15, 36, 41), P20 reads a renamed field (`attempts`).
+- **REPEATED** (priority critical): 14 (8 early ends, guard 10 fails 6 of 9), 28 (ready idle, 1541 min), 29 (error idle, see 47); (priority high): 13 (owner-bind 3 of 18 fail), 15 (guard P20 fails), 41 (hub-expect 3 of 3 fail).
+- Guards added: none in code. Task files: agent-spec/learning/2026-12-07-{ready-node-nudge-only,instant-fail-error-idle,guard-tests-failing}.md. Guard files: 8 of 13 pass. No guard: 9, 17, 23, 30, 37-40. No commit.
