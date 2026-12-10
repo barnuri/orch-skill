@@ -18,6 +18,7 @@ Each chat stores the harness-side session id in `chats.session_id`. Code: `src/s
 | goose | `run --no-session` | none | replay | history is sent in the prompt every turn |
 | kilo | `run --auto` | none | replay | history is sent in the prompt every turn |
 | cline | `--json --auto-approve true` | none | replay | history is sent in the prompt every turn |
+| antigravity | `agy -p <task> --output-format json` | none | replay | history is sent in the prompt every turn |
 | local-llm | none (stateless `/chat/completions`) | none | replay | history is sent in the prompt every turn |
 
 ## Replay
@@ -65,7 +66,7 @@ A message row carries `parts` (JSON column, migration 5; `null` on old rows, whi
 |---|---|---|
 | claude | stream-json: `tool_use` (+ `tool_result` in `user` lines), `thinking_delta` | tool-call with result, todo (`TodoWrite`), diff (`Edit`, `Write`), reasoning |
 | opencode | JSON lines: `tool_use` with `state` (completed or error, input, output), `reasoning` | same; `todowrite`, `edit`, `write` |
-| pi, copilot, cursor-agent, codex, aider, goose, kilo, cline, local-llm | plain text | none: text only (no structured stream; Codex JSONL is reduced to final text by its adapter) |
+| pi, copilot, cursor-agent, codex, aider, goose, kilo, cline, antigravity, local-llm | plain text | none: text only (no structured stream; Codex JSONL is reduced to final text by its adapter) |
 
 Libraries (installed at the repo root, one adapter file each in `src/web/chats` so they can be swapped):
 
@@ -104,6 +105,6 @@ Effort is stored per chat (`chats.effort`, migration adds a nullable column; nul
 | opencode | low, medium, high, max | `-m provider/model#<level>` (variant names depend on the provider; not checked per model) |
 | codex | low, medium, high, max | `-c model_reasoning_effort="<level>"` |
 | copilot | none offered | the CLI has `--reasoning-effort`, but chat turns go through dispatch.ts, which has no pass-through |
-| cursor-agent, pi, aider, goose, kilo, cline, local-llm | none | no flag |
+| cursor-agent, pi, aider, goose, kilo, cline, antigravity, local-llm | none | no flag |
 
 `/api/chat-options` lists `efforts` per harness. A change applies from the next turn; switching to a harness without the level clears it. The hub reads a requested effort from the request body (`reasoning_effort`), which opencode and claude set from these arguments, so the hub needed no change. Not done: showing `selected_effort` from `/api/smart-auto/history` in the message footer (the history is keyed by a salted worker hash the dashboard cannot derive).

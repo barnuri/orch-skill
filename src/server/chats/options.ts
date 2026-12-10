@@ -26,12 +26,12 @@ export interface HarnessOption { id: string; label: string; enabled: boolean; av
 export interface ChatOptions { harnesses: HarnessOption[]; default_harness: string | null; default_profile: string | null; not_for_chat: Record<string, string> }
 
 const LABELS: Record<string, string> = {
-  claude: "Claude Code", "cursor-agent": "Cursor", opencode: "opencode", "local-llm": "Local LLM", copilot: "Copilot CLI", pi: "pi", codex: "Codex", aider: "Aider", goose: "Goose", kilo: "Kilo Code", cline: "Cline",
+  claude: "Claude Code", "cursor-agent": "Cursor", opencode: "opencode", "local-llm": "Local LLM", copilot: "Copilot CLI", pi: "pi", codex: "Codex", aider: "Aider", goose: "Goose", kilo: "Kilo Code", cline: "Cline", antigravity: "Antigravity",
 };
-const BINARY: Record<string, string> = { claude: "claude", "cursor-agent": "cursor-agent", opencode: "opencode", copilot: "copilot", pi: "pi", codex: "codex", aider: "aider", goose: "goose", kilo: "kilo", cline: "cline", "local-llm": "curl" };
+const BINARY: Record<string, string> = { claude: "claude", "cursor-agent": "cursor-agent", opencode: "opencode", copilot: "copilot", pi: "pi", codex: "codex", aider: "aider", goose: "goose", kilo: "kilo", cline: "cline", antigravity: "agy", "local-llm": "curl" };
 /** How a chat keeps its memory: one live process, a harness session resumed per message, or the history replayed in the prompt. */
 export const MEMORY: Readonly<Record<string, "process" | "session" | "replay">> = {
-  claude: "process", copilot: "session", pi: "session", "cursor-agent": "session", opencode: "session", codex: "session", aider: "replay", goose: "replay", kilo: "replay", cline: "replay", "local-llm": "replay",
+  claude: "process", copilot: "session", pi: "session", "cursor-agent": "session", opencode: "session", codex: "session", aider: "replay", goose: "replay", kilo: "replay", cline: "replay", antigravity: "replay", "local-llm": "replay",
 };
 /**
  * Effort levels a harness can be asked for, and how each takes them (verified with `--help`):
