@@ -133,6 +133,8 @@ export interface ProfilePickOptions {
 }
 
 export function profileEligible(p: any, options: ProfilePickOptions = {}): boolean {
+  if (p.harness === "freebuff") return false;
+  if (p.harness === "antigravity" && p.route === "hub") return false;
   if (options.policy === "free-only" && p.free !== true && p.cost !== "free") return false;
   if (options.dataPolicy !== "no-train") return true;
   return p.route === "hub" || p.source !== "native" || p.data_policy === "no-train";

@@ -177,22 +177,6 @@
         "hub"
       ]
     },
-    "opencode-zen-free": {
-      "slug": "deepseek-v4.1-flash-free",
-      "harnesses": [
-        "opencode"
-      ],
-      "description": "OpenCode Zen free coding model.",
-      "cost": "free",
-      "quality": "standard",
-      "speed": "fast",
-      "data_policy": "may-train",
-      "tags": [
-        "free",
-        "native",
-        "may-train"
-      ]
-    },
     "copilot-free": {
       "slug": "auto",
       "harnesses": [
@@ -231,22 +215,6 @@
         "antigravity"
       ],
       "description": "Google Antigravity free model.",
-      "cost": "free",
-      "quality": "standard",
-      "speed": "fast",
-      "data_policy": "may-train",
-      "tags": [
-        "free",
-        "native",
-        "may-train"
-      ]
-    },
-    "freebuff-native-free": {
-      "slug": "deepseek-v4.1-flash",
-      "harnesses": [
-        "freebuff"
-      ],
-      "description": "Freebuff ad-funded free coding model.",
       "cost": "free",
       "quality": "standard",
       "speed": "fast",
@@ -805,30 +773,6 @@
         "copilot-free"
       ]
     },
-    "opencode-zen-free": {
-      "usage": [
-        "runs"
-      ],
-      "harness": "opencode",
-      "model": "opencode-zen-free",
-      "description": "opencode-zen-free: harness-native free source.",
-      "cost": "free",
-      "free": true,
-      "route": "native",
-      "source": "native",
-      "data_policy": "may-train",
-      "quality": "standard",
-      "speed": "fast",
-      "risk": "medium",
-      "enabled": true,
-      "priority": 10,
-      "flags": [],
-      "env": {},
-      "auth": [],
-      "allowed_models": [
-        "opencode-zen-free"
-      ]
-    },
     "kilo-native-free": {
       "usage": [
         "runs"
@@ -875,30 +819,6 @@
       "auth": [],
       "allowed_models": [
         "antigravity-native-free"
-      ]
-    },
-    "freebuff-free": {
-      "usage": [
-        "runs"
-      ],
-      "harness": "freebuff",
-      "model": "freebuff-native-free",
-      "description": "freebuff-free: harness-native free source.",
-      "cost": "free",
-      "free": true,
-      "route": "native",
-      "source": "native",
-      "data_policy": "may-train",
-      "quality": "standard",
-      "speed": "fast",
-      "risk": "medium",
-      "enabled": true,
-      "priority": 10,
-      "flags": [],
-      "env": {},
-      "auth": [],
-      "allowed_models": [
-        "freebuff-native-free"
       ]
     }
   }
