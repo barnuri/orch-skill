@@ -43,6 +43,13 @@ test("a hub model with a price gets the hub's cost and limits in the orch-llm-hu
   expect(args).toEqual(["-m", "orch-llm-hub/copilot/mai-code-2"]);
 });
 
+test("hub route forwards the task data policy header", async () => {
+  const e = routeEnv("http://hub.invalid/v1");
+  e.ORCH_TASK_DATA_POLICY = "no-train";
+  expect(await opencodeSmartAutoConfig(e, ["-m", "llm-hub/copilot/mai-code-2"], async () => [MAI])).toBe(true);
+  expect(JSON.parse(e.OPENCODE_CONFIG_CONTENT!).provider["orch-llm-hub"].options.headers["X-LLM-Hub-Data-Policy"]).toBe("no-train");
+});
+
 test("a missing catalog, a failed catalog load or an unlisted id keeps the default entry", async () => {
   const unchanged = { id: "copilot/mai-code-2", limit: { context: 131072, output: 32768 } };
   for (const load of [async () => null, async () => { throw new Error("down"); }, async () => [{ id: "other" }]]) {

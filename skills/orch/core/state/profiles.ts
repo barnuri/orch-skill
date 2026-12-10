@@ -300,7 +300,13 @@ function migrateClaudeTiers(d: Obj, t: Obj): void {
 
 function migrateSmartAuto(d: Obj, tpl: Obj): void {
   if (jt(tpl.models?.["hub-smart-auto-balance"])) alt(d.models, "hub-smart-auto-balance", tpl.models["hub-smart-auto-balance"]);
-  for (const n of SMART_AUTO_PROFILE_NAMES) if (jt(tpl.profiles?.[n])) alt(d.profiles, n, tpl.profiles[n]);
+  for (const n of SMART_AUTO_PROFILE_NAMES) {
+    const replacement = `${n.replace(/-smart-auto$/, "")}-llm-hub-free`;
+    if (jt(tpl.profiles?.[n])) alt(d.profiles, n, tpl.profiles[n]);
+    else if (!jt(d.profiles?.[n]) && jt(tpl.profiles?.[replacement])) {
+      d.profiles[n] = { ...tpl.profiles[replacement], description: `Compatibility alias for ${replacement}.` };
+    }
+  }
 }
 
 // Runs every profiles.json migration in order and writes the result once. Markers under <home> as before.
@@ -324,6 +330,11 @@ export function profilesMigrate(home: string, env: NodeJS.ProcessEnv = process.e
   ];
   const todo = steps.filter(([m]) => !existsSync(marker(m)));
   for (const [, fn] of todo) fn(d);
+  for (const n of SMART_AUTO_PROFILE_NAMES) {
+    if (!jt(d.profiles[n])) continue;
+    const replacement = `${n.replace(/-smart-auto$/, "")}-llm-hub-free`;
+    if (jt(tpl.profiles?.[replacement])) d.profiles[n] = { ...tpl.profiles[replacement], description: `Compatibility alias for ${replacement}.` };
+  }
   for (const p of Object.values<any>(d.profiles)) if (!("usage" in p)) p.usage = ["runs"];
   profilesCommit(home, d);
   if (copilotSeed) touch(".copilot-profile-migrated");

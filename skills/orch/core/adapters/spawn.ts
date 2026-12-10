@@ -38,6 +38,7 @@ const SMART_AUTO_HEADER_WORKER = "x-llm-hub-smart-auto-worker";
 const SMART_AUTO_HEADER_PARENT = "x-llm-hub-smart-auto-parent";
 const SMART_AUTO_HEADER_ROLE = "x-llm-hub-smart-auto-role";
 const SMART_AUTO_HEADER_TIER = "x-llm-hub-smart-auto-tier";
+const DATA_POLICY_HEADER = "X-LLM-Hub-Data-Policy";
 const PI_HUB_PROVIDER = "hub";
 
 const err = (s: string) => void process.stderr.write(s);
@@ -163,13 +164,15 @@ export function smartAutoHeaders(e: Env): string[] {
   if (policy.include?.length) { h.push(`x-llm-hub-smart-auto-include: ${policy.include.join(",")}`); }
   if (policy.exclude?.length) { h.push(`x-llm-hub-smart-auto-exclude: ${policy.exclude.join(",")}`); }
   if (policy.min_context !== undefined) { h.push(`x-llm-hub-smart-auto-min-context: ${policy.min_context}`); }
+  const dataPolicy = e.ORCH_TASK_DATA_POLICY || e.ORCH_DATA_POLICY;
+  if (dataPolicy) { h.push(`${DATA_POLICY_HEADER}: ${dataPolicy}`); }
   return h;
 }
 
 function mergeHeaderLines(existing: string | undefined, headers: string[]): string {
   const inherited = (existing ?? "")
     .split("\n")
-    .filter((l) => !/^\s*x-llm-hub-smart-auto-/i.test(l))
+    .filter((l) => !/^\s*x-llm-hub-smart-auto-/i.test(l) && !/^\s*x-llm-hub-data-policy\s*:/i.test(l))
     .join("\n")
     .replace(/\n+$/, "");
   return [inherited, ...headers].filter((s) => s !== "").join("\n");
@@ -341,7 +344,7 @@ export async function opencodeSmartAutoConfig(e: Env, args: string[], hubModels:
   const configured = slash > 0 ? cfg.provider?.[ref.slice(0, slash)] : undefined;
   if (configured) {
     configured.options ??= {};
-    const inherited = Object.entries(configured.options.headers ?? {}).filter(([key]) => !key.toLowerCase().startsWith("x-llm-hub-smart-auto-"));
+    const inherited = Object.entries(configured.options.headers ?? {}).filter(([key]) => !key.toLowerCase().startsWith("x-llm-hub-smart-auto-") && key.toLowerCase() !== "x-llm-hub-data-policy");
     configured.options.headers = { ...Object.fromEntries(inherited), ...headerObject(lines) };
   } else {
     if (!e.LLM_HUB_V1_URL || !ref) { throw new SmartAutoConfigError("opencode: Smart Auto headers require a hub model and LLM_HUB_V1_URL"); }

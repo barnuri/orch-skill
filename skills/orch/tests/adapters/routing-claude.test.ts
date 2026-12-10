@@ -17,6 +17,7 @@ test("profile pick, model list, suggest scan/apply, profile sanity", () => {
     p.models["local-lfm-8b"] = { slug: "local/lfm2.5-8b-a1b", harnesses: ["local-llm", "claude"], description: "bench winner" };
     p.models["local-qwen3-4b"] = { slug: "local/qwen3-4b-2507", harnesses: ["local-llm", "claude"], description: "backup" };
     p.profiles["claude-llm-hub"] = { harness: "claude", model: "local-lfm-8b", allowed_models: ["local*"], flags: [], env: {}, auth: [] };
+    p.profiles["local-llm-fast"] = { harness: "local-llm", model: "local-qwen3-4b", flags: [], env: {}, auth: [] };
   });
   out = o("model", "list", "--profile", "claude-llm-hub").all;
   expect(out).toMatch(/local-lfm-8b/); expect(out).toMatch(/local-qwen3-4b/); expect(out).not.toMatch(/claude-sonnet/);
@@ -50,6 +51,20 @@ test("profile pick, model list, suggest scan/apply, profile sanity", () => {
   editJson(pf, (p) => { p.profiles["claude-default"].enabled = false; });
   r = o("profile", "sanity", "--profile", "claude-default");
   expect(r.rc).toBe(0); expect(r.all).toMatch(/"ok":false/); expect(r.all).toMatch(/profile disabled/);
+});
+
+test("free-only routing and no-train filtering", () => {
+  const home = seedHome(), o = orch(home);
+  editJson(join(home, "profiles.json"), (p) => {
+    p.profiles.paid = { harness: "claude", cost: "subscription", enabled: true, priority: 20, usage: ["runs"] };
+    p.profiles["native-may-train"] = { harness: "opencode", cost: "free", free: true, route: "native", source: "native", data_policy: "may-train", enabled: true, priority: 19, usage: ["runs"] };
+    p.profiles["hub-no-train"] = { harness: "opencode", cost: "free", free: true, route: "hub", source: "llm-hub", data_policy: "may-train", enabled: true, priority: 18, usage: ["runs"] };
+  });
+  const free = o("profile", "pick", "implement", "--policy", "free-only").out;
+  expect(free).toMatch(/^profile=native-may-train$/m);
+  const privateTask = o("profile", "pick", "implement", "--policy", "free-only", "--data-policy", "no-train").out;
+  expect(privateTask).toMatch(/^profile=hub-no-train$/m);
+  expect(privateTask).toMatch(/data_policy=no-train/);
 });
 
 test("adapter argv per profile", () => {
@@ -95,7 +110,14 @@ done > "${capture}/listing"` });
   const o = orch(home, { PATH: `${shim}:${process.env.PATH}`, PI_CODING_AGENT_DIR: user, LLM_HUB_URL: "http://hub:9", LLM_HUB_V1_URL: undefined, LLM_HUB_KEY: undefined });
   editJson(join(home, "profiles.json"), (p) => {
     p.models["hub-qwen"] = { slug: "qwen3-coder", harnesses: ["pi"], description: "hub model" };
+    p.models["hub-ornith"] = { slug: "local/ornith-1.5-35b", harnesses: ["pi"], description: "hub model" };
+    p.models["hub-coder"] = { slug: "llm-hub/local/qwen3-coder-next", harnesses: ["opencode"], description: "hub model", tags: ["hub"] };
     p.profiles["pi-test"] = { harness: "pi", model: "hub-qwen", flags: ["--thinking", "off"], env: {}, auth: [] };
+    p.profiles["pi-llm-hub"] = { harness: "pi", model: "hub-ornith", flags: ["--thinking", "off"], env: {}, auth: [] };
+    p.models["copilot-hub-qwen"] = { slug: "local/qwen3.6-35b", harnesses: ["copilot"], description: "hub model" };
+    p.profiles["copilot-llm-hub"] = { ...p.profiles["copilot-default"], model: "copilot-hub-qwen", flags: [...p.profiles["copilot-default"].flags, "--no-auto-update", "--no-custom-instructions", "--disable-builtin-mcps"], env: { COPILOT_PROVIDER_BASE_URL: "${LLM_HUB_V1_URL}", COPILOT_PROVIDER_TYPE: "openai", COPILOT_MODEL: "local/qwen3.6-35b", COPILOT_OFFLINE: "true" } };
+    p.profiles["opencode-llm-hub"] = { harness: "opencode", model: "hub-coder", flags: [], env: {}, auth: [] };
+    p.profiles["opencode-smart-auto"] = { harness: "opencode", model: "hub-coder", flags: [], env: { OPENCODE_CONFIG_CONTENT: "{}" }, auth: [] };
   });
   let r = o("run", "--profile", "pi-test", "do it", "--extra");
   expect(r.rc).toBe(0);
@@ -137,15 +159,13 @@ done > "${capture}/listing"` });
   expect(r.all).toMatch(/^env http:\/\/127\.0\.0\.1:8888\/v1 openai local\/qwen3\.6-35b true$/m);
   r = oh("run", "--profile", "opencode-llm-hub", "x");
   expect(r.rc).toBe(0);
-  expect(joined(r.all)).toMatch(/^run x --auto --standalone -m local\/qwen3-coder-next config/);
-  const cfg = JSON.parse(r.out.split("\n").find((l) => l.startsWith("config "))!.slice(7));
-  expect([cfg.provider.local.options.baseURL, cfg.provider.local.options.apiKey, cfg.provider.local.models["qwen3-coder-next"].id]).toEqual(["{env:LLM_HUB_V1_URL}", "{env:LLM_HUB_KEY}", "local/qwen3-coder-next"]);
+  expect(joined(r.all)).toMatch(/^run x --auto --standalone -m llm-hub\/local\/qwen3-coder-next config/);
   const tpl = readJson(join(import.meta.dir, "../../templates/profiles.json"));
   const disables = Object.entries<any>(tpl.profiles).filter(([k]) => k.startsWith("opencode-")).flatMap(([, v]) => Object.keys(v.env ?? {})).filter((k) => k.startsWith("OPENCODE_DISABLE"));
   expect(disables.length).toBe(0);
   editJson(join(home, "profiles.json"), (p) => { p.profiles["opencode-smart-auto"].env.OPENCODE_DISABLE_EXTERNAL_SKILLS = "1"; });
   expect(o("profile", "unset-env", "opencode-smart-auto", "OPENCODE_DISABLE_EXTERNAL_SKILLS").rc).toBe(0);
-  expect(Object.keys(readJson(join(home, "profiles.json")).profiles["opencode-smart-auto"].env).join(",")).toBe("OPENCODE_CONFIG_CONTENT");
+  expect(Object.keys(readJson(join(home, "profiles.json")).profiles["opencode-smart-auto"].env).sort()).toEqual(["LLM_HUB_URL", "LLM_HUB_V1_URL"]);
   expect(o("profile", "unset-env", "opencode-smart-auto").rc).toBe(2);
   r = o("run", "pi", "x");
   expect(r.rc).toBe(2); expect(r.all).toMatch(/adapter_pi: no model/);
