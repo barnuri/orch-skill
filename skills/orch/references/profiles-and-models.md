@@ -31,6 +31,7 @@ the hub receives the task policy header on the same route.
 non-subscription snapshot always counts as safe. Profile selection excludes Freebuff because its
 terms forbid bots and unattended automation. Antigravity is available only as a harness-native worker,
 never as an llm-hub model proxy. OpenCode Zen free models are excluded because they are client-locked.
+OpenHands has no adapter or profile because its CLI is no longer actively maintained.
 
 `settings.herdr_space` (default `orch`; `off` or empty disables) names the Herdr desktop-app space where hc jobs show, one tab per run, through the labels `herdr.space=<id>` and `herdr.tab=<id>` (see [herdr.md](herdr.md)).
 

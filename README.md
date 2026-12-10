@@ -51,6 +51,21 @@ a `git pull` it is also how you upgrade (a directory marketplace is read live fr
 For a headless controller that does not use Claude Code, skip the installer and call
 `bun skills/orch/scripts/dispatch.ts` directly, then initialize the state directory as shown below.
 
+### Serve container image
+
+The root `Dockerfile` builds a headless image with the CLI and state only: no Claude Code
+integration and no service. The image runs `orch serve --host 0.0.0.0` on port 6724 as user `bun`,
+with state in `/home/bun/.harness-orch`.
+
+```bash
+docker build -t orch-headless .
+docker run -d --name orch -p 6724:6724 orch-headless
+```
+
+Open `http://127.0.0.1:6724/`. Requests that do not come from the container's loopback need the
+bearer token in `/home/bun/.harness-orch/serve.token`. The CI job `docker-smoke` in
+`.github/workflows/ci.yml` builds this image, starts it, and fails unless port 6724 returns HTTP 200.
+
 Want the dashboard running permanently too? `./install.ts --with-service`.
 
 Then restart Claude Code and bootstrap the state directory once:
@@ -299,6 +314,12 @@ caveat: `ui` restarts the server when it notices the skill's sources changed —
 
 A missing binary or unset variable fails fast with a clear message (exit 127 / 1) rather than
 half-running. Adding an adapter: [`skills/orch/references/adapter-contract.md`](skills/orch/references/adapter-contract.md).
+
+Not built, and why:
+
+- **OpenHands**: its CLI is no longer actively maintained, and the replacement (Agent Canvas) is not a one-shot CLI.
+- **Freebuff**: its terms forbid bots and unattended automation; the CLI is interactive only.
+- **OpenCode Zen free models**: client-locked, so orch cannot route them.
 
 ## Profiles and memory
 
