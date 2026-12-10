@@ -11,6 +11,9 @@
 | `cursor-agent` | `cursor-default` |
 | `opencode` | `opencode-hub` by default; `opencode-default` for the harness-native route; `opencode-llm-hub-free` for the free hub group |
 | `copilot` | `copilot-default` |
+| `codex` | `codex-llm-hub-free` on the llm-hub route |
+| `aider` | `aider-llm-hub-free` on the llm-hub route |
+| `goose` | `goose-llm-hub-free` on the llm-hub route |
 | `local-llm` | a [local profile](#local-models-llm-hub) — `claude-llm-hub` when the task needs tools, `local-llm-fast` for trivial plain text |
 
 The classifier's policy (top rule wins): trivial/small **and** `budget-check` passes →
@@ -25,9 +28,9 @@ not attempted. Pass `--data-policy no-train` when a task requires that tag. That
 harness-native profile whose `data_policy` is `may-train`. llm-hub profiles remain eligible because
 the hub receives the task policy header on the same route.
 `orch budget-check` is callable alone (exit 0 safe / 1 avoid); a missing, stale or
-non-subscription snapshot always counts as safe. Freebuff is excluded because its terms forbid bots
-and unattended automation. Antigravity is available only as a harness-native worker, never as an
-llm-hub model proxy. OpenCode Zen free models are excluded because they are client-locked.
+non-subscription snapshot always counts as safe. Profile selection excludes Freebuff because its
+terms forbid bots and unattended automation. Antigravity is available only as a harness-native worker,
+never as an llm-hub model proxy. OpenCode Zen free models are excluded because they are client-locked.
 
 `settings.herdr_space` (default `orch`; `off` or empty disables) names the Herdr desktop-app space where hc jobs show, one tab per run, through the labels `herdr.space=<id>` and `herdr.tab=<id>` (see [herdr.md](herdr.md)).
 

@@ -1,0 +1,66 @@
+# Agent sandbox integration
+
+Orch can run as the dashboard and worker coordinator for an external agent controller. The controller owns task intake, secrets and GitHub operations. Orch owns runs, chats, profile selection, worker dispatch and observable state.
+
+## Worker runtime
+
+`local` is the default worker runtime. Set `ORCH_WORKER_RUNTIME=k8s-job` to pass the complete `SpawnJob` to an external Kubernetes Job spawner through `setK8sJobSpawner(...)`.
+
+- A node dispatch keeps the selected profile, prompt, environment, model and run metadata in one job object.
+- `k8s-job` fails with exit code 2 when the embedding process does not install an external spawner hook.
+- Orch does not create the Kubernetes Job itself. The controller or embedding process installs the spawner and owns the Job lifecycle.
+
+## External task intake
+
+`POST /api/intake` creates either a chat or a run and returns its dashboard URL. Authentication and the normal host policy apply to this route.
+
+Every request carries `issue`, `repo`, `trace_id`, optional `source`, and optional `data_policy` (`no-train` or `may-train`).
+
+A chat request also supplies `title`, `prompt`, `harness`, `profile`, optional `project_id`, `model_id`, `cwd`, `subfolder` and `effort`. A run request supplies `title`, `prompt`, and optional stable `id`.
+
+The server preserves the task metadata with the created resource. Run intake does not replace the controller's trusted-input or credential checks. The external boundary owns those checks.
+
+## Routing and data policy
+
+Use `profile pick --policy free-only` to select only profiles marked `free: true` or `cost: free`.
+
+- `--learn` restricts learned selection to free profiles and uses Thompson sampling over measured success, failure and partial outcomes.
+- `--data-policy no-train` excludes a harness-native `may-train` source. A hub route remains eligible because orch forwards the task policy to llm-hub.
+- A run or node `data_policy` becomes `ORCH_TASK_DATA_POLICY`. Hub routes send it as `X-LLM-Hub-Data-Policy`. The header is a routing input, not a global permission block.
+- `routing_policy` can be attached to a run or node. `run advance` applies it when it chooses a profile automatically.
+
+The profile fields `route` (`hub` or `native`), `source`, `data_policy`, `free` and `cost` are routing metadata. They do not grant model access and do not store credentials.
+
+## Health sources and harness login
+
+`GET /api/health/dashboard` combines dashboard, harness, llm-hub provider quota and external endpoint health. Manage external sources through `GET`, `POST`, `PATCH /api/health/sources`, and `DELETE /api/health/sources/{id}`.
+
+A source stores an endpoint and named environment variables for request headers. Orch resolves secret values at probe time. The registry and API never return or persist header values.
+
+Harness login is a separate short-lived Kubernetes Job flow:
+
+1. `POST /api/harnesses/login` starts `<harness> login` with `harness-logins/<harness>` mounted read-write.
+2. `GET /api/harnesses/login/{id}` returns the current state and output.
+3. `GET /api/harnesses/login/{id}/events` streams output and state with SSE.
+4. `POST /api/harnesses/login/{id}/stop` stops and removes the Job.
+
+The Job stops after login succeeds or after its ten-minute timeout. These endpoints support Kubernetes operations. Unit tests do not simulate a real cluster login.
+
+## Outcomes and lessons
+
+`POST /api/learning/outcomes` records an external measured outcome in `memory.json` through `dispatch.ts`. The same evidence feeds learned `profile pick`.
+
+Orch stores repository lessons in `lessons.json`:
+
+- `GET /api/learning/lessons?repo=...` lists them.
+- `POST /api/learning/lessons` creates an evidence-backed lesson. New lessons apply by default.
+- `POST /api/learning/lessons/{id}/apply` activates a lesson.
+- `POST /api/learning/lessons/{id}/revert` deactivates it while keeping its evidence and history.
+
+The CLI equivalents are `lessons list`, `lessons add`, `lessons apply` and `lessons revert`.
+
+## GitHub connector boundaries
+
+The GitHub server modules build an App manifest and exchange the manifest code. They also perform the user OAuth or device flow, list installation repositories, and check rulesets. Secret values stay in protected server state. The dashboard cannot read them.
+
+The generated repository ruleset requires pull requests and resolved review threads. It blocks deletion and non-fast-forward updates. It has no bypass actor and does not merge pull requests. The `owner-gate` approval environment and automatic merge flow are not part of the connector. Ruleset creation is optional where the repository plan and GitHub endpoint support it. Consumers apply the generated `ghx` commands with suitable host credentials.
