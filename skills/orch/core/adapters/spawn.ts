@@ -164,7 +164,7 @@ export function smartAutoHeaders(e: Env): string[] {
   if (policy.include?.length) { h.push(`x-llm-hub-smart-auto-include: ${policy.include.join(",")}`); }
   if (policy.exclude?.length) { h.push(`x-llm-hub-smart-auto-exclude: ${policy.exclude.join(",")}`); }
   if (policy.min_context !== undefined) { h.push(`x-llm-hub-smart-auto-min-context: ${policy.min_context}`); }
-  const dataPolicy = e.ORCH_TASK_DATA_POLICY || e.ORCH_DATA_POLICY;
+  const dataPolicy = e.ORCH_TASK_DATA_POLICY || e.ORCH_DATA_POLICY || e.ORCH_POLICY;
   if (dataPolicy) { h.push(`${DATA_POLICY_HEADER}: ${dataPolicy}`); }
   return h;
 }
@@ -632,6 +632,7 @@ export interface Target {
   name: string;
   prompt: string;
   rest: string[];
+  dataPolicy?: string;
 }
 
 // parse_target: `(--profile <name> | <adapter>) <prompt|@file> [args...]`. Returns an exit code on failure.
@@ -640,13 +641,25 @@ export async function parseTarget(sub: string, args: string[]): Promise<Target |
   const name = (profile ? args[1] : args[0]) ?? "";
   const raw = (profile ? args[2] : args[1]) ?? "";
   const rest = args.slice(profile ? 3 : 2);
+  let dataPolicy: string | undefined;
+  for (let index = 0; index < rest.length; index++) {
+    if (rest[index] !== "--data-policy") continue;
+    const value = rest[index + 1] ?? "";
+    if (value !== "no-train" && value !== "may-train") {
+      return (err(`dispatch.ts ${sub}: --data-policy must be no-train or may-train\n`), 2);
+    }
+    dataPolicy = value;
+    rest.splice(index, 2);
+    break;
+  }
   if (name === "" || raw === "") return (err(`usage: dispatch.ts ${sub} (--profile <name> | <adapter>) <prompt|@file> [args...]\n`), 2);
   const prompt = await resolvePrompt(raw);
   if (prompt === null) return 1;
-  return { kind: profile ? "profile" : "adapter", name, prompt, rest };
+  return { kind: profile ? "profile" : "adapter", name, prompt, rest, dataPolicy };
 }
 
 export async function targetDispatch(t: Target, e: Env): Promise<number> {
+  if (t.dataPolicy) e.ORCH_TASK_DATA_POLICY = t.dataPolicy;
   const home = orchHome();
   return t.kind === "profile" ? dispatchWithProfile(home, t.name, t.prompt, t.rest, e) : adapterDispatch(t.name, t.prompt, t.rest, e);
 }
@@ -707,6 +720,7 @@ export async function cmdStart(args: string[]): Promise<number> {
   if (typeof t === "number") return t;
   const home = orchHome();
   const e = await loadEnv(home);
+  if (t.dataPolicy) e.ORCH_TASK_DATA_POLICY = t.dataPolicy;
   let adapter = t.name;
   let loaded: LoadedProfile | null = null;
   if (t.kind === "profile") {

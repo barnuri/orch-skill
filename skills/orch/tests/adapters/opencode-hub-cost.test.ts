@@ -1,6 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { join } from "node:path";
-import { hubModelList, opencodeSmartAutoConfig, orchHubModelEntry } from "../../core/adapters/spawn";
+import { hubApi } from "../../core/adapters/hub";
+import { hubModelList, opencodeSmartAutoConfig, orchHubModelEntry, parseTarget } from "../../core/adapters/spawn";
 import type { HubModel } from "../../core/commands/hub-models";
 import { autoCleanup, tempDir } from "../helpers";
 
@@ -48,6 +49,32 @@ test("hub route forwards the task data policy header", async () => {
   e.ORCH_TASK_DATA_POLICY = "no-train";
   expect(await opencodeSmartAutoConfig(e, ["-m", "llm-hub/copilot/mai-code-2"], async () => [MAI])).toBe(true);
   expect(JSON.parse(e.OPENCODE_CONFIG_CONTENT!).provider["orch-llm-hub"].options.headers["X-LLM-Hub-Data-Policy"]).toBe("no-train");
+});
+
+test("hub route accepts the deprecated ORCH_POLICY alias", async () => {
+  const e = routeEnv("http://hub.invalid/v1");
+  e.ORCH_POLICY = "no-train";
+  expect(await opencodeSmartAutoConfig(e, ["-m", "llm-hub/copilot/mai-code-2"], async () => [MAI])).toBe(true);
+  expect(JSON.parse(e.OPENCODE_CONFIG_CONTENT!).provider["orch-llm-hub"].options.headers["X-LLM-Hub-Data-Policy"]).toBe("no-train");
+});
+
+test("start parsing extracts the task data policy without forwarding its flag", async () => {
+  const target = await parseTarget("start", ["--profile", "opencode-hub", "Fix it", "--task-id", "task-1", "--data-policy", "no-train"]);
+  expect(target).toMatchObject({ dataPolicy: "no-train", rest: ["--task-id", "task-1"] });
+});
+
+test("hub API sends the task data policy header to llm-hub", async () => {
+  let received: string | null = null;
+  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(request) {
+    received = request.headers.get("X-LLM-Hub-Data-Policy");
+    return Response.json({ ok: true });
+  } });
+  try {
+    await hubApi({ LLM_HUB_URL: server.url.toString(), ORCH_TASK_DATA_POLICY: "no-train" }, "GET", "/healthz");
+    expect(received).toBe("no-train");
+  } finally {
+    server.stop(true);
+  }
 });
 
 test("a missing catalog, a failed catalog load or an unlisted id keeps the default entry", async () => {
