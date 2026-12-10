@@ -52,7 +52,7 @@ dispatch.ts start (--profile <name> | <adapter>) <prompt-or-@file> [pass-through
        When herdr is installed (and ORCH_HERDR is not 0) the job runs in a pane of the orch skill's
        own headless herdr instance (never your live session; one tab per run), same log and exit
        file. If that instance cannot start, or has 20 panes, the job starts detached as before.
-       adapters: claude-native | claude | cursor-agent | opencode | local-llm | copilot | pi | codex | aider | goose
+       adapters: claude-native | claude | cursor-agent | opencode | local-llm | copilot | pi | codex | aider | goose | kilo | cline
        --profile supplies harness + model + flags + env from profiles.json instead of <adapter>.
 
 dispatch.ts status <job-id>       -> prints "running" | "done exit=<n>"

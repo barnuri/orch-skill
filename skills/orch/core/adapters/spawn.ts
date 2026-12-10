@@ -25,8 +25,10 @@ import { hubProviderEntry, type HubModel } from "../commands/hub-models.ts";
 import { codexCommand, type AdapterCommand } from "./codex.ts";
 import { aiderCommand } from "./aider.ts";
 import { gooseCommand } from "./goose.ts";
+import { kiloCommand } from "./kilo.ts";
+import { clineCommand } from "./cline.ts";
 
-export const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi codex aider goose".split(" ");
+export const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline".split(" ");
 export const PROFILE_UNCONFIGURED_RC = 3;
 export type Env = Record<string, string | undefined>;
 
@@ -565,7 +567,7 @@ async function adapterLocalLlm(prompt: string, _args: string[], e: Env): Promise
 export function adapterModel(adapter: string, e: Env): string {
   if (adapter === "claude") { return e.ANTHROPIC_MODEL ?? ""; }
   if (adapter === "copilot") { return e.COPILOT_MODEL ?? ""; }
-  if (adapter === "codex" || adapter === "aider" || adapter === "goose") return e.LLM_HUB_MODEL ?? "";
+  if (["codex", "aider", "goose", "kilo", "cline"].includes(adapter)) return e.LLM_HUB_MODEL ?? "";
   return adapter === "pi" || adapter === "local-llm" ? e.LLM_HUB_MODEL ?? "" : "";
 }
 
@@ -584,6 +586,8 @@ export async function adapterDispatch(adapter: string, prompt: string, args: str
     case "codex": return adapterCommand(codexCommand(prompt, args, e), "adapter_codex");
     case "aider": return adapterCommand(aiderCommand(prompt, args, e), "adapter_aider");
     case "goose": return adapterCommand(gooseCommand(prompt, args, e), "adapter_goose");
+    case "kilo": return adapterCommand(kiloCommand(prompt, args, e), "adapter_kilo");
+    case "cline": return adapterCommand(clineCommand(prompt, args, e), "adapter_cline");
     default:
       err(`adapter_dispatch: unknown adapter "${adapter}"\n`);
       return 2;
@@ -611,10 +615,9 @@ export async function dispatchWithProfile(home: string, name: string, prompt: st
   }
   if (model !== "") {
     if (p.harness === "copilot" || p.harness === "pi") model = hubTierModel(model, e.ORCH_NODE_TIER ?? "");
-    if (p.harness === "claude" || p.harness === "cursor-agent" || p.harness === "copilot" || p.harness === "codex" || p.harness === "aider") modelArgs.push("--model", model);
+    if (["claude", "cursor-agent", "copilot", "codex", "aider", "goose", "kilo", "cline"].includes(p.harness)) modelArgs.push("--model", model);
     else if (p.harness === "opencode") modelArgs.push("-m", model);
     else if (p.harness === "local-llm" || p.harness === "pi") e.LLM_HUB_MODEL = model;
-    else if (p.harness === "goose") modelArgs.push("--model", model);
   }
   return adapterDispatch(p.harness, prompt, [...modelArgs, ...p.flags, ...args], e);
 }

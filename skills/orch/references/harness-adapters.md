@@ -33,8 +33,10 @@ unknown ids. A `finished` event sets the node `done` with `auto`, `unverified` a
 | codex | session | `exec resume <thread-id>` | low, medium, high, max | `-c model_reasoning_effort="<level>"` |
 | aider | replay | none | none | none |
 | goose | replay | none (`--no-session`) | none | none |
+| kilo | replay | none | none | none |
+| cline | replay | none | none | none |
 
-Codex reads its thread id from JSON lines. Aider and Goose replay chat history because their adapters do not resume sessions.
+Codex reads its thread id from JSON lines. The other listed adapters replay chat history because they do not resume sessions.
 
 ## Owner binding and autofill
 
