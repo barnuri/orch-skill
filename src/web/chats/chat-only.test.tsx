@@ -13,9 +13,9 @@ describe("chat-only deep links", () => {
     expect(chatOnlyHash("/chat", "")).toBeNull();
     expect(chatOnlyHash("/chat/%E0%A4%A", "")).toBeNull();
   });
-  test("links carry the token only when asked", () => {
-    expect(chatOnlyUrl("http://h", null, null)).toBe("http://h/chat");
-    expect(chatOnlyUrl("http://h", "c1", "t k")).toBe("http://h/chat/c1?token=t%20k");
+  test("links never carry authentication tokens", () => {
+    expect(chatOnlyUrl("http://h", null)).toBe("http://h/chat");
+    expect(chatOnlyUrl("http://h", "c1")).toBe("http://h/chat/c1");
   });
 });
 

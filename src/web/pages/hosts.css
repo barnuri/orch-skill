@@ -41,7 +41,10 @@
 .host-menu strong, .host-menu small { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .host-menu small { margin-top: 2px; color: var(--tx3); font-size: var(--fs-micro); font-family: var(--font-mono); }
 .host-menu > a { grid-template-columns: 1fr; min-height: 36px; border-top: 1px solid var(--border); color: var(--acct); margin-top: 4px; }
-.host-menu-error { margin: 4px; color: var(--er); font-size: var(--fs-meta); }
+.host-menu-error, .host-menu-loading { margin: 4px; display: flex; align-items: center; justify-content: space-between; gap: var(--s2); color: var(--tx2); font-size: var(--fs-meta); }
+.host-menu-error { color: var(--er); }
+.host-menu-loading { min-height: 36px; flex-wrap: wrap; }
+.host-menu-loading .loader-slow { width: 100%; }
 .remote-host-banner { position: sticky; top: var(--hdr); z-index: 9; min-height: 36px; padding: 7px var(--s5); display: flex; align-items: center; gap: var(--s2); border-bottom: 1px solid var(--accb); background: var(--accs); color: var(--acct); font-size: var(--fs-meta); }
 .remote-host-banner a { margin-left: auto; }
 @media (max-width: 900px) { .hosts-layout { grid-template-columns: 1fr; } .host-add-panel { order: -1; } }

@@ -5,12 +5,14 @@ import { hostsApi, LOCAL_HOST, selectHost } from "../api/hosts";
 import { useSelectedHost } from "../api/host-store";
 import { dropEtags, queryClient } from "../api/queries";
 import { Button } from "../components/Button";
+import { SlowLoadNote, useSlowLoad } from "../components/Skeleton";
 
 export function HostSwitcher() {
   const selected = useSelectedHost();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const hosts = useQuery({ queryKey: ["hosts"], queryFn: hostsApi.list, staleTime: 30_000 });
+  const slow = useSlowLoad(open && hosts.isPending);
   useEffect(() => {
     const close = (event: PointerEvent): void => {
       if (event.target instanceof Node && !root.current?.contains(event.target)) {
@@ -38,12 +40,13 @@ export function HostSwitcher() {
           <button type="button" role="menuitemradio" aria-checked={selected.id === LOCAL_HOST.id} onClick={() => choose(LOCAL_HOST)}>
             <span className="host-dot is-local" aria-hidden="true" /><span><strong>This PC</strong><small>Local orch server</small></span>{selected.id === LOCAL_HOST.id ? <span aria-hidden="true">✓</span> : null}
           </button>
+          {hosts.isPending ? <div className="host-menu-loading" role="status" aria-busy="true"><span>Loading hosts…</span>{slow ? <SlowLoadNote onRetry={() => void hosts.refetch()} /> : null}</div> : null}
           {(hosts.data?.items ?? []).map((host) => (
             <button key={host.id} type="button" role="menuitemradio" aria-checked={selected.id === host.id} onClick={() => choose(host)}>
               <span className="host-dot is-remote" aria-hidden="true" /><span><strong>{host.name}</strong><small>{host.url.replace(/^https:\/\//, "")}</small></span>{selected.id === host.id ? <span aria-hidden="true">✓</span> : null}
             </button>
           ))}
-          {hosts.isError ? <p className="host-menu-error" role="alert">Hosts could not be loaded.</p> : null}
+          {hosts.isError ? <div className="host-menu-error" role="alert"><span>Hosts could not be loaded.</span><Button onClick={() => void hosts.refetch()}>Retry</Button></div> : null}
           <a href="#/hosts" role="menuitem" onClick={() => setOpen(false)}>Manage hosts</a>
         </div>
       ) : null}

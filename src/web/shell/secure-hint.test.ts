@@ -23,7 +23,7 @@ describe("secure link hint", () => {
     expect(looksLikeInsecureFeature("something else")).toBe(false);
   });
   test("generated links keep the origin the page is on", () => {
-    expect(chatOnlyUrl("http://box.local:6724", "a", null)).toBe("http://box.local:6724/chat/a");
-    expect(chatOnlyUrl("https://box.local:6725", null, "t")).toBe("https://box.local:6725/chat?token=t");
+    expect(chatOnlyUrl("http://box.local:6724", "a")).toBe("http://box.local:6724/chat/a");
+    expect(chatOnlyUrl("https://box.local:6725", null)).toBe("https://box.local:6725/chat");
   });
 });
