@@ -3,6 +3,9 @@ import { z } from "zod";
 
 import { ErrorDto, OkDto } from "../../../shared/dto/common";
 import { LessonInputDto, LessonParamsDto, OutcomeInputDto } from "../../../shared/dto/learning";
+import { LearningArchiveEntryDto } from "../../../shared/dto/learning-archive";
+import { listLearningArchive } from "../../learning/archive";
+import { jsonResponse } from "../../http/responses";
 import { changeLesson, createLesson, listRepoLessons, recordOutcome } from "../../routes/learning-routes";
 import type { ServerContext } from "../../types/server-context";
 import type { ApiContext } from "../pipeline";
@@ -30,6 +33,15 @@ export class LearningController {
   @ResponseSchema(z.array(z.object({ id: z.string(), repo: z.string(), text: z.string() }).passthrough()), { description: "Stored lessons." })
   lessons(c: ApiContext): Promise<Response> {
     return listRepoLessons(this.ctx, valid<{ repo?: string }>(c, "query").repo ?? "");
+  }
+
+  @Get("/archive", {
+    summary: "List improvement branch archive",
+    description: "Lists branches retained when a weekly improvement did not produce a pull request.",
+  })
+  @ResponseSchema(z.array(LearningArchiveEntryDto.schema), { description: "Archived improvement branches." })
+  async archive(): Promise<Response> {
+    return jsonResponse(200, await listLearningArchive(this.ctx));
   }
 
   @Post("/lessons", {

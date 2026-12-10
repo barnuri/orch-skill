@@ -36,6 +36,26 @@ test("learning API records outcomes and manages repository lessons", async () =>
   }
 }, 15_000);
 
+test("learning API lists archived improvement branches", async () => {
+  const srv = startTestServer();
+  try {
+    srv.home.write("learning-archive.json", JSON.stringify({ entries: [{
+      branch: "improve/2026-12-10/cache",
+      slug: "cache",
+      reason: "Candidate did not beat the baseline.",
+      baselineScore: 0.8,
+      candidateScore: 0.7,
+      createdAt: "2026-12-10T00:00:00.000Z",
+      pullRequestUrl: null,
+    }] }));
+    const result = await srv.api("/api/learning/archive");
+    expect(result.status).toBe(200);
+    expect(await result.json()).toMatchObject([{ branch: "improve/2026-12-10/cache" }]);
+  } finally {
+    srv.stop();
+  }
+});
+
 test("learning API validates bodies and reports unknown lessons", async () => {
   const srv = startTestServer();
   try {
