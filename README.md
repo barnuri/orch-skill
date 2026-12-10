@@ -26,15 +26,14 @@ you ──▶ your agent ──┬──▶ claude       (subscription, or via a
 
 | Needed for | Requirement |
 |---|---|
-| Everything | `bash` + coreutils |
-| Installing the skill | the [`claude` CLI](https://docs.claude.com/en/docs/claude-code) |
-| The orch CLI and dashboard | [Bun](https://bun.sh) 1.2+ (required, no fallback; `ORCH_BUN` overrides the binary). Install: `curl -fsSL https://bun.sh/install \| bash`. `dispatch.ts doctor` prints the bun version and home path. |
-| `local-llm` adapter, budget check | `curl` and `jq` |
+| Everything | [Bun](https://bun.sh) 1.2+ (required, no fallback; `ORCH_BUN` overrides the binary). Install: `curl -fsSL https://bun.sh/install \| bash`. `dispatch.ts doctor` prints the bun version and home path. |
+| Claude Code integration | the [`claude` CLI](https://docs.claude.com/en/docs/claude-code) |
+| Headless install | a Bun-capable host; Claude Code is not required for the CLI or dashboard |
+| `local-llm` adapter, budget check | `curl` |
 | Recoverable deletes | `trash` (optional — falls back to a timestamped move) |
-| Each adapter | that harness's own CLI on `PATH` (`claude`, `cursor-agent`, `opencode`) |
+| Each adapter | that harness's own CLI on `PATH`, plus any required account or environment variables |
 
-Nothing is installed into your project. The CLI (`skills/orch/scripts`) needs only bash, `jq` and
-the harness CLIs. The dashboard server in `src/` also needs four npm packages (`hono`,
+Nothing is installed into your project. The CLI (`skills/orch/scripts`) is TypeScript run by Bun and needs the selected harness CLIs. The dashboard server in `src/` also needs the npm packages (`hono`,
 `@hono/zod-openapi`, `zod` and two decorator packages from GitHub, see `package.json`), installed
 into this checkout's `node_modules` by `install.ts`, or on first `serve`/`ui` if you skipped it.
 
@@ -49,6 +48,8 @@ cd orch-skill
 That registers this folder with Claude Code as a local directory-source plugin marketplace and
 installs the `orch` plugin from it. Re-run `./install.ts` any time — it is idempotent, and after
 a `git pull` it is also how you upgrade (a directory marketplace is read live from this folder).
+For a headless controller that does not use Claude Code, skip the installer and call
+`bun skills/orch/scripts/dispatch.ts` directly, then initialize the state directory as shown below.
 
 Want the dashboard running permanently too? `./install.ts --with-service`.
 
@@ -102,6 +103,7 @@ Underneath, everything is one script — usable on its own, without an agent:
 orch() { bun skills/orch/scripts/dispatch.ts "$@"; }
 
 orch profile list                              # what's configured, * = default
+orch profile pick "fix this bug" --policy free-only --data-policy no-train
 orch classify "rename a variable"              # -> which adapter should take this
 
 # one task, backgrounded
@@ -123,7 +125,15 @@ orch run finish "$run"
 orch memory add --profile cursor-default --outcome success --kind review --note "caught 2 real bugs"
 ```
 
-`orch -h` prints the full subcommand grammar.
+`orch -h` prints the full subcommand grammar. Profiles carry `route`, `source`, `free`, and
+`data_policy` metadata. `--policy free-only` limits selection to explicitly free routes, while a
+`--data-policy` value is forwarded to the gateway for that task. llm-hub is one route among others;
+the tag does not impose a global provider ban. With `profile pick --learn`, orch uses measured
+outcomes to sample eligible profiles and can retain repository lessons through `orch lessons`.
+
+External controllers can use orch as an intake and worker coordinator without moving secrets into
+runs. See [Agent sandbox integration](skills/orch/references/agent-sandbox-integration.md). It covers
+the intake API, Kubernetes worker hook, routing headers, health sources and learning API.
 
 ## Notification emoji
 
@@ -160,7 +170,10 @@ with the message `cancelled`, orch skips the waiting nodes, and the run status b
 Automatic retries do not touch a cancelled run. Use it also to close a run whose orchestrator
 stopped and left it on `running`.
 
-The shell has a left rail (runs, chats, profiles, harnesses, schedules, memory, suggestions).
+The shell has a left rail (runs, chats, profiles, harnesses, schedules, health, learning, memory,
+suggestions). The Health page reports server, harness login, provider quota and registered external
+status sources. The Learning page shows measured routing outcomes and evidence-backed repository
+lessons.
 When the running server is older than the sources, the header shows a **Server out of
 date** pill; its **Restart and update** button restarts the installed service (it needs the
 service; without it the panel shows the manual start command).

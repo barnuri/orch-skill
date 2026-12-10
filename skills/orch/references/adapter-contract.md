@@ -66,6 +66,8 @@ adapter_<name> <prompt> [pass-through args...]
 | `cline` | Cline CLI | `cline --json --auto-approve true "<prompt>" [args…]`. |
 | `antigravity` | Google Antigravity CLI (`agy`) | `agy -p "<prompt>" --output-format json [args…]`. Harness-native only; do not route it through llm-hub. |
 
+Use `dispatch.ts harness list --json` to check the adapters in the running checkout. A model or profile in the template does not guarantee that its harness is installed.
+
 ## Profiles → adapter arguments
 
 `dispatch_with_profile <profile> <prompt> [args…]` calls `profile_load` (which exports the
