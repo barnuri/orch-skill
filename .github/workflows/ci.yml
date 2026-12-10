@@ -41,16 +41,12 @@ jobs:
       - name: shared and web component tests
         run: bun test --timeout 300000 src/shared src/web
       - name: adapter unit tests
-        run: bun test --timeout 300000 skills/orch/tests/adapters/opencode-args.test.ts skills/orch/tests/adapters/opencode-hub-cost.test.ts
-      - name: Windows platform skips
-        shell: pwsh
-        run: |
-          Write-Host "skip skills/orch/tests: full fast-tier CLI fixtures require POSIX executable shims, chmod, signals, symlinks and detached process groups."
-          Write-Host "skip skills/orch/tests/adapters/llm-hub-native.test.ts: fakeBin creates POSIX shell executables and PATH shims."
-          Write-Host "skip skills/orch/tests/adapters/routing-claude.test.ts: fakeBin, POSIX shell scripts and symlink semantics are Unix-only."
-          Write-Host "skip skills/orch/tests/adapters/classify-adapters.test.ts: test spawns mkdir through the POSIX command model."
-          Write-Host "skip skills/orch/tests/adapters/smart-auto-policy.test.ts: fakeBin creates POSIX shell executables and PATH shims."
-          Write-Host "skip skills/orch/tests/adapters/herdr-runner-*.test.ts: Herdr integration depends on Unix shell, socket and process-group behavior."
+        run: bun test --timeout 300000 skills/orch/tests/adapters/opencode-hub-cost.test.ts skills/orch/tests/adapters/spawn-k8s.test.ts
+      - name: guard Windows exclusions
+        run: >-
+          bun scripts/windows-ci-guard.ts
+      - name: install smoke
+        run: bun install.ts --headless
 
   docker-smoke:
     runs-on: ubuntu-latest
