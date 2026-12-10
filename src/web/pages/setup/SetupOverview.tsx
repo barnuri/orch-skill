@@ -6,7 +6,7 @@ export function SetupOverview() {
   const complete = SETUP_ITEMS.filter((item) => item.state === "done").length;
   const next = nextSetupItem();
   return (
-    <SetupLayout screen="overview" title="Setup" subtitle="Build a trusted route from issue intake to a reviewed pull request." toolbar={<Chip status="waiting">{complete} of {SETUP_ITEMS.length} ready</Chip>}>
+    <SetupLayout screen="overview" title="Setup" demoData subtitle="Build a trusted route from issue intake to a reviewed pull request." toolbar={<Chip status="waiting">{complete} of {SETUP_ITEMS.length} ready</Chip>}>
       <section className="setup-overview-lead">
         <div>
           <span className="setup-kicker">Live setup plan</span>

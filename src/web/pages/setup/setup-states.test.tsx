@@ -4,6 +4,7 @@ import { installDom } from "../../test/dom";
 installDom();
 const { act, cleanup, fireEvent, render, screen } = await import("@testing-library/react");
 const { ToastProvider } = await import("../../components/Toast");
+const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { SetupGate } = await import("./SetupGate");
 const { SetupPage } = await import("./SetupPage");
 const { ReposPage } = await import("./ReposPage");
@@ -58,7 +59,8 @@ describe("setup pages", () => {
     const dialog = HTMLDialogElement.prototype.showModal;
     HTMLDialogElement.prototype.showModal = function show() { this.open = true; };
     for (const name of SCREENS) {
-      const view = render(<ToastProvider><SetupPage screen={name} /></ToastProvider>);
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const view = render(<QueryClientProvider client={client}><ToastProvider><SetupPage screen={name} /></ToastProvider></QueryClientProvider>);
       expect(screen.queryByText("This page failed to render")).toBeNull();
       view.unmount();
     }

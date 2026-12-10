@@ -6,6 +6,7 @@ import { ActiveEnvelopeDto } from "../../shared/dto/active";
 import { BuildInfoDto, RestartAcceptedDto } from "../../shared/dto/build";
 import type { BuildInfo } from "../../shared/types/build-info";
 import { OkDto } from "../../shared/dto/common";
+import { LoginStatusDto } from "../../shared/dto/logins";
 import { HarnessesEnvelopeDto, RunVerifyEnvelopeDto } from "../../shared/dto/runs";
 import { UsageResultDto } from "../../shared/dto/usage";
 import type { UsageChoice } from "../../shared/profile-usage";
@@ -19,7 +20,7 @@ import type { ApiError } from "../../shared/types/api-error";
 import type { DocumentKind } from "../../shared/types/document-kind";
 import type { Lesson } from "../../../skills/orch/core/lessons";
 import type { ActiveEnvelope } from "../../shared/types/active-envelope";
-import type { HarnessesEnvelope } from "../../shared/types/harness-status";
+import type { HarnessesEnvelope, HarnessLoginStatus } from "../../shared/types/harness-status";
 import { jobChatSchema, jobLogSchema, nodeActivitySchema, runMessagesSchema, runNodeSchema, runSchema, runsSchema } from "../runs/schemas";
 import type { ScheduleEdit, ScheduleInput, SchedulesEnvelope } from "../../shared/types/schedule";
 import { API_BASE } from "../lib/constants";
@@ -71,6 +72,7 @@ const createdSchema = typed<ScheduleCreatedDto>(ScheduleCreatedDto.schema);
 const previewSchema = typed<SchedulePreviewDto>(SchedulePreviewDto.schema);
 const logSchema = typed<ScheduleLogDto>(ScheduleLogDto.schema);
 const okSchema = typed<OkDto>(OkDto.schema);
+const loginStatusSchema = typed<HarnessLoginStatus>(LoginStatusDto.schema);
 const lessonsSchema = typed<Lesson[]>(z.array(z.looseObject({
   id: z.string(),
   repo: z.string(),
@@ -289,6 +291,18 @@ export class ApiClient {
     return this.request("GET", `${API_BASE}/harnesses${refresh ? "?refresh=1" : ""}`, harnessesSchema, {
       quiet: true,
     });
+  }
+
+  startHarnessLogin(harness: string): Promise<ApiResult<HarnessLoginStatus>> {
+    return this.request("POST", `${API_BASE}/harnesses/login`, loginStatusSchema, { body: { harness } });
+  }
+
+  getHarnessLogin(id: string): Promise<ApiResult<HarnessLoginStatus>> {
+    return this.request("GET", `${API_BASE}/harnesses/login/${encodeURIComponent(id)}`, loginStatusSchema, { quiet: true });
+  }
+
+  stopHarnessLogin(id: string): Promise<ApiResult<OkDto>> {
+    return this.request("POST", `${API_BASE}/harnesses/login/${encodeURIComponent(id)}/stop`, okSchema);
   }
 
   profileSanity(profiles?: readonly string[]) {

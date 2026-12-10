@@ -12,7 +12,7 @@ const CHECKS = [
 export function ClusterPage() {
   const [checking, setChecking] = useState(false);
   return (
-    <SetupLayout screen="cluster" title="Cluster" subtitle="Verify the Kubernetes boundary and durable storage before enabling tasks." toolbar={<Button disabled={checking} onClick={() => { setChecking(true); window.setTimeout(() => setChecking(false), 700); }}>{checking ? "Checking…" : "Re-check cluster"}</Button>}>
+    <SetupLayout screen="cluster" title="Cluster" demoData subtitle="Verify the Kubernetes boundary and durable storage before enabling tasks." toolbar={<Button disabled={checking} onClick={() => { setChecking(true); window.setTimeout(() => setChecking(false), 700); }}>{checking ? "Checking…" : "Re-check cluster"}</Button>}>
       <section className="setup-kpis" aria-label="Cluster summary">
         <KpiTile label="Runtime" value="gVisor" meta="containerd · minikube" tone="ok" />
         <KpiTile label="Policies" value="4/4" meta="enforced in agent-workers" tone="ok" />

@@ -1,37 +1,88 @@
-import { useState } from "react";
-import { Button, Chip, DeviceCodeModal, HarnessMark, PanelBox } from "../../components";
+import { useEffect, useState } from "react";
+import { Button, Chip, DeviceCodeModal, EmptyState, HarnessMark, PanelBox } from "../../components";
+import { api } from "../../api/client";
+import { useHarnesses } from "../../api/queries";
+import { describeFailure, type NonOk } from "../../api/result";
+import type { HarnessStatus, HarnessLoginStatus } from "../../../shared/types/harness-status";
+import { SetupGate } from "./SetupGate";
 import { SetupLayout } from "./SetupLayout";
 
-interface LoginState { readonly id: string; readonly code: string; readonly log: string }
+const LOGIN_POLL_MS = 2_000;
 
-const HARNESSES = [
-  { id: "opencode", version: "1.0.184", state: "ready", login: "not required", route: "native + llm-hub" },
-  { id: "copilot", version: "0.0.397", state: "ready", login: "barnuri", route: "native" },
-  { id: "codex", version: "0.92.0", state: "attention", login: "login needed", route: "llm-hub" },
-  { id: "kilo", version: "2.8.1", state: "ready", login: "sandbox-bot", route: "native + llm-hub" },
-  { id: "cline", version: "3.28.0", state: "ready", login: "not required", route: "llm-hub" },
-  { id: "aider", version: "0.86.1", state: "ready", login: "not required", route: "llm-hub" },
-  { id: "antigravity", version: "0.4.2", state: "attention", login: "login needed", route: "native" },
-] as const;
+function harnessIsReady(harness: HarnessStatus): boolean {
+  return harness.available && harness.enabled;
+}
 
 export function HarnessesSetupPage() {
-  const [login, setLogin] = useState<LoginState | null>(null);
-  const ready = HARNESSES.filter((harness) => harness.state === "ready").length;
+  const query = useHarnesses();
+  const [loginId, setLoginId] = useState<string | null>(null);
+  const [loginHarness, setLoginHarness] = useState<string | null>(null);
+  const [login, setLogin] = useState<HarnessLoginStatus | null>(null);
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const harnesses = query.data?.harnesses ?? [];
+  const ready = harnesses.filter(harnessIsReady).length;
+
+  useEffect(() => {
+    if (loginId === null) {
+      return undefined;
+    }
+    const timer = window.setInterval(() => {
+      void api.getHarnessLogin(loginId).then((result) => {
+        if (result.kind !== "ok") {
+          setLoginError(describeFailure(result as NonOk, "Could not read the login job"));
+          return;
+        }
+        setLogin(result.body);
+        setLoginError(result.body.error ?? null);
+      });
+    }, LOGIN_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [loginId]);
+
+  const startLogin = (harness: string): void => {
+    setLoginHarness(harness);
+    setLoginError(null);
+    setLogin(null);
+    void api.startHarnessLogin(harness).then((result) => {
+      if (result.kind !== "ok") {
+        setLoginError(describeFailure(result as NonOk, "Could not start the login job"));
+        return;
+      }
+      setLoginId(result.body.id);
+      setLogin(result.body);
+    });
+  };
+
+  const closeLogin = (): void => {
+    const id = loginId;
+    setLoginId(null);
+    setLoginHarness(null);
+    if (id !== null && login?.state === "running") {
+      void api.stopHarnessLogin(id);
+    }
+  };
+
+  const state = query.isPending ? "loading" : query.isError ? "error" : harnesses.length === 0 ? "empty" : "ready";
   return (
-    <SetupLayout screen="harnesses" title="Harnesses" subtitle={`${ready} of ${HARNESSES.length} harnesses can run now. Login persists per harness in the worker volume.`}>
-      <PanelBox className="setup-harness-ledger">
-        <div className="setup-panel-head"><h2>Installed harnesses</h2><span>{HARNESSES.length} detected</span></div>
-        {HARNESSES.map((harness) => (
-          <article className={`setup-harness-row is-${harness.state}`} key={harness.id}>
-            <div className="setup-harness-name"><span><HarnessMark id={harness.id} size={22} /></span><div><strong className="mono">{harness.id}</strong><small className="mono">v{harness.version}</small></div></div>
-            <span className="setup-harness-route">{harness.route}</span>
-            <span className="setup-harness-login">{harness.login}</span>
-            <Chip status={harness.state === "ready" ? "done" : "waiting"}>{harness.state === "ready" ? "ready" : "needs login"}</Chip>
-            <Button onClick={() => setLogin({ id: harness.id, code: "ABCD-4821", log: `Starting ${harness.id} login…\nOpen the verification link and enter the code.\n` })}>{harness.state === "ready" ? "Check login" : "Log in"}</Button>
-          </article>
-        ))}
-      </PanelBox>
-      {login === null ? null : <DeviceCodeModal title={`Log in to ${login.id}`} code={login.code} verificationUrl="https://github.com/login/device" log={login.log} onClose={() => setLogin(null)} />}
+    <SetupLayout screen="harnesses" title="Harnesses" subtitle={query.data === undefined ? "Reading installed harnesses from the orch server." : `${ready} of ${harnesses.length} harnesses can run now.`}>
+      <SetupGate state={state} label="harnesses" message={query.error instanceof Error ? query.error.message : "The server found no harness binaries."} onRetry={() => void query.refetch()}>
+        <PanelBox className="setup-harness-ledger">
+          <div className="setup-panel-head"><h2>Installed harnesses</h2><span>{harnesses.length} detected</span></div>
+          {harnesses.map((harness) => {
+            const readyNow = harnessIsReady(harness);
+            return (
+              <article className={`setup-harness-row is-${readyNow ? "ready" : "attention"}`} key={harness.id}>
+                <div className="setup-harness-name"><span><HarnessMark id={harness.id} size={22} /></span><div><strong className="mono">{harness.id}</strong><small className="mono">{harness.binary ?? "no binary"}</small></div></div>
+                <span className="setup-harness-route">{harness.description}</span>
+                <span className="setup-harness-login">{harness.reason}</span>
+                <Chip status={readyNow ? "done" : "waiting"}>{readyNow ? "ready" : "needs attention"}</Chip>
+                <Button onClick={() => startLogin(harness.id)}>{readyNow ? "Check login" : "Log in"}</Button>
+              </article>
+            );
+          })}
+        </PanelBox>
+      </SetupGate>
+      {loginHarness === null ? null : <DeviceCodeModal title={`Log in to ${loginHarness}`} code="" verificationUrl="" log={loginError ?? login?.output ?? `Starting ${loginHarness} login…`} liveLabel={login?.state ?? "starting"} onClose={closeLogin} />}
     </SetupLayout>
   );
 }

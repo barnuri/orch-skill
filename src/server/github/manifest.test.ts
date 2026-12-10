@@ -23,6 +23,34 @@ describe("GitHub App manifest", () => {
     });
   });
 
+  test("drops merge, workflow, action, and write permission overrides", () => {
+    const manifest = buildGitHubAppManifest({
+      name: "Agent sandbox",
+      owner: "barnuri",
+      callbackUrl: "http://localhost/callback",
+      setupUrl: "http://localhost/setup/github",
+      permissions: {
+        contents: "write",
+        workflows: "write",
+        actions: "write",
+        pull_requests: "write",
+        merge: "write",
+      } as never,
+    });
+    expect(manifest).toMatchObject({
+      default_permissions: {
+        contents: "read",
+        pull_requests: "read",
+        issues: "read",
+        checks: "read",
+        metadata: "read",
+      },
+    });
+    expect((manifest as { default_permissions: Record<string, unknown> }).default_permissions).not.toHaveProperty("workflows");
+    expect((manifest as { default_permissions: Record<string, unknown> }).default_permissions).not.toHaveProperty("actions");
+    expect((manifest as { default_permissions: Record<string, unknown> }).default_permissions).not.toHaveProperty("merge");
+  });
+
   test("keeps webhook configuration separate from privileged permissions", () => {
     const manifest = buildGitHubAppManifest({
       name: "Agent sandbox",
