@@ -2,13 +2,13 @@ import { useMemo, useState } from "react";
 import type { SessionOverviewModel } from "../../shared/overview";
 import { buildSessionOverview, isOpenPull } from "../../shared/overview";
 import type { RunOverview } from "../../shared/types/run-overview";
-import { API_BASE } from "../lib/constants";
+import { apiBase } from "../api/hosts";
 import { useRunOverview } from "./queries";
 
 export const OVERVIEW_OPEN_KEY: string = "orch.run.overview.open";
 
 export function overviewPageHref(runId: string): string {
-  return `${API_BASE}/runs/${encodeURIComponent(runId)}/overview.html`;
+  return `${apiBase()}/runs/${encodeURIComponent(runId)}/overview.html`;
 }
 
 function readOpen(): boolean {

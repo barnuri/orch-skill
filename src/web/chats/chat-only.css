@@ -6,6 +6,9 @@ body.chat-only .chats-layout { padding-left: env(safe-area-inset-left); padding-
 body.chat-only .chats-side { padding-top: env(safe-area-inset-top); }
 body.chat-only .chat-head { padding-top: max(var(--s2), env(safe-area-inset-top)); }
 body.chat-only .composer { padding-bottom: max(var(--s2), env(safe-area-inset-bottom)); }
+.chat-only-toolbar { position: fixed; z-index: 40; top: calc(env(safe-area-inset-top) + var(--s2)); right: var(--s2); }
+body.chat-only:has(.remote-host-banner) { --hdr: 36px; }
+body.chat-only .remote-host-banner { position: fixed; z-index: 35; top: 0; left: 0; right: 0; }
 .chat-only-dot { position: fixed; z-index: 30; top: calc(env(safe-area-inset-top) + 6px); right: 8px; width: 10px; height: 10px; border-radius: 50%; }
 .chat-only-dot.is-error { background: var(--er); }
 

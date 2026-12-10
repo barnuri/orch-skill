@@ -1,0 +1,91 @@
+import type { HostInput, HostRegistration, HostTestResult, HostsEnvelope } from "../../shared/types/hosts";
+
+const SELECTED_HOST_KEY = "orch-selected-host";
+
+export interface SelectedHost {
+  id: string;
+  name: string;
+}
+
+export const LOCAL_HOST: SelectedHost = { id: "local", name: "This PC" };
+
+const listeners = new Set<() => void>();
+let selectedHost = readSelectedHost();
+
+function readSelectedHost(): SelectedHost {
+  try {
+    const value = localStorage.getItem(SELECTED_HOST_KEY);
+    if (value === null) {
+      return LOCAL_HOST;
+    }
+    const parsed = JSON.parse(value) as unknown;
+    if (typeof parsed === "object" && parsed !== null && "id" in parsed && "name" in parsed && typeof parsed.id === "string" && typeof parsed.name === "string") {
+      return { id: parsed.id, name: parsed.name };
+    }
+  } catch {
+    return LOCAL_HOST;
+  }
+  return LOCAL_HOST;
+}
+
+function notify(): void {
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
+export function selectedHostSnapshot(): SelectedHost {
+  return selectedHost;
+}
+
+export function subscribeSelectedHost(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function selectHost(host: HostRegistration | SelectedHost): void {
+  selectedHost = host.id === LOCAL_HOST.id ? LOCAL_HOST : { id: host.id, name: host.name };
+  try {
+    if (selectedHost.id === LOCAL_HOST.id) {
+      localStorage.removeItem(SELECTED_HOST_KEY);
+    } else {
+      localStorage.setItem(SELECTED_HOST_KEY, JSON.stringify(selectedHost));
+    }
+  } catch {
+    // The choice remains active for this page when storage is blocked.
+  }
+  notify();
+}
+
+export function apiBase(): string {
+  return selectedHost.id === LOCAL_HOST.id ? "/api" : `/api/remote/${encodeURIComponent(selectedHost.id)}`;
+}
+
+export function hostQueryKey(): string {
+  return selectedHost.id;
+}
+
+async function localRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const { getToken } = await import("./token");
+  const token = getToken();
+  const headers = new Headers(init.headers);
+  if (token !== null) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  if (init.body !== undefined) {
+    headers.set("Content-Type", "application/json");
+  }
+  const response = await fetch(`/api/hosts${path}`, { ...init, headers });
+  const body = (await response.json()) as T | { error?: string };
+  if (!response.ok) {
+    throw new Error(typeof body === "object" && body !== null && "error" in body ? body.error ?? `HTTP ${response.status}` : `HTTP ${response.status}`);
+  }
+  return body as T;
+}
+
+export const hostsApi = {
+  list: (): Promise<HostsEnvelope> => localRequest(""),
+  add: (input: HostInput): Promise<HostRegistration> => localRequest("", { method: "POST", body: JSON.stringify(input) }),
+  remove: (id: string): Promise<{ ok: boolean }> => localRequest(`/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  test: (id: string): Promise<HostTestResult> => localRequest(`/${encodeURIComponent(id)}/test`, { method: "POST" }),
+};

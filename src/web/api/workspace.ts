@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import { WorkspaceDto, WorkspaceMemoryDto, workspaceFileSchema } from "../../shared/dto/workspace";
 import { OkDto } from "../../shared/dto/common";
-import { API_BASE } from "../lib/constants";
+import { apiBase } from "./hosts";
 import { api } from "./client";
 import type { ApiResult } from "./result";
 import { authHeaders } from "./chats";
@@ -24,7 +24,7 @@ const infoSchema = WorkspaceDto.schema as unknown as z.ZodType<WorkspaceInfo>;
 const memorySchema = WorkspaceMemoryDto.schema as unknown as z.ZodType<WorkspaceMemory>;
 const okSchema = OkDto.schema as unknown as z.ZodType<{ ok: boolean }>;
 const q = encodeURIComponent;
-const base = (id: string, _scope: Scope): string => `${API_BASE}/chats/${q(id)}/workspace`;
+const base = (id: string, _scope: Scope): string => `${apiBase()}/chats/${q(id)}/workspace`;
 const scoped = (scope: Scope): string => `?scope=${scope}`;
 
 async function failureText(res: Response): Promise<string> {

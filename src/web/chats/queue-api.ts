@@ -2,7 +2,7 @@ import type { z } from "zod";
 import { QueueItemEnvelopeDto, QueueSendNowResultDto, QueueSnapshotDto } from "../../shared/dto/chat-queue";
 import { api } from "../api/client";
 import type { ApiResult } from "../api/result";
-import { API_BASE } from "../lib/constants";
+import { apiBase } from "../api/hosts";
 import type { QueueItem, QueueSnapshot } from "./queue-logic";
 
 function typed<T>(schema: unknown): z.ZodType<T> {
@@ -14,7 +14,7 @@ const itemSchema = typed<{ item: QueueItem }>(QueueItemEnvelopeDto.schema);
 const sendNowSchema = typed<{ ok: boolean; interrupted: boolean }>(QueueSendNowResultDto.schema);
 
 const q = encodeURIComponent;
-const base = (chatId: string): string => `${API_BASE}/chats/${q(chatId)}/queue`;
+const base = (chatId: string): string => `${apiBase()}/chats/${q(chatId)}/queue`;
 
 export const queueApi = {
   read: (chatId: string): Promise<ApiResult<QueueSnapshot>> => api.request("GET", base(chatId), snapshotSchema, { quiet: true }),

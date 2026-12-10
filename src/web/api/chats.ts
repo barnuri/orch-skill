@@ -15,7 +15,7 @@ import {
   StopResultDto,
 } from "../../shared/dto/chats";
 import type { Attachment, Chat, FolderList, ChatOptions, Message, Page, Project, SearchHit } from "../lib/chat-types";
-import { API_BASE } from "../lib/constants";
+import { apiBase } from "./hosts";
 import { OkDto } from "../../shared/dto/common";
 import { api } from "./client";
 import type { ApiResult } from "./result";
@@ -52,11 +52,11 @@ function query(params: Record<string, string | number | undefined | null>): stri
 }
 
 function get<T>(path: string, schema: z.ZodType<T>): Promise<ApiResult<T>> {
-  return api.request("GET", `${API_BASE}${path}`, schema, { quiet: true });
+  return api.request("GET", `${apiBase()}${path}`, schema, { quiet: true });
 }
 
 function post<T>(path: string, schema: z.ZodType<T>, body?: unknown): Promise<ApiResult<T>> {
-  return api.request("POST", `${API_BASE}${path}`, schema, { body });
+  return api.request("POST", `${apiBase()}${path}`, schema, { body });
 }
 
 export const chatsApi = {
@@ -64,15 +64,15 @@ export const chatsApi = {
   projects: (archived: boolean) => get(`/projects${query({ archived: archived ? 1 : 0, limit: 100 })}`, projectPage),
   createProject: (body: { name: string; path?: string | null; description?: string; parent_id?: string | null }) => post("/projects", projectSchema, body),
   updateProject: (id: string, body: { name?: string; path?: string | null; description?: string }) =>
-    api.request("PUT", `${API_BASE}/projects/${q(id)}`, projectSchema, { body }),
+    api.request("PUT", `${apiBase()}/projects/${q(id)}`, projectSchema, { body }),
   archiveProject: (id: string, on: boolean) => post(`/projects/${q(id)}/${on ? "archive" : "unarchive"}`, projectEnvelope),
   chats: (params: { project_id?: string; archived?: boolean; cursor?: string | null; limit?: number }) =>
     get(`/chats${query({ project_id: params.project_id, archived: params.archived ? 1 : 0, cursor: params.cursor, limit: params.limit ?? 50 })}`, chatPage),
   chat: (id: string) => get(`/chats/${q(id)}`, chatSchema),
   createChat: (body: { project_id: string | null; harness: string; profile: string; model_id: string | null; cwd?: string | null; subfolder?: string | null; effort?: string | null }) => post("/chats", chatSchema, body),
   folders: (root?: string, depth?: 1 | 2) => get(`/chats/folders${query({ root, depth })}`, folderSchema),
-  setChatFolder: (id: string, path: string | null) => api.request("PATCH", `${API_BASE}/chats/${q(id)}/folder`, chatEnvelope, { body: { path } }),
-  setProjectFolder: (id: string, path: string | null) => api.request("PATCH", `${API_BASE}/projects/${q(id)}/folder`, projectEnvelope, { body: { path } }),
+  setChatFolder: (id: string, path: string | null) => api.request("PATCH", `${apiBase()}/chats/${q(id)}/folder`, chatEnvelope, { body: { path } }),
+  setProjectFolder: (id: string, path: string | null) => api.request("PATCH", `${apiBase()}/projects/${q(id)}/folder`, projectEnvelope, { body: { path } }),
   rename: (id: string, title: string) => post(`/chats/${q(id)}/rename`, chatEnvelope, { title }),
   moveChat: (id: string, project_id: string | null) => post(`/chats/${q(id)}/project`, chatEnvelope, { project_id }),
   configure: (id: string, body: { harness: string; profile: string; model_id: string | null; effort?: string | null }) => post(`/chats/${q(id)}/config`, chatEnvelope, body),
@@ -91,7 +91,7 @@ export function authHeaders(): Record<string, string> {
 }
 
 export function eventsUrl(chatId: string): string {
-  return `${API_BASE}/chats/${q(chatId)}/events`;
+  return `${apiBase()}/chats/${q(chatId)}/events`;
 }
 
 export interface UploadHandle {
@@ -103,7 +103,7 @@ export interface UploadHandle {
 export function uploadAttachment(chatId: string, file: File, onProgress: (fraction: number) => void): UploadHandle {
   const xhr = new XMLHttpRequest();
   const promise = new Promise<{ ok: true; attachment: Attachment } | { ok: false; error: string }>((resolve) => {
-    xhr.open("POST", `${API_BASE}/chats/${q(chatId)}/attachments`);
+    xhr.open("POST", `${apiBase()}/chats/${q(chatId)}/attachments`);
     for (const [k, v] of Object.entries(authHeaders())) {
       xhr.setRequestHeader(k, v);
     }
@@ -142,7 +142,7 @@ const blobUrls = new Map<string, Promise<string | null>>();
 export function attachmentBlobUrl(id: string): Promise<string | null> {
   let hit = blobUrls.get(id);
   if (hit === undefined) {
-    hit = fetch(`${API_BASE}/attachments/${q(id)}`, { headers: authHeaders() })
+    hit = fetch(`${apiBase()}/attachments/${q(id)}`, { headers: authHeaders() })
       .then((res) => (res.ok ? res.blob() : null))
       .then((blob) => (blob === null ? null : URL.createObjectURL(blob)))
       .catch(() => null)

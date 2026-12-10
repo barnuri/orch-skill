@@ -18,6 +18,5 @@ export const ZOOM_MIN = 0.12;
 export const ZOOM_MAX = 2.5;
 /** Quiet time before a zoom change is written to localStorage. */
 export const GRAPH_SCALE_SAVE_MS = 300;
-export const API_BASE = "/api";
 // Stacked-bar / meta ordering: the states that need attention come first.
 export const STATUS_ORDER = ["running", "error", "done", "skipped", "waiting"] as const;

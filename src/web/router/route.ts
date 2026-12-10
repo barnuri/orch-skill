@@ -12,7 +12,8 @@ export type Route =
   | { kind: "learning" }
   | { kind: "suggestions" }
   | { kind: "feedback" }
-  | { kind: "how" };
+  | { kind: "how" }
+  | { kind: "hosts" };
 
 export type RouteKind = Route["kind"];
 
@@ -32,6 +33,7 @@ const SECTION_HASHES: Readonly<Record<string, Route>> = {
   "#/suggestions": { kind: "suggestions" },
   "#/feedback": { kind: "feedback" },
   "#/how": { kind: "how" },
+  "#/hosts": { kind: "hosts" },
 };
 
 // The hash is user-controlled: a malformed escape must fall back to the list, not throw.
@@ -120,6 +122,7 @@ export const SECTION_HREF: Readonly<Record<RouteKind, string>> = {
   suggestions: "#/suggestions",
   feedback: "#/feedback",
   how: "#/how",
+  hosts: "#/hosts",
 };
 
 export const NAV_LINKS: readonly { href: string; label: string }[] = [
@@ -134,6 +137,7 @@ export const NAV_LINKS: readonly { href: string; label: string }[] = [
   { href: "#/learning", label: "Learning" },
   { href: "#/suggestions", label: "Suggestions" },
   { href: "#/feedback", label: "Feedback" },
+  { href: "#/hosts", label: "Hosts" },
   { href: "#/how", label: "How orch works" },
 ];
 

@@ -9,7 +9,7 @@ import { useSyncExternalStore } from "react";
 import { TtsQueue } from "./tts-queue";
 import type { TtsQueueOptions, UtteranceLike } from "./tts-queue";
 import { authHeaders } from "../api/chats";
-import { API_BASE } from "../lib/constants";
+import { apiBase } from "../api/hosts";
 import { detectLanguage, pickRecorderMime, pickVoice, recordingFilename, rmsLevel, speakableText, speechChunks, transcribeLanguage } from "../lib/voice-logic";
 import type { Sentence } from "../lib/speech-text";
 import { halvesOf, encodeWav, PCM_RATE } from "../lib/voice-pcm";
@@ -38,7 +38,7 @@ export const transcribeClip: Transcriber = async (clip, mime, language) => {
     form.append("language", hint);
   }
   try {
-    const res = await fetch(`${API_BASE}/voice/transcribe`, { method: "POST", headers: authHeaders(), body: form });
+    const res = await fetch(`${apiBase()}/voice/transcribe`, { method: "POST", headers: authHeaders(), body: form });
     const body = (await res.json().catch(() => null)) as { text?: unknown; error?: unknown } | null;
     if (res.ok && typeof body?.text === "string") {
       return { ok: true, text: body.text };
