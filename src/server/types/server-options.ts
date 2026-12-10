@@ -16,6 +16,8 @@ export interface ServerOptions {
   loginRunner?: LoginRunner;
   /** Test seam for the GitHub API and web endpoints. */
   githubEndpoints?: { apiBaseUrl: string; webBaseUrl: string };
+  /** Agent-sandbox controller URL used for server-side token validation. */
+  agentSandboxUrl?: string;
   /** Present only when the opt-in HTTPS listener is configured. */
   tls?: TlsRuntime;
   /** The HTTPS port, 0 when off. Only informs /api/server-info; no link is built from it automatically. */

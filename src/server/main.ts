@@ -33,20 +33,12 @@ function bindCodeOf(err: unknown): string | null {
     return null;
   }
   const code = (err as { code?: unknown }).code;
-  return typeof code === "string" && BIND_CODES.includes(code as (typeof BIND_CODES)[number])
-    ? code
-    : null;
+  return typeof code === "string" && BIND_CODES.includes(code as (typeof BIND_CODES)[number]) ? code : null;
 }
 
 // Plain HTTP is a deliberate trade-off, so the risk is restated on every boot rather than
 // buried in a doc. stderr, not stdout: bash `ui` tails the log but only echoes its own URL.
-function banner(
-  home: string,
-  host: string,
-  port: number,
-  requireToken: boolean,
-  requireRemoteToken: boolean,
-): string {
+function banner(home: string, host: string, port: number, requireToken: boolean, requireRemoteToken: boolean): string {
   const reach = reachSummary(requireToken, requireRemoteToken);
   const hints: string[] = [];
   if (!requireToken) {
@@ -119,9 +111,8 @@ export async function main(argv: readonly string[]): Promise<number> {
 
   // HTTPS is opt-in: the manager exists only when https_port is non-zero, and nothing is generated before.
   const tlsConfig = readTlsConfig(args.home);
-  const manager = tlsConfig.httpsPort > 0
-    ? new TlsManager(args.home, tlsConfig, (m) => void swapHttps(m).catch(() => {}))
-    : null;
+  const manager =
+    tlsConfig.httpsPort > 0 ? new TlsManager(args.home, tlsConfig, (m) => void swapHttps(m).catch(() => {})) : null;
   let httpsServer: Server<undefined> | null = null;
   let options: ServerOptions;
 
@@ -136,7 +127,12 @@ export async function main(argv: readonly string[]): Promise<number> {
     } catch (err) {
       httpsServer = null;
       const code = bindCodeOf(err);
-      manager.setListening(false, code === null ? "HTTPS listener failed to start (certificate rejected)" : `cannot bind HTTPS port ${tlsConfig.httpsPort}: ${code}`);
+      manager.setListening(
+        false,
+        code === null
+          ? "HTTPS listener failed to start (certificate rejected)"
+          : `cannot bind HTTPS port ${tlsConfig.httpsPort}: ${code}`,
+      );
     }
     publish();
   };
@@ -160,6 +156,7 @@ export async function main(argv: readonly string[]): Promise<number> {
       outcomes: args.outcomes,
       httpsPort: tlsConfig.httpsPort,
       secureLinkHint: tlsConfig.secureLinkHint,
+      ...(process.env.AGENT_SANDBOX_URL?.trim() ? { agentSandboxUrl: process.env.AGENT_SANDBOX_URL.trim() } : {}),
       ...(manager === null ? {} : { tls: manager }),
     };
     api = buildApp(options);
@@ -185,9 +182,7 @@ export async function main(argv: readonly string[]): Promise<number> {
   for (const url of urlsFor(args.host, port, token, args.requireToken, args.requireRemoteToken)) {
     process.stdout.write(`${url}\n`);
   }
-  process.stderr.write(
-    `${banner(args.home, args.host, port, args.requireToken, args.requireRemoteToken)}\n`,
-  );
+  process.stderr.write(`${banner(args.home, args.host, port, args.requireToken, args.requireRemoteToken)}\n`);
 
   const cliSocket = startCliSocket(args.home);
   if (cliSocket) process.on("exit", () => cliSocket.stop());
@@ -203,7 +198,14 @@ export async function main(argv: readonly string[]): Promise<number> {
         publish();
       }
       manager.startTimer();
-      process.on("SIGHUP", () => void manager.check().then(publish).catch(() => {}));
+      process.on(
+        "SIGHUP",
+        () =>
+          void manager
+            .check()
+            .then(publish)
+            .catch(() => {}),
+      );
     } catch (err) {
       process.stderr.write(`serve: HTTPS is off: ${err instanceof Error ? err.message : String(err)}\n`);
     }
@@ -215,7 +217,10 @@ export async function main(argv: readonly string[]): Promise<number> {
     // API only: no watcher runs. For a second, read-only server on a live home (measurements, never the service).
   } else if (process.env["ORCH_BACKGROUND"] === "inline") {
     const stop = startBackgroundWatchers(args.home, (m) => {
-      if (m.type === "notify") void pushHubFor(args.home).notify(m.category as never, m.input as never).catch(() => {});
+      if (m.type === "notify")
+        void pushHubFor(args.home)
+          .notify(m.category as never, m.input as never)
+          .catch(() => {});
     });
     background = { stop };
   } else {

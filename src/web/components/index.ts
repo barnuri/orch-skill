@@ -22,6 +22,7 @@ export { OverflowMenu } from "./OverflowMenu";
 export { StepRail } from "./StepRail";
 export { PermissionRow } from "./PermissionRow";
 export { SecretField } from "./SecretField";
+export { Disclosure } from "./Disclosure";
 export { DeviceCodeModal } from "./DeviceCodeModal";
 export { SelectionBar } from "./SelectionBar";
 export { QuotaCard } from "./QuotaCard";

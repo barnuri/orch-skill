@@ -7,7 +7,9 @@ import type {
   GitHubRepository,
   GitHubRulesetPlanResult,
 } from "../../shared/types/github";
+import type { GitHubTokenValidation } from "../../shared/types/github-token";
 import { GitHubClient, GitHubRequestError } from "./client";
+import { GitHubTokenValidator } from "./token-validator";
 import { buildGitHubAppManifest } from "./manifest";
 import { buildRepositoryRulesetPlan, ghxApplyCommand } from "./rulesets";
 import { GitHubCredentialStore } from "./store";
@@ -43,6 +45,10 @@ export class GitHubService {
     this.client = options.client ?? new GitHubClient();
     this.store = new GitHubCredentialStore(options.home);
     this.publicBaseUrl = options.publicBaseUrl ?? "http://127.0.0.1:6724";
+  }
+
+  validateToken(token: string, repositories: readonly string[]): Promise<GitHubTokenValidation> {
+    return new GitHubTokenValidator({ client: this.client, allowedLogin: "barnuri" }).validate(token, repositories);
   }
 
   status(): GitHubAppStatus {
@@ -127,11 +133,17 @@ export class GitHubService {
       this.client.listUserRepositories(token),
       this.client.listInstallationRepositories(token, installationId),
     ]);
-    const scopedAvailable = availableValues.filter((value) => (value as RepositoryPayload).full_name.split("/")[0] === installation.account);
-    const scopedSelected = selectedValues.filter((value) => (value as RepositoryPayload).full_name.split("/")[0] === installation.account);
+    const scopedAvailable = availableValues.filter(
+      (value) => (value as RepositoryPayload).full_name.split("/")[0] === installation.account,
+    );
+    const scopedSelected = selectedValues.filter(
+      (value) => (value as RepositoryPayload).full_name.split("/")[0] === installation.account,
+    );
     const selectedIds = new Set(scopedSelected.map((value) => (value as RepositoryPayload).id));
     const selected = scopedSelected.map((value) => this.repository(value as RepositoryPayload, true));
-    const available = scopedAvailable.map((value) => this.repository(value as RepositoryPayload, selectedIds.has((value as RepositoryPayload).id)));
+    const available = scopedAvailable.map((value) =>
+      this.repository(value as RepositoryPayload, selectedIds.has((value as RepositoryPayload).id)),
+    );
     await Promise.all([...selected, ...available].map(async (repo) => this.setRulesetState(repo, token)));
     return { installation_id: installationId, available, selected };
   }
@@ -151,7 +163,10 @@ export class GitHubService {
       repo: plan.repo,
       can_apply_as_app: false,
       ruleset: plan.ruleset as Record<string, unknown>,
-      commands: plan.commands.map((command) => ({ label: command.label, command: ghxApplyCommand(command, JSON.stringify(command.body)) })),
+      commands: plan.commands.map((command) => ({
+        label: command.label,
+        command: ghxApplyCommand(command, JSON.stringify(command.body)),
+      })),
     };
   }
 
@@ -186,7 +201,11 @@ export class GitHubService {
     if (token.refresh_token.length === 0) {
       throw new Error("Authorize the GitHub App user again");
     }
-    const refreshed = await this.client.refreshUserToken(credentials.app.client_id, credentials.app.client_secret, token.refresh_token);
+    const refreshed = await this.client.refreshUserToken(
+      credentials.app.client_id,
+      credentials.app.client_secret,
+      token.refresh_token,
+    );
     this.store.saveToken(refreshed);
     return refreshed.access_token;
   }
