@@ -15,4 +15,5 @@ export interface ServerContext {
   httpsPort?: number;
   secureLinkHint?: boolean;
   githubEndpoints?: { apiBaseUrl: string; webBaseUrl: string };
+  agentSandboxUrl?: string;
 }

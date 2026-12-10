@@ -1,0 +1,33 @@
+.disclosure {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--panel);
+}
+.disclosure-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--s3) var(--s4);
+  color: var(--tx1);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+}
+.disclosure-trigger:hover {
+  background: var(--hover);
+}
+.disclosure-trigger:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+.disclosure-panel {
+  border-top: 1px solid var(--border);
+}
+.disclosure-panel[hidden] {
+  display: none;
+}

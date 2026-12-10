@@ -3,6 +3,37 @@ import { z } from "zod";
 
 const manifest = z.record(z.string(), z.unknown());
 
+export class GitHubTokenValidationInputDto extends ZodDto {
+  static override schema = z
+    .object({
+      token: z.string().trim().min(1).max(4096),
+      repositories: z
+        .array(z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/))
+        .min(1)
+        .max(100),
+    })
+    .strict();
+}
+
+@ZodObject({ description: "The validation result excludes the GitHub token." })
+export class GitHubTokenValidationDto extends ZodDto {
+  @ZodField(z.boolean()) valid!: boolean;
+  @ZodField(z.string().nullable()) account!: string | null;
+  @ZodField(z.array(z.string())) repositories!: string[];
+  @ZodField(
+    z.array(
+      z.object({
+        name: z.string(),
+        access: z.enum(["none", "read", "write"]),
+      }),
+    ),
+  )
+  permissions!: Array<{ name: string; access: "none" | "read" | "write" }>;
+  @ZodField(z.array(z.string())) extra_permissions!: string[];
+  @ZodField(z.array(z.string())) warnings!: string[];
+  @ZodField(z.iso.datetime()) checked_at!: string;
+}
+
 @ZodObject({ description: "Browser-safe GitHub App setup state. Credentials are never included." })
 export class GitHubAppStatusDto extends ZodDto {
   @ZodField(z.boolean()) configured!: boolean;
@@ -71,16 +102,23 @@ export class GitHubRepositoriesEnvelopeDto extends ZodDto {
 }
 
 export class GitHubRulesetPlanInputDto extends ZodDto {
-  static override schema = z.object({ owner: z.string().min(1), repo: z.string().min(1), default_branch: z.string().min(1) }).strict();
+  static override schema = z
+    .object({ owner: z.string().min(1), repo: z.string().min(1), default_branch: z.string().min(1) })
+    .strict();
 }
 
-@ZodObject({ description: "A safe ruleset apply plan generated without granting merge or Administration permission to the App." })
+@ZodObject({
+  description: "A safe ruleset apply plan generated without granting merge or Administration permission to the App.",
+})
 export class GitHubRulesetPlanDto extends ZodDto {
   @ZodField(z.string()) owner!: string;
   @ZodField(z.string()) repo!: string;
   @ZodField(z.literal(false)) can_apply_as_app!: false;
   @ZodField(manifest) ruleset!: Record<string, unknown>;
-  @ZodField(z.array(z.object({ label: z.string(), command: z.string() }))) commands!: Array<{ label: string; command: string }>;
+  @ZodField(z.array(z.object({ label: z.string(), command: z.string() }))) commands!: Array<{
+    label: string;
+    command: string;
+  }>;
 }
 
 @ZodObject({ description: "GitHub OAuth device authorization details. The device code stays on the server." })

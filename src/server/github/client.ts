@@ -65,7 +65,10 @@ export class GitHubClient {
   }
 
   async convertManifest(code: string): Promise<GitHubManifestApp> {
-    return this.requestJson<GitHubManifestApp>("POST", `${this.endpoints.apiBaseUrl}/app-manifests/${encodeURIComponent(code)}/conversions`);
+    return this.requestJson<GitHubManifestApp>(
+      "POST",
+      `${this.endpoints.apiBaseUrl}/app-manifests/${encodeURIComponent(code)}/conversions`,
+    );
   }
 
   async startDeviceFlow(clientId: string, scope: string): Promise<GitHubDeviceAuthorization> {
@@ -93,23 +96,58 @@ export class GitHubClient {
   }
 
   async listUserInstallations(token: string): Promise<unknown[]> {
-    return this.requestAllPages<{ installations?: unknown[] } | unknown[]>(`${this.endpoints.apiBaseUrl}/user/installations?per_page=100`, token, (body) => Array.isArray(body) ? body : body.installations ?? []);
+    return this.requestAllPages<{ installations?: unknown[] } | unknown[]>(
+      `${this.endpoints.apiBaseUrl}/user/installations?per_page=100`,
+      token,
+      (body) => (Array.isArray(body) ? body : (body.installations ?? [])),
+    );
   }
 
   async listInstallationRepositories(token: string, installationId: number): Promise<unknown[]> {
-    return this.requestAllPages<{ repositories: unknown[] }>(`${this.endpoints.apiBaseUrl}/user/installations/${installationId}/repositories?per_page=100`, token, (body) => body.repositories ?? []);
+    return this.requestAllPages<{ repositories: unknown[] }>(
+      `${this.endpoints.apiBaseUrl}/user/installations/${installationId}/repositories?per_page=100`,
+      token,
+      (body) => body.repositories ?? [],
+    );
   }
 
   async listUserRepositories(token: string): Promise<unknown[]> {
-    return this.requestAllPages<unknown[]>(`${this.endpoints.apiBaseUrl}/user/repos?per_page=100`, token, (body) => body);
+    return this.requestAllPages<unknown[]>(
+      `${this.endpoints.apiBaseUrl}/user/repos?per_page=100`,
+      token,
+      (body) => body,
+    );
   }
 
   async addInstallationRepository(token: string, installationId: number, repositoryId: number): Promise<void> {
-    await this.request("PUT", `${this.endpoints.apiBaseUrl}/user/installations/${installationId}/repositories/${repositoryId}`, token);
+    await this.request(
+      "PUT",
+      `${this.endpoints.apiBaseUrl}/user/installations/${installationId}/repositories/${repositoryId}`,
+      token,
+    );
   }
 
   async removeInstallationRepository(token: string, installationId: number, repositoryId: number): Promise<void> {
-    await this.request("DELETE", `${this.endpoints.apiBaseUrl}/user/installations/${installationId}/repositories/${repositoryId}`, token);
+    await this.request(
+      "DELETE",
+      `${this.endpoints.apiBaseUrl}/user/installations/${installationId}/repositories/${repositoryId}`,
+      token,
+    );
+  }
+
+  async probe(token: string, method: "GET" | "HEAD", path: string): Promise<Response> {
+    try {
+      return await this.request(method, `${this.endpoints.apiBaseUrl}${path}`, token);
+    } catch (error) {
+      if (!(error instanceof GitHubRequestError) || error.status === 0) {
+        throw error;
+      }
+      return new Response(null, { status: error.status });
+    }
+  }
+
+  async getAuthenticatedUser(token: string): Promise<{ login?: unknown }> {
+    return this.requestJson<{ login?: unknown }>("GET", `${this.endpoints.apiBaseUrl}/user`, token);
   }
 
   async checkRuleset(token: string, owner: string, repo: string, branch: string): Promise<unknown[]> {
@@ -117,12 +155,16 @@ export class GitHubClient {
     return this.requestJson<unknown[]>("GET", `${this.endpoints.apiBaseUrl}${path}`, token);
   }
 
-  private async requestAllPages<T>(initialUrl: string, token: string, items: (body: T) => unknown[]): Promise<unknown[]> {
+  private async requestAllPages<T>(
+    initialUrl: string,
+    token: string,
+    items: (body: T) => unknown[],
+  ): Promise<unknown[]> {
     const values: unknown[] = [];
     let url: string | null = initialUrl;
     for (let page = 0; url !== null && page < 100; page += 1) {
       const response = await this.request("GET", url, token);
-      values.push(...items(await response.json() as T));
+      values.push(...items((await response.json()) as T));
       const next = response.headers.get("link")?.match(/<([^>]+)>;\s*rel="next"/)?.[1];
       url = next ?? null;
     }
@@ -130,18 +172,36 @@ export class GitHubClient {
   }
 
   private async requestForm<T>(path: string, body: Record<string, string>): Promise<T> {
-    return this.requestJson<T>("POST", `${this.endpoints.webBaseUrl}${path}`, undefined, {
-      accept: "application/json",
-      "content-type": "application/x-www-form-urlencoded",
-    }, new URLSearchParams(body).toString());
+    return this.requestJson<T>(
+      "POST",
+      `${this.endpoints.webBaseUrl}${path}`,
+      undefined,
+      {
+        accept: "application/json",
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      new URLSearchParams(body).toString(),
+    );
   }
 
-  private async requestJson<T>(method: string, url: string, token?: string, extraHeaders: Record<string, string> = {}, body?: string): Promise<T> {
+  private async requestJson<T>(
+    method: string,
+    url: string,
+    token?: string,
+    extraHeaders: Record<string, string> = {},
+    body?: string,
+  ): Promise<T> {
     const response = await this.request(method, url, token, extraHeaders, body);
     return response.json() as Promise<T>;
   }
 
-  private async request(method: string, url: string, token?: string, extraHeaders: Record<string, string> = {}, body?: string): Promise<Response> {
+  private async request(
+    method: string,
+    url: string,
+    token?: string,
+    extraHeaders: Record<string, string> = {},
+    body?: string,
+  ): Promise<Response> {
     const headers = new Headers(extraHeaders);
     headers.set("accept", headers.get("accept") ?? "application/vnd.github+json");
     headers.set("x-github-api-version", "2022-11-28");
@@ -171,7 +231,11 @@ export class GitHubClient {
 }
 
 export class GitHubRequestError extends Error {
-  constructor(message: string, readonly status: number, options?: unknown) {
+  constructor(
+    message: string,
+    readonly status: number,
+    options?: unknown,
+  ) {
     super(message, options instanceof Error ? { cause: options } : undefined);
     this.name = "GitHubRequestError";
   }
