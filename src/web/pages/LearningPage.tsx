@@ -2,6 +2,7 @@ import "./learning.css";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import type { Lesson } from "../../../skills/orch/core/lessons";
+import type { LearningArchiveEntryDto } from "../../shared/dto/learning-archive";
 import type { MemoryEntry } from "../../shared/types/memory-entry";
 import type { RunOverview } from "../../shared/types/run-overview";
 import { api } from "../api/client";
@@ -160,6 +161,28 @@ function LessonRow({ lesson, busy, onChange }: { lesson: Lesson; busy: boolean; 
   );
 }
 
+function ArchiveRows({ entries }: { entries: readonly LearningArchiveEntryDto[] }) {
+  if (entries.length === 0) {
+    return <EmptyState title="No archived branches">Branches appear here when an improvement does not beat its baseline.</EmptyState>;
+  }
+  return (
+    <div className="learning-archive" role="list">
+      {entries.map((entry) => (
+        <article className="learning-archive-row" role="listitem" key={`${entry.branch}:${entry.createdAt}`}>
+          <div>
+            <strong className="mono">{entry.branch}</strong>
+            <span className="muted">{entry.reason}</span>
+          </div>
+          <div className="learning-archive-score">
+            <span className="muted">Baseline</span><span className="mono">{percent(entry.baselineScore === null ? null : Math.round(entry.baselineScore * 100))}</span>
+            <span className="muted">Candidate</span><span className="mono">{percent(entry.candidateScore === null ? null : Math.round(entry.candidateScore * 100))}</span>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+
 function ImprovementRows({ improvements, loading, failed }: { improvements: readonly Improvement[]; loading: boolean; failed: boolean }) {
   if (loading) {
     return <div className="learning-pr-skeleton" aria-busy="true"><div className="skeleton-row" /><div className="skeleton-row" /></div>;
@@ -194,6 +217,13 @@ export function LearningPage() {
     }
     return result.body;
   }, staleTime: 30_000, retry: false });
+  const archive = useQuery({ queryKey: ["learning-archive"], queryFn: async () => {
+    const result = await api.getLearningArchive();
+    if (result.kind !== "ok") {
+      throw new ApiFailure(result);
+    }
+    return result.body;
+  }, staleTime: 30_000, retry: false });
   const [policy, setPolicy] = useState<PolicyFilter>("all");
   const [slow, setSlow] = useState(false);
   const [busyLesson, setBusyLesson] = useState<string | null>(null);
@@ -205,13 +235,13 @@ export function LearningPage() {
   const improvements = useImprovementRuns(runIds);
 
   useEffect(() => {
-    if (!memory.isPending && !lessons.isPending) {
+    if (!memory.isPending && !lessons.isPending && !archive.isPending) {
       setSlow(false);
       return;
     }
     const timer = window.setTimeout(() => setSlow(true), 8_000);
     return () => window.clearTimeout(timer);
-  }, [memory.isPending, lessons.isPending]);
+  }, [memory.isPending, lessons.isPending, archive.isPending]);
 
   const changeLesson = (id: string, action: "apply" | "revert"): void => {
     if (busyLesson !== null) return;
@@ -228,8 +258,8 @@ export function LearningPage() {
     }).finally(() => setBusyLesson(null));
   };
 
-  const loading = memory.isPending || lessons.isPending;
-  const failed = memory.isError || lessons.isError;
+  const loading = memory.isPending || lessons.isPending || archive.isPending;
+  const failed = memory.isError || lessons.isError || archive.isError;
   const subtitle = loading ? "Loading outcomes and lessons…" : `${summary.total} measured tasks · ${summary.success} successes · ${ranked.length} routes`;
   return (
     <div className="learning-page">
@@ -268,6 +298,13 @@ export function LearningPage() {
             <PanelBox className="learning-panel learning-improvements">
               <div className="learning-section-head"><div><h2>Improvement PRs</h2><p>Recent improvement branches with scores parsed from PR titles.</p></div><span className="learning-source">run overviews</span></div>
               <ImprovementRows improvements={improvements.improvements} loading={runIds.length > 0 && improvements.loading} failed={improvements.failed} />
+            </PanelBox>
+          </section>
+
+          <section className="learning-section">
+            <PanelBox className="learning-panel learning-branch-archive">
+              <div className="learning-section-head"><div><h2>Branch archive</h2><p>Improvement branches kept for evidence when a proposal did not beat the baseline.</p></div><span className="learning-source">{archive.data?.length ?? 0} branches</span></div>
+              <ArchiveRows entries={archive.data ?? []} />
             </PanelBox>
           </section>
         </>

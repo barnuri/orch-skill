@@ -21,6 +21,7 @@ import {
 import type { ApiError } from "../../shared/types/api-error";
 import type { DocumentKind } from "../../shared/types/document-kind";
 import type { Lesson } from "../../../skills/orch/core/lessons";
+import type { LearningArchiveEntryDto } from "../../shared/dto/learning-archive";
 import type { ActiveEnvelope } from "../../shared/types/active-envelope";
 import type { HarnessesEnvelope, HarnessLoginStatus } from "../../shared/types/harness-status";
 import { jobChatSchema, jobLogSchema, nodeActivitySchema, runMessagesSchema, runNodeSchema, runSchema, runsSchema } from "../runs/schemas";
@@ -77,6 +78,16 @@ const previewSchema = typed<SchedulePreviewDto>(SchedulePreviewDto.schema);
 const logSchema = typed<ScheduleLogDto>(ScheduleLogDto.schema);
 const okSchema = typed<OkDto>(OkDto.schema);
 const loginStatusSchema = typed<HarnessLoginStatus>(LoginStatusDto.schema);
+const learningArchiveSchema = typed<LearningArchiveEntryDto[]>(z.array(z.looseObject({
+  branch: z.string(),
+  slug: z.string(),
+  reason: z.string(),
+  baselineScore: z.number().nullable(),
+  candidateScore: z.number().nullable(),
+  createdAt: z.string(),
+  pullRequestUrl: z.string().nullable(),
+})));
+
 const lessonsSchema = typed<Lesson[]>(z.array(z.looseObject({
   id: z.string(),
   repo: z.string(),
@@ -342,6 +353,10 @@ export class ApiClient {
 
   getLessons(): Promise<ApiResult<Lesson[]>> {
     return this.request("GET", `${API_BASE}/learning/lessons`, lessonsSchema);
+  }
+
+  getLearningArchive(): Promise<ApiResult<LearningArchiveEntryDto[]>> {
+    return this.request("GET", `${API_BASE}/learning/archive`, learningArchiveSchema);
   }
 
   changeLesson(id: string, action: "apply" | "revert"): Promise<ApiResult<OkDto>> {
