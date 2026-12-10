@@ -63,10 +63,11 @@ describe("store", () => {
 describe("options and validation", () => {
   test("only claude and opencode list levels", () => {
     const { home } = setup();
-    const levels = Object.fromEntries(buildOptions(home.path, ["claude", "opencode", "pi"]).harnesses.map((h) => [h.id, h.efforts]));
+    const levels = Object.fromEntries(buildOptions(home.path, ["claude", "opencode", "pi", "antigravity"]).harnesses.map((h) => [h.id, h.efforts]));
     expect(levels.claude).toEqual(["low", "medium", "high", "max"]);
     expect(levels.opencode).toEqual(["low", "medium", "high", "max"]);
     expect(levels.pi).toEqual([]);
+    expect(levels.antigravity).toEqual([]);
   });
 
   test("a harness without effort refuses one; a switch to it clears it", () => {

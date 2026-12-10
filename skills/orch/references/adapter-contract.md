@@ -62,6 +62,9 @@ adapter_<name> <prompt> [pass-through args...]
 | `codex` | OpenAI Codex CLI | `codex exec "<prompt>" --json [args…]`; with `$ORCH_RESUME_SESSION`, `codex exec resume <id> "<prompt>" --json [args…]`. JSONL is parsed to the final agent message. `$ORCH_CHAT_EFFORT` adds `-c model_reasoning_effort="<level>"`. |
 | `aider` | Aider CLI (headless) | `aider --yes --no-stream --message "<prompt>" [args…]`. |
 | `goose` | Goose CLI (headless, stateless) | `goose run --text "<prompt>" --no-session [args…]`. |
+| `kilo` | Kilo CLI | `kilo run --auto "<prompt>" [args…]`. |
+| `cline` | Cline CLI | `cline --json --auto-approve true "<prompt>" [args…]`. |
+| `antigravity` | Google Antigravity CLI (`agy`) | `agy -p "<prompt>" --output-format json [args…]`. Harness-native only; do not route it through llm-hub. |
 
 ## Profiles → adapter arguments
 
@@ -75,7 +78,7 @@ profile's `env` and checks its `auth` names), then invokes `adapter_dispatch` wi
 
 | Harness | Model flag when `model` is non-empty |
 |---|---|
-| `claude`, `cursor-agent`, `copilot`, `codex`, `aider`, `goose` | `--model <model>` |
+| `claude`, `cursor-agent`, `copilot`, `codex`, `aider`, `goose`, `kilo`, `cline`, `antigravity` | `--model <model>` |
 | `opencode` | `-m <model>` |
 | `local-llm`, `pi` | none — exported as `LLM_HUB_MODEL=<model>` instead (`pi` turns it into `--model hub/<model>` plus a `models.json` entry) |
 

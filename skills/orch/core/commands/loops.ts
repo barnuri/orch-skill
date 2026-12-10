@@ -35,7 +35,7 @@ const WATCH_EVENT_MAX_CHARS = 2000;
 const WATCH_EVENTS_KEEP = 500;
 const WATCH_READ_TICK_MS = 5000;
 const WATCH_START_GRACE_SECS = 30;
-const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline".split(" ");
+const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity".split(" ");
 const ADAPTER_NAMES = ["claude-native", ...VALID_HARNESSES];
 
 export const LOOP_USAGE =
