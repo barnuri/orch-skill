@@ -32,6 +32,7 @@ import { PushController } from "./controllers/push.controller";
 import { VoiceController } from "./controllers/voice.controller";
 import { UsageController } from "./controllers/usage.controller";
 import { LoginsController } from "./controllers/logins.controller";
+import { LearningController } from "./controllers/learning.controller";
 import { WatchdogController } from "./controllers/watchdog.controller";
 import { DOCS_HTML } from "./docs-page";
 import { DOCS_PATH, OPENAPI_PATH } from "./openapi-path";
@@ -70,6 +71,7 @@ export function buildApi(ctx: ServerContext, loginRunner?: LoginRunner): OpenAPI
   registerController(api, new LoginsController(loginRunner), options);
   registerController(api, new UsageController(ctx), options);
   registerController(api, new SuggestionsController(ctx), options);
+  registerController(api, new LearningController(ctx), options);
   registerController(api, new SkillsController(), options);
   registerController(api, new FeedbackController(ctx), options);
   registerController(api, new ProjectsController(ctx), options);

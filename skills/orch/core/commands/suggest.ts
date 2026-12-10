@@ -12,7 +12,7 @@ export const LIST_USAGE = "dispatch.ts suggest list [--pending]";
 export const APPLY_USAGE = "dispatch.ts suggest apply <id> | apply --all | apply --id ID [--id ID...] [--json]";
 export const DISMISS_USAGE = "dispatch.ts suggest dismiss <id>";
 export const SYNC_USAGE = "dispatch.ts sync [--no-serve]";
-export const MEMORY_ADD_USAGE = 'dispatch.ts memory add --profile P --outcome success|failure|partial [--kind K] [--note "…"]';
+export const MEMORY_ADD_USAGE = 'dispatch.ts memory add --profile P --outcome success|failure|partial [--kind K] [--note "…"] [--source S] [--evidence JSON]';
 
 type Sug = Record<string, any>;
 type SugFile = { generated_at?: string; suggestions: Sug[] };
@@ -208,7 +208,7 @@ export function suggestScan(home: string, quiet = false): boolean {
   return true;
 }
 
-export function memoryAdd(home: string, a: { profile: string; outcome: string; kind: string; note: string; modelId: string }, report: (s: string) => void = err): number {
+export function memoryAdd(home: string, a: { profile: string; outcome: string; kind: string; note: string; modelId: string; source?: string; evidence?: Record<string, unknown> }, report: (s: string) => void = err): number {
   const cat: Catalog = readJsonFile(join(home, "profiles.json"));
   if (!a.profile || !a.outcome) {
     report(`usage: ${MEMORY_ADD_USAGE}\n`);
@@ -241,6 +241,7 @@ export function memoryAdd(home: string, a: { profile: string; outcome: string; k
   rows.push({
     ts: nowIso(), task_kind: a.kind, profile: a.profile, harness: prof.harness ?? "", model,
     model_id: modelId === "" ? null : modelId, outcome: a.outcome, note: a.note,
+    source: a.source ?? "orch", evidence: a.evidence ?? {},
   });
   writeAtomic(file, rows);
   return 0;
