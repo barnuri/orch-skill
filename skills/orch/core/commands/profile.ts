@@ -116,12 +116,14 @@ export async function profilePickCommand(args: string[]): Promise<number> {
   let kind = "";
   let policy = "";
   let dataPolicy = "";
+  let learn = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? "";
     if (a === "--complexity") complexity = args[++i] ?? "";
     else if (a === "--kind") kind = args[++i] ?? "";
     else if (a === "--policy") policy = args[++i] ?? "";
     else if (a === "--data-policy") dataPolicy = args[++i] ?? "";
+    else if (a === "--learn") learn = true;
     else if (a.startsWith("-")) return err(`profile pick: unknown option ${a}\n`, 2);
     else if (task === "") task = a;
   }
@@ -136,8 +138,8 @@ export async function profilePickCommand(args: string[]): Promise<number> {
   const cat = await loadCatalog(home);
   const budgetOk = await budgetCheck(cat);
   const mem = await loadMemory(home);
-  const pick = profilePick(cat, mem, complexity, kind, budgetOk, { policy, dataPolicy });
-  if (!pick) { return err("profile pick: no profile available\n", 2); }
+  const pick = profilePick(cat, mem, complexity, kind, budgetOk, learn, Math.random, { policy, dataPolicy });
+  if (!pick) { return err(learn ? "profile pick: no free profile available\n" : "profile pick: no profile available\n", 2); }
   const { name, modelId, reason } = pick;
   const lines = [`profile=${name}`, ...(modelId ? [`model=${modelId}`] : []), `reason=${reason}`];
   const profile = cat.profiles?.[name];

@@ -39,6 +39,7 @@ export class TempHome {
     mkdirSync(home.resolve("serve"), { recursive: true, mode: SERVE_DIR_MODE });
     copyFileSync(PROFILES_TEMPLATE, home.resolve("profiles.json"));
     writeFileSync(home.resolve("memory.json"), EMPTY_MEMORY);
+    writeFileSync(home.resolve("lessons.json"), '{"lessons":[]}\n');
     return home;
   }
 

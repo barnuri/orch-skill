@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { profileAllowedFor } from "../../../../src/shared/profile-usage.ts";
 import { isSmartAutoModel, validateSmartAutoProfiles } from "./smart-auto.ts";
 
-export const PROFILE_PICK_USAGE = 'dispatch.ts profile pick "<task>" [--complexity trivial|small|medium|large] [--kind K] [--policy free-only] [--data-policy no-train|may-train]';
+export const PROFILE_PICK_USAGE = 'dispatch.ts profile pick "<task>" [--complexity trivial|small|medium|large] [--kind K] [--learn] [--policy free-only] [--data-policy no-train|may-train]';
 export const MODEL_LIST_USAGE = "dispatch.ts model list [--profile P] [--harness H]";
 export const DEFAULT_BUDGET_THRESHOLD = 85;
 export const snapshotMaxAgeSecs = (): number => Number(process.env.HARNESS_ORCH_SNAPSHOT_MAX_AGE ?? 900);
@@ -138,17 +138,50 @@ export function profileEligible(p: any, options: ProfilePickOptions = {}): boole
   return p.route === "hub" || p.source !== "native" || p.data_policy === "no-train";
 }
 
+function betaSample(alpha: number, beta: number, random: () => number): number {
+  const x = gammaSample(alpha, random);
+  const y = gammaSample(beta, random);
+  return x / (x + y);
+}
+
+function gammaSample(shape: number, random: () => number): number {
+  if (shape < 1) {
+    return gammaSample(shape + 1, random) * Math.pow(Math.max(random(), Number.EPSILON), 1 / shape);
+  }
+  const d = shape - 1 / 3;
+  const c = 1 / Math.sqrt(9 * d);
+  while (true) {
+    const normal = normalSample(random);
+    const v = Math.pow(1 + c * normal, 3);
+    if (v <= 0) continue;
+    const uniform = Math.max(random(), Number.EPSILON);
+    if (Math.log(uniform) < normal * normal / 2 + d - d * v + d * Math.log(v)) return d * v;
+  }
+}
+
+function normalSample(random: () => number): number {
+  const first = Math.max(random(), Number.EPSILON);
+  return Math.sqrt(-2 * Math.log(first)) * Math.cos(2 * Math.PI * random());
+}
+
+function learnedScore(mem: any[], name: string, kind: string, random: () => number): number {
+  const rows = mem.filter((entry) => entry.profile === name && (kind === "" || (entry.task_kind ?? "") === kind));
+  const success = rows.filter((entry) => entry.outcome === "success").length;
+  const failure = rows.filter((entry) => entry.outcome === "failure" || entry.outcome === "partial").length;
+  return betaSample(success + 1, failure + 1, random);
+}
+
 // profile pick: the lowest score wins.
-export function profilePick(cat: Catalog, mem: any[], complexity: string, kind: string, budgetOk: boolean, options: ProfilePickOptions = {}): { name: string; modelId: string | null; reason: string } | null {
+export function profilePick(cat: Catalog, mem: any[], complexity: string, kind: string, budgetOk: boolean, learn = false, random: () => number = Math.random, options: ProfilePickOptions = {}): { name: string; modelId: string | null; reason: string } | null {
   const disabled = list(cat.settings?.disabled_harnesses);
   const scored = Object.entries(cat.profiles ?? {})
-    .filter(([name, p]) => p.enabled !== false && !disabled.includes(p.harness) && profileAllowedFor(cat, name, "runs") && inBand(p, complexity) && profileEligible(p, options))
+    .filter(([name, p]) => p.enabled !== false && !disabled.includes(p.harness) && profileAllowedFor(cat, name, "runs") && inBand(p, complexity) && (!learn || p.cost === "free") && profileEligible(p, options))
     .map(([name, p]) => ({
       name,
-      score: memoryBoost(mem, name, kind) * -10 + costScore(p, budgetOk) + (10 - (p.priority ?? 5)),
+      score: learn ? learnedScore(mem, name, kind, random) : memoryBoost(mem, name, kind) * -10 + costScore(p, budgetOk) + (10 - (p.priority ?? 5)),
     }))
-    .sort((a, b) => a.score - b.score || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  const pick = scored[0]?.name ?? "";
+    .sort((a, b) => learn ? b.score - a.score || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) : a.score - b.score || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const pick = scored[0]?.name ?? (learn || options.policy || options.dataPolicy ? "" : setting(cat, "default_profile", ""));
   if (!pick) return null;
   const modelId = modelIdResolve(cat, pick);
   let reason = `complexity=${complexity}`;
@@ -156,6 +189,7 @@ export function profilePick(cat: Catalog, mem: any[], complexity: string, kind: 
   if (options.policy) reason += ` policy=${options.policy}`;
   if (options.dataPolicy) reason += ` data_policy=${options.dataPolicy}`;
   if (!budgetOk) reason += " budget_tight";
+  if (learn) reason += " learned=thompson free_only";
   return { name: pick, modelId, reason };
 }
 
