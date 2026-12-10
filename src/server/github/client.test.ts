@@ -31,7 +31,9 @@ const server = Bun.serve({
       return Response.json({ access_token: "at", token_type: "bearer", scope: "repo", refresh_token: "rt", expires_in: 3600, refresh_token_expires_in: 15_000 });
     }
     if (url.pathname === "/user/installations") {
-      return Response.json([{ id: 9 }]);
+      const page = url.searchParams.get("page");
+      if (page === "2") return Response.json([{ id: 10 }]);
+      return Response.json([{ id: 9 }], { headers: { Link: `<${url.origin}/user/installations?per_page=100&page=2>; rel="next"` } });
     }
     if (url.pathname === "/repos/acme/app/rules/branches/main") {
       return Response.json([{ type: "required_status_checks" }]);
@@ -82,7 +84,7 @@ describe("OAuth device flow", () => {
 
 describe("installation and ruleset API", () => {
   test("lists installations, adds and removes repositories, and checks branch rules", async () => {
-    expect(await client.listUserInstallations("user-token")).toEqual([{ id: 9 }]);
+    expect(await client.listUserInstallations("user-token")).toEqual([{ id: 9 }, { id: 10 }]);
     await client.addInstallationRepository("user-token", 9, 12);
     await client.removeInstallationRepository("user-token", 9, 12);
     expect(await client.checkRuleset("metadata-token", "acme", "app", "main")).toEqual([{ type: "required_status_checks" }]);

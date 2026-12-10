@@ -72,6 +72,9 @@ export const keys = {
   harnesses: "harnesses",
   dashboardHealth: "dashboard-health",
   statusSources: "status-sources",
+  githubApp: "github-app",
+  githubInstallations: "github-installations",
+  githubRepositories: (installationId: number): string => `github-repositories:${installationId}`,
   document: (kind: DocumentKind): string => `document:${kind}`,
 } as const;
 
@@ -127,6 +130,42 @@ export function useStatusSources() {
   });
 }
 
+export function useGitHubApp() {
+  return useQuery({
+    queryKey: [scopedKey(keys.githubApp)],
+    queryFn: async () => {
+      const result = await api.getGitHubApp();
+      if (result.kind !== "ok") throw new ApiFailure(result as NonOk);
+      return result.body;
+    },
+  });
+}
+
+export function useGitHubInstallations(enabled = true) {
+  return useQuery({
+    queryKey: [scopedKey(keys.githubInstallations)],
+    enabled,
+    queryFn: async () => {
+      const result = await api.getGitHubInstallations();
+      if (result.kind !== "ok") throw new ApiFailure(result as NonOk);
+      return result.body;
+    },
+  });
+}
+
+export function useGitHubRepositories(installationId: number | null) {
+  return useQuery({
+    queryKey: [scopedKey(keys.githubRepositories(installationId ?? 0))],
+    enabled: installationId !== null,
+    queryFn: async () => {
+      if (installationId === null) throw new Error("installation id is required");
+      const result = await api.getGitHubRepositories(installationId);
+      if (result.kind !== "ok") throw new ApiFailure(result as NonOk);
+      return result.body;
+    },
+  });
+}
+
 export function useDashboardHealth() {
   return useQuery({
     queryKey: [scopedKey(keys.dashboardHealth)],
@@ -162,6 +201,15 @@ export function invalidateDocument(kind: DocumentKind): Promise<void> {
   const key = scopedKey(keys.document(kind));
   dropEtag(key);
   return queryClient.invalidateQueries({ queryKey: [key] });
+}
+
+export function invalidateGitHubApp(): Promise<void> {
+  return queryClient.invalidateQueries({ queryKey: [scopedKey(keys.githubApp)] });
+}
+
+export function invalidateGitHubRepositories(): Promise<void> {
+  const prefix = scopedKey("github-repositories:");
+  return queryClient.invalidateQueries({ predicate: (query) => String(query.queryKey[0]).startsWith(prefix) });
 }
 
 export function invalidateSchedules(): Promise<void> {

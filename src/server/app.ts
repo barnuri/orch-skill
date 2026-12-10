@@ -32,6 +32,7 @@ function contextOf(options: ServerOptions): ServerContext {
   return {
     paths: orchPaths(options.home),
     bindHost: options.host,
+    port: options.port,
     hostname: hostname(),
     tokenDigest: options.tokenDigest,
     requireToken: options.requireToken,
@@ -41,6 +42,7 @@ function contextOf(options: ServerOptions): ServerContext {
     ...(options.tls === undefined ? {} : { tls: options.tls }),
     ...(options.httpsPort === undefined ? {} : { httpsPort: options.httpsPort }),
     ...(options.secureLinkHint === undefined ? {} : { secureLinkHint: options.secureLinkHint }),
+    ...(options.githubEndpoints === undefined ? {} : { githubEndpoints: options.githubEndpoints }),
   };
 }
 

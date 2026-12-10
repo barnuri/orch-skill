@@ -93,7 +93,15 @@ export class GitHubClient {
   }
 
   async listUserInstallations(token: string): Promise<unknown[]> {
-    return this.requestJson<unknown[]>("GET", `${this.endpoints.apiBaseUrl}/user/installations`, token);
+    return this.requestAllPages<{ installations?: unknown[] } | unknown[]>(`${this.endpoints.apiBaseUrl}/user/installations?per_page=100`, token, (body) => Array.isArray(body) ? body : body.installations ?? []);
+  }
+
+  async listInstallationRepositories(token: string, installationId: number): Promise<unknown[]> {
+    return this.requestAllPages<{ repositories: unknown[] }>(`${this.endpoints.apiBaseUrl}/user/installations/${installationId}/repositories?per_page=100`, token, (body) => body.repositories ?? []);
+  }
+
+  async listUserRepositories(token: string): Promise<unknown[]> {
+    return this.requestAllPages<unknown[]>(`${this.endpoints.apiBaseUrl}/user/repos?per_page=100`, token, (body) => body);
   }
 
   async addInstallationRepository(token: string, installationId: number, repositoryId: number): Promise<void> {
@@ -107,6 +115,18 @@ export class GitHubClient {
   async checkRuleset(token: string, owner: string, repo: string, branch: string): Promise<unknown[]> {
     const path = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/rules/branches/${encodeURIComponent(branch)}`;
     return this.requestJson<unknown[]>("GET", `${this.endpoints.apiBaseUrl}${path}`, token);
+  }
+
+  private async requestAllPages<T>(initialUrl: string, token: string, items: (body: T) => unknown[]): Promise<unknown[]> {
+    const values: unknown[] = [];
+    let url: string | null = initialUrl;
+    for (let page = 0; url !== null && page < 100; page += 1) {
+      const response = await this.request("GET", url, token);
+      values.push(...items(await response.json() as T));
+      const next = response.headers.get("link")?.match(/<([^>]+)>;\s*rel="next"/)?.[1];
+      url = next ?? null;
+    }
+    return values;
   }
 
   private async requestForm<T>(path: string, body: Record<string, string>): Promise<T> {
