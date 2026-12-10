@@ -26,7 +26,7 @@ export const SERVE_DEFAULT_PORT = 6724;
 export const SERVE_MAX_PORT = 65535;
 const START_WAIT_TICKS = 50;
 const STOP_WAIT_TICKS = 50;
-export const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi codex aider goose";
+export const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline";
 export const VALID_OUTCOMES = "success failure partial";
 
 export const SERVE_USAGE = "dispatch.ts serve [--host H] [--port P] | serve --stop";

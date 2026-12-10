@@ -11,7 +11,7 @@ import { USAGE_CHOICES, harnessUsage, usageFromChoice, type Use, type UsageChoic
 
 export const HARNESS_LIST_USAGE = "dispatch.ts harness list [--json] | set-usage <id> chat|runs|both";
 const HARNESS_SET_USAGE_USAGE = "dispatch.ts harness set-usage <id> chat|runs|both";
-const HARNESS_IDS = "claude cursor-agent opencode local-llm copilot pi codex aider goose".split(" ");
+const HARNESS_IDS = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline".split(" ");
 const DETECTED_CLI_IDS = "gemini".split(" ");
 type Env = Record<string, string | undefined>;
 
@@ -47,6 +47,8 @@ const META: Record<string, { kind: string; binary: string | null; wired: boolean
   codex: { kind: "cli", binary: "codex", wired: true, description: "OpenAI Codex CLI.", needs: [] },
   aider: { kind: "cli", binary: "aider", wired: true, description: "Aider pair-programming CLI.", needs: [] },
   goose: { kind: "cli", binary: "goose", wired: true, description: "Block Goose coding agent.", needs: [] },
+  kilo: { kind: "cli", binary: "kilo", wired: true, description: "Kilo Code CLI coding agent.", needs: [] },
+  cline: { kind: "cli", binary: "cline", wired: true, description: "Cline CLI coding agent.", needs: [] },
   gemini: { kind: "cli", binary: "gemini", wired: false, description: "Google Gemini CLI.", needs: [] },
 };
 
@@ -59,6 +61,8 @@ const HINTS: Record<string, string> = {
   codex: "install the codex CLI and ensure it is on PATH",
   aider: "install aider and ensure it is on PATH",
   goose: "install the goose CLI and ensure it is on PATH",
+  kilo: "install the Kilo CLI and ensure it is on PATH",
+  cline: "install the Cline CLI and ensure it is on PATH",
   gemini: "install the gemini CLI — not wired as an orch adapter yet",
   "local-llm": "set LLM_HUB_URL to an OpenAI-compatible /chat/completions base URL",
 };
