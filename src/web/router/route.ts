@@ -5,6 +5,7 @@ export type Route =
   | { kind: "project"; projectId: string }
   | { kind: "profiles" }
   | { kind: "harnesses" }
+  | { kind: "health" }
   | { kind: "schedules" }
   | { kind: "memory" }
   | { kind: "suggestions" }
@@ -21,6 +22,7 @@ const SECTION_HASHES: Readonly<Record<string, Route>> = {
   "#/chats": { kind: "chats", chatId: null },
   "#/profiles": { kind: "profiles" },
   "#/harnesses": { kind: "harnesses" },
+  "#/health": { kind: "health" },
   "#/schedules": { kind: "schedules" },
   "#/memory": { kind: "memory" },
   "#/suggestions": { kind: "suggestions" },
@@ -100,6 +102,7 @@ export const SECTION_HREF: Readonly<Record<RouteKind, string>> = {
   project: "#/chats",
   profiles: "#/profiles",
   harnesses: "#/harnesses",
+  health: "#/health",
   schedules: "#/schedules",
   memory: "#/memory",
   suggestions: "#/suggestions",
@@ -112,6 +115,7 @@ export const NAV_LINKS: readonly { href: string; label: string }[] = [
   { href: "#/chats", label: "Chats" },
   { href: "#/profiles", label: "Profiles" },
   { href: "#/harnesses", label: "Harnesses" },
+  { href: "#/health", label: "Health" },
   { href: "#/schedules", label: "Schedules" },
   { href: "#/memory", label: "Memory" },
   { href: "#/suggestions", label: "Suggestions" },

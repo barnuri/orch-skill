@@ -15,6 +15,12 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M9 10l-2 2 2 2M15 10l2 2-2 2" />
     </>
   ),
+  "#/health": (
+    <>
+      <path d="M3 12h4l2-5 4 10 2-5h6" />
+      <path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />
+    </>
+  ),
   "#/schedules": (
     <>
       <circle cx="12" cy="12" r="8" />
