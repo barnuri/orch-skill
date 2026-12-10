@@ -1,0 +1,31 @@
+.step-rail { min-width: 0; }
+.step-rail ol { list-style: none; margin: 0; padding: 0; }
+.step-rail-item { position: relative; }
+.step-rail-item:not(:last-child)::after {
+  position: absolute; inset-inline-start: calc(var(--s3) + 7px); top: calc(var(--s3) + 22px); bottom: calc(-1 * var(--s2));
+  width: 1px; background: var(--border); content: "";
+}
+.step-rail-row {
+  position: relative; z-index: 1; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: start;
+  gap: var(--s3); width: 100%; min-height: var(--touch); padding: var(--s2) var(--s3); border-radius: var(--r-md);
+  color: var(--tx); background: transparent; text-align: start;
+}
+button.step-rail-row:hover { background: var(--hover); }
+.step-rail-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.step-rail-icon {
+  display: grid; place-items: center; width: 16px; height: 16px; margin-top: 2px; border: 1px solid var(--border-strong);
+  border-radius: var(--r-pill); background: var(--panel); color: var(--tx3); font: 600 10px/1 var(--font-sans);
+}
+.step-rail-copy { display: grid; min-width: 0; gap: 2px; }
+.step-rail-label { font-size: var(--fs-ctl); font-weight: 600; overflow-wrap: anywhere; }
+.step-rail-detail, .step-rail-state { color: var(--tx3); font: var(--fs-micro)/var(--lh-body) var(--font-mono); }
+.step-rail-state { white-space: nowrap; }
+.step-rail-item.is-done .step-rail-icon { color: var(--status-done); border-color: var(--status-done-bd); background: var(--status-done-bg); }
+.step-rail-item.is-current .step-rail-row { color: var(--acc); background: var(--accs); box-shadow: inset 0 0 0 1px var(--accb); }
+.step-rail-item.is-current .step-rail-icon { border-color: var(--acc); box-shadow: inset 0 0 0 4px var(--panel); background: var(--acc); }
+.step-rail-item.is-current .step-rail-state { color: var(--acc); }
+.step-rail-item.is-blocked .step-rail-icon { color: var(--status-error); border-color: var(--status-error-bd); background: var(--status-error-bg); }
+.step-rail-item.is-blocked .step-rail-state { color: var(--status-error); }
+.step-rail-item.is-attention .step-rail-icon { border-color: var(--status-stale); background: var(--status-stale-bg); }
+.step-rail-item.is-attention .step-rail-state { color: var(--status-stale); }
+@media (pointer: coarse), (max-width: 600px) { .step-rail-row { min-height: var(--touch-coarse); } }
