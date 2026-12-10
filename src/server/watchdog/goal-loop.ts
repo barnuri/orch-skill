@@ -1,0 +1,114 @@
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+// Goal loop state and policy: `<home>/watchdog/<run>/goal-loop.json` (stall per kind) and `goal-ack.json` (acked signatures).
+
+export type GoalStall =
+  | "ready-undispatched"
+  | "running-idle"
+  | "requirements-unowned"
+  | "requirements-waiting"
+  | "watch-missing"
+  | "ask-unanswered"
+  | "run-finishable";
+
+export interface GoalStallState {
+  signature: string;
+  since: number;
+  lastNudged: number | null;
+  count: number;
+  /** requirements-unowned: the signature the watchdog already ran `run heal` and `run advance` for. Absent in old files. */
+  healedSignature?: string | null;
+  /** When that heal ran (epoch ms). */
+  healedAt?: number | null;
+}
+
+export interface GoalStalls {
+  stalls: Record<string, GoalStallState>;
+}
+
+/** Actions per unchanged signature before the watchdog goes quiet; null means no cap (backoff only).
+ * Tells stop after 2 nudges, requirements-waiting after 1; requirements-unowned is healed once. */
+export const GOAL_ACTION_LIMIT: Readonly<Record<GoalStall, number | null>> = {
+  "ready-undispatched": null,
+  "requirements-unowned": 1,
+  "requirements-waiting": 1,
+  "running-idle": 2,
+  "watch-missing": 2,
+  "ask-unanswered": 2,
+  "run-finishable": 2,
+};
+
+function readJson(path: string): unknown {
+  try {
+    return JSON.parse(readFileSync(path, "utf8")) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The goal loop state of one run; a missing or malformed file is an empty state. Old files load unchanged. */
+export function readGoalStalls(runDir: string): GoalStalls {
+  const value = readJson(join(runDir, "goal-loop.json"));
+  if (!isRecord(value) || !isRecord(value["stalls"])) {
+    return { stalls: {} };
+  }
+  return { stalls: value["stalls"] as Record<string, GoalStallState> };
+}
+
+export function writeGoalStalls(runDir: string, value: GoalStalls): void {
+  mkdirSync(runDir, { recursive: true });
+  writeFileSync(join(runDir, "goal-loop.json"), JSON.stringify(value, null, 2) + "\n");
+}
+
+/** Acknowledged signature per stall kind, from `goal-ack.json`. A missing or malformed file means no acks. */
+export function readGoalAcks(runDir: string): Map<string, string> {
+  const value = readJson(join(runDir, "goal-ack.json"));
+  const acks = new Map<string, string>();
+  if (!isRecord(value)) {
+    return acks;
+  }
+  for (const [kind, entry] of Object.entries(value)) {
+    if (isRecord(entry) && typeof entry["signature"] === "string") {
+      acks.set(kind, entry["signature"]);
+    }
+  }
+  return acks;
+}
+
+/**
+ * True when the run's `inbox/orch` folder holds a pending tell the delivery gate held back (`last_error` "held: …").
+ * Such a tell goes out only through a `run messages <run> retry` sweep.
+ */
+export function hasHeldTells(inboxDir: string): boolean {
+  let names: string[];
+  try {
+    names = readdirSync(inboxDir);
+  } catch {
+    return false;
+  }
+  return names.some((name) => {
+    if (!name.endsWith(".json")) {
+      return false;
+    }
+    const msg = readJson(join(inboxDir, name));
+    return isRecord(msg) && msg["status"] === "pending" && typeof msg["last_error"] === "string" && msg["last_error"].startsWith("held:");
+  });
+}
+
+/** True when the coordinator record has a route that wakes it: an opencode session (`ses_…`), a pane or a terminal. */
+export function coordinatorRouted(coordinator: unknown): boolean {
+  if (!isRecord(coordinator)) {
+    return false;
+  }
+  const session = coordinator["session_id"];
+  const pane = coordinator["pane_id"];
+  const terminal = coordinator["terminal"];
+  return (typeof session === "string" && session.startsWith("ses_"))
+    || (typeof pane === "string" && pane !== "")
+    || (terminal !== undefined && terminal !== null && terminal !== "");
+}

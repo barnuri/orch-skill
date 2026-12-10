@@ -50,6 +50,38 @@ export async function nudgeViaService(session: string, body: unknown): Promise<{
   return servicePost(s, `/api/session/${session}/prompt`, body);
 }
 
+/** GET a JSON path from the service and return its `data` field; undefined when the call fails or has no `data`. */
+async function serviceData(s: ServiceInfo, path: string, ms: number): Promise<unknown> {
+  try {
+    const r = await fetch(`${s.url}${path}`, { headers: headers(s), signal: AbortSignal.timeout(ms) });
+    if (r.status !== 200) {
+      return undefined;
+    }
+    const j: unknown = await r.json();
+    return typeof j === "object" && j !== null && "data" in j ? (j as { data: unknown }).data : undefined;
+  } catch { return undefined; }
+}
+
+/** What keeps a prompt from running as a turn now: the session is running, waits on a question form, or has queued prompts. */
+export interface SessionGate { busy: boolean; question: boolean; queued: boolean }
+
+/** The session's gate state from the service, or null when the service is absent or does not answer all three reads. */
+export async function sessionGate(session: string, ms = 3000): Promise<SessionGate | null> {
+  const s = readService();
+  if (!s) {
+    return null;
+  }
+  const [active, form, inbox] = await Promise.all([
+    serviceData(s, "/api/session/active", ms),
+    serviceData(s, `/api/session/${session}/form`, ms),
+    serviceData(s, `/api/session/${session}/inbox`, ms),
+  ]);
+  if (typeof active !== "object" || active === null || Array.isArray(active) || !Array.isArray(form) || !Array.isArray(inbox)) {
+    return null;
+  }
+  return { busy: session in active, question: form.length > 0, queued: inbox.length > 0 };
+}
+
 /** Ask the service to compact the session (it answers on acceptance). null means "service not usable". */
 export async function compactViaService(session: string, idempotencyId: string): Promise<{ ok: boolean; detail: string } | null> {
   const s = readService();

@@ -21,6 +21,7 @@ import { countPendingAsks, isOpenOrchestratorQuestion } from "../runs/coordinato
 import { RunEngine, type Starter } from "../runs/auto-dispatch";
 import { listRuns } from "../runs/runs-reader";
 import { flagCleared, writeFlags } from "../../../skills/orch/core/runs/projection";
+import { coordinatorRouted, GOAL_ACTION_LIMIT, hasHeldTells, readGoalAcks, readGoalStalls, writeGoalStalls, type GoalStall, type GoalStallState, type GoalStalls } from "./goal-loop";
 
 /**
  * The one watchdog: every deterministic babysitting step for orch runs, in one place. It owns the
@@ -78,16 +79,12 @@ const LOG_TAIL_BYTES: number = 512 * 1024;
 export const GOAL_STALL_AFTER_MS: number = 120_000;
 export const GOAL_NUDGE_BACKOFF_MS: readonly number[] = [120_000, 300_000, 900_000, 1_800_000];
 
-interface GoalStallState {
+interface FoundGoalStall {
+  kind: GoalStall;
   signature: string;
   since: number;
-  lastNudged: number | null;
-  count: number;
+  message: string;
 }
-interface GoalStalls {
-  stalls: Record<string, GoalStallState>;
-}
-type GoalStall = "ready-undispatched" | "running-idle" | "requirements-unowned" | "watch-missing" | "ask-unanswered" | "run-finishable";
 
 const INFRA_ERROR: RegExp = /stuck starting|dispatch exit|exit=unknown|model (is )?(unavailable|not available)|process died|job vanished|job (is )?gone/i;
 const CLI_SOURCE_ERROR: RegExp = /ReferenceError|TypeError|SyntaxError|Cannot find module|is not defined|(?:usage|dispatch)\.ts/i;
@@ -627,11 +624,8 @@ export class WatchdogService {
     }
   }
 
-  /**
-   * Coordinator failover: when a run has a coordinator, `run messages <run> retry` runs the sweep, which refreshes
-   * the heartbeat, repoints an unreachable coordinator and redelivers the pending asks. Throttled per run, and
-   * only while the coordinator is unreachable or asks are pending.
-   */
+  /** Coordinator failover: `run messages <run> retry` (heartbeat, repoint, redeliver), throttled per run. Runs only
+   * while the coordinator is unreachable, asks are pending, or the delivery gate holds a tell ("held: …"). */
   private syncCoordinator(runId: string, state: WatchRun): void {
     const coord = state.coordinator;
     if (coord === undefined || coord === null) {
@@ -639,10 +633,10 @@ export class WatchdogService {
     }
     const nowMs = this.now().getTime();
     const last = this.coordAt.get(runId);
-    const pending = countPendingAsks(orchPaths(this.home).runs, runId) > 0;
     if (this.coordBusy.has(runId) || (last !== undefined && nowMs - last < COORD_EVERY_MS)) {
       return;
     }
+    const pending = countPendingAsks(orchPaths(this.home).runs, runId) > 0 || hasHeldTells(join(this.home, "runs", runId, "inbox", "orch"));
     if ((coord.unreachable ?? null) === null && !pending) {
       return;
     }
@@ -939,23 +933,6 @@ export class WatchdogService {
     });
   }
 
-  private readGoalStalls(runId: string): GoalStalls {
-    const raw = readText(join(watchdogDir(this.home), runId, "goal-loop.json"));
-    if (raw === null) return { stalls: {} };
-    try {
-      const value = JSON.parse(raw) as Partial<GoalStalls>;
-      return { stalls: typeof value.stalls === "object" && value.stalls !== null ? value.stalls : {} };
-    } catch {
-      return { stalls: {} };
-    }
-  }
-
-  private writeGoalStalls(runId: string, value: GoalStalls): void {
-    const dir = join(watchdogDir(this.home), runId);
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "goal-loop.json"), JSON.stringify(value, null, 2) + "\n");
-  }
-
   private readRequirements(runId: string): Array<{ id: string; status: string; nodes: string[]; text: string }> {
     const raw = readText(join(this.home, "runs", runId, "requirements.json"));
     if (raw === null) return [];
@@ -1007,13 +984,19 @@ export class WatchdogService {
     return nodes.filter((node) => node.status === "waiting" && edges.filter(([, target]) => target === node.id).every(([source]) => done.has(nodes.find((n) => n.id === source)?.status ?? "")));
   }
 
-  /** Repeatedly wake the coordinator for concrete goal stalls. State survives service restarts. */
+  /** Goal stalls (state in goal-loop.json): mechanical kinds are fixed here, the rest are told to the coordinator
+   * up to GOAL_ACTION_LIMIT times per signature. An ack in goal-ack.json for the current signature silences a kind. */
   private checkGoalStalls(runId: string, state: WatchRun, nodes: WatchNode[]): void {
     if (state.muted === true || state.status !== "running" || state.paused === true || state.stopped === true) return;
     const now = this.now().getTime();
-    const found: Array<{ kind: GoalStall; signature: string; since: number; message: string }> = [];
+    const dir = join(watchdogDir(this.home), runId);
+    const file = readGoalStalls(dir);
+    const next: GoalStalls = { stalls: {} };
+    const found: FoundGoalStall[] = [];
     const ready = this.readyNodes(state, nodes);
-    if (ready.length > 0) found.push({ kind: "ready-undispatched", signature: ready.map((n) => n.id).sort().join(","), since: Math.min(...ready.map((n) => Date.parse(n.updated ?? "") || now)), message: `ready nodes are undispatched: ${ready.map((n) => n.id).join(",")}. Run: dispatch.ts run advance ${runId}` });
+    if (ready.length > 0) {
+      found.push({ kind: "ready-undispatched", signature: ready.map((n) => n.id).sort().join(","), since: Math.min(...ready.map((n) => Date.parse(n.updated ?? "") || now)), message: `ready nodes are undispatched: ${ready.map((n) => n.id).join(",")}` });
+    }
     const stalled = nodes.filter((n) => {
       if (n.status !== "running") return false;
       const evidence = this.jobEvidence(runId, n);
@@ -1023,36 +1006,78 @@ export class WatchdogService {
     if (stalled.length > 0) found.push({ kind: "running-idle", signature: stalled.map((n) => n.id).sort().join(","), since: Math.min(...stalled.map((n) => Math.max(Date.parse(n.updated ?? "") || now, Date.parse(n.started_at ?? "") || now))), message: `running nodes exceeded idle limit: ${stalled.map((n) => n.id).join(",")}. Inspect and wake them: dispatch.ts run status ${runId}, then dispatch.ts node tell ${runId} <node> "continue your goal and report progress"` });
     const active = new Set(nodes.filter((n) => ["waiting", "running", "blocked-user"].includes(n.status ?? "")).map((n) => n.id));
     const unowned = this.readRequirements(runId).filter((r) => !["done", "superseded", "waived"].includes(r.status) && !r.nodes.some((id) => active.has(id)));
-    if (unowned.length > 0) found.push({ kind: "requirements-unowned", signature: unowned.map((r) => r.id).sort().join(","), since: now, message: `open requirements have no ready/running node: ${unowned.map((r) => `${r.id} (${r.text})`).join("; ")}. Run: dispatch.ts run heal ${runId}, then dispatch.ts run advance ${runId}` });
+    if (unowned.length > 0) {
+      found.push(this.unownedStall(runId, unowned, file, next, now));
+    }
     const asksOpen = this.pendingAskFiles(runId).length > 0;
     // Nothing is waiting, running or blocked and every requirement is closed: the run is over. Name the exact close command and skip the watch nudge, because a run with no active node needs no watch.
     const finishable = active.size === 0 && unowned.length === 0 && !asksOpen && nodes.length > 0;
     if (finishable) found.push({ kind: "run-finishable", signature: "finish", since: now, message: `no node is active and every requirement is closed. Close the run now: dispatch.ts run finish ${runId} --status done --cover-stopped --reason "<why the stopped or errored nodes are superseded>". Do not answer this as stale.` });
-    if (!finishable && !this.watchAlive(runId)) found.push({ kind: "watch-missing", signature: "run-watch", since: now, message: `run watch is not live. Start it: dispatch.ts run watch ${runId}` });
+    // A coordinator with a session, pane or terminal route is woken through that route: no watch nudge for it.
+    if (!finishable && !this.watchAlive(runId) && !coordinatorRouted(state.coordinator)) {
+      found.push({ kind: "watch-missing", signature: "run-watch", since: now, message: `run watch is not live. Start it: dispatch.ts run watch ${runId}` });
+    }
     const asks = this.pendingAskFiles(runId);
     if (asks.length > 0) found.push({ kind: "ask-unanswered", signature: asks.map((a) => a.id).sort().join(","), since: Math.min(...asks.map((a) => a.at)), message: `open coordinator asks: ${asks.map((a) => `${a.id} from ${a.from}: ${a.text}`).join(" | ")}. Answer and dispatch follow-up: dispatch.ts run messages ${runId} retry` });
 
-    const file = this.readGoalStalls(runId);
-    const next: GoalStalls = { stalls: {} };
+    const acks = readGoalAcks(dir);
     for (const stall of found) {
       const old = file.stalls[stall.kind];
-      const current: GoalStallState = old?.signature === stall.signature ? old : { signature: stall.signature, since: stall.since < now ? stall.since : now, lastNudged: null, count: 0 };
-      const since = current.since;
-      if (now - since < GOAL_STALL_AFTER_MS) {
-        next.stalls[stall.kind] = { ...current, since };
+      const current: GoalStallState = old?.signature === stall.signature ? old : { signature: stall.signature, since: Math.min(stall.since, now), lastNudged: null, count: 0 };
+      next.stalls[stall.kind] = current;
+      if (now - current.since < GOAL_STALL_AFTER_MS || acks.get(stall.kind) === stall.signature || !this.goalDue(stall.kind, current, now)) {
         continue;
       }
-      const delay = GOAL_NUDGE_BACKOFF_MS[Math.min(current.count, GOAL_NUDGE_BACKOFF_MS.length - 1)]!;
-      if (current.lastNudged !== null && now - current.lastNudged < delay) {
-        next.stalls[stall.kind] = { ...current, since };
-        continue;
-      }
-      next.stalls[stall.kind] = { ...current, since, lastNudged: now, count: current.count + 1 };
-      this.chain(runId, `goal-${stall.kind}`, async () => {
-        await this.act(runId, null, "goal", ["node", "tell", runId, "coordinator", `${stall.kind}: ${stall.message}`, "--from", "watchdog"], `goal stall nudge ${current.count + 1}`);
-      });
+      const healed = stall.kind === "requirements-unowned" ? { healedSignature: stall.signature, healedAt: now } : {};
+      next.stalls[stall.kind] = { ...current, lastNudged: now, count: current.count + 1, ...healed };
+      this.goalAct(runId, stall, current.count + 1);
     }
-    this.writeGoalStalls(runId, next);
+    writeGoalStalls(dir, next);
+  }
+
+  /** requirements-unowned until this signature was healed, then requirements-waiting (a decision or external input).
+   * The healed entry is carried into `next` unchanged, so the heal never repeats for the same signature. */
+  private unownedStall(runId: string, unowned: Array<{ id: string; text: string }>, file: GoalStalls, next: GoalStalls, now: number): FoundGoalStall {
+    const signature = unowned.map((r) => r.id).sort().join(",");
+    const list = unowned.map((r) => `${r.id} (${r.text})`).join("; ");
+    const prior = file.stalls["requirements-unowned"];
+    if (prior?.signature !== signature || prior.healedSignature !== signature) {
+      return { kind: "requirements-unowned", signature, since: now, message: `open requirements have no ready/running node: ${list}` };
+    }
+    next.stalls["requirements-unowned"] = prior;
+    return {
+      kind: "requirements-waiting",
+      signature,
+      since: prior.healedAt ?? now,
+      message: `these requirements wait on a decision or external input: ${list}. The watchdog already ran run heal and run advance; no heal is needed. Decide them, or acknowledge with: dispatch.ts watchdog ack ${runId} requirements-waiting`,
+    };
+  }
+
+  /** The kind still has actions left for this signature, and its backoff step has passed. */
+  private goalDue(kind: GoalStall, current: GoalStallState, now: number): boolean {
+    const limit = GOAL_ACTION_LIMIT[kind];
+    if (limit !== null && current.count >= limit) {
+      return false;
+    }
+    const delay = GOAL_NUDGE_BACKOFF_MS[Math.min(current.count, GOAL_NUDGE_BACKOFF_MS.length - 1)] ?? 0;
+    return current.lastNudged === null || now - current.lastNudged >= delay;
+  }
+
+  /** Mechanical stalls are fixed here; every other kind is told to the coordinator. */
+  private goalAct(runId: string, stall: FoundGoalStall, attempt: number): void {
+    this.chain(runId, `goal-${stall.kind}`, async () => {
+      const detail = `${stall.kind} ${attempt}: ${stall.message}`;
+      if (stall.kind === "ready-undispatched") {
+        await this.act(runId, null, "goal", ["run", "advance", runId], detail);
+        return;
+      }
+      if (stall.kind === "requirements-unowned") {
+        await this.act(runId, null, "goal", ["run", "heal", runId], detail);
+        await this.act(runId, null, "goal", ["run", "advance", runId], detail);
+        return;
+      }
+      await this.act(runId, null, "goal", ["node", "tell", runId, "coordinator", `${stall.kind}: ${stall.message}`, "--from", "watchdog"], `goal stall nudge ${attempt}`);
+    });
   }
 
   private routeCliSourceError(runId: string, node: WatchNode): void {

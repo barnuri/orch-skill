@@ -44,7 +44,7 @@ interface Fixture {
   ruleActions(): string[];
 }
 
-function fixture(opts: { health?: RunHealth | null; alive?: boolean; run?: string } = {}): Fixture {
+function fixture(opts: { health?: RunHealth | null; alive?: boolean; run?: string; watch?: boolean } = {}): Fixture {
   const runId = opts.run ?? "r1";
   const home = TempHome.create();
   const clock = { ms: T0 };
@@ -53,7 +53,7 @@ function fixture(opts: { health?: RunHealth | null; alive?: boolean; run?: strin
     log: () => undefined,
     health: () => opts.health ?? null,
     pidAlive: () => opts.alive ?? true,
-    watchAlive: () => true,
+    watchAlive: () => opts.watch ?? true,
   });
   const lines = (name: string): string[] => {
     const f = home.resolve(name);
@@ -169,19 +169,40 @@ describe("watchdog", () => {
     f.home.dispose();
   });
 
-  test("goal loop: retries a ready-node stall through persisted 2/5/15/30 minute backoff", async () => {
+  test("coordinator hook: a tell held by the delivery gate is swept, a plain delivered tell is not", async () => {
+    const f = fixture();
+    const sweeps = (): number => (existsSync(f.home.resolve("fake-dispatch.sweeps")) ? readFileSync(f.home.resolve("fake-dispatch.sweeps"), "utf8").split("\n").filter((l) => l !== "").length : 0);
+    f.home.write("runs/r1/inbox/orch/t0.json", JSON.stringify({ id: "t0", kind: "tell", from: "watchdog", status: "delivered", last_error: null }));
+    f.home.write("runs/r1/inbox/orch/t1.json", JSON.stringify({ id: "t1", kind: "tell", from: "watchdog", status: "pending", last_error: "failed: pane gone" }));
+    f.set([{ id: "a", status: "running" }], { coordinator: { pane_id: "p1", unreachable: null } });
+    await f.tick();
+    expect(sweeps()).toBe(0);
+    f.home.write("runs/r1/inbox/orch/t2.json", JSON.stringify({ id: "t2", kind: "tell", from: "watchdog", status: "pending", last_error: "held: coordinator busy" }));
+    f.clock.ms += 25_000;
+    await f.tick();
+    expect(sweeps()).toBe(1);
+    f.home.dispose();
+  });
+
+  const goalCalls = (f: Fixture): string[] => f.log().filter((x) => x.rule === "goal").map((x) => x.action);
+  const tells = (f: Fixture, kind: string): string[] => f.actions().filter((x) => x.startsWith("node tell") && x.includes(`${kind}:`));
+  const advanceBy = async (f: Fixture, steps: number[]): Promise<void> => {
+    for (const ms of steps) {
+      f.clock.ms += ms;
+      await f.tick();
+    }
+  };
+
+  test("goal loop: ready nodes get run advance from the watchdog through 2/5/15/30 minute backoff, never a coordinator tell", async () => {
     const f = fixture();
     f.set([{ id: "a", status: "waiting", updated: new Date(T0 - 121_000).toISOString() }]);
     await f.tick();
-    expect(f.actions().filter((x) => x.includes("ready-undispatched"))).toHaveLength(1);
-    for (const elapsed of [119_000, 2_000, 299_000, 2_000, 899_000, 2_000]) {
-      f.clock.ms += elapsed;
-      await f.tick();
-    }
-    expect(f.actions().filter((x) => x.includes("ready-undispatched"))).toHaveLength(3);
-    f.clock.ms += 1_800_000;
-    await f.tick();
-    expect(f.actions().filter((x) => x.includes("ready-undispatched"))).toHaveLength(4);
+    expect(goalCalls(f)).toEqual(["run advance"]);
+    await advanceBy(f, [119_000, 2_000, 299_000, 2_000, 899_000, 2_000]);
+    expect(goalCalls(f).filter((x) => x === "run advance")).toHaveLength(3);
+    await advanceBy(f, [1_800_000]);
+    expect(goalCalls(f).filter((x) => x === "run advance")).toHaveLength(4);
+    expect(tells(f, "ready-undispatched")).toEqual([]);
     const saved = JSON.parse(readFileSync(f.home.resolve("watchdog/r1/goal-loop.json"), "utf8"));
     expect(saved.stalls["ready-undispatched"].count).toBe(4);
     f.home.dispose();
@@ -194,38 +215,122 @@ describe("watchdog", () => {
     const dog = new WatchdogService(f.home.path, { now: () => new Date(f.clock.ms), log: () => undefined, health: () => null, pidAlive: () => true });
     dog.engine.evaluate("r1");
     await Promise.all([...dog.inflight, ...dog.engine.inflight]);
-    expect(f.actions().filter((x) => x.includes("ready-undispatched"))).toHaveLength(1);
+    expect(goalCalls(f).filter((x) => x === "run advance")).toHaveLength(1);
+    f.home.dispose();
+  });
+
+  test("goal loop: an old goal-loop.json without the new fields still loads", async () => {
+    const f = fixture();
+    f.home.write("watchdog/r1/goal-loop.json", JSON.stringify({ stalls: { "run-finishable": { signature: "finish", since: T0 - 600_000, lastNudged: T0 - 600_000, count: 1 } } }));
+    f.set([{ id: "a", status: "done" }]);
+    await f.tick();
+    expect(tells(f, "run-finishable")).toHaveLength(1);
+    const saved = JSON.parse(readFileSync(f.home.resolve("watchdog/r1/goal-loop.json"), "utf8"));
+    expect(saved.stalls["run-finishable"].count).toBe(2);
     f.home.dispose();
   });
 
   test("goal loop: detects idle running nodes, unowned requirements, missing watch and unanswered asks", async () => {
-    const runId = "r1";
-    const home = TempHome.create();
-    const clock = { ms: T0 };
-    const dog = new WatchdogService(home.path, { now: () => new Date(clock.ms), log: () => undefined, health: () => null, pidAlive: () => true, watchAlive: () => false });
-    const f: Fixture = {
-      home,
-      dog,
-      clock,
-      set: (nodes, patch) => home.write(`runs/${runId}/state.json`, stateOf(nodes, patch, runId)),
-      tick: async () => { dog.engine.evaluate(runId); await Promise.all([...dog.inflight, ...dog.engine.inflight]); },
-      actions: () => existsSync(home.resolve("fake-dispatch.actions")) ? readFileSync(home.resolve("fake-dispatch.actions"), "utf8").split("\n").filter(Boolean) : [],
-      starts: () => [],
-      log: () => [],
-      ruleActions: () => existsSync(home.resolve("fake-dispatch.actions")) ? readFileSync(home.resolve("fake-dispatch.actions"), "utf8").split("\n").filter(Boolean) : [],
-    };
+    const f = fixture({ watch: false });
     f.home.write("profiles.json", JSON.stringify({ settings: { stall_minutes: 1 } }));
     f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: [{ id: "R1", status: "open", text: "missing work", nodes: [] }] }));
     f.home.write("runs/r1/inbox/orch/q1.json", JSON.stringify({ id: "q1", kind: "ask", from: "g1", text: "approve?", created_at: new Date(T0 - 121_000).toISOString(), answer: null }));
-    f.set([{ id: "a", status: "running", started_at: new Date(T0 - 180_000).toISOString(), updated: new Date(T0 - 180_000).toISOString() }]);
+    const running = [{ id: "a", status: "running", started_at: new Date(T0 - 180_000).toISOString(), updated: new Date(T0 - 180_000).toISOString() }];
+    // A coordinator with no session, pane or terminal route: only then is a missing watch told.
+    f.set(running, { coordinator: { unreachable: null } });
     await f.tick();
-    f.clock.ms += 121_000;
+    await advanceBy(f, [121_000]);
+    expect(tells(f, "running-idle")).toHaveLength(1);
+    expect(tells(f, "watch-missing")).toHaveLength(1);
+    expect(tells(f, "ask-unanswered")).toHaveLength(1);
+    expect(tells(f, "requirements-unowned")).toEqual([]);
+    expect(goalCalls(f).filter((x) => x.startsWith("run "))).toEqual(["run heal", "run advance"]);
+    f.home.dispose();
+  });
+
+  test("goal loop: unowned requirements are healed once per signature, then told once as requirements-waiting, then silent", async () => {
+    const f = fixture();
+    const reqs = (ids: string[]): void => f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: ids.map((id) => ({ id, status: "partial", text: `need ${id}`, nodes: [`gap-${id}`] })) }));
+    reqs(["R4"]);
+    // b is active but neither ready nor running, so no other stall kind fires.
+    f.set([{ id: "gap-R4", status: "done" }, { id: "b", status: "blocked-user", needs_user: "pick one" }]);
     await f.tick();
-    const messages = f.actions().filter((x) => x.startsWith("node tell"));
-    expect(messages.filter((x) => x.includes("running-idle"))).toHaveLength(1);
-    expect(messages.filter((x) => x.includes("requirements-unowned"))).toHaveLength(1);
-    expect(messages.filter((x) => x.includes("watch-missing"))).toHaveLength(1);
-    expect(messages.filter((x) => x.includes("ask-unanswered"))).toHaveLength(1);
+    expect(goalCalls(f)).toEqual([]);
+    await advanceBy(f, [121_000]);
+    expect(goalCalls(f)).toEqual(["run heal", "run advance"]);
+    expect(tells(f, "requirements-waiting")).toEqual([]);
+    await advanceBy(f, [60_000]);
+    expect(tells(f, "requirements-waiting")).toEqual([]);
+    await advanceBy(f, [61_000]);
+    const waiting = tells(f, "requirements-waiting");
+    expect(waiting).toHaveLength(1);
+    expect(waiting[0]).toContain("R4 (need R4)");
+    expect(waiting[0]).toContain("no heal is needed");
+    await advanceBy(f, [300_000, 900_000, 1_800_000, 3_600_000]);
+    expect(goalCalls(f).filter((x) => x === "run heal")).toHaveLength(1);
+    expect(tells(f, "requirements-waiting")).toHaveLength(1);
+    // A new signature restarts the cycle: heal once more, then one more waiting message.
+    reqs(["R4", "R5"]);
+    await f.tick();
+    await advanceBy(f, [121_000]);
+    expect(goalCalls(f).filter((x) => x === "run heal")).toHaveLength(2);
+    await advanceBy(f, [121_000, 3_600_000]);
+    expect(tells(f, "requirements-waiting")).toHaveLength(2);
+    expect(tells(f, "requirements-unowned")).toEqual([]);
+    f.home.dispose();
+  });
+
+  test("goal loop: a coordinator tell stops after 2 nudges with the same signature; a new signature re-arms it", async () => {
+    const f = fixture();
+    const ask = (id: string): void => f.home.write(`runs/r1/inbox/orch/${id}.json`, JSON.stringify({ id, kind: "ask", from: "g1", text: "approve?", created_at: new Date(T0 - 121_000).toISOString(), answer: null }));
+    ask("q1");
+    f.set([{ id: "a", status: "done" }]);
+    await f.tick();
+    expect(tells(f, "ask-unanswered")).toHaveLength(1);
+    await advanceBy(f, [300_000]);
+    expect(tells(f, "ask-unanswered")).toHaveLength(2);
+    await advanceBy(f, [900_000, 1_800_000, 1_800_000, 3_600_000]);
+    expect(tells(f, "ask-unanswered")).toHaveLength(2);
+    ask("q2");
+    await f.tick();
+    expect(tells(f, "ask-unanswered")).toHaveLength(3);
+    f.home.dispose();
+  });
+
+  test("goal loop: an ack for the current signature silences a kind; a malformed ack file means no acks", async () => {
+    const f = fixture();
+    f.home.write("watchdog/r1/goal-ack.json", "{not json");
+    f.set([{ id: "a", status: "done" }]);
+    await f.tick();
+    await advanceBy(f, [121_000]);
+    expect(tells(f, "run-finishable")).toHaveLength(1);
+    f.home.write("watchdog/r1/goal-ack.json", JSON.stringify({ "run-finishable": { signature: "finish", at: new Date(f.clock.ms).toISOString() } }));
+    await advanceBy(f, [300_000, 900_000]);
+    expect(tells(f, "run-finishable")).toHaveLength(1);
+    f.home.dispose();
+  });
+
+  test("goal loop: an ack for another signature does not silence the kind", async () => {
+    const f = fixture();
+    f.home.write("watchdog/r1/goal-ack.json", JSON.stringify({ "ask-unanswered": { signature: "q0", at: new Date(T0).toISOString() } }));
+    f.home.write("runs/r1/inbox/orch/q1.json", JSON.stringify({ id: "q1", kind: "ask", from: "g1", text: "approve?", created_at: new Date(T0 - 121_000).toISOString(), answer: null }));
+    f.set([{ id: "a", status: "done" }]);
+    await f.tick();
+    expect(tells(f, "ask-unanswered")).toHaveLength(1);
+    f.home.dispose();
+  });
+
+  test("goal loop: watch-missing stays silent while the coordinator has a ses_ session, a pane or a terminal", async () => {
+    const f = fixture({ watch: false });
+    const nodes = [{ id: "b", status: "blocked-user", needs_user: "pick one" }];
+    for (const coordinator of [{ session_id: "ses_abc", unreachable: null }, { pane_id: "p1", unreachable: null }, { terminal: { kind: "herdr" }, unreachable: null }]) {
+      f.set(nodes, { coordinator });
+      await advanceBy(f, [0, 121_000]);
+    }
+    expect(tells(f, "watch-missing")).toEqual([]);
+    f.set(nodes, { coordinator: { session_id: "opaque-id", unreachable: null } });
+    await advanceBy(f, [0, 121_000]);
+    expect(tells(f, "watch-missing")).toHaveLength(1);
     f.home.dispose();
   });
 
@@ -252,7 +357,7 @@ describe("watchdog", () => {
     f.clock.ms += 1_800_000;
     f.set([{ id: "a", status: "done" }], { status: "done" });
     await f.tick();
-    expect(f.actions().filter((x) => x.includes("ready-undispatched"))).toHaveLength(1);
+    expect(goalCalls(f).filter((x) => x === "run advance")).toHaveLength(1);
     f.home.dispose();
   });
 
