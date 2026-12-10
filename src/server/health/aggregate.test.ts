@@ -17,9 +17,10 @@ describe("aggregateHealth", () => {
       const summary = await aggregateHealth(context(home.path), {
         harnesses: async () => ({ probed_at: "2026-01-01T00:00:00Z", harnesses: [{ id: "opencode", kind: "cli", binary: "opencode", wired: true, description: "", needs: [], available: true, reason: "", enabled: true }] }),
         providers: async () => ({ providers: [{ name: "cerebras", status: "error", remaining_requests: 0, request_limit: 10, remaining_tokens: null, token_limit: null, cooldown_until: null, reset_at: null, message: "quota exhausted" }], message: null }),
+        login: async () => ({ login: "logged_in", message: "opencode" }),
       });
       expect(summary.overall).toBe("error");
-      expect(summary.harnesses[0]).toMatchObject({ status: "ok", login: "unknown" });
+      expect(summary.harnesses[0]).toMatchObject({ status: "ok", login: "logged_in" });
       expect(summary.providers[0]?.status).toBe("error");
     } finally {
       home.dispose();
