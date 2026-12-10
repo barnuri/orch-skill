@@ -197,7 +197,7 @@ export async function memory(args: string[]): Promise<number> {
   const home = await requireHome();
   if (!home) return 1;
   if (sub === "add") {
-    const a = { profile: "", outcome: "", kind: "", note: "", modelId: "" };
+    const a: { profile: string; outcome: string; kind: string; note: string; modelId: string; source: string; evidence: Record<string, unknown> } = { profile: "", outcome: "", kind: "", note: "", modelId: "", source: "orch", evidence: {} };
     for (let i = 0; i < rest.length; i++) {
       const f = rest[i]!;
       const v = rest[i + 1] ?? "";
@@ -206,7 +206,16 @@ export async function memory(args: string[]): Promise<number> {
       else if (f === "--kind") a.kind = v;
       else if (f === "--note") a.note = v;
       else if (f === "--model-id") a.modelId = v;
-      else return err(`memory add: unknown argument ${f}\n`, 2);
+      else if (f === "--source") a.source = v;
+      else if (f === "--evidence") {
+        try {
+          const parsed = JSON.parse(v);
+          if (parsed === null || Array.isArray(parsed) || typeof parsed !== "object") throw new Error("not object");
+          a.evidence = parsed as Record<string, unknown>;
+        } catch {
+          return err("memory add: --evidence expects a JSON object\n", 2);
+        }
+      } else return err(`memory add: unknown argument ${f}\n`, 2);
       i++;
     }
     return memoryAdd(home, a);

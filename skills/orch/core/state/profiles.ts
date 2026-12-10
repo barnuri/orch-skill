@@ -349,6 +349,8 @@ export async function ensureHome(home: string, env: NodeJS.ProcessEnv = process.
     }
     const mem = join(home, "memory.json");
     if (!existsSync(mem)) writeFileSync(mem, "[]\n");
+    const lessons = join(home, "lessons.json");
+    if (!existsSync(lessons)) writeFileSync(lessons, "{\"lessons\":[]}\n");
     const sj = join(home, "serve.json");
     if (!existsSync(sj)) {
       try {
