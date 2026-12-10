@@ -1,0 +1,14 @@
+.selection-bar {
+  position: fixed; z-index: 20; inset-inline-start: 50%; bottom: max(var(--s4), env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s4); width: min(720px, calc(100vw - 2 * var(--s4)));
+  padding: var(--s3) var(--s4); color: var(--tx); background: var(--raised); border: 1px solid var(--accb); border-radius: var(--r-xl); box-shadow: var(--shadow);
+}
+.selection-bar-copy { display: grid; min-width: 0; gap: 2px; }
+.selection-bar-copy strong { font-size: var(--fs-ctl); overflow-wrap: anywhere; }
+.selection-bar-copy span { color: var(--tx2); font: var(--fs-micro)/var(--lh-body) var(--font-mono); overflow-wrap: anywhere; }
+.selection-bar-actions { display: flex; align-items: center; gap: var(--s2); flex: none; }
+@media (max-width: 600px) {
+  .selection-bar { align-items: stretch; flex-direction: column; gap: var(--s3); }
+  .selection-bar-actions { width: 100%; }
+  .selection-bar-actions > button { flex: 1; min-height: var(--touch-coarse); }
+}
