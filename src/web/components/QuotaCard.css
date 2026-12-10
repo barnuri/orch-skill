@@ -1,0 +1,8 @@
+.quota-card { display: grid; gap: var(--s3); min-width: 0; padding: var(--s4); border: 1px solid var(--border); border-radius: var(--r-xl); background: var(--panel); }
+.quota-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); }
+.quota-card-head > span:first-child { font-size: var(--fs-meta); font-weight: 600; }
+.quota-card-reset { color: var(--tx2); font-size: var(--fs-micro); text-align: end; }
+.quota-card-value { font: 600 var(--fs-kpi)/var(--lh-tight) var(--font-mono); font-variant-numeric: tabular-nums; }
+.quota-card-meter { height: 6px; overflow: hidden; background: var(--inset); border-radius: var(--r-pill); }
+.quota-card-meter span { display: block; height: 100%; border-radius: inherit; background: var(--acc); }
+.quota-card-counts { color: var(--tx2); font: var(--fs-micro)/var(--lh-body) var(--font-mono); }

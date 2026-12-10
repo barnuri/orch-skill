@@ -22,8 +22,11 @@ import { loadProfilesDoc, settingFrom } from "../state/settings.ts";
 import { harnessFindBinary } from "./harness.ts";
 import { writeStatusSnapshot } from "../delivery/attribution.ts";
 import { hubProviderEntry, type HubModel } from "../commands/hub-models.ts";
+import { codexCommand, type AdapterCommand } from "./codex.ts";
+import { aiderCommand } from "./aider.ts";
+import { gooseCommand } from "./goose.ts";
 
-export const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi".split(" ");
+export const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi codex aider goose".split(" ");
 export const PROFILE_UNCONFIGURED_RC = 3;
 export type Env = Record<string, string | undefined>;
 
@@ -185,6 +188,21 @@ async function resolveBin(caller: string, name: string, e: Env): Promise<string 
   if (p) return p;
   err(`${caller}: ${name} not found on PATH\n`);
   return null;
+}
+
+async function adapterCommand(command: AdapterCommand, caller: string): Promise<number> {
+  const bin = await resolveBin(caller, command.binary, command.env);
+  if (!bin) return 127;
+  const result = await exec([bin, ...command.argv], command.env, command.capture === true);
+  if (command.capture === true) {
+    if (command.env.ORCH_ADAPTER_STREAM_FILE) {
+      try { writeFileSync(command.env.ORCH_ADAPTER_STREAM_FILE, result.stdout); } catch {}
+    }
+    const transformed = command.transformOutput ? command.transformOutput(result.stdout) : result.stdout;
+    if (transformed !== "") out(`${transformed}${transformed.endsWith("\n") ? "" : "\n"}`);
+    if (result.rc === 0 && command.errorOnOutput?.(result.stdout) === true) return 1;
+  }
+  return result.rc;
 }
 
 // Runs argv, stdout inherited unless `capture`. Returns the exit code (and stdout when captured).
@@ -547,6 +565,7 @@ async function adapterLocalLlm(prompt: string, _args: string[], e: Env): Promise
 export function adapterModel(adapter: string, e: Env): string {
   if (adapter === "claude") { return e.ANTHROPIC_MODEL ?? ""; }
   if (adapter === "copilot") { return e.COPILOT_MODEL ?? ""; }
+  if (adapter === "codex" || adapter === "aider" || adapter === "goose") return e.LLM_HUB_MODEL ?? "";
   return adapter === "pi" || adapter === "local-llm" ? e.LLM_HUB_MODEL ?? "" : "";
 }
 
@@ -562,6 +581,9 @@ export async function adapterDispatch(adapter: string, prompt: string, args: str
     case "opencode": return adapterOpencode(prompt, args, e);
     case "copilot": return adapterCopilot(prompt, args, e);
     case "pi": return adapterPi(prompt, args, e);
+    case "codex": return adapterCommand(codexCommand(prompt, args, e), "adapter_codex");
+    case "aider": return adapterCommand(aiderCommand(prompt, args, e), "adapter_aider");
+    case "goose": return adapterCommand(gooseCommand(prompt, args, e), "adapter_goose");
     default:
       err(`adapter_dispatch: unknown adapter "${adapter}"\n`);
       return 2;
@@ -589,9 +611,10 @@ export async function dispatchWithProfile(home: string, name: string, prompt: st
   }
   if (model !== "") {
     if (p.harness === "copilot" || p.harness === "pi") model = hubTierModel(model, e.ORCH_NODE_TIER ?? "");
-    if (p.harness === "claude" || p.harness === "cursor-agent" || p.harness === "copilot") modelArgs.push("--model", model);
+    if (p.harness === "claude" || p.harness === "cursor-agent" || p.harness === "copilot" || p.harness === "codex" || p.harness === "aider") modelArgs.push("--model", model);
     else if (p.harness === "opencode") modelArgs.push("-m", model);
     else if (p.harness === "local-llm" || p.harness === "pi") e.LLM_HUB_MODEL = model;
+    else if (p.harness === "goose") modelArgs.push("--model", model);
   }
   return adapterDispatch(p.harness, prompt, [...modelArgs, ...p.flags, ...args], e);
 }
