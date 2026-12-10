@@ -1,5 +1,5 @@
 import { ServerInfoDto } from "../../shared/dto/server-info";
-import type { z } from "zod";
+import { z } from "zod";
 import { ActiveEnvelopeDto } from "../../shared/dto/active";
 import { BuildInfoDto, RestartAcceptedDto } from "../../shared/dto/build";
 import type { BuildInfo } from "../../shared/types/build-info";
@@ -15,6 +15,7 @@ import {
 } from "../../shared/dto/schedule";
 import type { ApiError } from "../../shared/types/api-error";
 import type { DocumentKind } from "../../shared/types/document-kind";
+import type { Lesson } from "../../../skills/orch/core/lessons";
 import type { ActiveEnvelope } from "../../shared/types/active-envelope";
 import type { HarnessesEnvelope } from "../../shared/types/harness-status";
 import { jobChatSchema, jobLogSchema, nodeActivitySchema, runMessagesSchema, runNodeSchema, runSchema, runsSchema } from "../runs/schemas";
@@ -67,6 +68,16 @@ const createdSchema = typed<ScheduleCreatedDto>(ScheduleCreatedDto.schema);
 const previewSchema = typed<SchedulePreviewDto>(SchedulePreviewDto.schema);
 const logSchema = typed<ScheduleLogDto>(ScheduleLogDto.schema);
 const okSchema = typed<OkDto>(OkDto.schema);
+const lessonsSchema = typed<Lesson[]>(z.array(z.looseObject({
+  id: z.string(),
+  repo: z.string(),
+  text: z.string(),
+  status: z.enum(["applied", "reverted"]),
+  evidence: z.array(z.looseObject({ type: z.string(), id: z.string(), detail: z.string() })),
+  created_at: z.string(),
+  applied_at: z.string().nullable(),
+  reverted_at: z.string().nullable(),
+})));
 export interface RunVerifyEnvelope {
   ok: boolean;
   failures: Array<{ nodes: string[]; msg: string; hint: string }>;
@@ -294,6 +305,14 @@ export class ApiClient {
 
   dismissSuggestion(id: string): Promise<ApiResult<OkDto>> {
     return this.request("POST", `${API_BASE}/suggestions/${encodeURIComponent(id)}/dismiss`, okSchema);
+  }
+
+  getLessons(): Promise<ApiResult<Lesson[]>> {
+    return this.request("GET", `${API_BASE}/learning/lessons`, lessonsSchema);
+  }
+
+  changeLesson(id: string, action: "apply" | "revert"): Promise<ApiResult<OkDto>> {
+    return this.request("POST", `${API_BASE}/learning/lessons/${encodeURIComponent(id)}/${action}`, okSchema);
   }
 
   private headersFor(method: Method, options: RequestOptions): Headers {

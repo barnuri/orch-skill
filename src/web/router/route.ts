@@ -7,6 +7,7 @@ export type Route =
   | { kind: "harnesses" }
   | { kind: "schedules" }
   | { kind: "memory" }
+  | { kind: "learning" }
   | { kind: "suggestions" }
   | { kind: "feedback" }
   | { kind: "how" };
@@ -23,6 +24,7 @@ const SECTION_HASHES: Readonly<Record<string, Route>> = {
   "#/harnesses": { kind: "harnesses" },
   "#/schedules": { kind: "schedules" },
   "#/memory": { kind: "memory" },
+  "#/learning": { kind: "learning" },
   "#/suggestions": { kind: "suggestions" },
   "#/feedback": { kind: "feedback" },
   "#/how": { kind: "how" },
@@ -102,6 +104,7 @@ export const SECTION_HREF: Readonly<Record<RouteKind, string>> = {
   harnesses: "#/harnesses",
   schedules: "#/schedules",
   memory: "#/memory",
+  learning: "#/learning",
   suggestions: "#/suggestions",
   feedback: "#/feedback",
   how: "#/how",
@@ -114,6 +117,7 @@ export const NAV_LINKS: readonly { href: string; label: string }[] = [
   { href: "#/harnesses", label: "Harnesses" },
   { href: "#/schedules", label: "Schedules" },
   { href: "#/memory", label: "Memory" },
+  { href: "#/learning", label: "Learning" },
   { href: "#/suggestions", label: "Suggestions" },
   { href: "#/feedback", label: "Feedback" },
   { href: "#/how", label: "How orch works" },
