@@ -99,7 +99,9 @@ export function routeKey(route: Route): string {
         : `chats:${route.chatId ?? ""}`
       : route.kind === "project"
         ? `project:${route.projectId}`
-        : route.kind;
+        : route.kind === "setup"
+          ? `setup:${route.screen}`
+          : route.kind;
 }
 
 // The run view belongs to the Runs section, so `#/run/<id>` highlights `#/`.
