@@ -6059,6 +6059,579 @@
         }
       }
     },
+    "/api/hosts": {
+      "get": {
+        "summary": "List remote orch hosts",
+        "description": "Lists registered hosts. Remote bearer tokens and token file contents are never returned.",
+        "tags": [
+          "hosts"
+        ],
+        "responses": {
+          "200": {
+            "description": "Registered hosts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+                            "description": "Stable host id."
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "Display name."
+                          },
+                          "url": {
+                            "type": "string",
+                            "format": "uri",
+                            "description": "Remote orch HTTPS base URL."
+                          },
+                          "token_file": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "Server-side token file path. The file content is never returned."
+                          },
+                          "added_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "Registration time in UTC."
+                          },
+                          "allow_lan": {
+                            "type": "boolean",
+                            "description": "True permits a registered private LAN target."
+                          },
+                          "tls_fingerprint": {
+                            "type": "string",
+                            "pattern": "^(?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$",
+                            "description": "Pinned SHA-256 server certificate fingerprint."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "url",
+                          "token_file",
+                          "added_at",
+                          "allow_lan"
+                        ],
+                        "description": "A registered remote orch server. It never contains the remote token."
+                      },
+                      "description": "Registered hosts."
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "description": "Registered remote orch servers."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Register a remote orch host",
+        "description": "Registers an HTTPS orch server and writes its bearer token to a separate 0600 file.",
+        "tags": [
+          "hosts"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100000
+                  },
+                  "allow_lan": {
+                    "type": "boolean"
+                  },
+                  "tls_fingerprint": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url",
+                  "token"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Registered host.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+                      "description": "Stable host id."
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Display name."
+                    },
+                    "url": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "Remote orch HTTPS base URL."
+                    },
+                    "token_file": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Server-side token file path. The file content is never returned."
+                    },
+                    "added_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Registration time in UTC."
+                    },
+                    "allow_lan": {
+                      "type": "boolean",
+                      "description": "True permits a registered private LAN target."
+                    },
+                    "tls_fingerprint": {
+                      "type": "string",
+                      "pattern": "^(?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$",
+                      "description": "Pinned SHA-256 server certificate fingerprint."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "url",
+                    "token_file",
+                    "added_at",
+                    "allow_lan"
+                  ],
+                  "description": "A registered remote orch server. It never contains the remote token."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid host.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The host id exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/hosts/{id}": {
+      "delete": {
+        "summary": "Remove a remote orch host",
+        "description": "Removes one registration and its server-side token file.",
+        "tags": [
+          "hosts"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/hosts/{id}/test": {
+      "post": {
+        "summary": "Test a remote orch host",
+        "description": "Calls the registered host's /api/health endpoint with its server-side token.",
+        "tags": [
+          "hosts"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Probe result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+                      "description": "Host id."
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "error"
+                      ],
+                      "description": "Probe result."
+                    },
+                    "http_status": {
+                      "type": "integer",
+                      "nullable": true,
+                      "description": "Remote HTTP status, when received."
+                    },
+                    "latency_ms": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Probe duration in milliseconds."
+                    },
+                    "remote_version": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Remote orch version, when the health response exposes one."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Safe probe detail."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status",
+                    "http_status",
+                    "latency_ms",
+                    "remote_version",
+                    "message"
+                  ],
+                  "description": "Remote orch health probe result."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/remote/{id}/{path{.*}}": {
+      "get": {
+        "summary": "Proxy a GET request to a registered host",
+        "description": "Forwards a request only to its registered host. The local server adds the remote bearer token.",
+        "tags": [
+          "hosts"
+        ],
+        "responses": {
+          "200": {
+            "description": "Remote response body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Proxy a POST request to a registered host",
+        "description": "Forwards a request only to its registered host. The local server adds the remote bearer token.",
+        "tags": [
+          "hosts"
+        ],
+        "responses": {
+          "200": {
+            "description": "Remote response body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Proxy a DELETE request to a registered host",
+        "description": "Forwards a request only to its registered host. The local server adds the remote bearer token.",
+        "tags": [
+          "hosts"
+        ],
+        "responses": {
+          "200": {
+            "description": "Remote response body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/active": {
       "get": {
         "summary": "Running loops and monitors",
@@ -11455,6 +12028,108 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/learning/archive": {
+      "get": {
+        "summary": "List improvement branch archive",
+        "description": "Lists branches retained when a weekly improvement did not produce a pull request.",
+        "tags": [
+          "learning"
+        ],
+        "responses": {
+          "200": {
+            "description": "Archived improvement branches.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "branch": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                      },
+                      "slug": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      },
+                      "baselineScore": {
+                        "type": "number",
+                        "nullable": true,
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "candidateScore": {
+                        "type": "number",
+                        "nullable": true,
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "pullRequestUrl": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri"
+                      }
+                    },
+                    "required": [
+                      "branch",
+                      "slug",
+                      "reason",
+                      "baselineScore",
+                      "candidateScore",
+                      "createdAt",
+                      "pullRequestUrl"
+                    ],
+                    "description": "A branch retained by the weekly improvement loop."
+                  }
                 }
               }
             }

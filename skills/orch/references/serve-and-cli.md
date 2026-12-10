@@ -119,6 +119,38 @@ hostname nor `localhost` is refused with 400.
 | `/api/harnesses/login/:id/events` | GET | streams login output/state as SSE |
 | `/api/harnesses/login/:id/stop` | POST | stops and removes the login Job |
 | `/api/memory` | GET, PUT | same shape with `outcomes` |
+| `/api/hosts` | GET, POST | list registered remote orch hosts or add one |
+| `/api/hosts/:id` | DELETE | remove one host and its token file |
+| `/api/hosts/:id/test` | POST | probe the remote `/api/health` route |
+| `/api/remote/:id/:path` | GET, POST, DELETE | proxy to the registered host through the local auth gate |
+
+### Remote hosts
+
+The host registry lives at `<home>/hosts.json`. Each token lives in `<home>/hosts/<id>.token` with mode 0600. Host responses expose `token_file` as the server-side path. They never expose token contents.
+
+Register a host through the CLI or HTTP API:
+
+```text
+dispatch.ts hosts add --id desk --name "Desk" --url https://desk.example.ts.net --token TOKEN
+POST /api/hosts
+{"id":"desk","name":"Desk","url":"https://desk.example.ts.net","token":"TOKEN","allow_lan":false,"tls_fingerprint":"AA:…:AA"}
+```
+
+The registration endpoint uses `POST /api/hosts`. The request accepts `id`, `name`, `url`, `token`, optional `allow_lan`, and optional `tls_fingerprint`. The server derives `id` from the URL hostname when `id` is absent. The `tls_fingerprint` field contains the colon-separated SHA-256 fingerprint of the leaf certificate.
+
+```text
+GET /api/hosts
+{"items":[{"id":"desk","name":"Desk","url":"https://desk.example.ts.net/","token_file":"/home/user/.harness-orch/hosts/desk.token","added_at":"2026-12-10T00:00:00.000Z","allow_lan":false}]}
+
+POST /api/hosts/desk/test
+{"id":"desk","status":"ok","http_status":200,"latency_ms":42,"remote_version":"1.0","message":"remote orch server is healthy"}
+```
+
+The proxy accepts only registered host ids. It sends the registered token as `Authorization: Bearer <token>`. It removes browser `Authorization`, `Cookie`, proxy, connection, and upgrade headers. It removes `Set-Cookie` and hop-by-hop response headers. It follows no redirects.
+
+Targets use HTTPS. Tailscale IPv4, Tailscale IPv6, and `*.ts.net` targets are allowed by default. `allow_lan` permits registered RFC 1918 or IPv6 unique-local addresses. Loopback, link-local, metadata, and other public or unapproved DNS results remain blocked. The server resolves and validates every outbound request to limit DNS rebinding.
+
+The server verifies TLS normally. A `tls_fingerprint` pins the exact self-signed leaf certificate by SHA-256 fingerprint. The proxy and probe cap bodies at 32 MiB. A probe response cap is 1 MiB. The proxy preserves response streams, including Server-Sent Events.
 
 Every GET carries a strong `ETag` over the payload only (never `generated_at`), so the 2 s poll
 answers 304 while nothing changes. A PUT sends `If-Match`; a stale one is refused with 412 and
@@ -132,6 +164,8 @@ dispatch.ts init
 dispatch.ts profile list | show <name> | pick "<task>" [--complexity …] [--kind K] [--learn] [--policy free-only] [--data-policy no-train|may-train]
 dispatch.ts memory add --profile P --outcome success|failure|partial [--kind K] [--note "…"]
 dispatch.ts memory list [--profile P] [-n N]
+dispatch.ts hosts add --name N --url URL --token TOKEN [--id ID] [--allow-lan] [--tls-fingerprint SHA256]
+dispatch.ts hosts list [--json] | remove <id> | test <id> [--json]
 dispatch.ts lessons list [--repo R] [--json] | add --repo R --text T --evidence JSON [--pending] | apply <id> | revert <id>
 
 dispatch.ts classify "<task>" [--complexity trivial|small|medium|large] [--prefer-local]

@@ -82,6 +82,9 @@ dispatch.ts harness set-usage <id> chat|runs|both
     -> limits a profile or harness to the chat page, orch runs, or both (settings.harness_usage)
 dispatch.ts profile unset-env <name> <VAR>...
     -> drops the named env vars from one profile; the rest of profiles.json stays as written
+dispatch.ts hosts add --name N --url URL --token TOKEN [--id ID] [--allow-lan] [--tls-fingerprint SHA256]
+dispatch.ts hosts list [--json] | remove <id> | test <id> [--json]
+    -> registers remote orch servers; credentials stay in 0600 files and never enter responses
 dispatch.ts model list [--profile P] [--harness H]
 dispatch.ts model sync-hub
     -> adds the llm-hub chat models to the catalog and to the provider config of every profile with allowed_models "*"
