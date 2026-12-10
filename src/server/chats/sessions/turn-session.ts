@@ -1,8 +1,9 @@
-import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { readCopilotServedModel } from "../served-model";
+import { codexSessionId } from "../../../../skills/orch/core/adapters/codex";
 import { buildReplayPrompt } from "./history-replay";
 import { agentCouldNotRun, INTERRUPTED_TEXT, startTurn, tailTurn, TurnHandle, type TurnParser, turnsDir } from "./turn-files";
 import { type AgentEvent, type AgentSession, type SessionParams, type TurnInfo, withAttachments } from "./types";
@@ -105,6 +106,9 @@ export class TurnSession implements AgentSession {
     if (this.params.harness === "pi") {
       env.ORCH_PI_SESSION_DIR = join(this.params.home, "chats", "pi-sessions");
     }
+    if (this.params.effort !== null) {
+      env.ORCH_CHAT_EFFORT = this.params.effort;
+    }
     return env;
   }
 
@@ -166,12 +170,12 @@ export class TurnSession implements AgentSession {
           minted = await this.createCursorChat(env);
         } else if (harness === "opencode") {
           env.ORCH_SESSION_TITLE = title;
-        } else if (harness !== "local-llm") {
+        } else if (harness !== "local-llm" && harness !== "codex" && harness !== "aider" && harness !== "goose") {
           minted = crypto.randomUUID();
         }
       }
       // Without a session the model has no memory: replay the history instead.
-      const replay = forceReplay || (minted === null && (harness === "cursor-agent" || harness === "opencode" || harness === "local-llm"));
+      const replay = forceReplay || (minted === null && (harness === "cursor-agent" || harness === "opencode" || harness === "codex" || harness === "local-llm" || harness === "aider" || harness === "goose"));
       const built = replay ? buildReplayPrompt(history, withAttachments(prompt, attachments), this.params.replayBudget) : null;
       if (built?.truncated === true) {
         yield { type: "context-truncated" };
@@ -187,6 +191,8 @@ export class TurnSession implements AgentSession {
         env.ORCH_SESSION_ID = minted;
       }
       const text = built?.prompt ?? withAttachments(prompt, attachments);
+      const streamFile = harness === "codex" ? join(turnsDir(this.params.home), `${turnId}.codex.jsonl`) : "";
+      if (streamFile !== "") env.ORCH_ADAPTER_STREAM_FILE = streamFile;
       const turnStart = Date.now() - 1000;
       const result = yield* this.runOnce(this.attempt++ === 0 ? turnId : `${turnId}.r${this.attempt - 1}`, turnId, text, env, minted);
       if (result === null) {
@@ -205,6 +211,14 @@ export class TurnSession implements AgentSession {
         return;
       }
       let id = minted;
+      if (harness === "codex" && session === null) {
+        let raw = result.stdout;
+        try { raw = readFileSync(streamFile, "utf8"); } catch {}
+        id = codexSessionId(raw);
+        if (id === null && history.length === 0) {
+          yield { type: "warning", message: "codex did not report its thread id; later messages replay the conversation in the prompt." };
+        }
+      }
       if (harness === "opencode" && session === null) {
         id = await this.findOpencodeSession(title, env);
         if (id === null && history.length === 0) {
