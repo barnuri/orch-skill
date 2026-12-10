@@ -4,6 +4,8 @@ Orch can run as the dashboard and worker coordinator for an external agent contr
 
 ## Worker runtime
 
+The root `Dockerfile` builds the headless serve image (port 6724, `orch serve --host 0.0.0.0`). Build and run steps: [README.md](../../../README.md#serve-container-image).
+
 `local` is the default worker runtime. Set `ORCH_WORKER_RUNTIME=k8s-job` to pass the complete `SpawnJob` to an external Kubernetes Job spawner through `setK8sJobSpawner(...)`.
 
 - A node dispatch keeps the selected profile, prompt, environment, model and run metadata in one job object.
@@ -62,5 +64,7 @@ The CLI equivalents are `lessons list`, `lessons add`, `lessons apply` and `less
 ## GitHub connector boundaries
 
 The GitHub server modules build an App manifest and exchange the manifest code. They also perform the user OAuth or device flow, list installation repositories, and check rulesets. Secret values stay in protected server state. The dashboard cannot read them.
+
+Decision D29: the GitHub App has no merge permission, so nothing merges a pull request for the user. A person merges.
 
 The generated repository ruleset requires pull requests and resolved review threads. It blocks deletion and non-fast-forward updates. It has no bypass actor and does not merge pull requests. The `owner-gate` approval environment and automatic merge flow are not part of the connector. Ruleset creation is optional where the repository plan and GitHub endpoint support it. Consumers apply the generated `ghx` commands with suitable host credentials.
