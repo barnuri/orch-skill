@@ -67,6 +67,7 @@ export const keys = {
   active: "active",
   schedules: "schedules",
   harnesses: "harnesses",
+  dashboardHealth: "dashboard-health",
   document: (kind: DocumentKind): string => `document:${kind}`,
 } as const;
 
@@ -101,6 +102,20 @@ export function useSchedules() {
   return useQuery({
     queryKey: [keys.schedules],
     queryFn: () => conditionalGet(keys.schedules, (etag) => api.getSchedules(etag)),
+    refetchInterval: POLL_MS,
+  });
+}
+
+export function useDashboardHealth() {
+  return useQuery({
+    queryKey: [keys.dashboardHealth],
+    queryFn: async () => {
+      const result = await api.getDashboardHealth();
+      if (result.kind !== "ok") {
+        throw new ApiFailure(result as NonOk);
+      }
+      return result.body;
+    },
     refetchInterval: POLL_MS,
   });
 }

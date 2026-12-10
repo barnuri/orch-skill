@@ -35,6 +35,36 @@
         ],
         "description": "Liveness of the dashboard server."
       },
+      "ErrorDto": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "What went wrong, in one sentence. Never a stack trace."
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "description": "Every failed request answers with this shape."
+      },
+      "OkDto": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Always true; failures use ErrorDto."
+          },
+          "output": {
+            "type": "string",
+            "description": "What `dispatch.ts` printed, when it printed anything."
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "description": "A mutation that succeeded."
+      },
       "ActiveEnvelopeDto": {
         "type": "object",
         "properties": {
@@ -159,36 +189,6 @@
           "deadline"
         ],
         "description": "A running loop or monitor, or one that failed or lost its process."
-      },
-      "OkDto": {
-        "type": "object",
-        "properties": {
-          "ok": {
-            "type": "boolean",
-            "description": "Always true; failures use ErrorDto."
-          },
-          "output": {
-            "type": "string",
-            "description": "What `dispatch.ts` printed, when it printed anything."
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "description": "A mutation that succeeded."
-      },
-      "ErrorDto": {
-        "type": "object",
-        "properties": {
-          "error": {
-            "type": "string",
-            "description": "What went wrong, in one sentence. Never a stack trace."
-          }
-        },
-        "required": [
-          "error"
-        ],
-        "description": "Every failed request answers with this shape."
       },
       "BuildInfoDto": {
         "type": "object",
@@ -5247,6 +5247,797 @@
           },
           "401": {
             "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health/dashboard": {
+      "get": {
+        "summary": "Aggregate orch health",
+        "description": "Combines dashboard liveness, harness installation readiness, llm-hub provider quotas and registered external status sources. Remote probes are bounded and failures stay isolated.",
+        "tags": [
+          "health"
+        ],
+        "responses": {
+          "200": {
+            "description": "Current aggregate health.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "overall": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "degraded",
+                        "error",
+                        "unknown"
+                      ],
+                      "description": "Overall state."
+                    },
+                    "generated_at": {
+                      "type": "string",
+                      "description": "Generation time in UTC."
+                    },
+                    "server": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "ok",
+                            "degraded",
+                            "error",
+                            "unknown"
+                          ],
+                          "description": "Server state."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Server detail."
+                        },
+                        "pid": {
+                          "type": "integer",
+                          "description": "Process id."
+                        },
+                        "bun_version": {
+                          "type": "string",
+                          "description": "Bun version."
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "message",
+                        "pid",
+                        "bun_version"
+                      ],
+                      "description": "Dashboard process health."
+                    },
+                    "harnesses": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "Harness id."
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "degraded",
+                              "error",
+                              "unknown"
+                            ],
+                            "description": "Aggregate harness state."
+                          },
+                          "installed": {
+                            "type": "boolean",
+                            "description": "Harness binary or service is available."
+                          },
+                          "enabled": {
+                            "type": "boolean",
+                            "description": "Harness is enabled in orch settings."
+                          },
+                          "wired": {
+                            "type": "boolean",
+                            "description": "orch has an adapter for the harness."
+                          },
+                          "login": {
+                            "type": "string",
+                            "enum": [
+                              "logged_in",
+                              "logged_out",
+                              "unknown"
+                            ],
+                            "description": "Login state when a reliable probe exists."
+                          },
+                          "message": {
+                            "type": "string",
+                            "description": "Readiness detail."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "status",
+                          "installed",
+                          "enabled",
+                          "wired",
+                          "login",
+                          "message"
+                        ],
+                        "description": "Harness installation and login health."
+                      },
+                      "description": "Harness readiness."
+                    },
+                    "providers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "description": "Provider name."
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "degraded",
+                              "error",
+                              "unknown"
+                            ],
+                            "description": "Provider state."
+                          },
+                          "remaining_requests": {
+                            "type": "number",
+                            "nullable": true,
+                            "minimum": 0,
+                            "description": "Remaining requests."
+                          },
+                          "request_limit": {
+                            "type": "number",
+                            "nullable": true,
+                            "minimum": 0,
+                            "description": "Configured request limit."
+                          },
+                          "remaining_tokens": {
+                            "type": "number",
+                            "nullable": true,
+                            "minimum": 0,
+                            "description": "Remaining tokens."
+                          },
+                          "token_limit": {
+                            "type": "number",
+                            "nullable": true,
+                            "minimum": 0,
+                            "description": "Configured token limit."
+                          },
+                          "cooldown_until": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Cooldown end in UTC."
+                          },
+                          "reset_at": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Quota reset in UTC."
+                          },
+                          "message": {
+                            "type": "string",
+                            "description": "Safe provider status detail."
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "status",
+                          "remaining_requests",
+                          "request_limit",
+                          "remaining_tokens",
+                          "token_limit",
+                          "cooldown_until",
+                          "reset_at",
+                          "message"
+                        ],
+                        "description": "llm-hub provider quota health."
+                      },
+                      "description": "llm-hub provider quotas."
+                    },
+                    "provider_message": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Provider probe problem, if providers are unavailable."
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+                            "description": "Registered source id."
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "Display name."
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "degraded",
+                              "error",
+                              "unknown"
+                            ],
+                            "description": "Probe state."
+                          },
+                          "checked_at": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Last successful check, in UTC."
+                          },
+                          "age_seconds": {
+                            "type": "integer",
+                            "nullable": true,
+                            "minimum": 0,
+                            "description": "Age in seconds."
+                          },
+                          "message": {
+                            "type": "string",
+                            "description": "Safe status message."
+                          },
+                          "metrics": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "nullable": true
+                            },
+                            "description": "Non-secret source metrics."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "status",
+                          "checked_at",
+                          "age_seconds",
+                          "message"
+                        ],
+                        "description": "Latest probe result for an external status source."
+                      },
+                      "description": "External status-source results."
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Non-fatal aggregate warnings."
+                    }
+                  },
+                  "required": [
+                    "overall",
+                    "generated_at",
+                    "server",
+                    "harnesses",
+                    "providers",
+                    "provider_message",
+                    "sources",
+                    "warnings"
+                  ],
+                  "description": "Aggregate dashboard, harness, provider and external source health."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server could not read health configuration.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health/sources": {
+      "get": {
+        "summary": "List external status sources",
+        "description": "Lists dashboard-owned health endpoints. Header values are never returned or stored; only environment variable names are shown.",
+        "tags": [
+          "health"
+        ],
+        "responses": {
+          "200": {
+            "description": "Registered sources.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+                            "description": "Stable source id."
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "Display name."
+                          },
+                          "url": {
+                            "type": "string",
+                            "format": "uri",
+                            "description": "HTTP endpoint queried by the orch server."
+                          },
+                          "timeout_ms": {
+                            "type": "integer",
+                            "minimum": 100,
+                            "maximum": 30000,
+                            "description": "Probe timeout in milliseconds."
+                          },
+                          "enabled": {
+                            "type": "boolean",
+                            "description": "False skips this source while keeping it registered."
+                          },
+                          "headers_from_env": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                            },
+                            "description": "HTTP header names mapped to environment variable names."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "url",
+                          "timeout_ms",
+                          "enabled",
+                          "headers_from_env"
+                        ],
+                        "description": "A registered external health status source."
+                      },
+                      "description": "Registered sources."
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "description": "All registered external status sources."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Register an external status source",
+        "description": "Registers an HTTP endpoint. Credentials come from named environment variables through headers_from_env.",
+        "tags": [
+          "health"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "timeout_ms": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 30000
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "headers_from_env": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "url"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Registered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+                      "description": "Stable source id."
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Display name."
+                    },
+                    "url": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "HTTP endpoint queried by the orch server."
+                    },
+                    "timeout_ms": {
+                      "type": "integer",
+                      "minimum": 100,
+                      "maximum": 30000,
+                      "description": "Probe timeout in milliseconds."
+                    },
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "False skips this source while keeping it registered."
+                    },
+                    "headers_from_env": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                      },
+                      "description": "HTTP header names mapped to environment variable names."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "url",
+                    "timeout_ms",
+                    "enabled",
+                    "headers_from_env"
+                  ],
+                  "description": "A registered external health status source."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The source id already exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health/sources/{id}": {
+      "patch": {
+        "summary": "Update an external status source",
+        "description": "Changes a source registration. Omitted fields stay unchanged.",
+        "tags": [
+          "health"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Id: `prj-…`, `chat-…` or `att-…`, time-sortable."
+            },
+            "required": true,
+            "description": "Id: `prj-…`, `chat-…` or `att-…`, time-sortable.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "timeout_ms": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 30000
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "headers_from_env": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$",
+                      "description": "Stable source id."
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Display name."
+                    },
+                    "url": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "HTTP endpoint queried by the orch server."
+                    },
+                    "timeout_ms": {
+                      "type": "integer",
+                      "minimum": 100,
+                      "maximum": 30000,
+                      "description": "Probe timeout in milliseconds."
+                    },
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "False skips this source while keeping it registered."
+                    },
+                    "headers_from_env": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                      },
+                      "description": "HTTP header names mapped to environment variable names."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "url",
+                    "timeout_ms",
+                    "enabled",
+                    "headers_from_env"
+                  ],
+                  "description": "A registered external health status source."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove an external status source",
+        "description": "Removes one registered external health endpoint.",
+        "tags": [
+          "health"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Id: `prj-…`, `chat-…` or `att-…`, time-sortable."
+            },
+            "required": true,
+            "description": "Id: `prj-…`, `chat-…` or `att-…`, time-sortable.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such source.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13293,6 +14084,160 @@
           },
           "404": {
             "description": "No such attachment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/intake": {
+      "post": {
+        "summary": "Create a chat or run from an external task",
+        "description": "Creates and starts a chat for the supplied prompt, or creates an empty run with the task prompt and metadata in its description. The authenticated caller must choose the target kind and provide issue, repo and trace_id.",
+        "tags": [
+          "intake"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "chat",
+                      "run"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": {
+                  "nullable": true
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "chat",
+                        "run"
+                      ],
+                      "description": "Created orch resource kind."
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Created chat or run id."
+                    },
+                    "url": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Dashboard path for the created resource."
+                    },
+                    "metadata": {
+                      "type": "object",
+                      "properties": {
+                        "issue": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500,
+                          "description": "Issue id or URL that produced the task."
+                        },
+                        "repo": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500,
+                          "description": "Repository slug or URL that owns the task."
+                        },
+                        "trace_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "Distributed trace id for the task."
+                        },
+                        "source": {
+                          "type": "string",
+                          "maxLength": 200,
+                          "description": "External system that submitted the task."
+                        },
+                        "data_policy": {
+                          "type": "string",
+                          "enum": [
+                            "no-train",
+                            "may-train"
+                          ],
+                          "description": "Requested provider data policy."
+                        }
+                      },
+                      "required": [
+                        "issue",
+                        "repo",
+                        "trace_id"
+                      ],
+                      "description": "Task metadata accepted with the request."
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id",
+                    "url",
+                    "metadata"
+                  ],
+                  "description": "The chat or run created by external task intake."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid intake request or dispatch arguments.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The requested run id already exists.",
             "content": {
               "application/json": {
                 "schema": {

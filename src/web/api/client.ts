@@ -1,4 +1,6 @@
 import { ServerInfoDto } from "../../shared/dto/server-info";
+import { DashboardHealthSummaryDto } from "../../shared/dto/health";
+import type { DashboardHealthSummary } from "../../shared/types/health";
 import { z } from "zod";
 import { ActiveEnvelopeDto } from "../../shared/dto/active";
 import { BuildInfoDto, RestartAcceptedDto } from "../../shared/dto/build";
@@ -62,6 +64,7 @@ const restartSchema = typed<RestartAcceptedDto>(RestartAcceptedDto.schema);
 const schedulesSchema = typed<SchedulesEnvelope>(SchedulesEnvelopeDto.schema);
 const harnessesSchema = typed<HarnessesEnvelope>(HarnessesEnvelopeDto.schema);
 const usageSchema = typed<UsageResultDto>(UsageResultDto.schema);
+const dashboardHealthSchema = typed<DashboardHealthSummary>(DashboardHealthSummaryDto.schema);
 
 // The DTO class doubles as its own instance type, so these need no shared plain type.
 const createdSchema = typed<ScheduleCreatedDto>(ScheduleCreatedDto.schema);
@@ -114,6 +117,10 @@ export class ApiClient {
 
   getServerInfo(): Promise<ApiResult<ServerInfoDto>> {
     return this.request("GET", `${API_BASE}/server-info`, serverInfoSchema, { quiet: true });
+  }
+
+  getDashboardHealth(): Promise<ApiResult<DashboardHealthSummary>> {
+    return this.request("GET", `${API_BASE}/health/dashboard`, dashboardHealthSchema, { quiet: true });
   }
 
   requestRestart(): Promise<ApiResult<RestartAcceptedDto>> {
