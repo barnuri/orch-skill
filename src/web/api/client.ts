@@ -1,6 +1,8 @@
 import { ServerInfoDto } from "../../shared/dto/server-info";
-import { DashboardHealthSummaryDto } from "../../shared/dto/health";
-import type { DashboardHealthSummary } from "../../shared/types/health";
+import { DashboardHealthSummaryDto, StatusSourcesEnvelopeDto } from "../../shared/dto/health";
+import type { DashboardHealthSummary, StatusSourcesEnvelope } from "../../shared/types/health";
+import { IntakeResultDto } from "../../shared/dto/intake";
+import type { IntakeInput, IntakeResult } from "../../shared/types/intake";
 import { z } from "zod";
 import { ActiveEnvelopeDto } from "../../shared/dto/active";
 import { BuildInfoDto, RestartAcceptedDto } from "../../shared/dto/build";
@@ -66,6 +68,8 @@ const schedulesSchema = typed<SchedulesEnvelope>(SchedulesEnvelopeDto.schema);
 const harnessesSchema = typed<HarnessesEnvelope>(HarnessesEnvelopeDto.schema);
 const usageSchema = typed<UsageResultDto>(UsageResultDto.schema);
 const dashboardHealthSchema = typed<DashboardHealthSummary>(DashboardHealthSummaryDto.schema);
+const statusSourcesSchema = typed<StatusSourcesEnvelope>(StatusSourcesEnvelopeDto.schema);
+const intakeResultSchema = typed<IntakeResult>(IntakeResultDto.schema);
 
 // The DTO class doubles as its own instance type, so these need no shared plain type.
 const createdSchema = typed<ScheduleCreatedDto>(ScheduleCreatedDto.schema);
@@ -123,6 +127,14 @@ export class ApiClient {
 
   getDashboardHealth(): Promise<ApiResult<DashboardHealthSummary>> {
     return this.request("GET", `${API_BASE}/health/dashboard`, dashboardHealthSchema, { quiet: true });
+  }
+
+  getStatusSources(): Promise<ApiResult<StatusSourcesEnvelope>> {
+    return this.request("GET", `${API_BASE}/health/sources`, statusSourcesSchema, { quiet: true });
+  }
+
+  createIntake(input: IntakeInput): Promise<ApiResult<IntakeResult>> {
+    return this.request("POST", `${API_BASE}/intake`, intakeResultSchema, { body: input });
   }
 
   requestRestart(): Promise<ApiResult<RestartAcceptedDto>> {

@@ -15,9 +15,10 @@ const { ModelsPage } = await import("./ModelsPage");
 const { ReposPage } = await import("./ReposPage");
 const { ReviewPage } = await import("./ReviewPage");
 const { SetupOverview } = await import("./SetupOverview");
+const { persistRepoPolicy, readRepoPolicy } = await import("./setup-state");
 
 const realFetch = globalThis.fetch;
-let calls: Array<{ method: string; url: string }> = [];
+let calls: Array<{ method: string; url: string; body: unknown }> = [];
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -27,14 +28,26 @@ function stubApi(routes: Record<string, () => Response>): void {
   globalThis.fetch = ((input: string, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
-    calls.push({ method, url });
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+    calls.push({ method, url, body });
     const path = url.replace(/^.*\/api/, "/api").split("?")[0] ?? url;
     const route = routes[`${method} ${path}`] ?? routes[path];
     return Promise.resolve(route === undefined ? json({ error: "not stubbed" }, 404) : route());
   }) as unknown as typeof fetch;
 }
 
-beforeEach(() => { calls = []; });
+const CONTROLLER = { id: "agent-controller", name: "Agent controller", url: "http://controller/health", timeout_ms: 5000, enabled: true, headers_from_env: {} };
+
+function health(status: "ok" | "degraded" | "error", metrics: Record<string, unknown> = {}) {
+  return {
+    overall: status, generated_at: "2026-12-10T10:00:00Z",
+    server: { status: "ok", message: "", pid: 1, bun_version: "1" },
+    harnesses: [], providers: [], provider_message: null, warnings: [],
+    sources: [{ id: "agent-controller", name: "Agent controller", status, checked_at: "2026-12-10T10:00:00Z", age_seconds: 0, message: `controller ${status}`, metrics }],
+  };
+}
+
+beforeEach(() => { calls = []; localStorage.clear(); });
 
 afterEach(() => {
   cleanup();
@@ -63,12 +76,51 @@ describe("setup screens", () => {
     expect(screen.getAllByText("Models").length).toBeGreaterThan(0);
   });
 
-  test("cluster shows each Kubernetes boundary check", () => {
+  test("overview cluster row says no controller is registered when no status source exists", async () => {
+    stubApi({ "/api/health/sources": () => json({ items: [] }) });
+    renderPage(<SetupOverview />);
+    expect((await screen.findAllByText("No controller registered yet")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Controller reports ok")).toBeNull();
+  });
+
+  test("overview cluster row reads the controller status when it is registered", async () => {
+    stubApi({
+      "/api/health/sources": () => json({ items: [CONTROLLER] }),
+      "/api/health/dashboard": () => json(health("ok")),
+    });
+    renderPage(<SetupOverview />);
+    expect(await screen.findByText("Controller reports ok")).toBeTruthy();
+  });
+
+  test("cluster without a registered controller shows the empty state, not green checks", async () => {
+    stubApi({ "/api/health/sources": () => json({ items: [] }) });
     renderPage(<ClusterPage />);
-    expect(screen.getByText("Minikube API")).toBeTruthy();
-    expect(screen.getByText("gVisor RuntimeClass")).toBeTruthy();
-    expect(screen.getByText("NetworkPolicy")).toBeTruthy();
-    expect(screen.getByText("Persistent volumes")).toBeTruthy();
+    expect(await screen.findByText("No controller registered yet")).toBeTruthy();
+    expect(screen.queryByText("gVisor RuntimeClass")).toBeNull();
+    expect(screen.queryByText("Demo data")).toBeNull();
+  });
+
+  test("cluster shows each check the controller reports and marks the rest not reported", async () => {
+    stubApi({
+      "/api/health/sources": () => json({ items: [CONTROLLER] }),
+      "/api/health/dashboard": () => json(health("degraded", { minikube: "ok", runtime_class_gvisor: "ok", network_policy: "error" })),
+    });
+    renderPage(<ClusterPage />);
+    expect(await screen.findByText("gVisor RuntimeClass")).toBeTruthy();
+    expect(screen.getByText("controller reports error")).toBeTruthy();
+    expect(screen.getByText("Persistent volumes").parentElement?.textContent).toContain("not reported by the controller");
+  });
+
+  test("cluster re-check refetches the status sources", async () => {
+    stubApi({
+      "/api/health/sources": () => json({ items: [CONTROLLER] }),
+      "/api/health/dashboard": () => json(health("ok", { minikube: "ok" })),
+    });
+    renderPage(<ClusterPage />);
+    await screen.findByText("gVisor RuntimeClass");
+    calls = [];
+    fireEvent.click(screen.getByRole("button", { name: "Re-check cluster" }));
+    await waitFor(() => expect(calls.some((call) => call.url.endsWith("/api/health/sources"))).toBe(true));
   });
 
   test("models read live provider health from the orch endpoint", async () => {
@@ -147,12 +199,43 @@ describe("setup screens", () => {
     expect(screen.getByRole("option", { name: "All models · warning" }).getAttribute("aria-disabled")).toBe("true");
   });
 
+  test("a saved privacy override survives a reload and is keyed per repo", () => {
+    const first = renderPage(<ReposPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Privacy for barnuri/llm-hub" }));
+    fireEvent.click(screen.getByRole("option", { name: "No-train · stricter" }));
+    first.unmount();
+    expect(readRepoPolicy("barnuri/llm-hub")).toBe("no-train");
+    expect(readRepoPolicy("barnuri/orch-skill")).toBeUndefined();
+    renderPage(<ReposPage />);
+    expect(screen.getByRole("button", { name: "Privacy for barnuri/llm-hub" }).textContent).toContain("No-train · stricter");
+    expect(screen.getByRole("button", { name: "Privacy for barnuri/orch-skill" }).textContent).toContain("All models");
+  });
+
+  test("a stored all-models value never loosens a private repo on reload", () => {
+    persistRepoPolicy("barnuri/agent-sandbox", "all models");
+    renderPage(<ReposPage />);
+    expect(screen.getByRole("button", { name: "Privacy for barnuri/agent-sandbox" }).textContent).toContain("No-train");
+  });
+
   test("review requires the dry run before launch", async () => {
+    stubApi({
+      "POST /api/intake": () => json({ kind: "run", id: "run-setup-1", url: "#/runs/run-setup-1", metadata: { issue: "setup-dry-run", repo: "barnuri/agent-sandbox", trace_id: "t", source: "orch-setup-review", data_policy: "no-train" } }, 201),
+    });
     renderPage(<ReviewPage />);
     const start = screen.getByRole("button", { name: "Start agent" }) as HTMLButtonElement;
     expect(start.disabled).toBeTrue();
     fireEvent.click(screen.getByRole("button", { name: "Create dry-run issue" }));
-    await waitFor(() => expect(screen.getByText("PR #42 passed")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Run run-setup-1 created")).toBeTruthy());
     expect(start.disabled).toBeFalse();
+    const intake = calls.find((call) => call.method === "POST" && call.url.endsWith("/api/intake"));
+    expect(intake?.body).toMatchObject({ kind: "run", repo: "barnuri/agent-sandbox", source: "orch-setup-review", data_policy: "no-train" });
+  });
+
+  test("review keeps launch disabled when the intake request fails", async () => {
+    stubApi({ "POST /api/intake": () => json({ error: "intake is disabled" }, 503) });
+    renderPage(<ReviewPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Create dry-run issue" }));
+    expect(await screen.findByText("intake is disabled")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Start agent" }) as HTMLButtonElement).disabled).toBeTrue();
   });
 });

@@ -14,19 +14,25 @@ const REPOS: readonly RepoRow[] = [
 
 type SortKey = "name" | "visibility" | "branch" | "ruleset" | "pushed" | "policy";
 
+/** A saved override applies only when the repo allows it: private repos never move to "all models". */
+function savedPolicy(repo: RepoRow): RepoRow["policy"] {
+  const saved = readRepoPolicy(repo.name);
+  return saved === undefined || (repo.visibility === "private" && saved === "all models") ? repo.policy : saved;
+}
+
 export function ReposPage() {
   const [selected, setSelected] = useState<Set<number>>(new Set([1, 2, 3]));
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("name");
   const [direction, setDirection] = useState<"asc" | "desc">("asc");
   const [applyMode, setApplyMode] = useState("open-github");
-  const [policies, setPolicies] = useState<Record<number, RepoRow["policy"]>>(() => Object.fromEntries(REPOS.map((repo) => [repo.id, readRepoPolicy(repo.id) ?? repo.policy])));
+  const [policies, setPolicies] = useState<Record<number, RepoRow["policy"]>>(() => Object.fromEntries(REPOS.map((repo) => [repo.id, savedPolicy(repo)])));
   const choosePolicy = (repo: RepoRow, next: RepoRow["policy"]): void => {
     if (repo.visibility === "private" && next === "all models") {
       return;
     }
     setPolicies((current) => ({ ...current, [repo.id]: next }));
-    persistRepoPolicy(repo.id, next);
+    persistRepoPolicy(repo.name, next);
   };
   const rows = useMemo(() => REPOS.filter((repo) => [repo.name, repo.visibility, repo.branch, repo.ruleset, repo.pushed, repo.policy].some((value) => value.toLowerCase().includes(query.toLowerCase()))).sort((a, b) => {
     const result = sort === "pushed"
