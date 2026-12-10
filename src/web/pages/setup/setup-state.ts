@@ -1,23 +1,19 @@
 export type RepoPrivacyPolicy = "no-train" | "all models";
 
-export interface SetupStateApi {
-  saveRepoPolicy(repoId: number, policy: RepoPrivacyPolicy): Promise<void>;
+const STORAGE_PREFIX = "orch.setup.repoPolicy:";
+const POLICIES: readonly RepoPrivacyPolicy[] = ["no-train", "all models"];
+
+function storage(): Storage | null {
+  return typeof localStorage === "undefined" ? null : localStorage;
 }
 
-const repoPolicies = new Map<number, RepoPrivacyPolicy>();
-let setupStateApi: SetupStateApi | null = null;
-
-export function configureSetupStateApi(api: SetupStateApi | null): void {
-  setupStateApi = api;
+/** Saves the privacy override of one repo (keyed by its name) so it survives a reload. */
+export function persistRepoPolicy(repo: string, policy: RepoPrivacyPolicy): void {
+  storage()?.setItem(STORAGE_PREFIX + repo, policy);
 }
 
-export function persistRepoPolicy(repoId: number, policy: RepoPrivacyPolicy): void {
-  repoPolicies.set(repoId, policy);
-  if (setupStateApi !== null) {
-    void setupStateApi.saveRepoPolicy(repoId, policy);
-  }
-}
-
-export function readRepoPolicy(repoId: number): RepoPrivacyPolicy | undefined {
-  return repoPolicies.get(repoId);
+/** Reads the saved override of one repo. A value that is not a known policy reads as absent. */
+export function readRepoPolicy(repo: string): RepoPrivacyPolicy | undefined {
+  const value = storage()?.getItem(STORAGE_PREFIX + repo);
+  return POLICIES.find((policy) => policy === value);
 }

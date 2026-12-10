@@ -31,8 +31,8 @@ export function setupSteps(current: SetupScreen): StepRailItem[] {
   }));
 }
 
-export function nextSetupItem(): SetupItem {
-  const next = SETUP_ITEMS.find((item) => item.state !== "done");
+export function nextSetupItem(items: readonly SetupItem[] = SETUP_ITEMS): SetupItem {
+  const next = items.find((item) => item.state !== "done");
   if (next === undefined) {
     throw new Error("setup items are empty");
   }
