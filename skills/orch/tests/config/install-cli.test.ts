@@ -50,6 +50,24 @@ test("install --bin-name renames the command and a second run is idempotent", ()
   expect(again.out).toMatch(/already points at this checkout/);
 });
 
+test("install --headless bootstraps state without user integrations", () => {
+  const { r, root, home, state } = install(["--headless"]);
+  expect(r.rc).toBe(0);
+  expect(r.out).toContain("Headless install ready");
+  expect(r.out).toContain("claude: skipped (--headless)");
+  expect(lstatSync(join(state, "profiles.json")).isFile()).toBe(true);
+  expect(lstatSync(join(state, "serve.json")).isFile()).toBe(true);
+  expect(Bun.file(join(home, ".zshrc")).exists()).resolves.toBe(false);
+  expect(Bun.file(join(home, ".config/opencode/plugins/orch-nodes.js")).exists()).resolves.toBe(false);
+  expect(Bun.file(join(root, "opencode-plugins/orch-nodes.js")).exists()).resolves.toBe(false);
+});
+
+test("install --headless rejects a background service", () => {
+  const { r } = install(["--headless", "--with-service"]);
+  expect(r.rc).toBe(2);
+  expect(r.err).toContain("cannot be combined with --with-service");
+});
+
 test("install refuses to replace a real file at the command path", () => {
   const root = tempDir("orch-install-"), bin = join(root, "bin");
   mkdirSync(bin, { recursive: true });

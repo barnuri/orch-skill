@@ -1,6 +1,11 @@
 .git
+.claude
+.github
 agent-spec
+config
+node_modules
 dist
 logs
 tools/ui-lanes/node_modules
 tools/ui-lanes/.vite-cache
+*.log
