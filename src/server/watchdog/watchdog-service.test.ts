@@ -276,7 +276,17 @@ describe("watchdog", () => {
     expect(goalCalls(f).filter((x) => x === "run heal")).toHaveLength(2);
     await advanceBy(f, [121_000, 3_600_000]);
     expect(tells(f, "requirements-waiting")).toHaveLength(2);
-    expect(tells(f, "requirements-unowned")).toEqual([]);
+    f.home.dispose();
+  });
+
+  test("goal loop: a goal-loop.json from before the heal rule (count 1, no heal) still heals once", async () => {
+    const f = fixture();
+    f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: [{ id: "R4", status: "partial", text: "need R4", nodes: ["gap-R4"] }] }));
+    f.home.write("watchdog/r1/goal-loop.json", JSON.stringify({ stalls: { "requirements-unowned": { signature: "R4", since: f.clock.ms - 3_600_000, lastNudged: f.clock.ms - 1_800_000, count: 1 } } }));
+    f.set([{ id: "gap-R4", status: "done" }, { id: "b", status: "blocked-user", needs_user: "pick one" }]);
+    await f.tick();
+    await advanceBy(f, [1_000]);
+    expect(goalCalls(f).filter((x) => x === "run heal")).toHaveLength(1);
     f.home.dispose();
   });
 

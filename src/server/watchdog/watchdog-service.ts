@@ -1055,6 +1055,10 @@ export class WatchdogService {
 
   /** The kind still has actions left for this signature, and its backoff step has passed. */
   private goalDue(kind: GoalStall, current: GoalStallState, now: number): boolean {
+    if (kind === "requirements-unowned") {
+      // Heal state, not the count: a goal-loop.json from before the heal rule has count 1 and no heal.
+      return current.healedSignature !== current.signature;
+    }
     const limit = GOAL_ACTION_LIMIT[kind];
     if (limit !== null && current.count >= limit) {
       return false;
