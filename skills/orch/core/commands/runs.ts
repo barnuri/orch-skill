@@ -16,6 +16,7 @@ import { trashPath } from "../state/trash.ts";
 import { ev, findNode, setStatus, doneVerify, nextRetryAt, ID_PATTERN } from "../runs/node.ts";
 import { closeJobTab, hcJobTail, jobGoneNote } from "../adapters/herdr.ts";
 import { hubNodeSettle } from "../adapters/hub.ts";
+import { profileEligible } from "../adapters/routing.ts";
 import { errLine, mutateRun, resolveRun } from "./node.ts";
 import { nodeReady } from "./run.ts";
 import { ensureHome } from "./serve.ts";
@@ -545,12 +546,16 @@ async function autoRetryErrors(home: string, runId: string): Promise<number> {
     const profile = String(n.profile ?? "");
     let override = "";
     if (profile && quotaLike(n)) {
-      const fb = String(doc.profiles?.[profile]?.fallback ?? "");
-      const p = fb ? doc.profiles?.[fb] : null;
       const disabled = (doc.settings?.disabled_harnesses ?? []) as string[];
-      if (fb && p && p.enabled !== false && !disabled.includes(p.harness) && profileAllowedFor(doc, fb, "runs")) {
-        override = fb;
-      }
+      const source = doc.profiles?.[profile];
+      const options = { policy: String(source?.routing_policy ?? n.routing_policy ?? ""), dataPolicy: String(run.data_policy ?? n.data_policy ?? "") };
+      const attempted = new Set(((n.attempts ?? []) as any[]).map((attempt) => String(attempt.profile ?? "")).filter(Boolean));
+      const candidates = Object.entries<any>(doc.profiles ?? {})
+        .filter(([name, p]) => name !== profile && p.enabled !== false && !disabled.includes(p.harness) && profileAllowedFor(doc, name, "runs") && profileEligible(p, options) && !attempted.has(name))
+        .sort(([, a], [, b]) => Number(b.priority ?? 5) - Number(a.priority ?? 5) || String(a.harness).localeCompare(String(b.harness)));
+      const fallback = String(source?.fallback ?? "");
+      const fallbackProfile = candidates.find(([name]) => name === fallback)?.[0];
+      override = fallbackProfile || candidates[0]?.[0] || "";
     }
     let reason = "auto retry";
     if (override && override !== profile) reason = `auto retry: quota/rate/auth matched; fallback profile ${override}`;

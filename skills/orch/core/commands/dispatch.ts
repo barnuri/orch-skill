@@ -28,7 +28,7 @@ export const NODE_RETRY_USAGE = "dispatch.ts node retry <run-id> <node-id> [--pr
 export const RUN_FINISH_USAGE = "dispatch.ts run finish <run-id> [--status done|error|cancelled] [--force --reason T] [--cover-stopped] [--no-gate]";
 export const RUN_RETRY_USAGE = "dispatch.ts run retry <run-id> [--profile P] [--no-dispatch]";
 const RUN_STATUSES = ["done", "error", "cancelled"];
-export const VALID_HARNESSES = ["claude", "cursor-agent", "opencode", "local-llm", "copilot", "pi"];
+export const VALID_HARNESSES = ["claude", "cursor-agent", "opencode", "local-llm", "copilot", "pi", "codex", "aider", "goose", "kilo", "cline", "antigravity"];
 export const ADAPTER_NAMES = ["claude-native", ...VALID_HARNESSES];
 
 const dispatchPath = () => process.env.ORCH_DISPATCH || join(import.meta.dir, "../../scripts/dispatch.ts");
@@ -241,6 +241,7 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
     ORCH_NODE_ACCEPTANCE: String(node.acceptance ?? ""),
     ORCH_NODE_SMART_AUTO_POLICY: JSON.stringify(policy),
     ORCH_SMART_AUTO_HUB_ROUTE: hubRoute ? "1" : "0",
+    ...(run.data_policy ? { ORCH_TASK_DATA_POLICY: String(run.data_policy) } : node.data_policy ? { ORCH_TASK_DATA_POLICY: String(node.data_policy) } : {}),
   };
   if ((run as any).muted === true) env.ORCH_MUTED = "1";
   if (ov.modelId) { env.ORCH_MODEL_ID = ov.modelId; }

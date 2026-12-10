@@ -18,6 +18,13 @@ if (a[0] === "harness" && a[1] === "list") {
   console.log(`{"probed_at":"2026-01-01T00:00:00Z","harnesses":[${entries.join(",")}]}`);
   process.exit(0);
 }
+if (a[0] === "run" && a[1] === "start") {
+  const idIndex = a.indexOf("--id");
+  const id = idIndex >= 0 ? a[idIndex + 1] ?? "" : "intake-run";
+  record("fake-dispatch.actions", a.join(" "));
+  console.log(id);
+  process.exit(0);
+}
 if (a[0] === "run" && a[1] === "messages" && a[3] === "retry") {
   record("fake-dispatch.sweeps", a.join(" "));
   process.exit(0);

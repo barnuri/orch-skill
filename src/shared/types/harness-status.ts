@@ -17,3 +17,11 @@ export interface HarnessesEnvelope {
   probed_at: string;
   harnesses: HarnessStatus[];
 }
+
+export interface HarnessLoginStatus {
+  id: string;
+  harness: string;
+  state: "running" | "success" | "failed" | "stopped" | "timeout";
+  output: string;
+  error?: string;
+}

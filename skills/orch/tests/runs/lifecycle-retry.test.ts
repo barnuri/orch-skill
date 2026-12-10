@@ -85,10 +85,13 @@ test("node retry, run retry, auto retry, backoff, fallback", async () => {
   const shim = fakeBin({ copilot: "printf 'copilot fallback ok\\n'" });
   o = orch(home, { PATH: `${shim}:${process.env.PATH}`, LLM_HUB_URL: "http://127.0.0.1:1", LLM_HUB_KEY: "dummy" });
   editJson(join(home, "profiles.json"), (p) => { p.settings.disabled_harnesses = [];
-    // The shipped template has no hub profiles: a claude one falling back to a copilot one.
+    // Make a small fallback pair explicit so this test covers the retry rule independently.
     const E = { enabled: true, flags: [], env: {}, auth: [] };
-    p.profiles["copilot-llm-hub"] = { ...p.profiles["copilot-default"], ...E, fallback: null };
-    p.profiles["claude-llm-hub"] = { ...p.profiles["claude-default"], ...E, fallback: "copilot-llm-hub" };
+    p.profiles["copilot-llm-hub"] = { ...p.profiles["copilot-default"], ...E, fallback: null, priority: 9 };
+    p.profiles["claude-llm-hub"] = { ...p.profiles["claude-default"], ...E, fallback: "copilot-llm-hub", priority: 10 };
+    for (const [name, profile] of Object.entries<any>(p.profiles)) {
+      if (name !== "claude-llm-hub" && name !== "copilot-llm-hub") profile.priority = 0;
+    }
   });
   o("run", "start", "Fallback retry", "--id", "retry-4"); o("node", "add", "retry-4", "a", "a", "--profile", "claude-llm-hub");
   editJson(join(home, "runs/retry-4/state.json"), (s) => { Object.assign(s.nodes[0], { status: "error", prompt: "again", job_id: "old", error: "exit=1", finished: "2026-09-01T00:00:00Z", next_retry_at: "2000-01-01T00:00:00Z", log_tail: ["You have exceeded your monthly quota"] }); });

@@ -11,8 +11,8 @@ import { USAGE_CHOICES, harnessUsage, usageFromChoice, type Use, type UsageChoic
 
 export const HARNESS_LIST_USAGE = "dispatch.ts harness list [--json] | set-usage <id> chat|runs|both";
 const HARNESS_SET_USAGE_USAGE = "dispatch.ts harness set-usage <id> chat|runs|both";
-const HARNESS_IDS = "claude cursor-agent opencode local-llm copilot pi".split(" ");
-const DETECTED_CLI_IDS = "codex aider gemini".split(" ");
+const HARNESS_IDS = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity".split(" ");
+const DETECTED_CLI_IDS = "gemini".split(" ");
 type Env = Record<string, string | undefined>;
 
 export function harnessBinDirs(e: Env = process.env): string[] {
@@ -44,8 +44,12 @@ const META: Record<string, { kind: string; binary: string | null; wired: boolean
   "local-llm": { kind: "http", binary: null, wired: true, description: "OpenAI-compatible HTTP chat API via curl.", needs: ["LLM_HUB_URL"] },
   copilot: { kind: "cli", binary: "copilot", wired: true, description: "GitHub Copilot CLI (headless -p).", needs: [] },
   pi: { kind: "cli", binary: "pi", wired: true, description: "pi coding agent CLI, headless against llm-hub.", needs: ["LLM_HUB_URL"] },
-  codex: { kind: "cli", binary: "codex", wired: false, description: "OpenAI Codex CLI.", needs: [] },
-  aider: { kind: "cli", binary: "aider", wired: false, description: "Aider pair-programming CLI.", needs: [] },
+  codex: { kind: "cli", binary: "codex", wired: true, description: "OpenAI Codex CLI.", needs: [] },
+  aider: { kind: "cli", binary: "aider", wired: true, description: "Aider pair-programming CLI.", needs: [] },
+  goose: { kind: "cli", binary: "goose", wired: true, description: "Block Goose coding agent.", needs: [] },
+  kilo: { kind: "cli", binary: "kilo", wired: true, description: "Kilo Code CLI coding agent.", needs: [] },
+  cline: { kind: "cli", binary: "cline", wired: true, description: "Cline CLI coding agent.", needs: [] },
+  antigravity: { kind: "cli", binary: "agy", wired: true, description: "Google Antigravity CLI coding agent.", needs: [] },
   gemini: { kind: "cli", binary: "gemini", wired: false, description: "Google Gemini CLI.", needs: [] },
 };
 
@@ -55,15 +59,20 @@ const HINTS: Record<string, string> = {
   opencode: "install opencode and ensure it is on PATH",
   copilot: "install the GitHub Copilot CLI (often ~/.local/bin/copilot)",
   pi: "install the pi coding agent CLI (often ~/.bun/bin/pi)",
-  codex: "install the codex CLI — not wired as an orch adapter yet",
-  aider: "install aider — not wired as an orch adapter yet",
+  codex: "install the codex CLI and ensure it is on PATH",
+  aider: "install aider and ensure it is on PATH",
+  goose: "install the goose CLI and ensure it is on PATH",
+  kilo: "install the Kilo CLI and ensure it is on PATH",
+  cline: "install the Cline CLI and ensure it is on PATH",
+  antigravity: "install the Antigravity CLI as agy, authenticate interactively, and ensure it is on PATH",
   gemini: "install the gemini CLI — not wired as an orch adapter yet",
   "local-llm": "set LLM_HUB_URL to an OpenAI-compatible /chat/completions base URL",
 };
 
 function probeAvailable(id: string, e: Env): boolean {
   if (id === "local-llm") return !!e.LLM_HUB_URL;
-  return id in META ? harnessFindBinary(id, e) !== null : false;
+  const binary = META[id]?.binary;
+  return binary !== null && binary !== undefined ? harnessFindBinary(binary, e) !== null : false;
 }
 
 export async function harnessListJson(e: Env = process.env): Promise<any> {

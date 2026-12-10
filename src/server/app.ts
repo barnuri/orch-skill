@@ -48,7 +48,7 @@ type Api = ReturnType<typeof buildApi>;
 
 /** One Hono app shared by the HTTP listener and the optional HTTPS listener. */
 export function buildApp(options: ServerOptions): Api {
-  return buildApi(contextOf(options));
+  return buildApi(contextOf(options), options.loginRunner);
 }
 
 const page = (name: "index" | "chat") => async (req: Request): Promise<Response> => assetResponse(req, (await webBundle()).page(name));

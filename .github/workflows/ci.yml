@@ -51,3 +51,29 @@ jobs:
           Write-Host "skip skills/orch/tests/adapters/classify-adapters.test.ts: test spawns mkdir through the POSIX command model."
           Write-Host "skip skills/orch/tests/adapters/smart-auto-policy.test.ts: fakeBin creates POSIX shell executables and PATH shims."
           Write-Host "skip skills/orch/tests/adapters/herdr-runner-*.test.ts: Herdr integration depends on Unix shell, socket and process-group behavior."
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: build image
+        run: docker build -t orch-headless:ci .
+      - name: start container
+        run: docker run -d --name orch-smoke -p 6724:6724 orch-headless:ci
+      - name: wait for HTTP 200 on port 6724
+        run: |
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:6724/ || true)
+            if [ "$code" = "200" ]; then
+              echo "HTTP 200 after $i tries"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "last HTTP code: ${code:-none}"
+          docker logs orch-smoke
+          exit 1
+      - name: stop container
+        if: always()
+        run: docker rm -f orch-smoke || true

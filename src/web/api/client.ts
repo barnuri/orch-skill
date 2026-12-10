@@ -1,9 +1,14 @@
 import { ServerInfoDto } from "../../shared/dto/server-info";
-import type { z } from "zod";
+import { DashboardHealthSummaryDto, StatusSourcesEnvelopeDto } from "../../shared/dto/health";
+import type { DashboardHealthSummary, StatusSourcesEnvelope } from "../../shared/types/health";
+import { IntakeResultDto } from "../../shared/dto/intake";
+import type { IntakeInput, IntakeResult } from "../../shared/types/intake";
+import { z } from "zod";
 import { ActiveEnvelopeDto } from "../../shared/dto/active";
 import { BuildInfoDto, RestartAcceptedDto } from "../../shared/dto/build";
 import type { BuildInfo } from "../../shared/types/build-info";
 import { OkDto } from "../../shared/dto/common";
+import { LoginStatusDto } from "../../shared/dto/logins";
 import { HarnessesEnvelopeDto, RunVerifyEnvelopeDto } from "../../shared/dto/runs";
 import { UsageResultDto } from "../../shared/dto/usage";
 import type { UsageChoice } from "../../shared/profile-usage";
@@ -15,8 +20,9 @@ import {
 } from "../../shared/dto/schedule";
 import type { ApiError } from "../../shared/types/api-error";
 import type { DocumentKind } from "../../shared/types/document-kind";
+import type { Lesson } from "../../../skills/orch/core/lessons";
 import type { ActiveEnvelope } from "../../shared/types/active-envelope";
-import type { HarnessesEnvelope } from "../../shared/types/harness-status";
+import type { HarnessesEnvelope, HarnessLoginStatus } from "../../shared/types/harness-status";
 import { jobChatSchema, jobLogSchema, nodeActivitySchema, runMessagesSchema, runNodeSchema, runSchema, runsSchema } from "../runs/schemas";
 import type { ScheduleEdit, ScheduleInput, SchedulesEnvelope } from "../../shared/types/schedule";
 import { API_BASE } from "../lib/constants";
@@ -61,12 +67,26 @@ const restartSchema = typed<RestartAcceptedDto>(RestartAcceptedDto.schema);
 const schedulesSchema = typed<SchedulesEnvelope>(SchedulesEnvelopeDto.schema);
 const harnessesSchema = typed<HarnessesEnvelope>(HarnessesEnvelopeDto.schema);
 const usageSchema = typed<UsageResultDto>(UsageResultDto.schema);
+const dashboardHealthSchema = typed<DashboardHealthSummary>(DashboardHealthSummaryDto.schema);
+const statusSourcesSchema = typed<StatusSourcesEnvelope>(StatusSourcesEnvelopeDto.schema);
+const intakeResultSchema = typed<IntakeResult>(IntakeResultDto.schema);
 
 // The DTO class doubles as its own instance type, so these need no shared plain type.
 const createdSchema = typed<ScheduleCreatedDto>(ScheduleCreatedDto.schema);
 const previewSchema = typed<SchedulePreviewDto>(SchedulePreviewDto.schema);
 const logSchema = typed<ScheduleLogDto>(ScheduleLogDto.schema);
 const okSchema = typed<OkDto>(OkDto.schema);
+const loginStatusSchema = typed<HarnessLoginStatus>(LoginStatusDto.schema);
+const lessonsSchema = typed<Lesson[]>(z.array(z.looseObject({
+  id: z.string(),
+  repo: z.string(),
+  text: z.string(),
+  status: z.enum(["applied", "reverted"]),
+  evidence: z.array(z.looseObject({ type: z.string(), id: z.string(), detail: z.string() })),
+  created_at: z.string(),
+  applied_at: z.string().nullable(),
+  reverted_at: z.string().nullable(),
+})));
 export interface RunVerifyEnvelope {
   ok: boolean;
   failures: Array<{ nodes: string[]; msg: string; hint: string }>;
@@ -103,6 +123,18 @@ export class ApiClient {
 
   getServerInfo(): Promise<ApiResult<ServerInfoDto>> {
     return this.request("GET", `${API_BASE}/server-info`, serverInfoSchema, { quiet: true });
+  }
+
+  getDashboardHealth(): Promise<ApiResult<DashboardHealthSummary>> {
+    return this.request("GET", `${API_BASE}/health/dashboard`, dashboardHealthSchema, { quiet: true });
+  }
+
+  getStatusSources(): Promise<ApiResult<StatusSourcesEnvelope>> {
+    return this.request("GET", `${API_BASE}/health/sources`, statusSourcesSchema, { quiet: true });
+  }
+
+  createIntake(input: IntakeInput): Promise<ApiResult<IntakeResult>> {
+    return this.request("POST", `${API_BASE}/intake`, intakeResultSchema, { body: input });
   }
 
   requestRestart(): Promise<ApiResult<RestartAcceptedDto>> {
@@ -273,6 +305,18 @@ export class ApiClient {
     });
   }
 
+  startHarnessLogin(harness: string): Promise<ApiResult<HarnessLoginStatus>> {
+    return this.request("POST", `${API_BASE}/harnesses/login`, loginStatusSchema, { body: { harness } });
+  }
+
+  getHarnessLogin(id: string): Promise<ApiResult<HarnessLoginStatus>> {
+    return this.request("GET", `${API_BASE}/harnesses/login/${encodeURIComponent(id)}`, loginStatusSchema, { quiet: true });
+  }
+
+  stopHarnessLogin(id: string): Promise<ApiResult<OkDto>> {
+    return this.request("POST", `${API_BASE}/harnesses/login/${encodeURIComponent(id)}/stop`, okSchema);
+  }
+
   profileSanity(profiles?: readonly string[]) {
     const body =
       profiles === undefined || profiles.length === 0
@@ -294,6 +338,14 @@ export class ApiClient {
 
   dismissSuggestion(id: string): Promise<ApiResult<OkDto>> {
     return this.request("POST", `${API_BASE}/suggestions/${encodeURIComponent(id)}/dismiss`, okSchema);
+  }
+
+  getLessons(): Promise<ApiResult<Lesson[]>> {
+    return this.request("GET", `${API_BASE}/learning/lessons`, lessonsSchema);
+  }
+
+  changeLesson(id: string, action: "apply" | "revert"): Promise<ApiResult<OkDto>> {
+    return this.request("POST", `${API_BASE}/learning/lessons/${encodeURIComponent(id)}/${action}`, okSchema);
   }
 
   private headersFor(method: Method, options: RequestOptions): Headers {

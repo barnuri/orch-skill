@@ -15,6 +15,18 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M9 10l-2 2 2 2M15 10l2 2-2 2" />
     </>
   ),
+  "#/setup": (
+    <>
+      <path d="M5 4h14v16H5zM9 8h6M9 12h6M9 16h3" />
+      <path d="m15.5 15.5 1.5 1.5 3-3" />
+    </>
+  ),
+  "#/health": (
+    <>
+      <path d="M3 12h4l2-5 4 10 2-5h6" />
+      <path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />
+    </>
+  ),
   "#/schedules": (
     <>
       <circle cx="12" cy="12" r="8" />
@@ -25,6 +37,12 @@ const PATHS: Record<string, ReactNode> = {
     <>
       <ellipse cx="12" cy="6" rx="7" ry="3" />
       <path d="M5 6v6c0 1.7 3 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3 3 7 3s7-1.3 7-3v-6" />
+    </>
+  ),
+  "#/learning": (
+    <>
+      <path d="M4 18V9M10 18V5M16 18v-7M22 18H2" />
+      <path d="m3 7 6-4 6 6 6-5" />
     </>
   ),
   "#/suggestions": <path d="M12 3a6 6 0 0 0-3 11v3h6v-3a6 6 0 0 0-3-11zM10 20h4" />,

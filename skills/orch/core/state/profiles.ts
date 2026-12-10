@@ -8,7 +8,7 @@ import { paths } from "./home.ts";
 import { stamp } from "./trash.ts";
 
 export const TEMPLATES_DIR = resolve(import.meta.dir, "../../templates");
-const MIGRATION_VERSION = "4";
+const MIGRATION_VERSION = "5";
 type Obj = Record<string, any>;
 
 export const overlayFile = (env: NodeJS.ProcessEnv = process.env) => env.ORCH_PROFILES_OVERLAY || join(TEMPLATES_DIR, "profiles.local.json");
@@ -300,7 +300,30 @@ function migrateClaudeTiers(d: Obj, t: Obj): void {
 
 function migrateSmartAuto(d: Obj, tpl: Obj): void {
   if (jt(tpl.models?.["hub-smart-auto-balance"])) alt(d.models, "hub-smart-auto-balance", tpl.models["hub-smart-auto-balance"]);
-  for (const n of SMART_AUTO_PROFILE_NAMES) if (jt(tpl.profiles?.[n])) alt(d.profiles, n, tpl.profiles[n]);
+  for (const n of SMART_AUTO_PROFILE_NAMES) {
+    const replacement = `${n.replace(/-smart-auto$/, "")}-llm-hub-free`;
+    if (jt(tpl.profiles?.[n])) alt(d.profiles, n, tpl.profiles[n]);
+    else if (!jt(d.profiles?.[n]) && jt(tpl.profiles?.[replacement])) {
+      d.profiles[n] = { ...tpl.profiles[replacement], description: `Compatibility alias for ${replacement}.` };
+    }
+  }
+}
+
+function migrateExcludedProfiles(d: Obj): void {
+  const excludedProfiles = new Set(["freebuff-free", "opencode-zen-free"]);
+  const excludedModels = new Set(["freebuff-native-free", "opencode-zen-free"]);
+  const fallback = d.settings?.default_profile ?? "";
+  for (const [name, profile] of Object.entries<any>(d.profiles ?? {})) {
+    if (profile?.harness === "freebuff" || excludedProfiles.has(name)) excludedProfiles.add(name);
+  }
+  for (const name of excludedProfiles) delete d.profiles[name];
+  for (const id of excludedModels) delete d.models[id];
+  for (const profile of Object.values<any>(d.profiles ?? {})) {
+    if (excludedProfiles.has(profile?.fallback ?? "")) delete profile.fallback;
+  }
+  if (excludedProfiles.has(fallback)) delete d.settings.default_profile;
+  const planner = d.settings?.planner_profile ?? "";
+  if (excludedProfiles.has(planner)) delete d.settings.planner_profile;
 }
 
 // Runs every profiles.json migration in order and writes the result once. Markers under <home> as before.
@@ -314,6 +337,7 @@ export function profilesMigrate(home: string, env: NodeJS.ProcessEnv = process.e
   const touch = (n: string) => writeFileSync(marker(n), "");
   const copilotSeed = !existsSync(marker(".copilot-profile-migrated"));
   migrateMain(d, copilotSeed);
+  migrateExcludedProfiles(d);
   const planSeed = !existsSync(marker(".copilot-planner-migrated"));
   migrateCopilotPlanner(d, planSeed);
   const steps: Array<[string, (x: Obj) => void]> = [
@@ -324,6 +348,11 @@ export function profilesMigrate(home: string, env: NodeJS.ProcessEnv = process.e
   ];
   const todo = steps.filter(([m]) => !existsSync(marker(m)));
   for (const [, fn] of todo) fn(d);
+  for (const n of SMART_AUTO_PROFILE_NAMES) {
+    if (!jt(d.profiles[n])) continue;
+    const replacement = `${n.replace(/-smart-auto$/, "")}-llm-hub-free`;
+    if (jt(tpl.profiles?.[replacement])) d.profiles[n] = { ...tpl.profiles[replacement], description: `Compatibility alias for ${replacement}.` };
+  }
   for (const p of Object.values<any>(d.profiles)) if (!("usage" in p)) p.usage = ["runs"];
   profilesCommit(home, d);
   if (copilotSeed) touch(".copilot-profile-migrated");
@@ -349,6 +378,8 @@ export async function ensureHome(home: string, env: NodeJS.ProcessEnv = process.
     }
     const mem = join(home, "memory.json");
     if (!existsSync(mem)) writeFileSync(mem, "[]\n");
+    const lessons = join(home, "lessons.json");
+    if (!existsSync(lessons)) writeFileSync(lessons, "{\"lessons\":[]}\n");
     const sj = join(home, "serve.json");
     if (!existsSync(sj)) {
       try {

@@ -22,8 +22,14 @@ import { loadProfilesDoc, settingFrom } from "../state/settings.ts";
 import { harnessFindBinary } from "./harness.ts";
 import { writeStatusSnapshot } from "../delivery/attribution.ts";
 import { hubProviderEntry, type HubModel } from "../commands/hub-models.ts";
+import { codexCommand, type AdapterCommand } from "./codex.ts";
+import { aiderCommand } from "./aider.ts";
+import { gooseCommand } from "./goose.ts";
+import { kiloCommand } from "./kilo.ts";
+import { clineCommand } from "./cline.ts";
+import { antigravityCommand } from "./antigravity.ts";
 
-export const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi".split(" ");
+export const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity".split(" ");
 export const PROFILE_UNCONFIGURED_RC = 3;
 export type Env = Record<string, string | undefined>;
 
@@ -32,6 +38,7 @@ const SMART_AUTO_HEADER_WORKER = "x-llm-hub-smart-auto-worker";
 const SMART_AUTO_HEADER_PARENT = "x-llm-hub-smart-auto-parent";
 const SMART_AUTO_HEADER_ROLE = "x-llm-hub-smart-auto-role";
 const SMART_AUTO_HEADER_TIER = "x-llm-hub-smart-auto-tier";
+const DATA_POLICY_HEADER = "X-LLM-Hub-Data-Policy";
 const PI_HUB_PROVIDER = "hub";
 
 const err = (s: string) => void process.stderr.write(s);
@@ -157,13 +164,15 @@ export function smartAutoHeaders(e: Env): string[] {
   if (policy.include?.length) { h.push(`x-llm-hub-smart-auto-include: ${policy.include.join(",")}`); }
   if (policy.exclude?.length) { h.push(`x-llm-hub-smart-auto-exclude: ${policy.exclude.join(",")}`); }
   if (policy.min_context !== undefined) { h.push(`x-llm-hub-smart-auto-min-context: ${policy.min_context}`); }
+  const dataPolicy = e.ORCH_TASK_DATA_POLICY || e.ORCH_DATA_POLICY;
+  if (dataPolicy) { h.push(`${DATA_POLICY_HEADER}: ${dataPolicy}`); }
   return h;
 }
 
 function mergeHeaderLines(existing: string | undefined, headers: string[]): string {
   const inherited = (existing ?? "")
     .split("\n")
-    .filter((l) => !/^\s*x-llm-hub-smart-auto-/i.test(l))
+    .filter((l) => !/^\s*x-llm-hub-smart-auto-/i.test(l) && !/^\s*x-llm-hub-data-policy\s*:/i.test(l))
     .join("\n")
     .replace(/\n+$/, "");
   return [inherited, ...headers].filter((s) => s !== "").join("\n");
@@ -185,6 +194,21 @@ async function resolveBin(caller: string, name: string, e: Env): Promise<string 
   if (p) return p;
   err(`${caller}: ${name} not found on PATH\n`);
   return null;
+}
+
+async function adapterCommand(command: AdapterCommand, caller: string): Promise<number> {
+  const bin = await resolveBin(caller, command.binary, command.env);
+  if (!bin) return 127;
+  const result = await exec([bin, ...command.argv], command.env, command.capture === true);
+  if (command.capture === true) {
+    if (command.env.ORCH_ADAPTER_STREAM_FILE) {
+      try { writeFileSync(command.env.ORCH_ADAPTER_STREAM_FILE, result.stdout); } catch {}
+    }
+    const transformed = command.transformOutput ? command.transformOutput(result.stdout) : result.stdout;
+    if (transformed !== "") out(`${transformed}${transformed.endsWith("\n") ? "" : "\n"}`);
+    if (result.rc === 0 && command.errorOnOutput?.(result.stdout) === true) return 1;
+  }
+  return result.rc;
 }
 
 // Runs argv, stdout inherited unless `capture`. Returns the exit code (and stdout when captured).
@@ -320,7 +344,7 @@ export async function opencodeSmartAutoConfig(e: Env, args: string[], hubModels:
   const configured = slash > 0 ? cfg.provider?.[ref.slice(0, slash)] : undefined;
   if (configured) {
     configured.options ??= {};
-    const inherited = Object.entries(configured.options.headers ?? {}).filter(([key]) => !key.toLowerCase().startsWith("x-llm-hub-smart-auto-"));
+    const inherited = Object.entries(configured.options.headers ?? {}).filter(([key]) => !key.toLowerCase().startsWith("x-llm-hub-smart-auto-") && key.toLowerCase() !== "x-llm-hub-data-policy");
     configured.options.headers = { ...Object.fromEntries(inherited), ...headerObject(lines) };
   } else {
     if (!e.LLM_HUB_V1_URL || !ref) { throw new SmartAutoConfigError("opencode: Smart Auto headers require a hub model and LLM_HUB_V1_URL"); }
@@ -547,6 +571,7 @@ async function adapterLocalLlm(prompt: string, _args: string[], e: Env): Promise
 export function adapterModel(adapter: string, e: Env): string {
   if (adapter === "claude") { return e.ANTHROPIC_MODEL ?? ""; }
   if (adapter === "copilot") { return e.COPILOT_MODEL ?? ""; }
+  if (["codex", "aider", "goose", "kilo", "cline"].includes(adapter)) return e.LLM_HUB_MODEL ?? "";
   return adapter === "pi" || adapter === "local-llm" ? e.LLM_HUB_MODEL ?? "" : "";
 }
 
@@ -562,6 +587,12 @@ export async function adapterDispatch(adapter: string, prompt: string, args: str
     case "opencode": return adapterOpencode(prompt, args, e);
     case "copilot": return adapterCopilot(prompt, args, e);
     case "pi": return adapterPi(prompt, args, e);
+    case "codex": return adapterCommand(codexCommand(prompt, args, e), "adapter_codex");
+    case "aider": return adapterCommand(aiderCommand(prompt, args, e), "adapter_aider");
+    case "goose": return adapterCommand(gooseCommand(prompt, args, e), "adapter_goose");
+    case "kilo": return adapterCommand(kiloCommand(prompt, args, e), "adapter_kilo");
+    case "cline": return adapterCommand(clineCommand(prompt, args, e), "adapter_cline");
+    case "antigravity": return adapterCommand(antigravityCommand(prompt, args, e), "adapter_antigravity");
     default:
       err(`adapter_dispatch: unknown adapter "${adapter}"\n`);
       return 2;
@@ -589,7 +620,7 @@ export async function dispatchWithProfile(home: string, name: string, prompt: st
   }
   if (model !== "") {
     if (p.harness === "copilot" || p.harness === "pi") model = hubTierModel(model, e.ORCH_NODE_TIER ?? "");
-    if (p.harness === "claude" || p.harness === "cursor-agent" || p.harness === "copilot") modelArgs.push("--model", model);
+    if (["claude", "cursor-agent", "copilot", "codex", "aider", "goose", "kilo", "cline", "antigravity"].includes(p.harness)) modelArgs.push("--model", model);
     else if (p.harness === "opencode") modelArgs.push("-m", model);
     else if (p.harness === "local-llm" || p.harness === "pi") e.LLM_HUB_MODEL = model;
   }

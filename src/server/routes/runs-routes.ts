@@ -1,6 +1,7 @@
 import { dirname } from "node:path";
 import { nodeFromFiles } from "../../../skills/orch/core/state/node-files";
-import { dispatchPath } from "../dispatch-path";
+import { dispatchFailureStatus, spawnDispatch, type DispatchResult } from "../dispatch";
+export { dispatchFailureStatus } from "../dispatch";
 
 import type { ApiError } from "../../shared/types/api-error";
 import type { ChatEnvelope } from "../../shared/types/chat-envelope";
@@ -118,34 +119,6 @@ export function readRunHandler(ctx: ServerContext): RouteHandler {
     const body: RunEnvelope = { generated_at: new Date().toISOString(), run, cache: cached.cache };
     return jsonResponse(200, body, { [ETAG_HEADER]: etag });
   };
-}
-
-export interface DispatchResult {
-  code: number;
-  out: string;
-  err: string;
-}
-
-// Runs dispatch.ts without blocking the event loop and resolves once the script exits.
-async function spawnDispatch(ctx: ServerContext, args: readonly string[]): Promise<DispatchResult> {
-  const proc = Bun.spawn([process.execPath, dispatchPath(), ...args], {
-    env: { ...process.env, HARNESS_ORCH_HOME: ctx.paths.home },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stdoutBytes, stderrBytes, exitCode] = await Promise.all([
-    new Response(proc.stdout).arrayBuffer(),
-    new Response(proc.stderr).arrayBuffer(),
-    proc.exited,
-  ]);
-  return { code: exitCode, out: new TextDecoder().decode(stdoutBytes).trim(), err: new TextDecoder().decode(stderrBytes).trim() };
-}
-
-/** HTTP status for a failed dispatch: exit 2 (usage, unknown run) is 400, a refusal (exit 1, "... refused") is 409, anything else 500. */
-export function dispatchFailureStatus(result: DispatchResult): number {
-  if (result.code === 2) return 400;
-  if (result.code === 1 && /\brefused\b/.test(result.err || result.out)) return 409;
-  return 500;
 }
 
 function dispatchFailure(result: DispatchResult): Response {

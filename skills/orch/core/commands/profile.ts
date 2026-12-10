@@ -20,7 +20,7 @@ import {
   type Catalog,
 } from "../adapters/routing.ts";
 
-export const PROFILE_USAGE = "dispatch.ts profile list | show <name> | pick \"<task>\" [--complexity …] [--kind K] | sanity [--profile NAME] | unset-env <name> <VAR>...";
+export const PROFILE_USAGE = "dispatch.ts profile list | show <name> | pick \"<task>\" [--complexity …] [--kind K] [--policy free-only] [--data-policy no-train|may-train] | sanity [--profile NAME] | unset-env <name> <VAR>...";
 
 async function loadCatalog(home: string): Promise<Catalog> {
   return readCatalog(paths.profiles(home));
@@ -114,13 +114,21 @@ export async function profilePickCommand(args: string[]): Promise<number> {
   let task = "";
   let complexity = "";
   let kind = "";
+  let policy = "";
+  let dataPolicy = "";
+  let learn = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? "";
     if (a === "--complexity") complexity = args[++i] ?? "";
     else if (a === "--kind") kind = args[++i] ?? "";
+    else if (a === "--policy") policy = args[++i] ?? "";
+    else if (a === "--data-policy") dataPolicy = args[++i] ?? "";
+    else if (a === "--learn") learn = true;
     else if (a.startsWith("-")) return err(`profile pick: unknown option ${a}\n`, 2);
     else if (task === "") task = a;
   }
+  if (policy !== "" && policy !== "free-only") return err(`profile pick: unknown policy ${policy}\n`, 2);
+  if (!["", "no-train", "may-train"].includes(dataPolicy)) return err(`profile pick: --data-policy must be no-train or may-train\n`, 2);
   if (task === "") return err(`usage: ${PROFILE_PICK_USAGE}\n`, 2);
   const home = orchHome();
   if (complexity === "") {
@@ -130,8 +138,8 @@ export async function profilePickCommand(args: string[]): Promise<number> {
   const cat = await loadCatalog(home);
   const budgetOk = await budgetCheck(cat);
   const mem = await loadMemory(home);
-  const pick = profilePick(cat, mem, complexity, kind, budgetOk);
-  if (!pick) { return err("profile pick: no profile available\n", 2); }
+  const pick = profilePick(cat, mem, complexity, kind, budgetOk, learn, Math.random, { policy, dataPolicy });
+  if (!pick) { return err(learn ? "profile pick: no free profile available\n" : "profile pick: no profile available\n", 2); }
   const { name, modelId, reason } = pick;
   const lines = [`profile=${name}`, ...(modelId ? [`model=${modelId}`] : []), `reason=${reason}`];
   const profile = cat.profiles?.[name];

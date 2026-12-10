@@ -8,7 +8,9 @@ Everything lives under `${HARNESS_ORCH_HOME:-~/.harness-orch}`:
 profiles.json          settings + named profiles (from templates/profiles.json on first use)
 serve.json             dashboard bind address, port and auth policy (from templates/serve.json on first use)
 cli.json               global CLI command name and bin dir (written by install.ts; default name: orch)
-memory.json            learnings log — [] on first use
+memory.json            measured outcomes used by learned profile routing — [] on first use
+lessons.json           evidence-backed repository lessons managed by `lessons`
+health/status-sources.json  registered external health endpoints
 feedback/<id>.json     feedback items (`orch feedback`)
 runs/<run-id>/state.json
 runs/<run-id>/prompts/<node-id>.md   stored task prompts written by `plan apply`
@@ -86,6 +88,10 @@ serve/log              stdout+stderr of a backgrounded server, 0600
 | `allowed_models` | whitelist of catalog ids and/or slug prefix patterns (`llama_swap*`); omitted = all models for this profile's harness |
 | `smart_auto` | optional hub policy: `include` and `exclude` are arrays of glob strings, `tier` is `efficiency`, `balance`, `intelligence` or `fast`, and `min_context` is a non-negative integer token count |
 | `description`, `cost`, `quality`, `speed`, `risk`, `tags`, `strengths`, `avoid_for`, … | routing metadata for `profile pick` and the dashboard |
+| `free` | explicit boolean used by `--policy free-only`; `cost: "free"` is also accepted |
+| `route` | route class, such as `hub` or `native` |
+| `source` | named provider or gateway behind the route, such as `llm-hub` |
+| `data_policy` | provider-data tag, normally `no-train` or `may-train`; omitted values are treated conservatively by policy filtering |
 | `flags` | appended verbatim after the model flag |
 | `env` | exported at spawn time. A value that is exactly `${NAME}` is replaced by the caller's environment variable; anything else is a literal. Partial interpolation is unsupported on purpose. |
 | `auth` | env-var **names** that must be non-empty before the profile may run. Values are never stored. |
@@ -156,7 +162,13 @@ Flat array, appended by `memory add`, listed newest-first by `memory list`:
   "harness": "claude", "model": "sonnet", "outcome": "success", "note": "fast, clean diff" }
 ```
 
-`outcome` ∈ `success | failure | partial`. `harness`/`model`/`model_id` are copied from the profile at add time.
+`outcome` ∈ `success | failure | partial`. `harness`/`model`/`model_id` are copied from the profile at add time. External controllers can add measured outcomes through `POST /api/learning/outcomes`. Learned `profile pick --learn` samples eligible profiles with Thompson sampling; `--policy free-only` is applied before scoring, so paid routes do not enter a free-only sample.
+
+## lessons.json and health/status-sources.json
+
+`lessons.json` has the shape `{ "lessons": [...] }`. Each lesson stores `id`, `repo`, `text`, `status` (`applied | reverted`), `evidence[]` (`type`, `id`, `detail`), `created_at`, `applied_at`, and `reverted_at`. The CLI manages it with `lessons list|add|apply|revert`; the Learning page and `/api/learning/lessons` expose the same lifecycle.
+
+`health/status-sources.json` has the shape `{ "sources": [...] }`. A source stores `id`, `name`, `url`, `timeout_ms`, `enabled`, and `headers_from_env`, where each header value names an environment variable rather than storing its secret. `/api/health/dashboard` probes dashboard, harness-login, provider-quota and registered source health with bounded calls. `/api/health/sources` supports list, create, patch and delete.
 
 ## schedules/<id>/schedule.json
 
@@ -285,6 +297,11 @@ One file per item, written only by `dispatch.ts feedback …` and the `/api/feed
 - `worker_identity` is `<run>/<node>/<attempt>` for a dispatch with `metadata_transport: "headers"`
   (Claude, OpenCode, and Copilot or pi on a hub route). Other harnesses record `preset-model`
   and no worker identity. `claude-native` records neither.
+- Stored run/node routing fields include `routing_policy` (`free-only` or null) and `data_policy`
+  (`no-train | may-train` or null). Intake, plan and embedding integrations can preserve them;
+  automatic fallback reads them from the profile, node and run. `data_policy` is task policy, not
+  a global provider ban: hub routes receive it and incompatible harness-native profiles are
+  rejected during selection.
 - `selection_history` holds the hub's selection events for the node, ordered by `seq` and capped at
   500. `last_event_sequence` is the highest stored `seq`, so `node selections` never re-appends an
   event. `requested_selector`, `main_model` (the model that served the latest solver stage) and

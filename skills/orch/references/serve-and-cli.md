@@ -98,6 +98,13 @@ hostname nor `localhost` is refused with 400.
 |---|---|---|
 | `/` | GET | the dashboard shell + its bundled chunks |
 | `/api/health` | GET | `{ok, pid, home, version}` |
+| `/api/health/dashboard` | GET | aggregate dashboard, harness/login, provider-quota and external-source health |
+| `/api/health/sources` | GET, POST | list or register external status endpoints |
+| `/api/health/sources/:id` | PATCH, DELETE | update or remove one status endpoint; secrets stay as env-var names |
+| `/api/intake` | POST | creates a chat or run from external issue/repository metadata and returns its dashboard URL |
+| `/api/learning/outcomes` | POST | records a measured task outcome for learned profile selection |
+| `/api/learning/lessons` | GET, POST | lists or stores evidence-backed repository lessons |
+| `/api/learning/lessons/:id/apply`, `/api/learning/lessons/:id/revert` | POST | changes a stored lesson's active state |
 | `/api/runs` | GET | `{generated_at, runs:[summary…]}` with `counts: {waiting, running, done, error, skipped}` |
 | `/api/runs/:id` | GET | `{generated_at, run:<state.json>}`; 404 for an id outside `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$` |
 | `/api/runs/:id/retry` | POST | dispatches `run retry <id>` |
@@ -107,6 +114,10 @@ hostname nor `localhost` is refused with 400.
 | `/api/profiles/{id}/usage`, `/api/harnesses/{id}/usage` | PATCH | body `{"usage":"chat\|runs\|both"}`; runs `dispatch.ts profile\|harness set-usage` |
 | `/api/chat-options?use=runs` | GET | chat pickers list only chat-allowed profiles (`not_for_chat` names the left-out ones with the reason); `use=runs` lists the runs side (Schedules page) |
 | `/api/harnesses` | GET | live probe per adapter (`dispatch.ts harness list --json`); `enabled` reflects `settings.disabled_harnesses` |
+| `/api/harnesses/login` | POST | starts a Kubernetes-oriented `<harness> login` Job |
+| `/api/harnesses/login/:id` | GET | returns login state and output |
+| `/api/harnesses/login/:id/events` | GET | streams login output/state as SSE |
+| `/api/harnesses/login/:id/stop` | POST | stops and removes the login Job |
 | `/api/memory` | GET, PUT | same shape with `outcomes` |
 
 Every GET carries a strong `ETag` over the payload only (never `generated_at`), so the 2 s poll
@@ -118,9 +129,10 @@ capped at 4 MiB (413) and must be `application/json` (415).
 
 ```
 dispatch.ts init
-dispatch.ts profile list | show <name>
+dispatch.ts profile list | show <name> | pick "<task>" [--complexity …] [--kind K] [--learn] [--policy free-only] [--data-policy no-train|may-train]
 dispatch.ts memory add --profile P --outcome success|failure|partial [--kind K] [--note "…"]
 dispatch.ts memory list [--profile P] [-n N]
+dispatch.ts lessons list [--repo R] [--json] | add --repo R --text T --evidence JSON [--pending] | apply <id> | revert <id>
 
 dispatch.ts classify "<task>" [--complexity trivial|small|medium|large] [--prefer-local]
 dispatch.ts budget-check

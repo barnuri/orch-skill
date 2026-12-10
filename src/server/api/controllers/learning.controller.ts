@@ -1,0 +1,66 @@
+import { Body, Controller, Get, Param, Post, Query, Response as ResponseSchema } from "@barnuri/hono-decorators";
+import { z } from "zod";
+
+import { ErrorDto, OkDto } from "../../../shared/dto/common";
+import { LessonInputDto, LessonParamsDto, OutcomeInputDto } from "../../../shared/dto/learning";
+import { changeLesson, createLesson, listRepoLessons, recordOutcome } from "../../routes/learning-routes";
+import type { ServerContext } from "../../types/server-context";
+import type { ApiContext } from "../pipeline";
+import { valid } from "./support";
+
+@Controller({ path: "/api/learning", tags: ["learning"] })
+export class LearningController {
+  constructor(private readonly ctx: ServerContext) {}
+
+  @Post("/outcomes", {
+    summary: "Record an external task outcome",
+    description: "Appends a measured outcome and its source evidence to memory.json through dispatch.ts.",
+  })
+  @Body(OutcomeInputDto.schema)
+  @ResponseSchema(OkDto.schema, { description: "Outcome recorded." })
+  outcome(c: ApiContext): Promise<Response> {
+    return recordOutcome(this.ctx, valid(c, "json"));
+  }
+
+  @Get("/lessons", {
+    summary: "List lessons",
+    description: "Lists evidence-backed lessons, optionally filtered by repository.",
+  })
+  @Query(z.object({ repo: z.string().max(512).optional() }))
+  @ResponseSchema(z.array(z.object({ id: z.string(), repo: z.string(), text: z.string() }).passthrough()), { description: "Stored lessons." })
+  lessons(c: ApiContext): Promise<Response> {
+    return listRepoLessons(this.ctx, valid<{ repo?: string }>(c, "query").repo ?? "");
+  }
+
+  @Post("/lessons", {
+    summary: "Create a repository lesson",
+    description: "Stores a repository lesson and its evidence. New lessons apply by default.",
+  })
+  @Body(LessonInputDto.schema)
+  @ResponseSchema(OkDto.schema, { description: "Lesson stored." })
+  create(c: ApiContext): Promise<Response> {
+    return createLesson(this.ctx, valid(c, "json"));
+  }
+
+  @Post("/lessons/{id}/apply", {
+    summary: "Apply a repository lesson",
+    description: "Marks a stored lesson active so future prompts include it.",
+  })
+  @Param(LessonParamsDto.schema)
+  @ResponseSchema(OkDto.schema, { description: "Lesson applied." })
+  @ResponseSchema(ErrorDto.schema, { status: 404, description: "No such lesson." })
+  apply(c: ApiContext): Promise<Response> {
+    return changeLesson(this.ctx, valid<{ id: string }>(c, "param").id, "apply");
+  }
+
+  @Post("/lessons/{id}/revert", {
+    summary: "Revert a repository lesson",
+    description: "Marks a stored lesson inactive while preserving its evidence.",
+  })
+  @Param(LessonParamsDto.schema)
+  @ResponseSchema(OkDto.schema, { description: "Lesson reverted." })
+  @ResponseSchema(ErrorDto.schema, { status: 404, description: "No such lesson." })
+  revert(c: ApiContext): Promise<Response> {
+    return changeLesson(this.ctx, valid<{ id: string }>(c, "param").id, "revert");
+  }
+}

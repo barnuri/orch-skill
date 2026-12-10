@@ -5,8 +5,11 @@ export type Route =
   | { kind: "project"; projectId: string }
   | { kind: "profiles" }
   | { kind: "harnesses" }
+  | { kind: "setup"; screen: "overview" | "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review" }
+  | { kind: "health" }
   | { kind: "schedules" }
   | { kind: "memory" }
+  | { kind: "learning" }
   | { kind: "suggestions" }
   | { kind: "feedback" }
   | { kind: "how" };
@@ -17,12 +20,15 @@ const RUN_HASH = /^#\/run\/(.+)$/;
 const NEW_CHAT_HASH = /^#\/chats\/new(?:\?(.*))?$/;
 const CHAT_HASH = /^#\/chats\/(.+)$/;
 const PROJECT_HASH = /^#\/projects\/(.+)$/;
+const SETUP_HASH = /^#\/setup(?:\/(cluster|models|harnesses|accounts|github|repos|review))?$/;
 const SECTION_HASHES: Readonly<Record<string, Route>> = {
   "#/chats": { kind: "chats", chatId: null },
   "#/profiles": { kind: "profiles" },
   "#/harnesses": { kind: "harnesses" },
+  "#/health": { kind: "health" },
   "#/schedules": { kind: "schedules" },
   "#/memory": { kind: "memory" },
+  "#/learning": { kind: "learning" },
   "#/suggestions": { kind: "suggestions" },
   "#/feedback": { kind: "feedback" },
   "#/how": { kind: "how" },
@@ -65,6 +71,10 @@ export function parseRoute(hash: string): Route {
     const chatId = chat[1] === undefined ? null : decodeRunId(chat[1]);
     return chatId === null || chatId === "" ? { kind: "chats", chatId: null } : { kind: "chats", chatId };
   }
+  const setup = SETUP_HASH.exec(hash);
+  if (setup !== null) {
+    return { kind: "setup", screen: (setup[1] as "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review" | undefined) ?? "overview" };
+  }
   const project = PROJECT_HASH.exec(hash);
   if (project !== null) {
     const projectId = project[1] === undefined ? null : decodeRunId(project[1]);
@@ -89,7 +99,9 @@ export function routeKey(route: Route): string {
         : `chats:${route.chatId ?? ""}`
       : route.kind === "project"
         ? `project:${route.projectId}`
-        : route.kind;
+        : route.kind === "setup"
+          ? `setup:${route.screen}`
+          : route.kind;
 }
 
 // The run view belongs to the Runs section, so `#/run/<id>` highlights `#/`.
@@ -100,8 +112,11 @@ export const SECTION_HREF: Readonly<Record<RouteKind, string>> = {
   project: "#/chats",
   profiles: "#/profiles",
   harnesses: "#/harnesses",
+  setup: "#/setup",
+  health: "#/health",
   schedules: "#/schedules",
   memory: "#/memory",
+  learning: "#/learning",
   suggestions: "#/suggestions",
   feedback: "#/feedback",
   how: "#/how",
@@ -112,8 +127,11 @@ export const NAV_LINKS: readonly { href: string; label: string }[] = [
   { href: "#/chats", label: "Chats" },
   { href: "#/profiles", label: "Profiles" },
   { href: "#/harnesses", label: "Harnesses" },
+  { href: "#/setup", label: "Setup" },
+  { href: "#/health", label: "Health" },
   { href: "#/schedules", label: "Schedules" },
   { href: "#/memory", label: "Memory" },
+  { href: "#/learning", label: "Learning" },
   { href: "#/suggestions", label: "Suggestions" },
   { href: "#/feedback", label: "Feedback" },
   { href: "#/how", label: "How orch works" },

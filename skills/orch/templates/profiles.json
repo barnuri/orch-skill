@@ -9,14 +9,14 @@
     "env": {}
   },
   "settings": {
-    "default_profile": "claude-default",
+    "default_profile": "opencode-hub",
     "auto_kill_ghosts": false,
     "retention_days": 7,
     "budget_threshold": 85,
     "max_parallel": 4,
     "max_attempts": 5,
     "max_nodes": 12,
-    "planner_profile": "claude-planner",
+    "planner_profile": "opencode-hub",
     "coordinator_model": "llm-hub/copilot/claude-sonnet-5-5",
     "coordinator_rotate_tokens": 100000,
     "coordinator_autocompact": true,
@@ -152,11 +152,85 @@
         "architecture",
         "long-context"
       ]
+    },
+    "hub-free-auto": {
+      "slug": "free/auto",
+      "harnesses": [
+        "opencode",
+        "pi",
+        "copilot",
+        "codex",
+        "aider",
+        "goose",
+        "kilo",
+        "cline",
+        "claude"
+      ],
+      "description": "Best free model through llm-hub.",
+      "cost": "free",
+      "quality": "standard",
+      "speed": "fast",
+      "data_policy": "may-train",
+      "tags": [
+        "free",
+        "may-train",
+        "hub"
+      ]
+    },
+    "copilot-free": {
+      "slug": "auto",
+      "harnesses": [
+        "copilot"
+      ],
+      "description": "GitHub Copilot Free model routing.",
+      "cost": "free",
+      "quality": "standard",
+      "speed": "fast",
+      "data_policy": "may-train",
+      "tags": [
+        "free",
+        "native",
+        "may-train"
+      ]
+    },
+    "kilo-native-free": {
+      "slug": "auto",
+      "harnesses": [
+        "kilo"
+      ],
+      "description": "Kilo Cloud free model routing.",
+      "cost": "free",
+      "quality": "standard",
+      "speed": "fast",
+      "data_policy": "may-train",
+      "tags": [
+        "free",
+        "native",
+        "may-train"
+      ]
+    },
+    "antigravity-native-free": {
+      "slug": "gemini-4-hydrogen",
+      "harnesses": [
+        "antigravity"
+      ],
+      "description": "Google Antigravity free model.",
+      "cost": "free",
+      "quality": "standard",
+      "speed": "fast",
+      "data_policy": "may-train",
+      "tags": [
+        "free",
+        "native",
+        "may-train"
+      ]
     }
   },
   "profiles": {
     "claude-haiku": {
-      "usage": ["runs"],
+      "usage": [
+        "runs"
+      ],
       "harness": "claude",
       "model": "claude-haiku",
       "allowed_models": [
@@ -188,7 +262,9 @@
       "auth": []
     },
     "claude-opus": {
-      "usage": ["runs"],
+      "usage": [
+        "runs"
+      ],
       "harness": "claude",
       "model": "claude-opus",
       "allowed_models": [
@@ -219,7 +295,9 @@
       "auth": []
     },
     "claude-default": {
-      "usage": ["runs"],
+      "usage": [
+        "runs"
+      ],
       "harness": "claude",
       "model": "claude-sonnet",
       "allowed_models": [
@@ -244,7 +322,9 @@
       "auth": []
     },
     "claude-planner": {
-      "usage": ["runs"],
+      "usage": [
+        "runs"
+      ],
       "harness": "claude",
       "model": "claude-opus-1m",
       "allowed_models": [
@@ -277,7 +357,9 @@
       "auth": []
     },
     "cursor-default": {
-      "usage": ["runs"],
+      "usage": [
+        "runs"
+      ],
       "harness": "cursor-agent",
       "model": "cursor-auto",
       "allowed_models": [
@@ -299,7 +381,9 @@
       "auth": []
     },
     "copilot-default": {
-      "usage": ["runs"],
+      "usage": [
+        "runs"
+      ],
       "harness": "copilot",
       "model": "copilot-auto",
       "allowed_models": [
@@ -330,7 +414,9 @@
       "fallback": "claude-default"
     },
     "copilot-planner": {
-      "usage": ["runs"],
+      "usage": [
+        "runs"
+      ],
       "harness": "copilot",
       "model": "copilot-opus-5.5",
       "allowed_models": [
@@ -371,7 +457,9 @@
       "fallback": "claude-planner"
     },
     "opencode-default": {
-      "usage": ["runs"],
+      "usage": [
+        "runs"
+      ],
       "harness": "opencode",
       "model": "",
       "description": "OpenCode CLI — disabled by default; enable harness in settings to use.",
@@ -390,6 +478,348 @@
       "flags": [],
       "env": {},
       "auth": []
+    },
+    "opencode-hub": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "opencode",
+      "model": "hub-free-auto",
+      "description": "Default sandbox profile: OpenCode through llm-hub free/auto.",
+      "cost": "free",
+      "free": true,
+      "route": "hub",
+      "source": "llm-hub",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": true,
+      "priority": 10,
+      "flags": [],
+      "env": {
+        "LLM_HUB_URL": "${LLM_HUB_URL}",
+        "LLM_HUB_V1_URL": "${LLM_HUB_V1_URL}"
+      },
+      "auth": [],
+      "allowed_models": [
+        "hub-free-auto"
+      ]
+    },
+    "claude-llm-hub-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "claude",
+      "model": "hub-free-auto",
+      "description": "claude through the llm-hub free model group.",
+      "cost": "free",
+      "free": true,
+      "route": "hub",
+      "source": "llm-hub",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": true,
+      "priority": 10,
+      "flags": [],
+      "env": {
+        "LLM_HUB_URL": "${LLM_HUB_URL}",
+        "LLM_HUB_V1_URL": "${LLM_HUB_V1_URL}"
+      },
+      "auth": [],
+      "allowed_models": [
+        "hub-free-auto"
+      ]
+    },
+    "opencode-llm-hub-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "opencode",
+      "model": "hub-free-auto",
+      "description": "opencode through the llm-hub free model group.",
+      "cost": "free",
+      "free": true,
+      "route": "hub",
+      "source": "llm-hub",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": true,
+      "priority": 10,
+      "flags": [],
+      "env": {
+        "LLM_HUB_URL": "${LLM_HUB_URL}",
+        "LLM_HUB_V1_URL": "${LLM_HUB_V1_URL}"
+      },
+      "auth": [],
+      "allowed_models": [
+        "hub-free-auto"
+      ]
+    },
+    "copilot-llm-hub-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "copilot",
+      "model": "hub-free-auto",
+      "description": "copilot through the llm-hub free model group.",
+      "cost": "free",
+      "free": true,
+      "route": "hub",
+      "source": "llm-hub",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": true,
+      "priority": 10,
+      "flags": [],
+      "env": {
+        "LLM_HUB_URL": "${LLM_HUB_URL}",
+        "LLM_HUB_V1_URL": "${LLM_HUB_V1_URL}"
+      },
+      "auth": [],
+      "allowed_models": [
+        "hub-free-auto"
+      ]
+    },
+    "pi-llm-hub-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "pi",
+      "model": "hub-free-auto",
+      "description": "pi through the llm-hub free model group.",
+      "cost": "free",
+      "free": true,
+      "route": "hub",
+      "source": "llm-hub",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": true,
+      "priority": 10,
+      "flags": [],
+      "env": {
+        "LLM_HUB_URL": "${LLM_HUB_URL}",
+        "LLM_HUB_V1_URL": "${LLM_HUB_V1_URL}"
+      },
+      "auth": [],
+      "allowed_models": [
+        "hub-free-auto"
+      ]
+    },
+    "codex-llm-hub-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "codex",
+      "model": "hub-free-auto",
+      "description": "codex through the llm-hub free model group.",
+      "cost": "free",
+      "free": true,
+      "route": "hub",
+      "source": "llm-hub",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": true,
+      "priority": 10,
+      "flags": [],
+      "env": {
+        "LLM_HUB_URL": "${LLM_HUB_URL}",
+        "LLM_HUB_V1_URL": "${LLM_HUB_V1_URL}"
+      },
+      "auth": [],
+      "allowed_models": [
+        "hub-free-auto"
+      ]
+    },
+    "aider-llm-hub-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "aider",
+      "model": "hub-free-auto",
+      "description": "aider through the llm-hub free model group.",
+      "cost": "free",
+      "free": true,
+      "route": "hub",
+      "source": "llm-hub",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": true,
+      "priority": 10,
+      "flags": [],
+      "env": {
+        "LLM_HUB_URL": "${LLM_HUB_URL}",
+        "LLM_HUB_V1_URL": "${LLM_HUB_V1_URL}"
+      },
+      "auth": [],
+      "allowed_models": [
+        "hub-free-auto"
+      ]
+    },
+    "goose-llm-hub-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "goose",
+      "model": "hub-free-auto",
+      "description": "goose through the llm-hub free model group.",
+      "cost": "free",
+      "free": true,
+      "route": "hub",
+      "source": "llm-hub",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": true,
+      "priority": 10,
+      "flags": [],
+      "env": {
+        "LLM_HUB_URL": "${LLM_HUB_URL}",
+        "LLM_HUB_V1_URL": "${LLM_HUB_V1_URL}"
+      },
+      "auth": [],
+      "allowed_models": [
+        "hub-free-auto"
+      ]
+    },
+    "kilo-llm-hub-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "kilo",
+      "model": "hub-free-auto",
+      "description": "kilo through the llm-hub free model group.",
+      "cost": "free",
+      "free": true,
+      "route": "hub",
+      "source": "llm-hub",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": true,
+      "priority": 10,
+      "flags": [],
+      "env": {
+        "LLM_HUB_URL": "${LLM_HUB_URL}",
+        "LLM_HUB_V1_URL": "${LLM_HUB_V1_URL}"
+      },
+      "auth": [],
+      "allowed_models": [
+        "hub-free-auto"
+      ]
+    },
+    "cline-llm-hub-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "cline",
+      "model": "hub-free-auto",
+      "description": "cline through the llm-hub free model group.",
+      "cost": "free",
+      "free": true,
+      "route": "hub",
+      "source": "llm-hub",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": true,
+      "priority": 10,
+      "flags": [],
+      "env": {
+        "LLM_HUB_URL": "${LLM_HUB_URL}",
+        "LLM_HUB_V1_URL": "${LLM_HUB_V1_URL}"
+      },
+      "auth": [],
+      "allowed_models": [
+        "hub-free-auto"
+      ]
+    },
+    "copilot-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "copilot",
+      "model": "copilot-free",
+      "description": "copilot-free: harness-native free source.",
+      "cost": "free",
+      "free": true,
+      "route": "native",
+      "source": "native",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": true,
+      "priority": 10,
+      "flags": [],
+      "env": {},
+      "auth": [],
+      "allowed_models": [
+        "copilot-free"
+      ]
+    },
+    "kilo-native-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "kilo",
+      "model": "kilo-native-free",
+      "description": "kilo-native-free: harness-native free source.",
+      "cost": "free",
+      "free": true,
+      "route": "native",
+      "source": "native",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": true,
+      "priority": 10,
+      "flags": [],
+      "env": {},
+      "auth": [],
+      "allowed_models": [
+        "kilo-native-free"
+      ]
+    },
+    "antigravity-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "antigravity",
+      "model": "antigravity-native-free",
+      "description": "antigravity-free: harness-native free source.",
+      "cost": "free",
+      "free": true,
+      "route": "native",
+      "source": "native",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": true,
+      "priority": 10,
+      "flags": [],
+      "env": {},
+      "auth": [],
+      "allowed_models": [
+        "antigravity-native-free"
+      ]
     }
   }
 }

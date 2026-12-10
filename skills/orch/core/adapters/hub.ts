@@ -2,7 +2,7 @@ import type { Catalog } from "./routing.ts";
 import { isSmartAutoModel, mergeSmartAuto, smartAutoTierOf, SMART_AUTO_TIERS, type SmartAutoPolicy } from "./smart-auto.ts";
 
 export const HUB_MODE = "smart-auto";
-export const HUB_PROFILE_SUFFIX = "-smart-auto";
+export const HUB_PROFILE_SUFFIX = "-llm-hub-free";
 export { SMART_AUTO_TIERS } from "./smart-auto.ts";
 export const HUB_ROLE_TIERS_DEFAULT: Record<string, string> = {
   planning: "intelligence",
@@ -52,6 +52,8 @@ export async function hubApi(e: Env, method: string, path: string, body?: string
   if (!e.LLM_HUB_URL) throw new HubError(2, "hub: LLM_HUB_URL not set\n");
   const headers: Record<string, string> = {};
   if (e.LLM_HUB_KEY) headers.Authorization = `Bearer ${e.LLM_HUB_KEY}`;
+  const dataPolicy = e.ORCH_TASK_DATA_POLICY || e.ORCH_DATA_POLICY;
+  if (dataPolicy) headers["X-LLM-Hub-Data-Policy"] = dataPolicy;
   if (body) headers["content-type"] = "application/json";
   const base = e.LLM_HUB_URL.replace(/\/+$/, "").replace(/\/v1$/, "");
   const res = await fetch(`${base}${path}`, { method, headers, body, signal: AbortSignal.timeout(HUB_HTTP_TIMEOUT_MS) }).catch(() => null);

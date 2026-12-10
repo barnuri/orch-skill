@@ -160,6 +160,10 @@ export const COMMANDS: Record<string, Handler> = {
   "settings set": L(config, (m) => (a) => m.settings(["set", ...a])),
   "memory add": L(config, (m) => (a) => m.memory(["add", ...a])),
   "memory list": L(config, (m) => (a) => m.memory(["list", ...a])),
+  "lessons list": L(() => import("./commands/lessons.ts"), (m) => (a) => m.lessonsCommand(["list", ...a])),
+  "lessons add": L(() => import("./commands/lessons.ts"), (m) => (a) => m.lessonsCommand(["add", ...a])),
+  "lessons apply": L(() => import("./commands/lessons.ts"), (m) => (a) => m.lessonsCommand(["apply", ...a])),
+  "lessons revert": L(() => import("./commands/lessons.ts"), (m) => (a) => m.lessonsCommand(["revert", ...a])),
   "run gate": L(() => import("./commands/gate.ts"), (m) => m.runGateCmd),
   "run advance": L(() => import("./commands/advance.ts"), (m) => m.runAdvance),
   init: L(config, (m) => m.init),
@@ -277,7 +281,7 @@ async function mainInner(argv: string[], opts: { direct?: boolean }): Promise<nu
   if (words[0] === "list") return (await jobs()).listCommand();
   // `run (--profile P | <adapter>) <prompt>` and `start ...` spawn an adapter. They take the raw argv
   // (flags included). `run <verb>` stays with the run-state commands.
-  const RUN_ADAPTERS = ["--profile", "claude", "claude-native", "cursor-agent", "local-llm", "opencode", "copilot", "pi"];
+  const RUN_ADAPTERS = ["--profile", "claude", "claude-native", "cursor-agent", "local-llm", "opencode", "copilot", "pi", "codex", "aider", "goose", "kilo", "cline", "antigravity"];
   if (words[0] === "start" || (words[0] === "run" && (words.length === 1 || RUN_ADAPTERS.includes(argv[1] ?? "")))) {
     const rest = argv.slice(1);
     const sp = await spawn();

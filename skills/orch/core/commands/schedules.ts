@@ -18,7 +18,7 @@ import {
 const RUNS_KEEP = 30;
 const CMD_TIMEOUT_DEFAULT = 3600;
 const NEXT_DAYS = 366;
-const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi".split(" ");
+const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity".split(" ");
 export const SCHEDULE_USAGE =
   'dispatch.ts schedule add --name N [--description D] --cron "<m h dom mon dow>" (--prompt TEXT|@file --profile P [--model M] | --command CMD [--workdir DIR] [--timeout DUR]) | edit <id> [--name N] [--description D] [--cron C] [--prompt TEXT|@file] [--profile P] [--model M] [--command CMD] [--workdir DIR] [--timeout DUR] | list [--json] | show <id> | enable|disable|mute|unmute <id> | remove <id> | run <id> | log <id> [index] | tick | next "<cron>" | record <id> --status ok|failed|skipped [--message-id M] [--duration-ms N] [--error E] [--advance] [--note T] [--at EPOCH]\n  chat target: add --chat <id> [--mode message|fresh] [--tz ZONE] [--once] --name N --cron C --prompt P; list --chat <id>';
 

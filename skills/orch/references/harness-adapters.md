@@ -26,6 +26,19 @@ unknown ids. A `finished` event sets the node `done` with `auto`, `unverified` a
 - `~/.claude/settings.json` is a regular file here (not a symlink) and was not touched.
 - Test: `bash /Users/barnu/sandbox/private/skills/hooks/orch-owner-event.test.sh`.
 
+## Chat memory and effort
+
+| Harness | Chat memory | Session argument | Effort levels | Effort argument |
+|---|---|---|---|---|
+| codex | session | `exec resume <thread-id>` | low, medium, high, max | `-c model_reasoning_effort="<level>"` |
+| aider | replay | none | none | none |
+| goose | replay | none (`--no-session`) | none | none |
+| kilo | replay | none | none | none |
+| cline | replay | none | none | none |
+| antigravity | replay | none | none | none |
+
+Codex reads its thread id from JSON lines. The other listed replay adapters send chat history in the prompt because they do not resume sessions.
+
 ## Owner binding and autofill
 
 When a coordinator gives free-text owners ("agent ses_x (spawned)", or none), `node bind-owners` finds the session: (a) an id inside the text, (b) `<home>/owners/pending/<child>.json` written by the opencode plugin on `session.created` of a child of a running run's session (`{child, parent, title, created, created_ms}`; matched by title words, then by start time within -60 s/+180 s, closest wins, a tie stays unbound), (c) opencode `GET /api/session?parentID=<run.harness_session>`. Failure sets `owner_state: unbound` and `owner_reason`; no owner for 2 min (`ORCH_UNOWNED_SECS`) sets `unowned`. A bound session fills only empty `model`, `report` tokens/usd, `harness` and `last_activity` (`GET /api/session/<id>`), at most 5 nodes per pass. Switches: `ORCH_OWNER_BIND=0`, `ORCH_OWNER_FILL=0`, `ORCH_OWNER_BIND_SECS` (throttle, default 20). The plugin also sends `owner event <id> started` once, when the binding exists.

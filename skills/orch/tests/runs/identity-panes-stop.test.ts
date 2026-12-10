@@ -69,12 +69,13 @@ const s = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
 console.log(s.port);`;
   const hubProc = Bun.spawn(["bun", "-e", hubSrc], { stdout: "pipe" });
   try {
-    const server = { port: Number((await hubProc.stdout.getReader().read().then((r) => new TextDecoder().decode(r.value))).trim()) };
+    const server = { port: Number((await hubProc.stdout.getReader().read().then((r) => new TextDecoder().decode(r.value))).replace(/\x1b\[[0-9;]*m/g, "").trim()) };
     const home = seedHome();
     const o = orch(home, { LLM_HUB_URL: `http://127.0.0.1:${server.port}` });
-    o("run", "start", "Selections", "--id", "wsel"); o("node", "add", "wsel", "nsel", "Solve");
+    o("run", "start", "Selections", "--id", "wsel");
+    o("node", "add", "wsel", "nsel", "Solve", "--profile", "opencode-hub");
     let r = o("node", "selections", "wsel", "nsel");
-    expect(r.rc).toBe(0); expect(r.out).toMatch(/^selections: 3 new$/m);
+    expect(r.rc, r.all).toBe(0); expect(r.out).toMatch(/^selections: 3 new$/m);
     const n = () => nodeOf(home, "wsel", "nsel");
     expect(n().selection_history.map((e: any) => e.seq).join(",")).toBe("1,2,3");
     expect(n().last_event_sequence).toBe(3);
@@ -138,8 +139,9 @@ test("herdr off, run stop, claude path, profile jobs", async () => {
   const hubSrc = `const s = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) { let content = "", model = ""; try { const b = await req.json(); content = b.messages?.[0]?.content ?? ""; model = b.model ?? ""; } catch {} return Response.json({ choices: [{ message: { content: "echo:" + content + "|model=" + model } }] }); } }); console.log(s.port);`;
   const hubProc = Bun.spawn(["bun", "-e", hubSrc], { stdout: "pipe" });
   try {
-    const hub = { url: `http://127.0.0.1:${(await hubProc.stdout.getReader().read().then((x) => new TextDecoder().decode(x.value))).trim()}` };
-    r = o.env({ LLM_HUB_URL: hub.url }, "run", "--profile", "local-llm-fast", "ping");
+    const hubPort = Number((await hubProc.stdout.getReader().read().then((x) => new TextDecoder().decode(x.value))).replace(/\x1b\[[0-9;]*m/g, "").trim());
+    const hub = { url: `http://127.0.0.1:${hubPort}` };
+    r = o.env({ LLM_HUB_URL: hub.url, LLM_HUB_V1_URL: `${hub.url}/v1` }, "run", "--profile", "local-llm-fast", "ping");
     expect(r.all).toMatch(/echo:ping.model=local\/ornith-1.5-9b/);
   } finally {
     hubProc.kill();

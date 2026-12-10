@@ -23,17 +23,22 @@ test("fresh init and shipped profiles", () => {
   expect(existsSync(join(home, "index.html"))).toBe(false);
   expect(existsSync(join(home, "data"))).toBe(false);
   const out = o("profile", "list").out;
-  expect(out).toMatch(/^\*claude-default\tclaude\tclaude-sonnet/m);
+  expect(out).toMatch(/^\*opencode-hub\topencode\thub-free-auto/m);
   expect(out).toMatch(/claude-planner\tclaude\tclaude-opus-1m/);
   expect(out).toMatch(/claude-haiku\tclaude\tclaude-haiku/);
-  expect(readJson(join(home, "profiles.json")).settings.planner_profile).toBe("claude-planner");
+  expect(readJson(join(home, "profiles.json")).settings.planner_profile).toBe("opencode-hub");
   expect(o("profile", "pick", "fix a typo", "--complexity", "small").out.split("\n")[0]).toBe("profile=claude-haiku");
   expect(o("profile", "pick", "rewrite the scheduler", "--complexity", "large").out.split("\n")[0]).toBe("profile=claude-default");
   const p = readJson(join(home, "profiles.json"));
   expect(p.settings.disabled_harnesses).toEqual([]);
-  expect(Object.keys(p.profiles).length).toBe(8);
-  expect(Object.keys(p.profiles).filter((k) => /llm-hub|smart-auto|local-llm-fast/.test(k))).toEqual([]);
-  expect(Object.keys(p.models).filter((k) => /hub|local-/.test(k)).length).toBe(0);
+  expect(p.profiles["freebuff-free"]).toBeUndefined();
+  expect(p.profiles["opencode-zen-free"]).toBeUndefined();
+  expect(p.models["freebuff-native-free"]).toBeUndefined();
+  expect(p.models["opencode-zen-free"]).toBeUndefined();
+  expect(p.profiles["antigravity-free"].route).toBe("native");
+  expect(Object.keys(p.profiles).length).toBeGreaterThan(8);
+  expect(Object.keys(p.profiles).filter((k) => /llm-hub-free/.test(k)).length).toBeGreaterThan(0);
+  expect(Object.keys(p.models).filter((k) => k === "hub-free-auto")).toEqual(["hub-free-auto"]);
   expect([...Object.values<any>(p.models), ...Object.values<any>(p.profiles)].filter((x) => x == null).length).toBe(0);
   expect(readText(join(ORCH_DIR, "templates/profiles.json"))).not.toMatch(/2026-10-04/);
   const cur = o("profile", "show", "cursor-default").all;
@@ -52,7 +57,7 @@ test("overlay", () => {
   const p = readJson(join(home, "profiles.json"));
   expect([p.profiles["my-custom"].model, p.profiles["claude-default"].model, p.profiles["claude-haiku"].description, p.models["custom-model"].slug])
     .toEqual(["custom-model", "claude-sonnet", "overridden by the overlay", "custom/slug"]);
-  expect(Object.keys(p.profiles).filter((k) => /llm-hub/.test(k)).length).toBe(0);
+  expect(Object.keys(p.profiles).filter((k) => /llm-hub-free/.test(k)).length).toBeGreaterThan(0);
   const real = join(ORCH_DIR, "templates/profiles.local.json");
   if (existsSync(real)) {
     const h2 = tempHome();
@@ -61,6 +66,21 @@ test("overlay", () => {
     expect(Object.keys(b.profiles).length).toBeGreaterThanOrEqual(18);
     expect([b.settings.planner_profile, b.profiles["claude-llm-hub"].model, b.models["hub-smart-auto-balance"].slug]).toEqual(["claude-planner", "local-qwen3.6-35b", "hub/smart-auto-balance"]);
   }
+});
+
+test("excluded profile migration", () => {
+  const excluded = mig({
+    settings: { default_profile: "freebuff-free", planner_profile: "opencode-zen-free", retention_days: 7, budget_threshold: 85 },
+    models: { "freebuff-native-free": { slug: "freebuff/model", harnesses: ["freebuff"] }, "opencode-zen-free": { slug: "zen/model", harnesses: ["opencode"] } },
+    profiles: { "freebuff-free": { harness: "freebuff", model: "freebuff-native-free", fallback: "opencode-zen-free", ...E }, "opencode-zen-free": { harness: "opencode", model: "opencode-zen-free", ...E }, keep: { harness: "antigravity", fallback: "freebuff-free", ...E } },
+  });
+  expect(excluded.p().profiles["freebuff-free"]).toBeUndefined();
+  expect(excluded.p().profiles["opencode-zen-free"]).toBeUndefined();
+  expect(excluded.p().models["freebuff-native-free"]).toBeUndefined();
+  expect(excluded.p().models["opencode-zen-free"]).toBeUndefined();
+  expect(excluded.p().profiles.keep.fallback).toBeUndefined();
+  expect(excluded.p().settings.default_profile).toBe("copilot-default");
+  expect(excluded.p().settings.planner_profile).toBe("copilot-planner");
 });
 
 test("migrations", () => {

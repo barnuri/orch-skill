@@ -15,7 +15,10 @@ import { useAuthRequired } from "./use-connection";
 const RunPage = lazy(() => import("../runs/RunPage").then((m) => ({ default: m.RunPage })));
 const RunsPage = lazy(() => import("../runs/RunsPage").then((m) => ({ default: m.RunsPage })));
 const HarnessesPage = lazy(() => import("../pages/HarnessesPage").then((m) => ({ default: m.HarnessesPage })));
+const SetupPage = lazy(() => import("../pages/setup/SetupPage").then((m) => ({ default: m.SetupPage })));
+const HealthPage = lazy(() => import("../pages/HealthPage").then((m) => ({ default: m.HealthPage })));
 const MemoryPage = lazy(() => import("../pages/MemoryPage").then((m) => ({ default: m.MemoryPage })));
+const LearningPage = lazy(() => import("../pages/LearningPage").then((m) => ({ default: m.LearningPage })));
 const ProfilesPage = lazy(() => import("../pages/ProfilesPage").then((m) => ({ default: m.ProfilesPage })));
 const SchedulesPage = lazy(() => import("../pages/SchedulesPage").then((m) => ({ default: m.SchedulesPage })));
 const FeedbackPage = lazy(() => import("../pages/FeedbackPage").then((m) => ({ default: m.FeedbackPage })));
@@ -40,10 +43,16 @@ function Page({ route }: { route: Route }): ReactNode {
       return <ProfilesPage />;
     case "harnesses":
       return <HarnessesPage />;
+    case "setup":
+      return <SetupPage screen={route.screen} />;
+    case "health":
+      return <HealthPage />;
     case "schedules":
       return <SchedulesPage />;
     case "memory":
       return <MemoryPage />;
+    case "learning":
+      return <LearningPage />;
     case "suggestions":
       return <SuggestionsPage />;
     case "feedback":

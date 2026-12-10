@@ -78,7 +78,7 @@ const SPAWN_VERBS: Record<string, string[]> = {
   watch: ["start", "wait", "__run"],
   schedule: ["tick", "run", "__runcmd"],
 };
-const RUN_ADAPTERS = ["--profile", "claude", "claude-native", "cursor-agent", "local-llm", "opencode", "copilot", "pi"];
+const RUN_ADAPTERS = ["--profile", "claude", "claude-native", "cursor-agent", "local-llm", "opencode", "copilot", "pi", "codex", "aider", "goose", "kilo", "cline", "antigravity"];
 export function mustSpawn(args: string[]): boolean {
   if (process.env.ORCH_TEST_SPAWN === "1") return true;
   const words = args.filter((a) => !a.startsWith("--"));
