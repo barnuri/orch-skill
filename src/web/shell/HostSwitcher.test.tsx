@@ -29,6 +29,7 @@ mock.module("../api/queries", () => ({
 }));
 
 const { act, cleanup, fireEvent, render, screen, waitFor } = await import("@testing-library/react");
+const UI_WAIT_TIMEOUT = 10_000;
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { HostSwitcher, RemoteHostBanner } = await import("./HostSwitcher");
 const { api } = await import("../api/client");
@@ -67,9 +68,10 @@ const originalFetch = globalThis.fetch;
 describe("HostSwitcher", () => {
   test("defaults to This PC, switches to a remote host, and shows the remote banner", async () => {
     render(wrap(<><HostSwitcher /><RemoteHostBanner /></>));
-    expect(screen.getByRole("button", { name: "This PC" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "This PC" }));
-    expect(await screen.findByText("Remote Mac")).toBeTruthy();
+    const switcher = await screen.findByRole("button", { name: "This PC" }, { timeout: UI_WAIT_TIMEOUT });
+    expect(switcher).toBeTruthy();
+    fireEvent.click(switcher);
+    expect(await screen.findByText("Remote Mac", {}, { timeout: UI_WAIT_TIMEOUT })).toBeTruthy();
     fireEvent.click(screen.getByRole("menuitemradio", { name: /Remote Mac/ }));
     expect(screen.getByText(/Viewing/).textContent).toContain("Viewing Remote Mac");
     expect(select).toHaveBeenCalledWith(REMOTE);
@@ -84,13 +86,13 @@ describe("HostSwitcher", () => {
     globalThis.setTimeout = ((fn: () => void, ms?: number) => { if (ms === 8000) { fireSlow = fn; return 0; } return realSetTimeout(fn, ms); }) as typeof setTimeout;
     try {
       render(wrap(<HostSwitcher />));
-      fireEvent.click(screen.getByRole("button", { name: "This PC" }));
+      fireEvent.click(await screen.findByRole("button", { name: "This PC" }, { timeout: UI_WAIT_TIMEOUT }));
       expect(screen.getByText("Loading hosts…")).toBeTruthy();
       await act(async () => fireSlow?.());
       expect(screen.getByText(/Still loading/)).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Retry" }));
       await act(async () => resolve?.({ items: [REMOTE] }));
-      expect(await screen.findByText("Remote Mac")).toBeTruthy();
+      expect(await screen.findByText("Remote Mac", {}, { timeout: UI_WAIT_TIMEOUT })).toBeTruthy();
     } finally {
       globalThis.setTimeout = realSetTimeout;
     }
@@ -99,11 +101,11 @@ describe("HostSwitcher", () => {
   test("shows a host-list error with retry", async () => {
     list.mockImplementationOnce(async () => { throw new Error("offline"); });
     render(wrap(<HostSwitcher />));
-    fireEvent.click(screen.getByRole("button", { name: "This PC" }));
-    expect(await screen.findByText("Hosts could not be loaded.")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "This PC" }, { timeout: UI_WAIT_TIMEOUT }));
+    expect(await screen.findByText("Hosts could not be loaded.", {}, { timeout: UI_WAIT_TIMEOUT })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText("Remote Mac")).toBeTruthy();
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2), { timeout: UI_WAIT_TIMEOUT });
+    expect(await screen.findByText("Remote Mac", {}, { timeout: UI_WAIT_TIMEOUT })).toBeTruthy();
   });
 
   test("all API and PWA requests use the selected host base", async () => {

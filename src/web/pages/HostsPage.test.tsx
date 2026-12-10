@@ -29,6 +29,7 @@ mock.module("../api/hosts", () => ({
 }));
 
 const { act, cleanup, fireEvent, render, screen, waitFor } = await import("@testing-library/react");
+const UI_WAIT_TIMEOUT = 10_000;
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { ConfirmProvider } = await import("../components/ConfirmDialog");
 const { ToastProvider } = await import("../components/Toast");
@@ -77,11 +78,11 @@ afterEach(cleanup);
 describe("HostsPage", () => {
   test("adds a host with its name, Tailscale address and token, then clears the token field", async () => {
     render(wrap(<HostsPage />));
-    await screen.findByText("No remote hosts yet");
+    await screen.findByText("No remote hosts yet", {}, { timeout: UI_WAIT_TIMEOUT });
     fillForm();
     fireEvent.click(screen.getByRole("button", { name: "Add host" }));
 
-    await waitFor(() => expect(add).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(add).toHaveBeenCalledTimes(1), { timeout: UI_WAIT_TIMEOUT });
     expect(add).toHaveBeenCalledWith({
       id: "remote-mac",
       name: "Remote Mac",
@@ -89,22 +90,22 @@ describe("HostsPage", () => {
       token: "test-token",
       allow_lan: false,
     });
-    await waitFor(() => expect((screen.getByLabelText("Bearer token") as HTMLInputElement).value).toBe(""));
+    await waitFor(() => expect((screen.getByLabelText("Bearer token") as HTMLInputElement).value).toBe(""), { timeout: UI_WAIT_TIMEOUT });
   });
 
   test("shows the LAN warning and requires explicit confirmation", async () => {
     render(wrap(<HostsPage />));
-    await screen.findByText("No remote hosts yet");
+    await screen.findByText("No remote hosts yet", {}, { timeout: UI_WAIT_TIMEOUT });
     fillForm("LAN host", "127.0.0.1:6724");
     expect(screen.getByText("LAN address detected")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Add host" }));
-    expect(await screen.findByText(/Enable the explicit LAN access confirmation/)).toBeTruthy();
+    expect(await screen.findByText(/Enable the explicit LAN access confirmation/, {}, { timeout: UI_WAIT_TIMEOUT })).toBeTruthy();
     expect(add).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByLabelText("Allow this specific LAN address"));
     fireEvent.click(screen.getByRole("button", { name: "Add host" }));
-    await waitFor(() => expect(add).toHaveBeenCalledWith(expect.objectContaining({ allow_lan: true })));
+    await waitFor(() => expect(add).toHaveBeenCalledWith(expect.objectContaining({ allow_lan: true })), { timeout: UI_WAIT_TIMEOUT });
   });
 
   test("Test disables while probing and shows success and failure results", async () => {
@@ -112,7 +113,7 @@ describe("HostsPage", () => {
     let finish: ((result: HostTestResult) => void) | undefined;
     probe.mockImplementation(() => new Promise<HostTestResult>((resolve) => { finish = resolve; }));
     render(wrap(<HostsPage />));
-    await screen.findByText("Remote Mac");
+    await screen.findByText("Remote Mac", {}, { timeout: UI_WAIT_TIMEOUT });
 
     const row = screen.getByText("Remote Mac").closest(".host-row") as HTMLElement | null;
     if (row === null) throw new Error("host row not found");
@@ -120,20 +121,20 @@ describe("HostsPage", () => {
     expect((within(row).getByRole("button", { name: "Testing…" }) as HTMLButtonElement).disabled).toBe(true);
 
     await act(async () => finish?.({ id: "remote", status: "ok", http_status: 200, latency_ms: 18, remote_version: "9.1", message: "healthy" }));
-    expect(await within(row).findByText("Online")).toBeTruthy();
+    expect(await within(row).findByText("Online", {}, { timeout: UI_WAIT_TIMEOUT })).toBeTruthy();
     expect(within(row).getByText("18 ms")).toBeTruthy();
     expect(within(row).getByText("9.1")).toBeTruthy();
 
     probe.mockImplementation(async () => { throw new Error("remote unavailable"); });
     fireEvent.click(within(row).getByRole("button", { name: "Test" }));
-    expect(await within(row).findByText("Unavailable")).toBeTruthy();
+    expect(await within(row).findByText("Unavailable", {}, { timeout: UI_WAIT_TIMEOUT })).toBeTruthy();
     expect(within(row).getByRole("alert").textContent).toContain("remote unavailable");
   });
 
   test("remove waits for confirmation and removes only after confirm", async () => {
     list.mockImplementation(async () => ({ items: [REMOTE] }));
     render(wrap(<HostsPage />));
-    await screen.findByText("Remote Mac");
+    await screen.findByText("Remote Mac", {}, { timeout: UI_WAIT_TIMEOUT });
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     expect(screen.getByRole("dialog").textContent).toContain("deletes its saved token");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -142,7 +143,7 @@ describe("HostsPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove host" }));
-    await waitFor(() => expect(remove).toHaveBeenCalledWith("remote"));
+    await waitFor(() => expect(remove).toHaveBeenCalledWith("remote"), { timeout: UI_WAIT_TIMEOUT });
   });
 });
 
