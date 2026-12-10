@@ -3,6 +3,7 @@ import { registerController } from "@barnuri/hono-decorators";
 import type { MiddlewareHandler } from "hono";
 
 import type { ServerContext } from "../types/server-context";
+import type { LoginRunner } from "../logins/login-runner";
 import { ActiveController } from "./controllers/active.controller";
 import { BuildController } from "./controllers/build.controller";
 import { ChatAutomationController } from "./controllers/chat-automation.controller";
@@ -30,6 +31,7 @@ import { WorkspaceController } from "./controllers/workspace.controller";
 import { PushController } from "./controllers/push.controller";
 import { VoiceController } from "./controllers/voice.controller";
 import { UsageController } from "./controllers/usage.controller";
+import { LoginsController } from "./controllers/logins.controller";
 import { WatchdogController } from "./controllers/watchdog.controller";
 import { DOCS_HTML } from "./docs-page";
 import { DOCS_PATH, OPENAPI_PATH } from "./openapi-path";
@@ -46,7 +48,7 @@ export { OPENAPI_PATH };
  * routing, zod validation of the parts that have a schema, and an OpenAPI document generated from
  * the same declarations.
  */
-export function buildApi(ctx: ServerContext): OpenAPIHono<ApiEnv> {
+export function buildApi(ctx: ServerContext, loginRunner?: LoginRunner): OpenAPIHono<ApiEnv> {
   const api = new OpenAPIHono<ApiEnv>({ strict: true, defaultHook: validationHook });
   const gate = guard(ctx) as unknown as MiddlewareHandler;
   const options = { middleware: [gate] };
@@ -65,6 +67,7 @@ export function buildApi(ctx: ServerContext): OpenAPIHono<ApiEnv> {
   registerController(api, new WatchdogController(ctx), options);
   registerController(api, new DocumentsController(ctx), options);
   registerController(api, new HarnessesController(ctx), options);
+  registerController(api, new LoginsController(loginRunner), options);
   registerController(api, new UsageController(ctx), options);
   registerController(api, new SuggestionsController(ctx), options);
   registerController(api, new SkillsController(), options);
