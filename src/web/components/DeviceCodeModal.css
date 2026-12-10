@@ -1,0 +1,17 @@
+.device-code-modal { width: min(680px, calc(100vw - 2 * var(--s4))); max-height: min(760px, calc(100dvh - 2 * var(--s4))); padding: 0; overflow: hidden; color: var(--tx); background: var(--panel); border: 1px solid var(--border-strong); border-radius: var(--r-xl); box-shadow: var(--shadow); }
+.device-code-modal[open] { display: flex; flex-direction: column; }
+.device-code-modal::backdrop { background: var(--scrim); }
+.device-code-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s4); border-bottom: 1px solid var(--border); }
+.device-code-head h2 { margin: 2px 0 0; font-size: var(--fs-lg); }
+.device-code-live { display: inline-flex; align-items: center; gap: 6px; color: var(--acc); font: 600 var(--fs-micro)/1 var(--font-mono); }
+.device-code-live::before { width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--acc); content: ""; animation: device-code-pulse 1.4s ease-in-out infinite; }
+.device-code-body { display: grid; gap: var(--s4); min-height: 0; padding: var(--s4); overflow: auto; }
+.device-code-step { display: grid; gap: var(--s2); }
+.device-code-step-label { color: var(--tx2); font-size: var(--fs-meta); font-weight: 600; }
+.device-code-step a { min-width: 0; color: var(--acc); overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 3px; }
+.device-code-value { display: grid; place-items: center; min-height: 64px; padding: var(--s3); color: var(--tx); background: var(--inset); border: 1px solid var(--border-strong); border-radius: var(--r-lg); font: 600 var(--fs-kpi)/1 var(--font-mono); letter-spacing: .12em; }
+.device-code-output pre { min-height: 180px; max-height: 300px; margin: 0; padding: var(--s3); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--tx); background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-md); font: var(--fs-meta)/1.55 var(--font-mono); }
+.device-code-modal :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@keyframes device-code-pulse { 50% { opacity: .45; } }
+@media (max-width: 600px) { .device-code-modal { width: 100vw; max-height: 100dvh; border-radius: 0; } .device-code-output pre { max-height: 36dvh; } }
+@media (prefers-reduced-motion: reduce) { .device-code-live::before { animation: none; } }

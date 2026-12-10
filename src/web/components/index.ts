@@ -19,3 +19,9 @@ export { PageLoader, Skeleton, SlowLoadNote, SLOW_LOAD_MS, useSlowLoad } from ".
 export { ToastProvider, useToast } from "./Toast";
 export { Toggle } from "./Toggle";
 export { OverflowMenu } from "./OverflowMenu";
+export { StepRail } from "./StepRail";
+export { PermissionRow } from "./PermissionRow";
+export { SecretField } from "./SecretField";
+export { DeviceCodeModal } from "./DeviceCodeModal";
+export { SelectionBar } from "./SelectionBar";
+export { QuotaCard } from "./QuotaCard";
