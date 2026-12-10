@@ -7,6 +7,7 @@ import { currentRunResolve } from "../state/current-run.ts";
 import { acquireLock } from "../state/lock.ts";
 import { orchHome } from "../state/home.ts";
 import { enqueueNode } from "../delivery/enqueue-node.ts";
+import { reportNodeOutcome } from "../usage-report.ts";
 import { canonicalModelRef } from "../adapters/routing.ts";
 import { loadProfilesDoc } from "../state/settings.ts";
 import { appendEvents, loadRun, saveRun, type RunState } from "../state/store.ts";
@@ -214,6 +215,9 @@ export async function nodeResult(args: string[]): Promise<number> {
     } catch (e) {
       errLine(`delivery: could not enqueue ${a.id}: ${(e as Error).message}`);
     }
+  }
+  if (code === 0) {
+    reportNodeOutcome(home, runId, a.id);
   }
   return code;
 }
