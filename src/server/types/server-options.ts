@@ -14,6 +14,8 @@ export interface ServerOptions {
   outcomes: readonly string[];
   /** Test seam for the short-lived login Job runner. */
   loginRunner?: LoginRunner;
+  /** Test seam for the GitHub API and web endpoints. */
+  githubEndpoints?: { apiBaseUrl: string; webBaseUrl: string };
   /** Present only when the opt-in HTTPS listener is configured. */
   tls?: TlsRuntime;
   /** The HTTPS port, 0 when off. Only informs /api/server-info; no link is built from it automatically. */

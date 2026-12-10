@@ -2,6 +2,8 @@ import { ServerInfoDto } from "../../shared/dto/server-info";
 import { DashboardHealthSummaryDto, StatusSourcesEnvelopeDto } from "../../shared/dto/health";
 import type { DashboardHealthSummary, StatusSourcesEnvelope } from "../../shared/types/health";
 import { IntakeResultDto } from "../../shared/dto/intake";
+import { GitHubAppStatusDto, GitHubDeviceFlowStartDto, GitHubInstallationsEnvelopeDto, GitHubManifestStartDto, GitHubRepositoriesEnvelopeDto, GitHubRulesetPlanDto } from "../../shared/dto/github";
+import type { GitHubAppStatus, GitHubDeviceFlowStart, GitHubInstallation, GitHubManifestStart, GitHubRepositoriesEnvelope, GitHubRulesetPlanResult } from "../../shared/types/github";
 import type { IntakeInput, IntakeResult } from "../../shared/types/intake";
 import { z } from "zod";
 import { ActiveEnvelopeDto } from "../../shared/dto/active";
@@ -71,6 +73,12 @@ const usageSchema = typed<UsageResultDto>(UsageResultDto.schema);
 const dashboardHealthSchema = typed<DashboardHealthSummary>(DashboardHealthSummaryDto.schema);
 const statusSourcesSchema = typed<StatusSourcesEnvelope>(StatusSourcesEnvelopeDto.schema);
 const intakeResultSchema = typed<IntakeResult>(IntakeResultDto.schema);
+const githubAppSchema = typed<GitHubAppStatus>(GitHubAppStatusDto.schema);
+const githubManifestSchema = typed<GitHubManifestStart>(GitHubManifestStartDto.schema);
+const githubDeviceFlowSchema = typed<GitHubDeviceFlowStart>(GitHubDeviceFlowStartDto.schema);
+const githubInstallationsSchema = typed<{ items: GitHubInstallation[] }>(GitHubInstallationsEnvelopeDto.schema);
+const githubRepositoriesSchema = typed<GitHubRepositoriesEnvelope>(GitHubRepositoriesEnvelopeDto.schema);
+const githubRulesetPlanSchema = typed<GitHubRulesetPlanResult>(GitHubRulesetPlanDto.schema);
 
 // The DTO class doubles as its own instance type, so these need no shared plain type.
 const createdSchema = typed<ScheduleCreatedDto>(ScheduleCreatedDto.schema);
@@ -146,6 +154,42 @@ export class ApiClient {
 
   createIntake(input: IntakeInput): Promise<ApiResult<IntakeResult>> {
     return this.request("POST", `${apiBase()}/intake`, intakeResultSchema, { body: input });
+  }
+
+  getGitHubApp(): Promise<ApiResult<GitHubAppStatus>> {
+    return this.request("GET", `${apiBase()}/github/app`, githubAppSchema, { quiet: true });
+  }
+
+  startGitHubManifest(owner: string): Promise<ApiResult<GitHubManifestStart>> {
+    return this.request("POST", `${apiBase()}/github/app/manifest`, githubManifestSchema, { body: { owner } });
+  }
+
+  completeGitHubManifest(code: string): Promise<ApiResult<GitHubAppStatus>> {
+    return this.request("POST", `${apiBase()}/github/app/callback`, githubAppSchema, { body: { code } });
+  }
+
+  startGitHubUserAuthorization(): Promise<ApiResult<GitHubDeviceFlowStart>> {
+    return this.request("POST", `${apiBase()}/github/app/device`, githubDeviceFlowSchema);
+  }
+
+  completeGitHubUserAuthorization(authorizationId: string): Promise<ApiResult<GitHubAppStatus>> {
+    return this.request("POST", `${apiBase()}/github/app/device/complete`, githubAppSchema, { body: { authorization_id: authorizationId } });
+  }
+
+  getGitHubInstallations(): Promise<ApiResult<{ items: GitHubInstallation[] }>> {
+    return this.request("GET", `${apiBase()}/github/installations`, githubInstallationsSchema, { quiet: true });
+  }
+
+  getGitHubRepositories(installationId: number): Promise<ApiResult<GitHubRepositoriesEnvelope>> {
+    return this.request("GET", `${apiBase()}/github/installations/${installationId}/repositories`, githubRepositoriesSchema, { quiet: true });
+  }
+
+  changeGitHubRepository(installationId: number, repositoryId: number, selected: boolean): Promise<ApiResult<OkDto>> {
+    return this.request(selected ? "PUT" : "DELETE", `${apiBase()}/github/installations/${installationId}/repositories/${repositoryId}`, okSchema);
+  }
+
+  getGitHubRulesetPlan(input: { owner: string; repo: string; default_branch: string }): Promise<ApiResult<GitHubRulesetPlanResult>> {
+    return this.request("POST", `${apiBase()}/github/rulesets/plan`, githubRulesetPlanSchema, { body: input });
   }
 
   requestRestart(): Promise<ApiResult<RestartAcceptedDto>> {

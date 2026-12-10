@@ -67,10 +67,16 @@ describe("setup pages", () => {
     HTMLDialogElement.prototype.showModal = dialog;
   });
 
-  test("repos with no match shows the empty state", () => {
-    render(<ToastProvider><ReposPage /></ToastProvider>);
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzz-none" } });
-    expect(screen.getByText("No repositories match")).toBeTruthy();
+  test("repos with no App shows the setup empty state", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(JSON.stringify({ configured: false, id: null, slug: null, name: null, html_url: null, has_user_token: false, manifest: {} }), { headers: { "content-type": "application/json" } })) as unknown as typeof fetch;
+    try {
+      render(<QueryClientProvider client={client}><ToastProvider><ReposPage /></ToastProvider></QueryClientProvider>);
+      expect(await screen.findByText("Create a GitHub App first")).toBeTruthy();
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 
   test("error boundary catches a crashing screen and resets on route change", () => {

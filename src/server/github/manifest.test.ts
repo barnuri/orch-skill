@@ -13,9 +13,9 @@ describe("GitHub App manifest", () => {
     expect(manifest).toMatchObject({
       public: false,
       default_permissions: {
-        contents: "read",
-        pull_requests: "read",
-        issues: "read",
+        contents: "write",
+        pull_requests: "write",
+        issues: "write",
         checks: "read",
         metadata: "read",
       },
@@ -39,9 +39,9 @@ describe("GitHub App manifest", () => {
     });
     expect(manifest).toMatchObject({
       default_permissions: {
-        contents: "read",
-        pull_requests: "read",
-        issues: "read",
+        contents: "write",
+        pull_requests: "write",
+        issues: "write",
         checks: "read",
         metadata: "read",
       },
@@ -62,7 +62,7 @@ describe("GitHub App manifest", () => {
     });
     expect(manifest).toMatchObject({
       hook_attributes: { active: true, url: "https://example.test/webhook" },
-      default_permissions: { contents: "read", issues: "read" },
+      default_permissions: { contents: "read", issues: "write" },
     });
   });
 });

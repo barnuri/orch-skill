@@ -4,6 +4,7 @@ import type { OrchPaths } from "./orch-paths";
 export interface ServerContext {
   paths: OrchPaths;
   bindHost: string;
+  port?: number;
   hostname: string;
   tokenDigest: Uint8Array;
   requireToken: boolean;
@@ -13,4 +14,5 @@ export interface ServerContext {
   tls?: TlsRuntime;
   httpsPort?: number;
   secureLinkHint?: boolean;
+  githubEndpoints?: { apiBaseUrl: string; webBaseUrl: string };
 }
