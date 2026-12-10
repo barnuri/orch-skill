@@ -16,7 +16,7 @@ export interface ApiEnv {
 
 export type ApiContext = Context<ApiEnv>;
 
-const METHOD_ORDER: readonly string[] = ["GET", "PUT", "POST"];
+const METHOD_ORDER: readonly string[] = ["GET", "PUT", "POST", "DELETE"];
 
 /**
  * The /api/* gate, run in front of every declared route: Host check, then auth, then the handler,

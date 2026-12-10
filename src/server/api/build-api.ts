@@ -16,6 +16,7 @@ import { ServerInfoController } from "./controllers/server-info.controller";
 import { ProjectsController } from "./controllers/projects.controller";
 import { DocumentsController, HarnessesController } from "./controllers/documents.controller";
 import { HealthController } from "./controllers/health.controller";
+import { HostsController } from "./controllers/hosts.controller";
 import { IntakeController } from "./controllers/intake.controller";
 import { RunHealthController } from "./controllers/run-health.controller";
 import { RunRequirementsController } from "./controllers/run-requirements.controller";
@@ -56,6 +57,7 @@ export function buildApi(ctx: ServerContext, loginRunner?: LoginRunner): OpenAPI
   const options = { middleware: [gate] };
 
   registerController(api, new HealthController(ctx), options);
+  registerController(api, new HostsController(ctx), options);
   registerController(api, new ActiveController(ctx), options);
   registerController(api, new BuildController(ctx), options);
   registerController(api, new ServerInfoController(ctx), options);

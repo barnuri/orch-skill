@@ -17,7 +17,7 @@ const COMMITTED = resolve(import.meta.dir, "../../../docs/openapi.json");
 const UNDOCUMENTED: readonly string[] = ["GET /artifact-view/{token}"];
 
 function openApiPath(path: string): string {
-  return path.replace(/:([A-Za-z_]+)/g, "{$1}");
+  return path.replace(/:([A-Za-z_]+)/g, "{$1}").replace(/\{([^}]+)\}\{\.\*\}/g, "{$1{.*}}");
 }
 
 describe("OpenAPI completeness", () => {
