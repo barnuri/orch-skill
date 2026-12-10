@@ -3,6 +3,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import type { DocumentKind } from "../../shared/types/document-kind";
 import { POLL_MS } from "../lib/constants";
 import { api } from "./client";
+import { hostQueryKey } from "./hosts";
 import type { ApiResult, NonOk } from "./result";
 import { describeFailure } from "./result";
 import type { LoadedEnvelope } from "./schemas";
@@ -63,6 +64,8 @@ export async function conditionalGet<T, R = T>(
   throw new ApiFailure(result as NonOk);
 }
 
+const scopedKey = (key: string): string => `${hostQueryKey()}:${key}`;
+
 export const keys = {
   active: "active",
   schedules: "schedules",
@@ -80,19 +83,21 @@ export function forceNextHarnessProbe(): void {
 }
 
 export function useActive() {
+  const key = scopedKey(keys.active);
   return useQuery({
-    queryKey: [keys.active],
-    queryFn: () => conditionalGet(keys.active, (etag) => api.getActive(etag)),
+    queryKey: [key],
+    queryFn: () => conditionalGet(key, (etag) => api.getActive(etag)),
     refetchInterval: POLL_MS,
   });
 }
 
 /** `poll` false is for pages that only need the document's current value (profile names). */
 export function useDocument(kind: DocumentKind, poll = true): UseQueryResult<LoadedDocument> {
+  const key = scopedKey(keys.document(kind));
   return useQuery({
-    queryKey: [keys.document(kind)],
+    queryKey: [key],
     queryFn: () =>
-      conditionalGet(keys.document(kind), (etag) => api.getDocument(kind, etag), (body, etag): LoadedDocument => ({ ...body, etag })),
+      conditionalGet(key, (etag) => api.getDocument(kind, etag), (body, etag): LoadedDocument => ({ ...body, etag })),
     refetchInterval: poll ? POLL_MS : false,
     refetchOnWindowFocus: poll,
     staleTime: poll ? 0 : 60_000,
@@ -100,16 +105,17 @@ export function useDocument(kind: DocumentKind, poll = true): UseQueryResult<Loa
 }
 
 export function useSchedules() {
+  const key = scopedKey(keys.schedules);
   return useQuery({
-    queryKey: [keys.schedules],
-    queryFn: () => conditionalGet(keys.schedules, (etag) => api.getSchedules(etag)),
+    queryKey: [key],
+    queryFn: () => conditionalGet(key, (etag) => api.getSchedules(etag)),
     refetchInterval: POLL_MS,
   });
 }
 
 export function useStatusSources() {
   return useQuery({
-    queryKey: [keys.statusSources],
+    queryKey: [scopedKey(keys.statusSources)],
     queryFn: async () => {
       const result = await api.getStatusSources();
       if (result.kind !== "ok") {
@@ -123,7 +129,7 @@ export function useStatusSources() {
 
 export function useDashboardHealth() {
   return useQuery({
-    queryKey: [keys.dashboardHealth],
+    queryKey: [scopedKey(keys.dashboardHealth)],
     queryFn: async () => {
       const result = await api.getDashboardHealth();
       if (result.kind !== "ok") {
@@ -137,7 +143,7 @@ export function useDashboardHealth() {
 
 export function useHarnesses() {
   return useQuery({
-    queryKey: [keys.harnesses],
+    queryKey: [scopedKey(keys.harnesses)],
     queryFn: async () => {
       const force = forceHarnessProbe;
       forceHarnessProbe = false;
@@ -153,13 +159,15 @@ export function useHarnesses() {
 }
 
 export function invalidateDocument(kind: DocumentKind): Promise<void> {
-  dropEtag(keys.document(kind));
-  return queryClient.invalidateQueries({ queryKey: [keys.document(kind)] });
+  const key = scopedKey(keys.document(kind));
+  dropEtag(key);
+  return queryClient.invalidateQueries({ queryKey: [key] });
 }
 
 export function invalidateSchedules(): Promise<void> {
-  dropEtag(keys.schedules);
-  return queryClient.invalidateQueries({ queryKey: [keys.schedules] });
+  const key = scopedKey(keys.schedules);
+  dropEtag(key);
+  return queryClient.invalidateQueries({ queryKey: [key] });
 }
 
 const MIN_REFRESH_MS = 450;

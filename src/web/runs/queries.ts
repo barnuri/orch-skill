@@ -15,7 +15,8 @@ import { ApiFailure, conditionalGet, dropEtag, queryClient, useDocument } from "
 import type { NonOk } from "../api/result";
 import { asProfilesDocument } from "../lib/documents";
 import { applyRunPatch, type RunPatch } from "../../shared/run-patch";
-import { API_BASE, POLL_MS } from "../lib/constants";
+import { POLL_MS } from "../lib/constants";
+import { apiBase } from "../api/hosts";
 
 export const runKeys = {
   runs: "runs",
@@ -134,7 +135,7 @@ export function useRun(runId: string) {
     };
     const throttled = throttle(() => refresh(false), SSE_REFRESH_DEBOUNCE_MS);
     void followSse({
-      url: `${API_BASE}/runs/${encodeURIComponent(runId)}/live`,
+      url: `${apiBase()}/runs/${encodeURIComponent(runId)}/live`,
       headers: authHeaders,
       resumeId: () => null,
       signal: abort.signal,
@@ -313,7 +314,7 @@ export function useRunEvents(runId: string, live = true): RunEvent[] {
     queryKey: [runKeys.events(runId)],
     queryFn: async () => {
       const after = held.current.at(-1)?.n ?? 0;
-      const result = await api.request("GET", `${API_BASE}/runs/${encodeURIComponent(runId)}/events?after=${after}`, eventsSchema, { quiet: true });
+      const result = await api.request("GET", `${apiBase()}/runs/${encodeURIComponent(runId)}/events?after=${after}`, eventsSchema, { quiet: true });
       if (result.kind !== "ok") {
         throw new ApiFailure(result as NonOk);
       }
@@ -331,7 +332,7 @@ export function useRunProjection(runId: string, live = true): RunProjection | nu
   const query = useQuery({
     queryKey: [runKeys.projection(runId)],
     queryFn: async () => {
-      const result = await api.request("GET", `${API_BASE}/runs/${encodeURIComponent(runId)}/projection`, runProjectionSchema, { quiet: true });
+      const result = await api.request("GET", `${apiBase()}/runs/${encodeURIComponent(runId)}/projection`, runProjectionSchema, { quiet: true });
       if (result.kind !== "ok") {
         throw new ApiFailure(result as NonOk);
       }
@@ -349,7 +350,7 @@ export function useRunOverview(runId: string, enabled: boolean) {
     queryKey: [`run-overview:${runId}`],
     enabled,
     queryFn: async (): Promise<RunOverview> => {
-      const result = await api.request("GET", `${API_BASE}/runs/${encodeURIComponent(runId)}/overview`, runOverviewSchema, { quiet: true });
+      const result = await api.request("GET", `${apiBase()}/runs/${encodeURIComponent(runId)}/overview`, runOverviewSchema, { quiet: true });
       if (result.kind !== "ok") {
         throw new ApiFailure(result as NonOk);
       }
@@ -361,7 +362,7 @@ export function useRunOverview(runId: string, enabled: boolean) {
 }
 
 async function fetchRunHealth(runId: string): Promise<RunHealth | null> {
-  const result = await api.request("GET", `${API_BASE}/runs/${encodeURIComponent(runId)}/health`, runHealthSchema, { quiet: true });
+  const result = await api.request("GET", `${apiBase()}/runs/${encodeURIComponent(runId)}/health`, runHealthSchema, { quiet: true });
   if (result.kind !== "ok") {
     throw new ApiFailure(result as NonOk);
   }
@@ -410,7 +411,7 @@ export function useHealthSummary(): HealthSummary | null {
   const query = useQuery({
     queryKey: [runKeys.healthSummary],
     queryFn: async () => {
-      const result = await api.request("GET", `${API_BASE}/health/summary`, healthSummarySchema, { quiet: true });
+      const result = await api.request("GET", `${apiBase()}/health/summary`, healthSummarySchema, { quiet: true });
       if (result.kind !== "ok") {
         throw new ApiFailure(result as NonOk);
       }
@@ -429,7 +430,7 @@ export function useWatchdog(): WatchdogStatus | null {
   const query = useQuery({
     queryKey: [runKeys.watchdog],
     queryFn: async () => {
-      const result = await api.request("GET", `${API_BASE}/watchdog`, watchdogStatusSchema, { quiet: true });
+      const result = await api.request("GET", `${apiBase()}/watchdog`, watchdogStatusSchema, { quiet: true });
       if (result.kind !== "ok") {
         throw new ApiFailure(result as NonOk);
       }

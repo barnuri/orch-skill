@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { apiBase } from "../api/hosts";
 import { getToken } from "../api/token";
 import { authHeaders, chatIdOfHash } from "./app";
 
@@ -12,7 +13,7 @@ export function usePresence(): void {
   useEffect(() => {
     let prev: string | null = null;
     const post = (chat: string, visible: boolean, focused: boolean): void => {
-      void fetch("/api/push/presence", {
+      void fetch(`${apiBase()}/push/presence`, {
         method: "POST",
         keepalive: true,
         headers: { "Content-Type": "application/json", ...authHeaders(getToken()) },
