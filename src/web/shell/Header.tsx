@@ -11,6 +11,7 @@ import { HerdrChip } from "./HerdrChip";
 import { useHealthSummary } from "../runs/queries";
 import { Freshness } from "./Freshness";
 import { useTheme } from "./theme";
+import { HostSwitcher } from "./HostSwitcher";
 
 const TITLES: Record<Route["kind"], string> = Object.fromEntries(
   Object.entries(SECTION_HREF).map(([kind, href]) => [kind, NAV_LINKS.find((l) => l.href === href)?.label ?? ""]),
@@ -27,6 +28,7 @@ export function Header({ route }: { route: Route }) {
     <header className="topbar">
       <h1 className="topbar-title">{TITLES[route.kind]}</h1>
       <div className="spacer" />
+      <HostSwitcher />
       <DeployBadge />
       <BuildBanner />
       <HealthPill summary={healthSummary} />

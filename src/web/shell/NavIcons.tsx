@@ -46,6 +46,12 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   "#/suggestions": <path d="M12 3a6 6 0 0 0-3 11v3h6v-3a6 6 0 0 0-3-11zM10 20h4" />,
+  "#/hosts": (
+    <>
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M8 20h8M12 16v4M7 8h2M12 8h5M7 12h5" />
+    </>
+  ),
   "#/how": (
     <>
       <circle cx="5" cy="6" r="2" />

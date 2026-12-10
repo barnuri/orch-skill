@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useConnection, useAuthRequired } from "../shell/use-connection";
 import { TokenGate } from "../shell/TokenGate";
+import { HostSwitcher, RemoteHostBanner } from "../shell/HostSwitcher";
 import { newChatHash } from "../router/route";
 import { useRoute } from "../router/use-route";
 import { ChatFrameContext } from "./chat-frame";
@@ -30,11 +31,17 @@ export function ChatShell() {
   const chatId = route.kind === "chats" ? route.chatId : null;
   const projectId = route.kind === "project" ? route.projectId : route.kind === "chats" ? route.projectId ?? null : null;
   return (
-    <main id="main" className="chat-only-main">
-      {offline ? <span className="chat-only-dot is-error" role="status" aria-label="Offline" title="Offline" /> : null}
-      <ChatFrameContext.Provider value={{ standalone: true }}>
-        <ChatsPage chatId={chatId} projectId={projectId} />
-      </ChatFrameContext.Provider>
-    </main>
+    <>
+      <div className="chat-only-toolbar">
+        <HostSwitcher />
+      </div>
+      <RemoteHostBanner />
+      <main id="main" className="chat-only-main">
+        {offline ? <span className="chat-only-dot is-error" role="status" aria-label="Offline" title="Offline" /> : null}
+        <ChatFrameContext.Provider value={{ standalone: true }}>
+          <ChatsPage chatId={chatId} projectId={projectId} />
+        </ChatFrameContext.Provider>
+      </main>
+    </>
   );
 }
