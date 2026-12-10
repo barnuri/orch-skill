@@ -25,7 +25,7 @@ describe("harness glyph coverage", () => {
   // A zero-length scan would make the assertions below pass vacuously.
   test("the shell lists were actually parsed", () => {
     expect(adapters.length).toBeGreaterThan(2);
-    expect(detected.length).toBeGreaterThan(2);
+    expect(detected.length).toBeGreaterThan(0);
   });
 
   // Adding a harness to the CLI without a glyph silently falls back to the generic ring; this

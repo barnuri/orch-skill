@@ -64,6 +64,12 @@ const MARKS: Readonly<Record<string, HarnessMark>> = {
     box: AUTHORED_BOX,
     filled: false,
   },
+  goose: {
+    paths: ["M2 11 C2 5 5 3 9 3", "M9 3 L13 6 L9 8", "M5 11 C5 13 6 14 8 14"],
+    circles: [{ cx: 4, cy: 10, r: 1 }],
+    box: AUTHORED_BOX,
+    filled: false,
+  },
 };
 
 const UNKNOWN_MARK: HarnessMark = {
@@ -82,6 +88,7 @@ export const HARNESS_MARK_IDS: readonly string[] = [
   "pi",
   "codex",
   "aider",
+  "goose",
   "gemini",
 ];
 
