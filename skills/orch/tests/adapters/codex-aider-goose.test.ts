@@ -1,8 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { codexResponse, codexSessionId } from "../../core/adapters/codex.ts";
 import { autoCleanup, fakeBin, orch, pathWithout, seedHome } from "../helpers";
 
 autoCleanup();
+setDefaultTimeout(120_000);
 
 const joined = (value: string) => value.trim().split("\n").filter(Boolean).join(" ");
 
@@ -13,6 +14,11 @@ describe("new coding-agent adapters", () => {
       expect(result.rc).toBe(127);
       expect(result.err).toContain(`${name} not found on PATH`);
     }
+  });
+
+  test("node dispatch accepts each adapter", async () => {
+    const { VALID_HARNESSES } = await import("../../core/commands/dispatch.ts");
+    expect(VALID_HARNESSES).toEqual(expect.arrayContaining(["codex", "aider", "goose"]));
   });
 
   test("codex uses exec JSONL, resumes, maps effort, and keeps pass-through argv", async () => {

@@ -59,6 +59,9 @@ adapter_<name> <prompt> [pass-through args...]
 | `local-llm` | OpenAI-compatible HTTP | POST `{model, messages:[{role:user,content}], stream:false}` to `$LLM_HUB_V1_URL/chat/completions` (orch derives it from `$LLM_HUB_URL` with exactly one trailing `/v1`; an `LLM_HUB_V1_URL` already set wins); model from `$LLM_HUB_MODEL` (default `local-model`), timeout `$LLM_HUB_TIMEOUT` (default 120 s); prints `.choices[0].message.content`. |
 | `copilot` | GitHub Copilot CLI | `copilot -p "<prompt>" --silent [--session-id <id>] [args…]` (`--silent`: stdout is just the answer, no stats footer; `--allow-all-tools` is a profile flag, not baked into the adapter — same reasoning as cursor-agent's `--force`) |
 | `pi` | pi coding agent CLI, against llm-hub | `PI_CODING_AGENT_DIR=<private dir> PI_OFFLINE=1 PI_SKIP_VERSION_CHECK=1 PI_TELEMETRY=0 pi --model hub/<model> --approve --no-session -p "<prompt>" [args…]`. The private agent dir (under `$ORCH_JOB_DIR` for `start`, else a temp dir moved to the Trash afterwards) holds a generated `models.json` defining provider `hub` at `$LLM_HUB_V1_URL` and links every other entry of the user's agent dir, so skills and extensions still load. Model from `$LLM_HUB_MODEL` (required). The hub key is never on the command line: `models.json` holds the literal `$LLM_HUB_KEY` (pi expands it from the environment), or `llm-hub` when unset. |
+| `codex` | OpenAI Codex CLI | `codex exec "<prompt>" --json [args…]`; with `$ORCH_RESUME_SESSION`, `codex exec resume <id> "<prompt>" --json [args…]`. JSONL is parsed to the final agent message. `$ORCH_CHAT_EFFORT` adds `-c model_reasoning_effort="<level>"`. |
+| `aider` | Aider CLI (headless) | `aider --yes --no-stream --message "<prompt>" [args…]`. |
+| `goose` | Goose CLI (headless, stateless) | `goose run --text "<prompt>" --no-session [args…]`. |
 
 ## Profiles → adapter arguments
 
@@ -72,7 +75,7 @@ profile's `env` and checks its `auth` names), then invokes `adapter_dispatch` wi
 
 | Harness | Model flag when `model` is non-empty |
 |---|---|
-| `claude`, `cursor-agent`, `copilot` | `--model <model>` |
+| `claude`, `cursor-agent`, `copilot`, `codex`, `aider`, `goose` | `--model <model>` |
 | `opencode` | `-m <model>` |
 | `local-llm`, `pi` | none — exported as `LLM_HUB_MODEL=<model>` instead (`pi` turns it into `--model hub/<model>` plus a `models.json` entry) |
 
