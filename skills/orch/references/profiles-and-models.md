@@ -9,7 +9,7 @@
 | `claude-native` | do the work in this session — SKILL.md Step 2 |
 | `claude` | `profile pick` among the subscription tiers — `claude-haiku` (Haiku 5.5: trivial–small), `claude-default` (Sonnet: medium–large, default), `claude-planner` (Opus 1M, xhigh: planning), `claude-opus` (large); or `claude-llm-hub` when the user wants the LLM hub route |
 | `cursor-agent` | `cursor-default` |
-| `opencode` | `opencode-default`; `opencode-llm-hub` for local coding |
+| `opencode` | `opencode-hub` by default; `opencode-default` for the harness-native route; `opencode-llm-hub-free` for the free hub group |
 | `copilot` | `copilot-default` |
 | `local-llm` | a [local profile](#local-models-llm-hub) — `claude-llm-hub` when the task needs tools, `local-llm-fast` for trivial plain text |
 
@@ -18,6 +18,12 @@ The classifier's policy (top rule wins): trivial/small **and** `budget-check` pa
 available of `cursor-agent` → `opencode` → `copilot` → `local-llm` → `claude-native` with a
 warning; `--prefer-local` or medium with `LLM_HUB_URL` set → `local-llm`; otherwise
 `claude-native`.
+
+Use `profile pick --policy free-only` to limit selection to profiles with `free: true` or
+`cost: free`. Quota and authentication errors rotate to another eligible profile that the task has
+not attempted. Pass `--data-policy no-train` when a task requires that tag. That filter excludes a
+harness-native profile whose `data_policy` is `may-train`. llm-hub profiles remain eligible because
+the hub receives the task policy header on the same route.
 `orch budget-check` is callable alone (exit 0 safe / 1 avoid); a missing, stale or
 non-subscription snapshot always counts as safe.
 
@@ -39,6 +45,8 @@ A/B/C task wall times for that harness and model pair.
 | `claude-llm-hub-planner` | ornith-1.5-35b | local planning and decomposition, large tasks | 15/15, the strongest planning model |
 | `copilot-llm-hub` | qwen3.6-35b | the same work under Copilot CLI (BYOK); `claude-llm-hub`'s fallback | 15/15 (27/44/51 s) |
 | `opencode-llm-hub` | qwen3-coder-next | coding only | 14/14, the best opencode pair (35/62/42 s) |
+| `opencode-hub` | `free/auto` | default sandbox route through llm-hub | best available free model |
+| `<harness>-llm-hub-free` | `free/auto` | endpoint-capable harnesses through llm-hub | one free-model route per harness |
 | `pi-llm-hub` | ornith-1.5-35b | the fastest local agent | the fastest pair overall (17/40/32 s) |
 | `local-llm-fast` | ornith-1.5-9b | trivial text: format, classify; no tools | the smallest model to pass 15/15 |
 
@@ -122,6 +130,9 @@ A profile supplies the model, CLI flags and env for its harness (e.g. `claude-ll
 `ANTHROPIC_BASE_URL` at `${LLM_HUB_URL}`). A missing binary or unset variable fails fast with a
 clear message (exit 127 / 1) — report it, do not retry. Contract and how to add one:
 [adapter-contract.md](adapter-contract.md).
+
+Hub route profiles also send `X-LLM-Hub-Data-Policy` when the task sets `ORCH_TASK_DATA_POLICY`
+or `ORCH_DATA_POLICY`. The value travels through each adapter's hub configuration or direct request.
 
 Smart Auto metadata travels per harness. `claude` sends `x-llm-hub-smart-auto-worker`
 (`<run>/<node>/<attempt>`), `-parent`, `-role` and `-tier` in `ANTHROPIC_CUSTOM_HEADERS`, keeping any

@@ -51,7 +51,7 @@ test("run lifecycle", () => {
   expect(r.rc).toBe(2); expect(r.all).toMatch(/--role must be one of/);
   r = o("node", "add", "opts-1", "c", "x", "--tier", "smart-auto");
   expect(r.rc).toBe(2); expect(r.all).toMatch(/--tier must be one of/);
-  expect(o("--help").all).toMatch(/\[--role R\] \[--tier T\] \[--model M\] \[--plan-backed\] \[--acceptance/);
+  expect(o("--help").all).toMatch(/\[--role R\] \[--tier T\] \[--model M\].*\[--plan-backed\] \[--acceptance/);
   o("run", "finish", "opts-1", "--force", "--reason", "test");
 });
 

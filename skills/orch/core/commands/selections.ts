@@ -120,7 +120,7 @@ export async function nodeSelectionsText(home: string, args: string[]): Promise<
 
   const since = alt(node.last_event_sequence, 0);
   const attempts = alt(node.attempts, []).length + 1;
-  const base = hubUrl.replace(/\/+$/, "");
+  const base = hubUrl.replace(/\/+$/, "").replace(/\/v1$/, "");
   let events: any[] = [];
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const q = [

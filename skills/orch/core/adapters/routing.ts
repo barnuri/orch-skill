@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { profileAllowedFor } from "../../../../src/shared/profile-usage.ts";
 import { isSmartAutoModel, validateSmartAutoProfiles } from "./smart-auto.ts";
 
-export const PROFILE_PICK_USAGE = 'dispatch.ts profile pick "<task>" [--complexity trivial|small|medium|large] [--kind K]';
+export const PROFILE_PICK_USAGE = 'dispatch.ts profile pick "<task>" [--complexity trivial|small|medium|large] [--kind K] [--policy free-only] [--data-policy no-train|may-train]';
 export const MODEL_LIST_USAGE = "dispatch.ts model list [--profile P] [--harness H]";
 export const DEFAULT_BUDGET_THRESHOLD = 85;
 export const snapshotMaxAgeSecs = (): number => Number(process.env.HARNESS_ORCH_SNAPSHOT_MAX_AGE ?? 900);
@@ -127,21 +127,34 @@ function memoryBoost(mem: any[], name: string, kind: string): number {
   return mem.filter((e) => e.profile === name && e.outcome === "success" && (kind === "" || (e.task_kind ?? "") === kind)).length;
 }
 
+export interface ProfilePickOptions {
+  policy?: string;
+  dataPolicy?: string;
+}
+
+export function profileEligible(p: any, options: ProfilePickOptions = {}): boolean {
+  if (options.policy === "free-only" && p.free !== true && p.cost !== "free") return false;
+  if (options.dataPolicy !== "no-train") return true;
+  return p.route === "hub" || p.source !== "native" || p.data_policy === "no-train";
+}
+
 // profile pick: the lowest score wins.
-export function profilePick(cat: Catalog, mem: any[], complexity: string, kind: string, budgetOk: boolean): { name: string; modelId: string | null; reason: string } | null {
+export function profilePick(cat: Catalog, mem: any[], complexity: string, kind: string, budgetOk: boolean, options: ProfilePickOptions = {}): { name: string; modelId: string | null; reason: string } | null {
   const disabled = list(cat.settings?.disabled_harnesses);
   const scored = Object.entries(cat.profiles ?? {})
-    .filter(([name, p]) => p.enabled !== false && !disabled.includes(p.harness) && profileAllowedFor(cat, name, "runs") && inBand(p, complexity))
+    .filter(([name, p]) => p.enabled !== false && !disabled.includes(p.harness) && profileAllowedFor(cat, name, "runs") && inBand(p, complexity) && profileEligible(p, options))
     .map(([name, p]) => ({
       name,
       score: memoryBoost(mem, name, kind) * -10 + costScore(p, budgetOk) + (10 - (p.priority ?? 5)),
     }))
     .sort((a, b) => a.score - b.score || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  const pick = scored[0]?.name ?? setting(cat, "default_profile", "");
+  const pick = scored[0]?.name ?? "";
   if (!pick) return null;
   const modelId = modelIdResolve(cat, pick);
   let reason = `complexity=${complexity}`;
   if (kind) reason += ` kind=${kind}`;
+  if (options.policy) reason += ` policy=${options.policy}`;
+  if (options.dataPolicy) reason += ` data_policy=${options.dataPolicy}`;
   if (!budgetOk) reason += " budget_tight";
   return { name: pick, modelId, reason };
 }

@@ -241,6 +241,7 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
     ORCH_NODE_ACCEPTANCE: String(node.acceptance ?? ""),
     ORCH_NODE_SMART_AUTO_POLICY: JSON.stringify(policy),
     ORCH_SMART_AUTO_HUB_ROUTE: hubRoute ? "1" : "0",
+    ...(run.data_policy ? { ORCH_TASK_DATA_POLICY: String(run.data_policy) } : node.data_policy ? { ORCH_TASK_DATA_POLICY: String(node.data_policy) } : {}),
   };
   if ((run as any).muted === true) env.ORCH_MUTED = "1";
   if (ov.modelId) { env.ORCH_MODEL_ID = ov.modelId; }
