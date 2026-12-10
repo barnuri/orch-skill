@@ -3,6 +3,7 @@ import type { HarnessesEnvelope } from "../../shared/types/harness-status";
 import { hubAdmin } from "../chats/hub-selection";
 import { listHarnessesHandler } from "../routes/harnesses-routes";
 import type { ServerContext } from "../types/server-context";
+import { probeHarnessLogin, type LoginProbeResult } from "./login-probe";
 import { probeLlmHubProviders, probeStatusSource, type ProviderProbeResult } from "./probes";
 import { StatusSourceRegistry } from "./status-sources";
 
@@ -10,6 +11,7 @@ export interface HealthDependencies {
   harnesses?: (ctx: ServerContext) => Promise<HarnessesEnvelope | null>;
   providers?: (url: string | undefined, apiKey: string | undefined) => Promise<ProviderProbeResult>;
   source?: typeof probeStatusSource;
+  login?: (harness: string, binary: string) => Promise<LoginProbeResult>;
 }
 
 function stateWeight(state: HealthState): number {
@@ -20,16 +22,17 @@ function highest(states: HealthState[]): HealthState {
   return states.reduce<HealthState>((current, state) => stateWeight(state) > stateWeight(current) ? state : current, "ok");
 }
 
-function harnessHealth(envelope: HarnessesEnvelope): HarnessHealth[] {
-  return envelope.harnesses.map((harness) => {
+async function harnessHealth(envelope: HarnessesEnvelope, login: (harness: string, binary: string) => Promise<LoginProbeResult>): Promise<HarnessHealth[]> {
+  return Promise.all(envelope.harnesses.map(async (harness) => {
     if (!harness.enabled) {
       return { id: harness.id, status: "unknown", installed: harness.available, enabled: false, wired: harness.wired, login: "unknown", message: "disabled in settings" };
     }
     if (!harness.available || !harness.wired) {
       return { id: harness.id, status: "degraded", installed: harness.available, enabled: true, wired: harness.wired, login: "unknown", message: harness.reason || "harness is unavailable" };
     }
-    return { id: harness.id, status: "ok", installed: true, enabled: true, wired: true, login: "unknown", message: "installed; login state is unknown" };
-  });
+    const probed = harness.binary === null ? { login: "unknown" as const, message: "installed; no login probe for this harness" } : await login(harness.id, harness.binary);
+    return { id: harness.id, status: "ok", installed: true, enabled: true, wired: true, login: probed.login, message: probed.message };
+  }));
 }
 
 async function readHarnesses(ctx: ServerContext): Promise<HarnessesEnvelope | null> {
@@ -48,7 +51,7 @@ export async function aggregateHealth(ctx: ServerContext, dependencies: HealthDe
     (dependencies.providers ?? probeLlmHubProviders)(admin?.base, admin?.apiKey),
     Promise.all(registry.list().map((source) => (dependencies.source ?? probeStatusSource)(source))),
   ]);
-  const harnesses = harnessEnvelope === null ? [] : harnessHealth(harnessEnvelope);
+  const harnesses = harnessEnvelope === null ? [] : await harnessHealth(harnessEnvelope, dependencies.login ?? probeHarnessLogin);
   const warnings: string[] = [];
   if (harnessEnvelope === null) {
     warnings.push("Harness detection did not complete.");
