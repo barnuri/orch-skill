@@ -13,10 +13,10 @@ Each chat stores the harness-side session id in `chats.session_id`. Code: `src/s
 | pi | `--session-id <id>` creates or resumes, `--session-dir <dir>` | the dashboard mints a UUID; sessions live in `<home>/chats/pi-sessions` (`ORCH_PI_SESSION_DIR`, see `adapter_pi`) | session | a missing id is created, so it cannot be lost |
 | cursor-agent | `--resume [chatId]`, `create-chat` | `cursor-agent create-chat` runs before turn 1 and prints the id | session | create-chat fails or id rejected: replay + warning |
 | opencode | `--session <id>` (id must exist), `--continue`, `--title` | turn 1 gets `--title orch-chat-<chatId>` (`ORCH_SESSION_TITLE`); the id is read from `opencode session list --format json` by title | session | list unreadable or id rejected: replay + warning |
-| local-llm | none (stateless `/chat/completions`) | none | replay | history is sent in the prompt every turn |
-| codex | `exec resume <thread-id> <prompt> --json` | the first turn reads `thread_id` from Codex JSON lines | session | missing id: replay + warning |
+| codex | `exec resume <threadId>` | turn 1's `--json` stream yields `thread.started.thread_id`; subsequent turns resume it | session | missing or rejected id: replay + warning |
 | aider | none (`--no-stream --message`) | none | replay | history is sent in the prompt every turn |
-| goose | none (`goose run --no-session`) | none | replay | history is sent in the prompt every turn |
+| goose | `run --no-session` | none | replay | history is sent in the prompt every turn |
+| local-llm | none (stateless `/chat/completions`) | none | replay | history is sent in the prompt every turn |
 
 ## Replay
 
@@ -63,8 +63,7 @@ A message row carries `parts` (JSON column, migration 5; `null` on old rows, whi
 |---|---|---|
 | claude | stream-json: `tool_use` (+ `tool_result` in `user` lines), `thinking_delta` | tool-call with result, todo (`TodoWrite`), diff (`Edit`, `Write`), reasoning |
 | opencode | JSON lines: `tool_use` with `state` (completed or error, input, output), `reasoning` | same; `todowrite`, `edit`, `write` |
-| pi, copilot, cursor-agent, local-llm, aider, goose | plain text | none: text only (no structured stream) |
-| codex | JSON lines | text only; the adapter extracts the final `agent_message` |
+| pi, copilot, cursor-agent, codex, aider, goose, local-llm | plain text | none: text only (no structured stream; Codex JSONL is reduced to final text by its adapter) |
 
 Libraries (installed at the repo root, one adapter file each in `src/web/chats` so they can be swapped):
 
@@ -101,8 +100,8 @@ Effort is stored per chat (`chats.effort`, migration adds a nullable column; nul
 |---|---|---|
 | claude | low, medium, high, max | `--effort <level>` (the CLI also has `xhigh`) |
 | opencode | low, medium, high, max | `-m provider/model#<level>` (variant names depend on the provider; not checked per model) |
-| copilot | none offered | the CLI has `--reasoning-effort`, but chat turns go through dispatch.ts, which has no pass-through |
 | codex | low, medium, high, max | `-c model_reasoning_effort="<level>"` |
+| copilot | none offered | the CLI has `--reasoning-effort`, but chat turns go through dispatch.ts, which has no pass-through |
 | cursor-agent, pi, aider, goose, local-llm | none | no flag |
 
 `/api/chat-options` lists `efforts` per harness. A change applies from the next turn; switching to a harness without the level clears it. The hub reads a requested effort from the request body (`reasoning_effort`), which opencode and claude set from these arguments, so the hub needed no change. Not done: showing `selected_effort` from `/api/smart-auto/history` in the message footer (the history is keyed by a salted worker hash the dashboard cannot derive).
