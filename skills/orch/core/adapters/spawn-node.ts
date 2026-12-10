@@ -1,6 +1,7 @@
 // spawnNode: starts one detached job for a node. Default is a bridge to `dispatch.ts start`;
 // the adapters port replaces it through setSpawnNode.
 import { join } from "node:path";
+import { spawnK8sJob } from "./spawn-k8s.ts";
 import type { SpawnJob, SpawnNode, SpawnResult } from "./types.ts";
 
 const bridge: SpawnNode = async (job: SpawnJob): Promise<SpawnResult> => {
@@ -22,10 +23,20 @@ const bridge: SpawnNode = async (job: SpawnJob): Promise<SpawnResult> => {
 
 let impl: SpawnNode = bridge;
 
+export type WorkerRuntime = "local" | "k8s-job";
+
 export function setSpawnNode(fn: SpawnNode): void {
   impl = fn;
 }
 
+export function workerRuntime(env: NodeJS.ProcessEnv = process.env): WorkerRuntime {
+  const runtime = env.ORCH_WORKER_RUNTIME ?? "local";
+  if (runtime === "local" || runtime === "k8s-job") {
+    return runtime;
+  }
+  throw Object.assign(new Error(`worker runtime: unknown runtime "${runtime}" (expected local or k8s-job)`), { code: 2 });
+}
+
 export function spawnNode(job: SpawnJob): Promise<SpawnResult> {
-  return impl(job);
+  return workerRuntime({ ...process.env, ...job.env }) === "k8s-job" ? spawnK8sJob(job) : impl(job);
 }

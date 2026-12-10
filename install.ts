@@ -5,6 +5,7 @@
 //
 //   ./install.ts                  install or update (default)
 //   ./install.ts --cli-only       global `orch` CLI + ./config only; skip Claude plugin
+//   ./install.ts --headless       container-safe CLI + state only; skip user integrations and service
 //   ./install.ts --with-service   install/refresh the background service (serve.json unchanged)
 //   ./install.ts --scope local    plugin scope (first install only)
 //   ./install.ts --restart        restart the dashboard service even when sources are unchanged
@@ -30,6 +31,7 @@ const BUN = process.env["ORCH_BUN"] || "bun";
 let scope = "user";
 let withService = false;
 let cliOnly = false;
+let headless = false;
 let forceRestart = false;
 let skipRestart = false;
 let binDir = process.env["ORCH_BIN_DIR"] || join(HOME, ".local/bin");
@@ -51,6 +53,7 @@ function parseArgs(args: string[]): number {
     const a = args[i] as string;
     if (a === "--with-service") withService = true;
     else if (a === "--cli-only") cliOnly = true;
+    else if (a === "--headless") headless = true;
     else if (a === "--restart") forceRestart = true;
     else if (a === "--no-restart") skipRestart = true;
     else if (a === "--bin-name") {
@@ -69,6 +72,13 @@ function parseArgs(args: string[]): number {
       usage(fail);
       return 2;
     }
+  }
+  if (headless && withService) {
+    return (fail("install: --headless cannot be combined with --with-service"), 2);
+  }
+  if (headless) {
+    cliOnly = true;
+    skipRestart = true;
   }
   return 0;
 }
@@ -320,7 +330,7 @@ function printSummary(): void {
   const svc = `bun ${REPO_DIR}/scripts/service.ts`;
   const lines = [
     "",
-    `Done. ${cliOnly ? "CLI + config ready." : "Ready."}`,
+    `Done. ${headless ? "Headless install ready." : cliOnly ? "CLI + config ready." : "Ready."}`,
     "",
     `  • Global CLI: ${binDir}/${binName}`,
     `  • State dir:  ${STATE_DIR}  (./config — your data is never overwritten by install)`,
@@ -328,11 +338,11 @@ function printSummary(): void {
   ];
   if (!cliOnly && claudeAvailable()) lines.push("  • Claude:     restart Claude Code after skill changes");
   else if (!cliOnly) lines.push("  • Claude:     skipped (claude not on PATH) — re-run without --cli-only to add the plugin");
-  lines.push(`  • Dashboard:  ${binName} ui`);
-  if (serviceInstalled()) lines.push(`  • Service:    ${svc} status`);
-  else if (!withService) lines.push(`  • Service:    ${svc} install   # optional always-on dashboard`);
+  lines.push(`  • Dashboard:  ${headless ? `${binName} serve --host 0.0.0.0` : `${binName} ui`}`);
+  if (!headless && serviceInstalled()) lines.push(`  • Service:    ${svc} status`);
+  else if (!headless && !withService) lines.push(`  • Service:    ${svc} install   # optional always-on dashboard`);
   say(lines.join("\n"));
-  say("\nRe-run ./install.ts after git pull; use --restart to bounce the service anyway.");
+  if (!headless) say("\nRe-run ./install.ts after git pull; use --restart to bounce the service anyway.");
 }
 
 function checkBun(): boolean {
@@ -361,15 +371,15 @@ async function main(): Promise<number> {
   say(`orch-skill install/update (${REPO_DIR})\n`);
   if (!linkConfig()) return 1;
   if (!installCli()) return 1;
-  ensureLocalBinPath();
+  if (!headless) ensureLocalBinPath();
   await installDashboardDeps();
-  if ((await runInherit([BUN, join(REPO_DIR, "scripts/install-opencode-plugin.ts")])) !== 0) {
+  if (!headless && (await runInherit([BUN, join(REPO_DIR, "scripts/install-opencode-plugin.ts")])) !== 0) {
     say("install: opencode plugin not linked (see above)");
   }
   if (!cliOnly) {
     rc = await installClaudePlugin();
     if (rc) return rc === 127 ? 127 : 1;
-  } else say("claude: skipped (--cli-only)");
+  } else say(`claude: skipped (${headless ? "--headless" : "--cli-only"})`);
   if (await refreshService()) return 1;
   printSummary();
   return 0;
