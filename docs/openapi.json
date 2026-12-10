@@ -226,6 +226,14 @@
                 "type": "string",
                 "nullable": true,
                 "description": "Reason of the last deploy, when it failed."
+              },
+              "missing": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/BuildCommitDto"
+                },
+                "default": [],
+                "description": "Newest commits on the followed ref (origin/master, else master) the deployed sha does not contain, capped at 20."
               }
             },
             "required": [
@@ -1031,6 +1039,11 @@
             "type": "string",
             "nullable": true,
             "description": "Cursor for `after`: the newest message id."
+          },
+          "older": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cursor for `before`: the seq of the oldest returned message when older history exists; null at the session start."
           },
           "context_tokens": {
             "type": "number",
@@ -5430,6 +5443,67 @@
         }
       }
     },
+    "/api/build/deploy": {
+      "post": {
+        "summary": "Deploy the latest eligible origin/master commit",
+        "description": "Starts scripts/deploy.ts detached. It fetches origin, waits for GitHub checks by returning before any pending deploy, and preserves the current deploy on failure.",
+        "tags": [
+          "build"
+        ],
+        "responses": {
+          "202": {
+            "description": "The deploy started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestartAcceptedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No existing deploy, or a deploy is already running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestartRefusedDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/build/restart": {
       "post": {
         "summary": "Restart the service under its supervisor",
@@ -6345,6 +6419,17 @@
             "required": false,
             "description": "Only messages after this message id.",
             "name": "after",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,15}$",
+              "description": "One page of older history: messages with a seq below this cursor (the `older` field)."
+            },
+            "required": false,
+            "description": "One page of older history: messages with a seq below this cursor (the `older` field).",
+            "name": "before",
             "in": "query"
           }
         ],
@@ -8626,6 +8711,24 @@
                       "type": "string",
                       "description": "When the overview was built, ISO 8601 UTC."
                     },
+                    "build": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "sha": {
+                          "type": "string"
+                        },
+                        "deployedAt": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "sha",
+                        "deployedAt"
+                      ],
+                      "description": "Build version shown in the overview, null when unavailable."
+                    },
                     "node_count": {
                       "type": "integer",
                       "description": "Number of nodes in the run."
@@ -8679,6 +8782,33 @@
                       },
                       "description": "Commits per repo, first 20 per repo."
                     },
+                    "direct_commits": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "repo": {
+                            "type": "string"
+                          },
+                          "sha": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "repo",
+                          "sha",
+                          "subject",
+                          "url"
+                        ]
+                      },
+                      "description": "Commits pushed directly to the default branch during the run, excluding pull request commits."
+                    },
                     "pull_requests": {
                       "type": "array",
                       "items": {
@@ -8689,6 +8819,22 @@
                           },
                           "url": {
                             "type": "string"
+                          },
+                          "number": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "title": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "state": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "branch": {
+                            "type": "string",
+                            "nullable": true
                           }
                         },
                         "required": [
@@ -8704,6 +8850,10 @@
                         "type": "string"
                       },
                       "description": "Repos whose pull requests could not be checked (gh unavailable)."
+                    },
+                    "pull_requests_pending": {
+                      "type": "boolean",
+                      "description": "True when the build did not wait for every GitHub lookup: pull requests may be incomplete until the next refresh."
                     },
                     "models": {
                       "type": "array",
@@ -8820,6 +8970,13 @@
                         ]
                       },
                       "description": "The handoff.md of each node: yes (non-empty), empty or missing."
+                    },
+                    "session_facts": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "nullable": true
+                      },
+                      "description": "Session-level facts used to render the shared overview page."
                     }
                   },
                   "required": [
@@ -8830,15 +8987,18 @@
                     "started",
                     "finished",
                     "generated_at",
+                    "build",
                     "node_count",
                     "repos",
                     "commits",
+                    "direct_commits",
                     "pull_requests",
                     "pull_requests_unavailable",
                     "models",
                     "skills",
                     "nodes",
-                    "handoffs"
+                    "handoffs",
+                    "session_facts"
                   ],
                   "description": "The run overview: repos, commits, pull requests, models, skills, nodes and handoff evidence of one run."
                 }
@@ -9323,6 +9483,387 @@
           },
           "401": {
             "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/harnesses/login": {
+      "post": {
+        "summary": "Start a harness login Job",
+        "description": "Starts `<harness> login` in a Kubernetes Job. The Job mounts `harness-logins/<harness>` read-write and ends after success or 10 minutes.",
+        "tags": [
+          "harnesses"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "harness": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+                    "description": "Harness id."
+                  },
+                  "command": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Login command. Defaults to `<harness> login`."
+                  },
+                  "config_path": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Absolute harness config directory inside the worker."
+                  }
+                },
+                "required": [
+                  "harness"
+                ],
+                "description": "A harness login Job request."
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "Login Job id."
+                    },
+                    "harness": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+                      "description": "Harness id."
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "running",
+                        "success",
+                        "failed",
+                        "stopped",
+                        "timeout"
+                      ],
+                      "description": "Current Job state."
+                    },
+                    "output": {
+                      "type": "string",
+                      "description": "Combined output received so far."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Failure reason when available."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "harness",
+                    "state",
+                    "output"
+                  ],
+                  "description": "A harness login Job state."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid harness or login request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A login Job is already running for the harness.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/harnesses/login/{id}": {
+      "get": {
+        "summary": "Read a harness login Job",
+        "description": "Returns the current state and all output received for one login Job.",
+        "tags": [
+          "harnesses"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Login Job id."
+            },
+            "required": true,
+            "description": "Login Job id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The login Job state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "Login Job id."
+                    },
+                    "harness": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+                      "description": "Harness id."
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "running",
+                        "success",
+                        "failed",
+                        "stopped",
+                        "timeout"
+                      ],
+                      "description": "Current Job state."
+                    },
+                    "output": {
+                      "type": "string",
+                      "description": "Combined output received so far."
+                    },
+                    "error": {
+                      "type": "string",
+                      "description": "Failure reason when available."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "harness",
+                    "state",
+                    "output"
+                  ],
+                  "description": "A harness login Job state."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such login Job.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/harnesses/login/{id}/events": {
+      "get": {
+        "summary": "Stream a harness login Job",
+        "description": "Streams output and state events for one login Job as Server-Sent Events. Reconnect reads current state first.",
+        "tags": [
+          "harnesses"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Login Job id."
+            },
+            "required": true,
+            "description": "Login Job id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such login Job.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/harnesses/login/{id}/stop": {
+      "post": {
+        "summary": "Stop a harness login Job",
+        "description": "Stops a running login Job and removes it from Kubernetes.",
+        "tags": [
+          "harnesses"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Login Job id."
+            },
+            "required": true,
+            "description": "Login Job id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stopped.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The login Job is missing or is not running.",
             "content": {
               "application/json": {
                 "schema": {

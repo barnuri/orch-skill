@@ -1,3 +1,4 @@
+import type { LoginRunner } from "../logins/login-runner";
 import type { TlsRuntime } from "../tls/manager";
 
 export interface ServerOptions {
@@ -11,6 +12,8 @@ export interface ServerOptions {
   requireRemoteToken: boolean;
   harnesses: readonly string[];
   outcomes: readonly string[];
+  /** Test seam for the short-lived login Job runner. */
+  loginRunner?: LoginRunner;
   /** Present only when the opt-in HTTPS listener is configured. */
   tls?: TlsRuntime;
   /** The HTTPS port, 0 when off. Only informs /api/server-info; no link is built from it automatically. */
