@@ -25,3 +25,29 @@ jobs:
         run: bun skills/orch/tests/run.ts
         env:
           ORCH_TEST_FILE_CAP: "180"
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: install
+        run: bun install --frozen-lockfile
+      - name: typecheck
+        run: bun scripts/typecheck.ts
+      - name: shared and web component tests
+        run: bun test --timeout 300000 src/shared src/web
+      - name: adapter unit tests
+        run: bun test --timeout 300000 skills/orch/tests/adapters/opencode-args.test.ts skills/orch/tests/adapters/opencode-hub-cost.test.ts
+      - name: Windows platform skips
+        shell: pwsh
+        run: |
+          Write-Host "skip skills/orch/tests: full fast-tier CLI fixtures require POSIX executable shims, chmod, signals, symlinks and detached process groups."
+          Write-Host "skip skills/orch/tests/adapters/llm-hub-native.test.ts: fakeBin creates POSIX shell executables and PATH shims."
+          Write-Host "skip skills/orch/tests/adapters/routing-claude.test.ts: fakeBin, POSIX shell scripts and symlink semantics are Unix-only."
+          Write-Host "skip skills/orch/tests/adapters/classify-adapters.test.ts: test spawns mkdir through the POSIX command model."
+          Write-Host "skip skills/orch/tests/adapters/smart-auto-policy.test.ts: fakeBin creates POSIX shell executables and PATH shims."
+          Write-Host "skip skills/orch/tests/adapters/herdr-runner-*.test.ts: Herdr integration depends on Unix shell, socket and process-group behavior."
