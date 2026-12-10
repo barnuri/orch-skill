@@ -52,7 +52,7 @@ export async function hubApi(e: Env, method: string, path: string, body?: string
   if (!e.LLM_HUB_URL) throw new HubError(2, "hub: LLM_HUB_URL not set\n");
   const headers: Record<string, string> = {};
   if (e.LLM_HUB_KEY) headers.Authorization = `Bearer ${e.LLM_HUB_KEY}`;
-  const dataPolicy = e.ORCH_TASK_DATA_POLICY || e.ORCH_DATA_POLICY;
+  const dataPolicy = e.ORCH_TASK_DATA_POLICY || e.ORCH_DATA_POLICY || e.ORCH_POLICY;
   if (dataPolicy) headers["X-LLM-Hub-Data-Policy"] = dataPolicy;
   if (body) headers["content-type"] = "application/json";
   const base = e.LLM_HUB_URL.replace(/\/+$/, "").replace(/\/v1$/, "");
