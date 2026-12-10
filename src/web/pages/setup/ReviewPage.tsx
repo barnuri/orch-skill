@@ -14,7 +14,7 @@ export function ReviewPage() {
   const [dryRun, setDryRun] = useState<"idle" | "running" | "done">("idle");
   const [started, setStarted] = useState(false);
   return (
-    <SetupLayout screen="review" title="Review and launch" subtitle="Confirm the boundary, then create one test issue before the agent accepts work." toolbar={<Chip status="waiting">2 checks need attention</Chip>}>
+    <SetupLayout screen="review" title="Review and launch" demoData subtitle="Confirm the boundary, then create one test issue before the agent accepts work." toolbar={<Chip status="waiting">2 checks need attention</Chip>}>
       <PanelBox className="setup-review-list">
         <div className="setup-panel-head"><h2>Launch checklist</h2><span>read-only review</span></div>
         {REVIEW.map((item) => <article className="setup-review-row" key={item.name}><span className={`setup-review-state is-${item.state}`} aria-hidden="true">{item.state === "ready" ? "✓" : "•"}</span><div><strong>{item.name}</strong><p>{item.detail}</p></div><Chip status={item.state === "ready" ? "done" : "waiting"}>{item.state}</Chip></article>)}

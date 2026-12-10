@@ -24,7 +24,11 @@ const MINIMAL_PERMISSIONS: GitHubManifestPermissions = {
 };
 
 export function buildGitHubAppManifest(input: GitHubAppManifestInput): object {
-  const permissions = { ...MINIMAL_PERMISSIONS, ...input.permissions };
+  const overrides = input.permissions ?? {};
+  const permissions: GitHubManifestPermissions = {
+    ...MINIMAL_PERMISSIONS,
+    ...Object.fromEntries(Object.entries(overrides).filter(([key, value]) => key in MINIMAL_PERMISSIONS && value === "read")),
+  };
   const manifest: Record<string, unknown> = {
     name: input.name,
     url: input.setupUrl,

@@ -9,7 +9,7 @@ const ACCOUNTS = [
 
 export function AccountsPage() {
   return (
-    <SetupLayout screen="accounts" title="Accounts" subtitle="Bot accounts are used only by the harness that needs a first-party login." toolbar={<Button>Check all accounts</Button>}>
+    <SetupLayout screen="accounts" title="Accounts" demoData subtitle="Bot accounts are used only by the harness that needs a first-party login." toolbar={<Button>Check all accounts</Button>}>
       <PanelBox className="setup-accounts-ledger">
         <div className="setup-panel-head"><h2>Login accounts</h2><span>handles only · no passwords</span></div>
         {ACCOUNTS.map((account) => (

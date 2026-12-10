@@ -1,44 +1,41 @@
 import { useState } from "react";
-import { Chip, PanelBox, QuotaCard, SecretField } from "../../components";
-import type { SecretTestStatus } from "../../components/SecretField";
-import { useToast } from "../../components/Toast";
+import { Chip, EmptyState, PanelBox, QuotaCard, SecretField } from "../../components";
+import { useDashboardHealth } from "../../api/queries";
+import type { ProviderQuotaHealth } from "../../../shared/types/health";
+import { SetupGate } from "./SetupGate";
 import { SetupLayout } from "./SetupLayout";
 
-const PROVIDERS = [
-  { id: "openrouter", name: "OpenRouter Free", policy: "may-train", models: 12, used: 1842, total: 5000, unit: "requests", reset: "resets 12:00" },
-  { id: "cerebras", name: "Cerebras", policy: "may-train", models: 5, used: 116, total: 2000, unit: "requests", reset: "resets 14:00" },
-  { id: "mistral", name: "Mistral", policy: "may-train", models: 4, used: 37, total: 500, unit: "requests", reset: "resets 09:00" },
-  { id: "kilo", name: "Kilo Cloud", policy: "may-train", models: 8, used: 62, total: 100, unit: "requests", reset: "resets 16:30" },
-] as const;
+function quotaReset(provider: ProviderQuotaHealth): string {
+  if (provider.reset_at !== null) {
+    return `resets ${new Date(provider.reset_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}`;
+  }
+  return provider.cooldown_until === null ? provider.message : `cooldown until ${provider.cooldown_until}`;
+}
 
 export function ModelsPage() {
-  const toast = useToast();
+  const query = useDashboardHealth();
   const [keys, setKeys] = useState<Record<string, string>>({});
-  const [results, setResults] = useState<Record<string, { status: SecretTestStatus; message?: string }>>({});
-  const test = (id: string): void => {
-    const provider = PROVIDERS.find((item) => item.id === id);
-    setResults((current) => ({ ...current, [id]: { status: "testing", message: "Testing connection…" } }));
-    window.setTimeout(() => {
-      setResults((current) => ({ ...current, [id]: { status: "ok", message: `Connected in 184 ms · ${provider?.models ?? 0} models` } }));
-      toast("ok", `${provider?.name ?? "Provider"} key works`);
-    }, 500);
-  };
+  const providers = query.data?.providers ?? [];
+  const state = query.isPending ? "loading" : query.isError ? "error" : providers.length === 0 ? "empty" : "ready";
   return (
-    <SetupLayout screen="models" title="Models" subtitle="Connect free model sources and watch the quota that determines routing.">
-      <div className="setup-model-grid">
-        <PanelBox className="setup-provider-panel">
-          <div className="setup-panel-head"><h2>Providers</h2><span>keys stay outside orch state</span></div>
-          {PROVIDERS.map((provider) => (
-            <article className="setup-provider-row" key={provider.id}>
-              <div className="setup-provider-head"><div><strong>{provider.name}</strong><span className="mono">{provider.models} coding models</span></div><div><Chip status="done">connected</Chip><Chip status="may-train">{provider.policy}</Chip></div></div>
-              <SecretField id={`provider-${provider.id}`} label={`${provider.name} API key`} value={keys[provider.id] ?? "sk_live_••••••••"} placeholder="Paste provider key" testResult={results[provider.id]} onChange={(value) => setKeys((current) => ({ ...current, [provider.id]: value }))} onTest={() => test(provider.id)} />
-            </article>
-          ))}
-        </PanelBox>
-        <aside className="setup-quota-grid" aria-label="Provider quota">
-          {PROVIDERS.map((provider) => <QuotaCard key={provider.id} label={provider.name} used={provider.used} total={provider.total} unit={provider.unit} resetLabel={provider.reset} />)}
-        </aside>
-      </div>
+    <SetupLayout screen="models" title="Models" subtitle="Read live llm-hub provider health and quota, then connect keys when the orch connector is configured.">
+      <SetupGate state={state} label="providers" message={query.error instanceof Error ? query.error.message : query.data?.provider_message ?? "Configure llm-hub to list providers."} onRetry={() => void query.refetch()}>
+        <div className="setup-model-grid">
+          <PanelBox className="setup-provider-panel">
+            <div className="setup-panel-head"><h2>Providers</h2><span>live health · key add unavailable</span></div>
+            {providers.map((provider) => (
+              <article className="setup-provider-row" key={provider.name}>
+                <div className="setup-provider-head"><div><strong>{provider.name}</strong><span className="mono">{provider.message}</span></div><Chip status={provider.status === "ok" ? "done" : "waiting"}>{provider.status}</Chip></div>
+                <SecretField id={`provider-${provider.name}`} label={`${provider.name} API key`} value={keys[provider.name] ?? ""} placeholder="Provider key add is not exposed by orch" testResult={{ status: "error", message: "Demo data: provider add and test require an orch hub connector." }} onChange={(value) => setKeys((current) => ({ ...current, [provider.name]: value }))} />
+              </article>
+            ))}
+          </PanelBox>
+          <aside className="setup-quota-grid" aria-label="Provider quota">
+            {providers.filter((provider) => provider.request_limit !== null).map((provider) => <QuotaCard key={provider.name} label={provider.name} used={(provider.request_limit ?? 0) - (provider.remaining_requests ?? 0)} total={provider.request_limit ?? 0} unit="requests" resetLabel={quotaReset(provider)} />)}
+            {providers.every((provider) => provider.request_limit === null) ? <EmptyState title="No request quotas reported">The configured providers do not expose request limits.</EmptyState> : null}
+          </aside>
+        </div>
+      </SetupGate>
     </SetupLayout>
   );
 }
