@@ -1,6 +1,5 @@
 import { useWaitingTitle } from "./question-hooks";
 import { useCallback, useEffect, useState } from "react";
-import { getToken } from "../api/token";
 import { useChatFrame } from "./chat-frame";
 import { chatOnlyUrl } from "./chat-only-link";
 import { useToast } from "../components/Toast";
@@ -121,8 +120,8 @@ export function ChatsPage({ chatId, projectId }: Props) {
           <Sidebar activeChatId={chatId} activeProjectId={projectId} options={options.data} onNavigate={close} />
           {standalone ? null : (
             <div className="side-chat-only">
-              <a className="btn" href={chatOnlyUrl(location.origin, chatId, getToken())} target="_blank" rel="noopener">Open chat-only</a>
-              <button type="button" className="btn" onClick={() => void navigator.clipboard?.writeText(chatOnlyUrl(location.origin, chatId, null)).then(() => { toast("ok", "link copied"); })}>Copy link</button>
+              <a className="btn" href={chatOnlyUrl(location.origin, chatId)} target="_blank" rel="noopener">Open chat-only</a>
+              <button type="button" className="btn" onClick={() => void navigator.clipboard?.writeText(chatOnlyUrl(location.origin, chatId)).then(() => { toast("ok", "link copied"); })}>Copy link</button>
             </div>
           )}
           <div className="side-chat-only">

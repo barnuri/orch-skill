@@ -1,4 +1,3 @@
-import { getToken } from "../api/token";
 import { chatOnlyUrl } from "../chats/chat-only-link";
 import { NAV_LINKS } from "../router/route";
 import { NavIcon } from "./NavIcons";
@@ -31,7 +30,7 @@ export function Rail({ current, collapsed, onToggle }: { current: string; collap
               {item}
               <a
                 className="rail-open"
-                href={chatOnlyUrl(location.origin, null, getToken())}
+                href={chatOnlyUrl(location.origin, null)}
                 target="_blank"
                 rel="noopener"
                 title="Open chat-only in a new tab"

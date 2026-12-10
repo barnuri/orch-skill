@@ -13,8 +13,8 @@ export function chatOnlyHash(pathname: string, search: string): string | null {
   return project === null || project === "" ? null : `#/projects/${encodeURIComponent(project)}`;
 }
 
-/** Link to the chat-only page; `chatId` opens one thread. The token is added only for a new tab (sessionStorage is per tab). */
-export function chatOnlyUrl(origin: string, chatId: string | null, token: string | null): string {
+/** Link to the chat-only page; `chatId` opens one thread. */
+export function chatOnlyUrl(origin: string, chatId: string | null): string {
   const path = chatId === null ? "/chat" : `/chat/${encodeURIComponent(chatId)}`;
-  return `${origin}${path}${token === null ? "" : `?token=${encodeURIComponent(token)}`}`;
+  return `${origin}${path}`;
 }
