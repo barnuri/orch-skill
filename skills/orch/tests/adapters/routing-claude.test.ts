@@ -59,12 +59,19 @@ test("free-only routing and no-train filtering", () => {
     p.profiles.paid = { harness: "claude", cost: "subscription", enabled: true, priority: 20, usage: ["runs"] };
     p.profiles["native-may-train"] = { harness: "opencode", cost: "free", free: true, route: "native", source: "native", data_policy: "may-train", enabled: true, priority: 19, usage: ["runs"] };
     p.profiles["hub-no-train"] = { harness: "opencode", cost: "free", free: true, route: "hub", source: "llm-hub", data_policy: "may-train", enabled: true, priority: 18, usage: ["runs"] };
+    p.profiles["freebuff-custom"] = { harness: "freebuff", cost: "free", free: true, route: "native", source: "native", enabled: true, priority: 30, usage: ["runs"] };
+    p.profiles["antigravity-hub"] = { harness: "antigravity", cost: "free", free: true, route: "hub", source: "llm-hub", enabled: true, priority: 30, usage: ["runs"] };
   });
   const free = o("profile", "pick", "implement", "--policy", "free-only").out;
   expect(free).toMatch(/^profile=native-may-train$/m);
   const privateTask = o("profile", "pick", "implement", "--policy", "free-only", "--data-policy", "no-train").out;
   expect(privateTask).toMatch(/^profile=hub-no-train$/m);
   expect(privateTask).toMatch(/data_policy=no-train/);
+  expect(free).not.toMatch(/freebuff|antigravity-hub/);
+  const nativeAntigravity = readJson(join(home, "profiles.json"));
+  nativeAntigravity.profiles["antigravity-free"].priority = 30;
+  writeFileSync(join(home, "profiles.json"), JSON.stringify(nativeAntigravity));
+  expect(o("profile", "pick", "implement", "--policy", "free-only").out).toMatch(/antigravity-free/);
 });
 
 test("adapter argv per profile", () => {
