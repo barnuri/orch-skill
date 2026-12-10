@@ -94,10 +94,10 @@ describe("/api/chat-options memory", () => {
   test("persistent stays true only for claude; memory says how the others remember", () => {
     const home = TempHome.create();
     home.write("profiles.json", JSON.stringify(PROFILES));
-    const opts = buildOptions(home.path, ["claude", ...HARNESSES]);
+    const opts = buildOptions(home.path, ["claude", ...HARNESSES, "antigravity"]);
     const by = Object.fromEntries(opts.harnesses.map((h) => [h.id, [h.persistent, h.memory]]));
     expect(by).toEqual({
-      claude: [true, "process"], opencode: [false, "session"], "cursor-agent": [false, "session"], pi: [false, "session"], copilot: [false, "session"], "local-llm": [false, "replay"],
+      claude: [true, "process"], opencode: [false, "session"], "cursor-agent": [false, "session"], pi: [false, "session"], copilot: [false, "session"], "local-llm": [false, "replay"], antigravity: [false, "replay"],
     });
   });
 });
