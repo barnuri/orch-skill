@@ -28,7 +28,9 @@ ENV HOME=/home/bun \
     ORCH_NO_OPEN=1
 COPY --link --from=install-prod /app /app
 COPY --link --from=install-prod /home/bun /home/bun
-COPY --link --from=install-prod /usr/local/bin/orch /usr/local/bin/orch
+# COPY would dereference the install-prod symlink into a plain file that cannot find ../core/cli.ts,
+# so the release stage recreates the link to the same target install.ts --headless uses.
+RUN ln -sf /app/skills/orch/scripts/dispatch.ts /usr/local/bin/orch
 USER bun
 EXPOSE 6724
 ENTRYPOINT ["orch", "serve", "--host", "0.0.0.0"]
