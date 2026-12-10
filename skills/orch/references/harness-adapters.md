@@ -37,7 +37,7 @@ unknown ids. A `finished` event sets the node `done` with `auto`, `unverified` a
 | cline | replay | none | none | none |
 | antigravity | replay | none | none | none |
 
-Codex reads its thread id from JSON lines. The other listed adapters replay chat history because they do not resume sessions.
+Codex reads its thread id from JSON lines. The other listed replay adapters send chat history in the prompt because they do not resume sessions.
 
 ## Owner binding and autofill
 
