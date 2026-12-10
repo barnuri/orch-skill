@@ -5,6 +5,7 @@ export type Route =
   | { kind: "project"; projectId: string }
   | { kind: "profiles" }
   | { kind: "harnesses" }
+  | { kind: "setup"; screen: "overview" | "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review" }
   | { kind: "health" }
   | { kind: "schedules" }
   | { kind: "memory" }
@@ -19,6 +20,7 @@ const RUN_HASH = /^#\/run\/(.+)$/;
 const NEW_CHAT_HASH = /^#\/chats\/new(?:\?(.*))?$/;
 const CHAT_HASH = /^#\/chats\/(.+)$/;
 const PROJECT_HASH = /^#\/projects\/(.+)$/;
+const SETUP_HASH = /^#\/setup(?:\/(cluster|models|harnesses|accounts|github|repos|review))?$/;
 const SECTION_HASHES: Readonly<Record<string, Route>> = {
   "#/chats": { kind: "chats", chatId: null },
   "#/profiles": { kind: "profiles" },
@@ -69,6 +71,10 @@ export function parseRoute(hash: string): Route {
     const chatId = chat[1] === undefined ? null : decodeRunId(chat[1]);
     return chatId === null || chatId === "" ? { kind: "chats", chatId: null } : { kind: "chats", chatId };
   }
+  const setup = SETUP_HASH.exec(hash);
+  if (setup !== null) {
+    return { kind: "setup", screen: (setup[1] as "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review" | undefined) ?? "overview" };
+  }
   const project = PROJECT_HASH.exec(hash);
   if (project !== null) {
     const projectId = project[1] === undefined ? null : decodeRunId(project[1]);
@@ -104,6 +110,7 @@ export const SECTION_HREF: Readonly<Record<RouteKind, string>> = {
   project: "#/chats",
   profiles: "#/profiles",
   harnesses: "#/harnesses",
+  setup: "#/setup",
   health: "#/health",
   schedules: "#/schedules",
   memory: "#/memory",
@@ -118,6 +125,7 @@ export const NAV_LINKS: readonly { href: string; label: string }[] = [
   { href: "#/chats", label: "Chats" },
   { href: "#/profiles", label: "Profiles" },
   { href: "#/harnesses", label: "Harnesses" },
+  { href: "#/setup", label: "Setup" },
   { href: "#/health", label: "Health" },
   { href: "#/schedules", label: "Schedules" },
   { href: "#/memory", label: "Memory" },
