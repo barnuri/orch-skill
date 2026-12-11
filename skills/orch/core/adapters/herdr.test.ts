@@ -142,7 +142,7 @@ esac
       expect(await startJob(s.home, job, ["true", "a"])).toBe(true);
     });
     const hc = readFileSync(hcLog, "utf8");
-    expect(hc).toContain("run --bg --json");
+    expect(hc).toContain("run --bg --json --no-notify");
     expect(hc).toContain("--label orch=1");
     expect(hc).toContain("--label node=n1");
     expect(readFileSync(join(job, "hc_term"), "utf8")).toBe("t9\n");

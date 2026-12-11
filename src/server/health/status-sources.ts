@@ -4,14 +4,16 @@ import { z } from "zod";
 
 import type { StatusSourceInput, StatusSourceRegistration } from "../../shared/types/health";
 
-const sourceSchema = z.object({
-  id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/),
-  name: z.string().trim().min(1).max(200),
-  url: z.url(),
-  timeout_ms: z.number().int().min(100).max(30000),
-  enabled: z.boolean(),
-  headers_from_env: z.record(z.string(), z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)),
-}).strict();
+const sourceSchema = z
+  .object({
+    id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/),
+    name: z.string().trim().min(1).max(200),
+    url: z.url(),
+    timeout_ms: z.number().int().min(100).max(30000),
+    enabled: z.boolean(),
+    headers_from_env: z.record(z.string(), z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)),
+  })
+  .strict();
 const documentSchema = z.object({ version: z.literal(1), sources: z.array(sourceSchema) }).strict();
 
 export class StatusSourceConflictError extends Error {}
@@ -93,7 +95,9 @@ export class StatusSourceRegistry {
       const parsed = documentSchema.parse(JSON.parse(readFileSync(this.path, "utf8")) as unknown);
       return parsed.sources.map(validateSource);
     } catch (err: unknown) {
-      throw new StatusSourceValidationError(`invalid status source registry: ${err instanceof Error ? err.message : "invalid JSON"}`);
+      throw new StatusSourceValidationError(
+        `invalid status source registry: ${err instanceof Error ? err.message : "invalid JSON"}`,
+      );
     }
   }
 

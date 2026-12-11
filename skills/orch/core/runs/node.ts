@@ -29,7 +29,7 @@ const HUB_ROLE_TIERS_DEFAULT: Record<string, string> = {
 export const USAGE = {
   add: 'dispatch.ts node add <run-id> <node-id> "<label>" [--after a,b] [--profile P] [--role R] [--tier T] [--model M] [--policy P] [--data-policy P] [--sa-include GLOBS] [--sa-exclude GLOBS] [--plan-backed] [--acceptance "<checks>"] [--origin loop|watch]',
   report: "dispatch.ts node report <run-id> <node-id> [--model M] [--input-tokens N] [--output-tokens N] [--cache-read-tokens N] [--usd X] [--note \"text\"]",
-  update: `dispatch.ts node update <run-id> <node-id> [${NODE_STATUSES.join("|")}] [--job J] [--error "msg"] [--at <iso>] [--owner <text>] [--force] [--reason T] [--after a,b|'*'|""] [--needs-user "reason"|--clear-needs-user] [--hold "reason"|--clear-hold]`,
+  update: `dispatch.ts node update <run-id> <node-id> [${NODE_STATUSES.join("|")}] [--job J] [--error "msg"] [--at <iso>] [--owner <text>] [--force] [--reason T] [--by <replacement-node>] [--after a,b|'*'|""] [--needs-user "reason"|--clear-needs-user] [--hold "reason"|--clear-hold]`,
   batch: "dispatch.ts node batch <run-id> [--file F] [--dry-run]   (one JSON op per line on stdin or in F)",
 };
 
@@ -597,6 +597,7 @@ export interface UpdateArgs {
   needs: string;
   holdSet: boolean;
   hold: string;
+  by: string;
 }
 
 // argv after `node update <run>`: <id> [status] [flags]. Parse errors come before any run read.
@@ -616,6 +617,7 @@ export function parseUpdateArgs(args: string[]): UpdateArgs {
     needs: "",
     holdSet: false,
     hold: "",
+    by: "",
   };
   let i = 1;
   if (args[1] !== undefined && args[1] !== "" && !args[1].startsWith("-")) {
@@ -630,6 +632,7 @@ export function parseUpdateArgs(args: string[]): UpdateArgs {
       case "--at": a.at = nextValue(args, i); i++; break;
       case "--owner": a.owner = nextValue(args, i); i++; break;
       case "--force": a.force = true; break;
+      case "--by": a.by = nextValue(args, i); i++; break;
       case "--reason": {
         const v = args[i + 1];
         if (v === undefined || v === "" || v.startsWith("--")) fail("node update: --reason expects a text, not a flag");
@@ -662,6 +665,7 @@ export function parseUpdateArgs(args: string[]): UpdateArgs {
     i++;
   }
   if (a.status === "skipped" && a.force && !a.reason) fail(`node update: skipping with --force needs --reason "<why>"`);
+  if (a.by && a.status !== "covered") fail("node update: --by <node> is only valid with the status covered");
   if (!a.status && !a.depsSet && !a.needsSet && !a.holdSet) fail(`usage: ${USAGE.update}`);
   return a;
 }
@@ -769,7 +773,14 @@ export function applyUpdate(run: RunState, a: UpdateArgs, ctx: Ctx): string {
     fail(`node update: ${a.id} blocked-user needs --needs-user "<the question for the user>"`);
   }
   let status = a.status;
+  if (a.by) {
+    if (a.by === a.id) fail(`node update: ${a.id} cannot be covered by itself`);
+    if (!findNode(run, a.by)) fail(`node update: --by ${a.by} is not in run ${ctx.runId}`);
+  }
   setStatus(run, a.id, status, a.job, a.err, a.at, a.owner, ctx);
+  // The replacement link the watchdog follows ("covered by <node>"); cleared when the node leaves covered.
+  if (a.status === "covered" && a.by) n.covered_by = `${ctx.runId}/${a.by}`;
+  else if (a.status !== "covered") n.covered_by = null;
   // The question is answered once the node leaves blocked-user, so it does not hold the node after that.
   if (old === "blocked-user" && status !== "blocked-user" && !a.needsSet) n.needs_user = null;
   if (a.status === "skipped" && a.reason) n.skip_reason = a.reason;

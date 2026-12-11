@@ -21,7 +21,7 @@ import { asMemoryDocument } from "../lib/documents";
 import { formatWeekRange, leaderboard, totalRate, weeklyOutcomes } from "../lib/learning-logic";
 import type { LeaderboardRow, PolicyFilter, WeeklyOutcome } from "../lib/learning-logic";
 import { runOverviewSchema } from "../runs/schemas";
-import { API_BASE } from "../lib/constants";
+import { apiBase } from "../api/hosts";
 import type { ApiResult } from "../api/result";
 
 const POLICY_OPTIONS = [
@@ -77,9 +77,12 @@ export function improvementsFromOverview(runId: string, overview: RunOverview): 
 }
 
 async function fetchRunOverview(runId: string): Promise<RunOverview> {
-  const result = await api.request("GET", `${API_BASE}/runs/${encodeURIComponent(runId)}/overview`, runOverviewSchema, {
-    quiet: true,
-  });
+  const result = await api.request(
+    "GET",
+    `${apiBase()}/runs/${encodeURIComponent(runId)}/overview`,
+    runOverviewSchema,
+    { quiet: true },
+  );
   if (result.kind !== "ok") {
     throw new ApiFailure(result);
   }

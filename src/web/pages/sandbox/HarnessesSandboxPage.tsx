@@ -4,8 +4,8 @@ import { api } from "../../api/client";
 import { useHarnesses } from "../../api/queries";
 import { describeFailure, type NonOk } from "../../api/result";
 import type { HarnessStatus, HarnessLoginStatus } from "../../../shared/types/harness-status";
-import { SetupGate } from "./SetupGate";
-import { SetupLayout } from "./SetupLayout";
+import { SandboxGate } from "./SandboxGate";
+import { SandboxLayout } from "./SandboxLayout";
 
 const LOGIN_POLL_MS = 2_000;
 
@@ -13,7 +13,7 @@ function harnessIsReady(harness: HarnessStatus): boolean {
   return harness.available && harness.enabled;
 }
 
-export function HarnessesSetupPage() {
+export function HarnessesSandboxPage() {
   const query = useHarnesses();
   const [loginId, setLoginId] = useState<string | null>(null);
   const [loginHarness, setLoginHarness] = useState<string | null>(null);
@@ -64,25 +64,25 @@ export function HarnessesSetupPage() {
 
   const state = query.isPending ? "loading" : query.isError ? "error" : harnesses.length === 0 ? "empty" : "ready";
   return (
-    <SetupLayout screen="harnesses" title="Harnesses" subtitle={query.data === undefined ? "Reading installed harnesses from the orch server." : `${ready} of ${harnesses.length} harnesses can run now.`}>
-      <SetupGate state={state} label="harnesses" message={query.error instanceof Error ? query.error.message : "The server found no harness binaries."} onRetry={() => void query.refetch()}>
-        <PanelBox className="setup-harness-ledger">
-          <div className="setup-panel-head"><h2>Installed harnesses</h2><span>{harnesses.length} detected</span></div>
+    <SandboxLayout screen="harnesses" title="Harnesses" subtitle={query.data === undefined ? "Reading installed harnesses from the orch server." : `${ready} of ${harnesses.length} harnesses can run now.`}>
+      <SandboxGate state={state} label="harnesses" message={query.error instanceof Error ? query.error.message : "The server found no harness binaries."} onRetry={() => void query.refetch()}>
+        <PanelBox className="sandbox-harness-ledger">
+          <div className="sandbox-panel-head"><h2>Installed harnesses</h2><span>{harnesses.length} detected</span></div>
           {harnesses.map((harness) => {
             const readyNow = harnessIsReady(harness);
             return (
-              <article className={`setup-harness-row is-${readyNow ? "ready" : "attention"}`} key={harness.id}>
-                <div className="setup-harness-name"><span><HarnessMark id={harness.id} size={22} /></span><div><strong className="mono">{harness.id}</strong><small className="mono">{harness.binary ?? "no binary"}</small></div></div>
-                <span className="setup-harness-route">{harness.description}</span>
-                <span className="setup-harness-login">{harness.reason}</span>
+              <article className={`sandbox-harness-row is-${readyNow ? "ready" : "attention"}`} key={harness.id}>
+                <div className="sandbox-harness-name"><span><HarnessMark id={harness.id} size={22} /></span><div><strong className="mono">{harness.id}</strong><small className="mono">{harness.binary ?? "no binary"}</small></div></div>
+                <span className="sandbox-harness-route">{harness.description}</span>
+                <span className="sandbox-harness-login">{harness.reason}</span>
                 <Chip status={readyNow ? "done" : "waiting"}>{readyNow ? "ready" : "needs attention"}</Chip>
                 <Button onClick={() => startLogin(harness.id)}>{readyNow ? "Check login" : "Log in"}</Button>
               </article>
             );
           })}
         </PanelBox>
-      </SetupGate>
+      </SandboxGate>
       {loginHarness === null ? null : <DeviceCodeModal title={`Log in to ${loginHarness}`} code="" verificationUrl="" log={loginError ?? login?.output ?? `Starting ${loginHarness} login…`} liveLabel={login?.state ?? "starting"} onClose={closeLogin} />}
-    </SetupLayout>
+    </SandboxLayout>
   );
 }

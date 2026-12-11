@@ -1,7 +1,7 @@
 export interface GitHubManifestPermissions {
-  readonly contents?: "read";
-  readonly pull_requests?: "read";
-  readonly issues?: "read";
+  readonly contents?: "read" | "write";
+  readonly pull_requests?: "read" | "write";
+  readonly issues?: "read" | "write";
   readonly checks?: "read";
   readonly metadata: "read";
 }
@@ -16,9 +16,9 @@ export interface GitHubAppManifestInput {
 }
 
 const MINIMAL_PERMISSIONS: GitHubManifestPermissions = {
-  contents: "read",
-  pull_requests: "read",
-  issues: "read",
+  contents: "write",
+  pull_requests: "write",
+  issues: "write",
   metadata: "read",
   checks: "read",
 };
@@ -27,7 +27,7 @@ export function buildGitHubAppManifest(input: GitHubAppManifestInput): object {
   const overrides = input.permissions ?? {};
   const permissions: GitHubManifestPermissions = {
     ...MINIMAL_PERMISSIONS,
-    ...Object.fromEntries(Object.entries(overrides).filter(([key, value]) => key in MINIMAL_PERMISSIONS && value === "read")),
+    ...Object.fromEntries(Object.entries(overrides).filter(([key, value]) => key in MINIMAL_PERMISSIONS && value !== undefined)),
   };
   const manifest: Record<string, unknown> = {
     name: input.name,

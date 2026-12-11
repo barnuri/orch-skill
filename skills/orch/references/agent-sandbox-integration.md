@@ -63,8 +63,10 @@ The CLI equivalents are `lessons list`, `lessons add`, `lessons apply` and `less
 
 ## GitHub connector boundaries
 
-The GitHub server modules build an App manifest and exchange the manifest code. They also perform the user OAuth or device flow, list installation repositories, and check rulesets. Secret values stay in protected server state. The dashboard cannot read them.
+The dashboard uses a fine-grained personal access token as the recommended GitHub access mode. Token validation is request-scoped. The server never saves or returns the token. It reports the account, visible repositories, endpoint permissions, and extra permissions. Orch validates the submitted token directly because controller `/status` reports only its stored-token health. GitHub does not expose fine-grained PAT write grants. Orch marks Contents, Issues, and Pull requests write access as unverified until the owner confirms those grants in GitHub token settings.
 
-Decision D29: the GitHub App has no merge permission, so nothing merges a pull request for the user. A person merges.
+GitHub App setup remains an advanced explicit mode. The GitHub server modules build an App manifest and exchange the manifest code. They also perform the user OAuth or device flow, list installation repositories, and check rulesets. App credentials stay in protected server state. The dashboard cannot read them.
+
+GitHub has no permission that allows branch pushes and pull request creation while blocking merges. The agent-sandbox controller never calls merge operations. The controller also pushes only `agent/<issue>-<slug>` branches and rejects workflow-file changes before push. A person merges pull requests.
 
 The generated repository ruleset requires pull requests and resolved review threads. It blocks deletion and non-fast-forward updates. It has no bypass actor and does not merge pull requests. The `owner-gate` approval environment and automatic merge flow are not part of the connector. Ruleset creation is optional where the repository plan and GitHub endpoint support it. Consumers apply the generated `ghx` commands with suitable host credentials.

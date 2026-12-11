@@ -3,7 +3,7 @@ import { ChatItemCreatedDto, ChatItemLogDto, ChatItemsDto } from "../../shared/d
 import { OkDto } from "../../shared/dto/common";
 import type { ChatLoop, ChatMonitor, LogEntry, LoopInput, MonitorInput, ScheduleCreate } from "../../shared/types/chat-automation";
 import type { Schedule } from "../../shared/types/schedule";
-import { API_BASE } from "../lib/constants";
+import { apiBase } from "./hosts";
 import { api } from "./client";
 import type { ApiResult } from "./result";
 
@@ -19,7 +19,7 @@ const log = typed<{ entries: LogEntry[] }>(ChatItemLogDto.schema);
 const ok = typed<{ ok: boolean }>(OkDto.schema);
 
 const q = encodeURIComponent;
-const base = (chat: string, kind: "schedules" | "loops" | "monitors"): string => `${API_BASE}/chats/${q(chat)}/${kind}`;
+const base = (chat: string, kind: "schedules" | "loops" | "monitors"): string => `${apiBase()}/chats/${q(chat)}/${kind}`;
 
 export type ScheduleDraftBody = ScheduleCreate;
 export type LoopDraftBody = LoopInput;
@@ -44,5 +44,5 @@ export const automationApi = {
   monitorAction: (chat: string, id: string, action: "stop" | "pause" | "resume" | "run-now"): Promise<ApiResult<{ ok: boolean }>> => api.request("POST", `${base(chat, "monitors")}/${q(id)}/${action}`, ok),
   monitorLog: (chat: string, id: string): Promise<ApiResult<{ entries: LogEntry[] }>> => api.request("GET", `${base(chat, "monitors")}/${q(id)}/log`, log, { quiet: true }),
 
-  markRead: (chat: string): Promise<ApiResult<{ ok: boolean }>> => api.request("POST", `${API_BASE}/chats/${q(chat)}/read`, ok, { quiet: true }),
+  markRead: (chat: string): Promise<ApiResult<{ ok: boolean }>> => api.request("POST", `${apiBase()}/chats/${q(chat)}/read`, ok, { quiet: true }),
 };

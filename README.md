@@ -22,6 +22,14 @@ you ──▶ your agent ──┬──▶ claude       (subscription, or via a
                      live dashboard on :6724
 ```
 
+## GitHub access for agent-sandbox
+
+The Sandbox screen recommends one fine-grained personal access token owned by `barnuri`. Create that token manually in GitHub. Select only the task repositories and grant Metadata read, Contents write, Pull requests write, and Issues write. Do not grant Workflows, Actions, Administration, Secrets, or Webhooks.
+
+The validation endpoint reports the account, visible repositories, endpoint permissions, and extra permissions. Orch does not save or return the token. It validates the submitted token directly with request-scoped GitHub probes. GitHub does not expose fine-grained PAT write grants, so the result marks Contents, Issues, and Pull requests write access as unverified until the owner confirms them in token settings. `AGENT_SANDBOX_URL` configures the agent-sandbox integration but does not substitute controller status for submitted-token validation.
+
+GitHub App setup remains available under **Advanced: GitHub App mode**. It is not selected when token mode is active. The agent-sandbox controller never merges pull requests. A GitHub permission cannot block merges while still allowing branch pushes and pull request creation, so controller code enforces the no-merge rule.
+
 ## Requirements
 
 | Needed for | Requirement |

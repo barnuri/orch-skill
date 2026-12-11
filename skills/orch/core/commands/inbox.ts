@@ -11,7 +11,8 @@ import { loadRun, writeJsonAtomic, appendEvents } from "../state/store.ts";
 import { acquireLock } from "../state/lock.ts";
 import { nowIso } from "../state/clock.ts";
 import { herdrCli, herdrEnabled } from "../adapters/herdr.ts";
-import { nudgeViaService } from "../adapters/opencode-service.ts";
+import { nudgeViaService, sessionGate, type SessionGate } from "../adapters/opencode-service.ts";
+import { goalAcks, goalKindOf, goalStallSignatures } from "./watchdog-ack.ts";
 import { findNode } from "../runs/node.ts";
 import { formatTitle } from "../emoji.ts";
 import { findSessionTerminal, hasTerminal, terminalFromEnv, type TerminalRef } from "../adapters/session-terminal.ts";
@@ -975,7 +976,137 @@ export async function coordTypeLine(home: string, run: string, line: string): Pr
   return coordViaTerminal(home, run, c, line);
 }
 
-// One attempt to reach the coordinator: delivered | pending | unreachable | none.
+// Tells from these senders wait for an idle coordinator on the service route and go out together as one digest prompt:
+// the service runs every queued prompt as its own model turn. Asks and the user's tells keep the direct route.
+const GATED_FROM: ReadonlySet<string> = new Set(["watchdog", "orch"]);
+const DIGEST_LOCK_TRIES = 100;
+
+function isGatedTell(m: Msg): boolean {
+  return m.kind === "tell" && GATED_FROM.has(String(m.from));
+}
+
+// The goal kind of a watchdog nudge ("<kind>: ..."); null for any other message.
+function watchdogGoalKind(m: Msg): string | null {
+  return m.from === "watchdog" ? goalKindOf(String(m.text)) : null;
+}
+
+function gateHoldReason(g: SessionGate): string | null {
+  if (g.question) {
+    return "coordinator has an open question";
+  }
+  if (g.queued) {
+    return "coordinator has queued prompts";
+  }
+  if (g.busy) {
+    return "coordinator is busy";
+  }
+  return null;
+}
+
+async function dropMsg(path: string, reason: string): Promise<void> {
+  await patchMsg(path, (x) => { x.status = "dropped"; x.dropped_at = nowIso(); x.drop_reason = reason; });
+}
+
+// Why a pending watchdog goal nudge is not worth a turn: its stall is gone or acked, or a newer nudge of the kind waits. null keeps it.
+function goalDropReason(m: Msg, stalls: Record<string, string> | null, acks: Record<string, string>, newest: Map<string, Msg>): string | null {
+  const kind = watchdogGoalKind(m);
+  if (kind === null) {
+    return null;
+  }
+  const sig = stalls?.[kind];
+  if (stalls !== null && sig === undefined) {
+    return `stale: no open ${kind} stall`;
+  }
+  if (sig !== undefined && acks[kind] === sig) {
+    return `stale: ${kind} ${sig} acked`;
+  }
+  const last = newest.get(kind);
+  return last && last !== m ? `superseded by ${last.id}` : null;
+}
+
+// Drops the stale and superseded goal nudges among the pending gated tells, then sends the rest as one prompt.
+// Returns the outcome by message path (delivered | dropped); a path is missing when the service did not take the prompt.
+async function coordDigest(home: string, run: string, sid: string): Promise<Map<string, string>> {
+  const pending: Array<{ path: string; m: Msg }> = [];
+  for (const f of await inboxFiles(home, run, "orch")) {
+    const m = await readMsg(f).catch(() => null);
+    if (m && m.delivered_at == null && m.status === "pending" && isGatedTell(m)) {
+      pending.push({ path: f, m });
+    }
+  }
+  const [stalls, acks] = await Promise.all([goalStallSignatures(home, run), goalAcks(home, run)]);
+  const newest = new Map<string, Msg>();
+  for (const { m } of pending) {
+    const kind = watchdogGoalKind(m);
+    if (kind !== null) {
+      newest.set(kind, m);
+    }
+  }
+  const result = new Map<string, string>();
+  const keep: Array<{ path: string; m: Msg }> = [];
+  const dropped: string[] = [];
+  for (const p of pending) {
+    const why = goalDropReason(p.m, stalls, acks, newest);
+    if (why === null) {
+      keep.push(p);
+      continue;
+    }
+    await dropMsg(p.path, why);
+    result.set(p.path, "dropped");
+    dropped.push(`${p.m.id} (${why})`);
+  }
+  if (dropped.length > 0) {
+    await appendRunEvent(home, run, "message", "", "orch", "dropped", `dropped before the digest: ${dropped.join(", ")}`);
+  }
+  if (keep.length === 0) {
+    return result;
+  }
+  const text = [`${keep.length} orch updates:`, ...keep.map(({ m }) => `${m.id} ${m.from}: ${String(m.text).replace(/[\r\n]+/g, " ")}`)].join("\n");
+  const sent = await nudgeViaService(sid, { text, delivery: "queue" });
+  if (!sent?.ok) {
+    return result;
+  }
+  for (const { path } of keep) {
+    await patchMsg(path, (x) => { x.status = "delivered"; x.delivered_at = nowIso(); x.via = "digest"; x.last_error = null; });
+    result.set(path, "delivered");
+  }
+  await coordClearUnreachable(home, run);
+  await appendRunEvent(home, run, "message", "", "orch", "delivered", `${keep.map(({ m }) => m.id).join(",")} to coordinator (digest)`);
+  return result;
+}
+
+// Service-route gate for a watchdog or orch tell: "held" (no try counted) while busy, asking or queued, else the digest.
+// null when the service cannot say or did not take the digest: the normal route goes on.
+async function coordGated(home: string, run: string, sid: string, path: string): Promise<string | null> {
+  const hold = async (why: string) => {
+    await patchMsg(path, (x) => { x.status = "pending"; x.last_error = `held: ${why}`; });
+    return "held";
+  };
+  // One digest at a time per run: a second one would see the same pending tells and send them twice.
+  const lock = await acquireLock(home, `coord-digest-${run}`, DIGEST_LOCK_TRIES, LOCK_SLEEP_MS);
+  if (!lock) {
+    return hold("another digest is being sent");
+  }
+  try {
+    const status = String((await readMsg(path)).status);
+    if (status !== "pending") {
+      return status;
+    }
+    const g = await sessionGate(sid);
+    if (!g) {
+      return null;
+    }
+    const why = gateHoldReason(g);
+    if (why !== null) {
+      return hold(why);
+    }
+    return (await coordDigest(home, run, sid)).get(path) ?? null;
+  } finally {
+    await lock.release();
+  }
+}
+
+// One attempt to reach the coordinator: delivered | pending | held | dropped | unreachable | none.
 // Order: (1) shared opencode service, (2) the recorded pane or terminal, (3) the session's TUI process terminal, (4) pending with the reason.
 export async function coordDeliver(home: string, run: string, path: string): Promise<string> {
   let c = await coordOf(home, run);
@@ -1011,6 +1142,10 @@ export async function coordDeliver(home: string, run: string, path: string): Pro
     return coordCountTry(path, why);
   }
   if (sid.startsWith("ses_")) {
+    const gated = isGatedTell(m) ? await coordGated(home, run, sid, path) : null;
+    if (gated !== null) {
+      return gated;
+    }
     const via = await nudgeViaService(sid, { text: lines.raw, delivery: "queue" });
     if (via?.ok) return markCoordDelivered(home, run, path, m, "opencode-service");
     serviceWhy = via ? `opencode service: ${via.detail}` : "opencode service not available";
@@ -1051,18 +1186,27 @@ export async function coordDeliver(home: string, run: string, path: string): Pro
 }
 
 // One pass over the undelivered messages to the coordinator, in order; stops at the first pending one.
+// After a held tell, later gated tells stay held without another gate read; an open gate digests them all at once.
 export async function coordSweep(home: string, run: string): Promise<string[]> {
   const lines: string[] = [];
   await coordTouch(home, run);
   if ((await coordOf(home, run))?.unreachable != null) await coordTryRepoint(home, run).catch(() => false);
   await coordFlushBacklog(home, run).catch(() => undefined);
   let n = 0;
+  let held = false;
   for (const f of await inboxFiles(home, run, "orch")) {
     const m = await readMsg(f);
     if (!(m.delivered_at == null && m.status === "pending")) continue;
+    if (held && isGatedTell(m)) {
+      lines.push(`${m.id} held`);
+      continue;
+    }
     const r = await coordDeliver(home, run, f);
     n++;
     lines.push(`${m.id} ${r}`);
+    if (r === "held") {
+      held = true;
+    }
     if (r === "pending" || r === "unreachable") break;
   }
   lines.push(`swept ${n}`);

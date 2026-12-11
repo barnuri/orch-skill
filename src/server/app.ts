@@ -32,6 +32,7 @@ function contextOf(options: ServerOptions): ServerContext {
   return {
     paths: orchPaths(options.home),
     bindHost: options.host,
+    port: options.port,
     hostname: hostname(),
     tokenDigest: options.tokenDigest,
     requireToken: options.requireToken,
@@ -41,6 +42,8 @@ function contextOf(options: ServerOptions): ServerContext {
     ...(options.tls === undefined ? {} : { tls: options.tls }),
     ...(options.httpsPort === undefined ? {} : { httpsPort: options.httpsPort }),
     ...(options.secureLinkHint === undefined ? {} : { secureLinkHint: options.secureLinkHint }),
+    ...(options.githubEndpoints === undefined ? {} : { githubEndpoints: options.githubEndpoints }),
+    ...(options.agentSandboxUrl === undefined ? {} : { agentSandboxUrl: options.agentSandboxUrl }),
   };
 }
 
@@ -51,7 +54,10 @@ export function buildApp(options: ServerOptions): Api {
   return buildApi(contextOf(options), options.loginRunner);
 }
 
-const page = (name: "index" | "chat") => async (req: Request): Promise<Response> => assetResponse(req, (await webBundle()).page(name));
+const page =
+  (name: "index" | "chat") =>
+  async (req: Request): Promise<Response> =>
+    assetResponse(req, (await webBundle()).page(name));
 
 function listen(options: ServerOptions, api: Api, hostPort: { port: number; tls?: TLSOptions }): Server<undefined> {
   // Tests build lazily, on the first page request, so servers that never serve a page do not pay for it.
@@ -114,6 +120,11 @@ export function startServer(options: ServerOptions, api: Api = buildApp(options)
 }
 
 /** The opt-in HTTPS listener: same app, same routes, same auth. A failure here never touches the HTTP one. */
-export function startHttpsServer(options: ServerOptions, httpsPort: number, tls: { cert: string; key: string }, api: Api = buildApp(options)): Server<undefined> {
+export function startHttpsServer(
+  options: ServerOptions,
+  httpsPort: number,
+  tls: { cert: string; key: string },
+  api: Api = buildApp(options),
+): Server<undefined> {
   return listen(options, api, { port: httpsPort, tls: { cert: tls.cert, key: tls.key } });
 }

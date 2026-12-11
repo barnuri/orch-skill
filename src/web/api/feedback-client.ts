@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { FeedbackItem, FeedbackKind, FeedbackStatus } from "../../shared/types/feedback";
-import { API_BASE } from "../lib/constants";
+import { apiBase } from "./hosts";
 import { api } from "./client";
 import type { ApiResult } from "./result";
 
@@ -15,11 +15,11 @@ export interface FeedbackWork {
 }
 
 export const feedbackApi = {
-  list: (): Promise<ApiResult<{ items: FeedbackItem[] }>> => api.request("GET", `${API_BASE}/feedback`, listSchema, { quiet: true }),
+  list: (): Promise<ApiResult<{ items: FeedbackItem[] }>> => api.request("GET", `${apiBase()}/feedback`, listSchema, { quiet: true }),
   create: (text: string, kind: FeedbackKind): Promise<ApiResult<{ item: FeedbackItem }>> =>
-    api.request("POST", `${API_BASE}/feedback`, itemEnvelopeSchema, { body: { text, kind, source: "ui" } }),
+    api.request("POST", `${apiBase()}/feedback`, itemEnvelopeSchema, { body: { text, kind, source: "ui" } }),
   setStatus: (id: string, status: FeedbackStatus): Promise<ApiResult<{ item: FeedbackItem }>> =>
-    api.request("PATCH", `${API_BASE}/feedback/${encodeURIComponent(id)}`, itemEnvelopeSchema, { body: { status } }),
+    api.request("PATCH", `${apiBase()}/feedback/${encodeURIComponent(id)}`, itemEnvelopeSchema, { body: { status } }),
   work: (ids?: readonly string[]): Promise<ApiResult<FeedbackWork>> =>
-    api.request("POST", `${API_BASE}/feedback/work`, workSchema, { body: ids !== undefined && ids.length > 0 ? { ids } : {} }),
+    api.request("POST", `${apiBase()}/feedback/work`, workSchema, { body: ids !== undefined && ids.length > 0 ? { ids } : {} }),
 };

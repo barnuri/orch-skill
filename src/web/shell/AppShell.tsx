@@ -10,12 +10,13 @@ import { Header } from "./Header";
 import { Rail, TabBar } from "./Rail";
 import { TokenGate } from "./TokenGate";
 import { useAuthRequired } from "./use-connection";
+import { RemoteHostBanner } from "./HostSwitcher";
 
 // Each page is its own chunk: the first load pays only for the page it opens.
 const RunPage = lazy(() => import("../runs/RunPage").then((m) => ({ default: m.RunPage })));
 const RunsPage = lazy(() => import("../runs/RunsPage").then((m) => ({ default: m.RunsPage })));
 const HarnessesPage = lazy(() => import("../pages/HarnessesPage").then((m) => ({ default: m.HarnessesPage })));
-const SetupPage = lazy(() => import("../pages/setup/SetupPage").then((m) => ({ default: m.SetupPage })));
+const SandboxPage = lazy(() => import("../pages/sandbox/SandboxPage").then((m) => ({ default: m.SandboxPage })));
 const HealthPage = lazy(() => import("../pages/HealthPage").then((m) => ({ default: m.HealthPage })));
 const MemoryPage = lazy(() => import("../pages/MemoryPage").then((m) => ({ default: m.MemoryPage })));
 const LearningPage = lazy(() => import("../pages/LearningPage").then((m) => ({ default: m.LearningPage })));
@@ -25,6 +26,7 @@ const FeedbackPage = lazy(() => import("../pages/FeedbackPage").then((m) => ({ d
 const HowPage = lazy(() => import("../pages/HowPage").then((m) => ({ default: m.HowPage })));
 const SuggestionsPage = lazy(() => import("../pages/SuggestionsPage").then((m) => ({ default: m.SuggestionsPage })));
 const ChatsPage = lazy(() => import("../chats/ChatsPage").then((m) => ({ default: m.ChatsPage })));
+const HostsPage = lazy(() => import("../pages/HostsPage").then((m) => ({ default: m.HostsPage })));
 
 const RAIL_KEY = "orch-rail";
 const TITLE_PREFIX = "orch — ";
@@ -43,8 +45,8 @@ function Page({ route }: { route: Route }): ReactNode {
       return <ProfilesPage />;
     case "harnesses":
       return <HarnessesPage />;
-    case "setup":
-      return <SetupPage screen={route.screen} />;
+    case "sandbox":
+      return <SandboxPage screen={route.screen} />;
     case "health":
       return <HealthPage />;
     case "schedules":
@@ -59,6 +61,8 @@ function Page({ route }: { route: Route }): ReactNode {
       return <FeedbackPage />;
     case "how":
       return <HowPage />;
+    case "hosts":
+      return <HostsPage />;
     case "list":
       return <RunsPage />;
     case "run":
@@ -114,6 +118,7 @@ export function AppShell() {
       <Rail current={current} collapsed={collapsed} onToggle={toggleRail} />
       <div className="shell-main">
         <Header route={route} />
+        <RemoteHostBanner />
         <SecureLinkHint />
         <main id="main" tabIndex={-1}>
           {authRequired ? <TokenGate /> : <ErrorBoundary resetKey={window.location.hash}><Suspense fallback={<PageLoader label="Loading page…" />}><Page route={route} /></Suspense></ErrorBoundary>}

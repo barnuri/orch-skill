@@ -1,4 +1,5 @@
 import { DEFAULT_QUIET_HOURS, PUSH_CATEGORIES, type PushCategory, type QuietHours } from "../../shared/push";
+import { apiBase } from "../api/hosts";
 import { getToken } from "../api/token";
 import { authHeaders, appOfPath } from "./app";
 import { registerWorker } from "./register";
@@ -25,7 +26,7 @@ export function pushSupport(): PushSupport {
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`/api/push${path}`, {
+  const res = await fetch(`${apiBase()}/push${path}`, {
     method,
     headers: { ...authHeaders(getToken()), ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),

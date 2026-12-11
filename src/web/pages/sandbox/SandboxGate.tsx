@@ -2,18 +2,18 @@ import type { ReactNode } from "react";
 import { Button, EmptyState } from "../../components";
 import { PageLoader } from "../../components/Skeleton";
 
-export type SetupLoadState = "loading" | "error" | "empty" | "ready";
+export type SandboxLoadState = "loading" | "error" | "empty" | "ready";
 
-interface SetupGateProps {
-  readonly state: SetupLoadState;
+interface SandboxGateProps {
+  readonly state: SandboxLoadState;
   readonly label: string;
   readonly message?: string;
   readonly onRetry?: () => void;
   readonly children: ReactNode;
 }
 
-/** One place for the loading, slow (8 s), error and empty states of a setup screen. */
-export function SetupGate({ state, label, message, onRetry, children }: SetupGateProps) {
+/** One place for the loading, slow (8 s), error and empty states of a sandbox screen. */
+export function SandboxGate({ state, label, message, onRetry, children }: SandboxGateProps) {
   if (state === "loading") {
     return <PageLoader label={`Loading ${label}…`} {...(onRetry === undefined ? {} : { onRetry })} />;
   }

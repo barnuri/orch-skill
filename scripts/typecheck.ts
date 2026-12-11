@@ -71,12 +71,19 @@ async function bundleDashboard(): Promise<{ code: number; out: string }> {
   }
 }
 
-function findTsc(): string | null {
-  const local = join(REPO_DIR, "node_modules/.bin/tsc");
-  if (existsSync(local)) return local;
+interface ToolCommand {
+  readonly executable: string;
+  readonly prefixArgs: readonly string[];
+}
+
+function findTsc(): ToolCommand | null {
+  const local = join(REPO_DIR, "node_modules/.bin", process.platform === "win32" ? "tsc.cmd" : "tsc");
+  if (existsSync(local)) return { executable: local, prefixArgs: [] };
   const cached = newestDir(join(BUN_CACHE), "typescript@7.");
-  if (cached && existsSync(join(cached, "bin/tsc"))) return join(cached, "bin/tsc");
-  return which("tsc");
+  const cachedTsc = cached ? join(cached, "bin/tsc") : null;
+  if (cachedTsc && existsSync(cachedTsc)) return { executable: BUN, prefixArgs: [cachedTsc] };
+  const pathTsc = which("tsc");
+  return pathTsc ? { executable: pathTsc, prefixArgs: [] } : null;
 }
 
 function bunTypesDir(): string | null {
@@ -92,13 +99,13 @@ function bunTypesDir(): string | null {
 function link(target: string, name: string): void {
   const l = join(TYPES_DIR, name);
   rmSync(l, { force: true });
-  symlinkSync(target, l);
+  symlinkSync(target, l, process.platform === "win32" ? "junction" : "dir");
 }
 
-const tscArgs = (tsc: string, project: string, name: string): string[] => [tsc, "-p", project, "--noEmit", "--incremental", "--tsBuildInfoFile", join(CACHE, `${name}.tsbuildinfo`)];
+const tscArgs = (tsc: ToolCommand, project: string, name: string): string[] => [tsc.executable, ...tsc.prefixArgs, "-p", project, "--noEmit", "--incremental", "--tsBuildInfoFile", join(CACHE, `${name}.tsbuildinfo`)];
 
 /** code 2 = skip. */
-async function serverTypecheck(tsc: string): Promise<{ code: number; out: string }> {
+async function serverTypecheck(tsc: ToolCommand): Promise<{ code: number; out: string }> {
   const bt = bunTypesDir();
   if (!bt) return { code: 2, out: "" };
   const localNode = join(REPO_DIR, "node_modules/@types/node");

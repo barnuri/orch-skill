@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 
 export const REPO_DIR: string = resolve(import.meta.dir, "../..");
 export const DISPATCH: string = process.env["ORCH_DISPATCH"] || join(REPO_DIR, "skills/orch/scripts/dispatch.ts");
@@ -62,5 +62,5 @@ export function ensureDir(p: string): void {
 }
 
 export function tmpDir(): string {
-  return (process.env["TMPDIR"] ?? "/tmp").replace(/\/+$/, "") || "/tmp";
+  return (process.env["TMPDIR"] ?? tmpdir()).replace(/[\/]+$/, "");
 }

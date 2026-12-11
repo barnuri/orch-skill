@@ -16,6 +16,7 @@ import { NODE_VERIFY_OWNERS_USAGE, NODE_BIND_OWNERS_USAGE, NODE_BRIEF_USAGE, NOD
 import { NODE_SELECTIONS_USAGE } from "./commands/selections.ts";
 import { NODE_TELL_USAGE, NODE_ASK_USAGE, NODE_INBOX_USAGE } from "./commands/inbox.ts";
 import { ORCHESTRATOR_USAGE } from "./commands/coordinator.ts";
+import { WATCHDOG_ACK_USAGE } from "./commands/watchdog-ack.ts";
 
 const RUNS_SECTION = [
   "Runs and nodes (a run is a DAG of nodes; state lives under the config home):",
@@ -26,7 +27,7 @@ const RUNS_SECTION = [
   PLAN_USAGE, PLAN_APPLY_USAGE, MSG_SEND_USAGE, MSG_READ_USAGE,
   NODE_VERIFY_OWNERS_USAGE, NODE_BIND_OWNERS_USAGE, NODE_BRIEF_USAGE, NODE_ACTIVITY_USAGE, NODE_SELECTIONS_USAGE,
   NODE_TELL_USAGE, NODE_ASK_USAGE, NODE_INBOX_USAGE,
-  ORCHESTRATOR_USAGE,
+  ORCHESTRATOR_USAGE, WATCHDOG_ACK_USAGE,
 ].join("\n");
 
 export const USAGE = `dispatch.ts classify "<task description>" [--complexity trivial|small|medium|large] [--prefer-local]

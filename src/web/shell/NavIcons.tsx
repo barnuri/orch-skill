@@ -15,7 +15,7 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M9 10l-2 2 2 2M15 10l2 2-2 2" />
     </>
   ),
-  "#/setup": (
+  "#/sandbox": (
     <>
       <path d="M5 4h14v16H5zM9 8h6M9 12h6M9 16h3" />
       <path d="m15.5 15.5 1.5 1.5 3-3" />
@@ -46,6 +46,12 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   "#/suggestions": <path d="M12 3a6 6 0 0 0-3 11v3h6v-3a6 6 0 0 0-3-11zM10 20h4" />,
+  "#/hosts": (
+    <>
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M8 20h8M12 16v4M7 8h2M12 8h5M7 12h5" />
+    </>
+  ),
   "#/how": (
     <>
       <circle cx="5" cy="6" r="2" />

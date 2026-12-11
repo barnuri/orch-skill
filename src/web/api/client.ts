@@ -2,6 +2,24 @@ import { ServerInfoDto } from "../../shared/dto/server-info";
 import { DashboardHealthSummaryDto, StatusSourcesEnvelopeDto } from "../../shared/dto/health";
 import type { DashboardHealthSummary, StatusSourcesEnvelope } from "../../shared/types/health";
 import { IntakeResultDto } from "../../shared/dto/intake";
+import {
+  GitHubAppStatusDto,
+  GitHubDeviceFlowStartDto,
+  GitHubInstallationsEnvelopeDto,
+  GitHubManifestStartDto,
+  GitHubRepositoriesEnvelopeDto,
+  GitHubRulesetPlanDto,
+  GitHubTokenValidationDto,
+} from "../../shared/dto/github";
+import type {
+  GitHubAppStatus,
+  GitHubDeviceFlowStart,
+  GitHubInstallation,
+  GitHubManifestStart,
+  GitHubRepositoriesEnvelope,
+  GitHubRulesetPlanResult,
+} from "../../shared/types/github";
+import type { GitHubTokenValidation } from "../../shared/types/github-token";
 import type { IntakeInput, IntakeResult } from "../../shared/types/intake";
 import { z } from "zod";
 import { ActiveEnvelopeDto } from "../../shared/dto/active";
@@ -34,7 +52,7 @@ import {
   runsSchema,
 } from "../runs/schemas";
 import type { ScheduleEdit, ScheduleInput, SchedulesEnvelope } from "../../shared/types/schedule";
-import { API_BASE } from "../lib/constants";
+import { apiBase } from "./hosts";
 import type { ApiResult } from "./result";
 import {
   errorSchema,
@@ -79,6 +97,13 @@ const usageSchema = typed<UsageResultDto>(UsageResultDto.schema);
 const dashboardHealthSchema = typed<DashboardHealthSummary>(DashboardHealthSummaryDto.schema);
 const statusSourcesSchema = typed<StatusSourcesEnvelope>(StatusSourcesEnvelopeDto.schema);
 const intakeResultSchema = typed<IntakeResult>(IntakeResultDto.schema);
+const githubAppSchema = typed<GitHubAppStatus>(GitHubAppStatusDto.schema);
+const githubManifestSchema = typed<GitHubManifestStart>(GitHubManifestStartDto.schema);
+const githubDeviceFlowSchema = typed<GitHubDeviceFlowStart>(GitHubDeviceFlowStartDto.schema);
+const githubInstallationsSchema = typed<{ items: GitHubInstallation[] }>(GitHubInstallationsEnvelopeDto.schema);
+const githubRepositoriesSchema = typed<GitHubRepositoriesEnvelope>(GitHubRepositoriesEnvelopeDto.schema);
+const githubRulesetPlanSchema = typed<GitHubRulesetPlanResult>(GitHubRulesetPlanDto.schema);
+const githubTokenValidationSchema = typed<GitHubTokenValidation>(GitHubTokenValidationDto.schema);
 
 // The DTO class doubles as its own instance type, so these need no shared plain type.
 const createdSchema = typed<ScheduleCreatedDto>(ScheduleCreatedDto.schema);
@@ -141,88 +166,145 @@ export class ApiClient {
   constructor(private readonly status: StatusStore = connection) {}
 
   getActive(etag: string | null): Promise<ApiResult<ActiveEnvelope>> {
-    return this.request("GET", `${API_BASE}/active`, activeSchema, { etag, quiet: true });
+    return this.request("GET", `${apiBase()}/active`, activeSchema, { etag, quiet: true });
   }
 
   getBuild(): Promise<ApiResult<BuildInfo>> {
-    return this.request("GET", `${API_BASE}/build`, buildSchema, { quiet: true });
+    return this.request("GET", `${apiBase()}/build`, buildSchema, { quiet: true });
   }
 
   getServerInfo(): Promise<ApiResult<ServerInfoDto>> {
-    return this.request("GET", `${API_BASE}/server-info`, serverInfoSchema, { quiet: true });
+    return this.request("GET", `${apiBase()}/server-info`, serverInfoSchema, { quiet: true });
   }
 
   getDashboardHealth(): Promise<ApiResult<DashboardHealthSummary>> {
-    return this.request("GET", `${API_BASE}/health/dashboard`, dashboardHealthSchema, { quiet: true });
+    return this.request("GET", `${apiBase()}/health/dashboard`, dashboardHealthSchema, { quiet: true });
   }
 
   getStatusSources(): Promise<ApiResult<StatusSourcesEnvelope>> {
-    return this.request("GET", `${API_BASE}/health/sources`, statusSourcesSchema, { quiet: true });
+    return this.request("GET", `${apiBase()}/health/sources`, statusSourcesSchema, { quiet: true });
   }
 
   createIntake(input: IntakeInput): Promise<ApiResult<IntakeResult>> {
-    return this.request("POST", `${API_BASE}/intake`, intakeResultSchema, { body: input });
+    return this.request("POST", `${apiBase()}/intake`, intakeResultSchema, { body: input });
+  }
+
+  validateGitHubToken(token: string, repositories: string[]): Promise<ApiResult<GitHubTokenValidation>> {
+    return this.request("POST", `${apiBase()}/github/token/validate`, githubTokenValidationSchema, {
+      body: { token, repositories },
+    });
+  }
+
+  getGitHubApp(): Promise<ApiResult<GitHubAppStatus>> {
+    return this.request("GET", `${apiBase()}/github/app`, githubAppSchema, { quiet: true });
+  }
+
+  startGitHubManifest(owner: string): Promise<ApiResult<GitHubManifestStart>> {
+    return this.request("POST", `${apiBase()}/github/app/manifest`, githubManifestSchema, { body: { owner } });
+  }
+
+  completeGitHubManifest(code: string): Promise<ApiResult<GitHubAppStatus>> {
+    return this.request("POST", `${apiBase()}/github/app/callback`, githubAppSchema, { body: { code } });
+  }
+
+  startGitHubUserAuthorization(): Promise<ApiResult<GitHubDeviceFlowStart>> {
+    return this.request("POST", `${apiBase()}/github/app/device`, githubDeviceFlowSchema);
+  }
+
+  completeGitHubUserAuthorization(authorizationId: string): Promise<ApiResult<GitHubAppStatus>> {
+    return this.request("POST", `${apiBase()}/github/app/device/complete`, githubAppSchema, {
+      body: { authorization_id: authorizationId },
+    });
+  }
+
+  getGitHubInstallations(): Promise<ApiResult<{ items: GitHubInstallation[] }>> {
+    return this.request("GET", `${apiBase()}/github/installations`, githubInstallationsSchema, { quiet: true });
+  }
+
+  getGitHubRepositories(installationId: number): Promise<ApiResult<GitHubRepositoriesEnvelope>> {
+    return this.request(
+      "GET",
+      `${apiBase()}/github/installations/${installationId}/repositories`,
+      githubRepositoriesSchema,
+      { quiet: true },
+    );
+  }
+
+  changeGitHubRepository(installationId: number, repositoryId: number, selected: boolean): Promise<ApiResult<OkDto>> {
+    return this.request(
+      selected ? "PUT" : "DELETE",
+      `${apiBase()}/github/installations/${installationId}/repositories/${repositoryId}`,
+      okSchema,
+    );
+  }
+
+  getGitHubRulesetPlan(input: {
+    owner: string;
+    repo: string;
+    default_branch: string;
+  }): Promise<ApiResult<GitHubRulesetPlanResult>> {
+    return this.request("POST", `${apiBase()}/github/rulesets/plan`, githubRulesetPlanSchema, { body: input });
   }
 
   requestRestart(): Promise<ApiResult<RestartAcceptedDto>> {
-    return this.request("POST", `${API_BASE}/build/restart`, restartSchema);
+    return this.request("POST", `${apiBase()}/build/restart`, restartSchema);
   }
 
   requestDeploy(): Promise<ApiResult<RestartAcceptedDto>> {
-    return this.request("POST", `${API_BASE}/build/deploy`, restartSchema);
+    return this.request("POST", `${apiBase()}/build/deploy`, restartSchema);
   }
 
   getRuns(etag: string | null, bypassCache = false) {
     const suffix = bypassCache ? "?cache=skip" : "";
-    return this.request("GET", `${API_BASE}/runs${suffix}`, runsSchema, { etag });
+    return this.request("GET", `${apiBase()}/runs${suffix}`, runsSchema, { etag });
   }
 
   getRun(id: string, etag: string | null, bypassCache = false) {
     const suffix = bypassCache ? "?cache=skip" : "";
-    return this.request("GET", `${API_BASE}/runs/${encodeURIComponent(id)}${suffix}`, runSchema, { etag });
+    return this.request("GET", `${apiBase()}/runs/${encodeURIComponent(id)}${suffix}`, runSchema, { etag });
   }
 
   stopRun(id: string): Promise<ApiResult<OkDto>> {
-    return this.request("POST", `${API_BASE}/runs/${encodeURIComponent(id)}/stop`, okSchema);
+    return this.request("POST", `${apiBase()}/runs/${encodeURIComponent(id)}/stop`, okSchema);
   }
 
   resumeRun(id: string): Promise<ApiResult<OkDto>> {
-    return this.request("POST", `${API_BASE}/runs/${encodeURIComponent(id)}/resume`, okSchema);
+    return this.request("POST", `${apiBase()}/runs/${encodeURIComponent(id)}/resume`, okSchema);
   }
 
   pauseRun(id: string): Promise<ApiResult<OkDto>> {
-    return this.request("POST", `${API_BASE}/runs/${encodeURIComponent(id)}/pause`, okSchema);
+    return this.request("POST", `${apiBase()}/runs/${encodeURIComponent(id)}/pause`, okSchema);
   }
 
   /** `run set <id> max_parallel`: the run's own cap, 1-30 or -1 (unlimited, still bounded by the global cap). */
   setRunMaxParallel(id: string, value: number): Promise<ApiResult<OkDto>> {
-    return this.request("POST", `${API_BASE}/runs/${encodeURIComponent(id)}/max-parallel`, okSchema, {
+    return this.request("POST", `${apiBase()}/runs/${encodeURIComponent(id)}/max-parallel`, okSchema, {
       body: { value },
     });
   }
 
   /** `limits resume <id>`: raise the reached limit to value, or ignore the reached limits, then resume. */
   resumeRunLimit(id: string, mode: "raise" | "ignore", value?: number): Promise<ApiResult<OkDto>> {
-    return this.request("POST", `${API_BASE}/runs/${encodeURIComponent(id)}/limits/resume`, okSchema, {
+    return this.request("POST", `${apiBase()}/runs/${encodeURIComponent(id)}/limits/resume`, okSchema, {
       body: { mode, ...(value === undefined ? {} : { value }) },
     });
   }
 
   /** `run verify`: the failures that keep the run from finishing. */
   verifyRun(id: string): Promise<ApiResult<RunVerifyEnvelope>> {
-    return this.request("GET", `${API_BASE}/runs/${encodeURIComponent(id)}/verify`, verifySchema);
+    return this.request("GET", `${apiBase()}/runs/${encodeURIComponent(id)}/verify`, verifySchema);
   }
 
   /** Finish by hand. A reason is required by the server when verify fails. */
   finishRun(id: string, reason: string): Promise<ApiResult<OkDto>> {
-    return this.request("POST", `${API_BASE}/runs/${encodeURIComponent(id)}/finish`, okSchema, { body: { reason } });
+    return this.request("POST", `${apiBase()}/runs/${encodeURIComponent(id)}/finish`, okSchema, { body: { reason } });
   }
 
   /** `node update ... done --force --reason`. */
   markNodeDone(runId: string, nodeId: string, reason: string): Promise<ApiResult<OkDto>> {
     return this.request(
       "POST",
-      `${API_BASE}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/done`,
+      `${apiBase()}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/done`,
       okSchema,
       { body: { reason } },
     );
@@ -232,7 +314,7 @@ export class ApiClient {
   markNodeReviewed(runId: string, nodeId: string, reason: string): Promise<ApiResult<OkDto>> {
     return this.request(
       "POST",
-      `${API_BASE}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/reviewed`,
+      `${apiBase()}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/reviewed`,
       okSchema,
       { body: { reason } },
     );
@@ -241,7 +323,7 @@ export class ApiClient {
   cancelNode(runId: string, nodeId: string): Promise<ApiResult<OkDto>> {
     return this.request(
       "POST",
-      `${API_BASE}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/cancel`,
+      `${apiBase()}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/cancel`,
       okSchema,
     );
   }
@@ -250,19 +332,19 @@ export class ApiClient {
   reapNode(runId: string, nodeId: string): Promise<ApiResult<OkDto>> {
     return this.request(
       "POST",
-      `${API_BASE}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/reap`,
+      `${apiBase()}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/reap`,
       okSchema,
     );
   }
 
   retryRun(id: string): Promise<ApiResult<OkDto>> {
-    return this.request("POST", `${API_BASE}/runs/${encodeURIComponent(id)}/retry`, okSchema);
+    return this.request("POST", `${apiBase()}/runs/${encodeURIComponent(id)}/retry`, okSchema);
   }
 
   retryNode(runId: string, nodeId: string): Promise<ApiResult<OkDto>> {
     return this.request(
       "POST",
-      `${API_BASE}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/retry`,
+      `${apiBase()}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/retry`,
       okSchema,
     );
   }
@@ -271,7 +353,7 @@ export class ApiClient {
   tellNode(runId: string, nodeId: string, text: string): Promise<ApiResult<OkDto>> {
     return this.request(
       "POST",
-      `${API_BASE}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/tell`,
+      `${apiBase()}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/tell`,
       okSchema,
       { body: { text } },
     );
@@ -282,7 +364,7 @@ export class ApiClient {
     const body = ask === undefined ? { text } : { text, ask };
     return this.request(
       "POST",
-      `${API_BASE}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/answer`,
+      `${apiBase()}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/answer`,
       okSchema,
       { body },
     );
@@ -290,34 +372,34 @@ export class ApiClient {
 
   /** `run repoint`: the user picks one candidate pane as the coordinator. */
   repointRun(runId: string, socketPath: string, paneId: string): Promise<ApiResult<OkDto>> {
-    return this.request("POST", `${API_BASE}/runs/${encodeURIComponent(runId)}/repoint`, okSchema, {
+    return this.request("POST", `${apiBase()}/runs/${encodeURIComponent(runId)}/repoint`, okSchema, {
       body: { socket_path: socketPath, pane_id: paneId },
     });
   }
 
   getRunMessages(runId: string) {
-    return this.request("GET", `${API_BASE}/runs/${encodeURIComponent(runId)}/messages`, runMessagesSchema, {
+    return this.request("GET", `${apiBase()}/runs/${encodeURIComponent(runId)}/messages`, runMessagesSchema, {
       quiet: true,
     });
   }
 
   stopActive(id: string): Promise<ApiResult<OkDto>> {
-    return this.request("POST", `${API_BASE}/active/${encodeURIComponent(id)}/stop`, okSchema);
+    return this.request("POST", `${apiBase()}/active/${encodeURIComponent(id)}/stop`, okSchema);
   }
 
   getJobLog(jobId: string) {
-    return this.request("GET", `${API_BASE}/jobs/${encodeURIComponent(jobId)}/log`, jobLogSchema, { quiet: true });
+    return this.request("GET", `${apiBase()}/jobs/${encodeURIComponent(jobId)}/log`, jobLogSchema, { quiet: true });
   }
 
   /** A 404 is the normal answer for every harness but claude, so it must not move the freshness dot. */
   getJobChat(jobId: string) {
-    return this.request("GET", `${API_BASE}/jobs/${encodeURIComponent(jobId)}/chat`, jobChatSchema, { quiet: true });
+    return this.request("GET", `${apiBase()}/jobs/${encodeURIComponent(jobId)}/chat`, jobChatSchema, { quiet: true });
   }
 
   getRunNode(runId: string, nodeId: string) {
     return this.request(
       "GET",
-      `${API_BASE}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}`,
+      `${apiBase()}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}`,
       runNodeSchema,
       { quiet: true },
     );
@@ -328,44 +410,44 @@ export class ApiClient {
     const query = before === undefined ? "" : `?before=${encodeURIComponent(before)}`;
     return this.request(
       "GET",
-      `${API_BASE}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/activity${query}`,
+      `${apiBase()}/runs/${encodeURIComponent(runId)}/nodes/${encodeURIComponent(nodeId)}/activity${query}`,
       nodeActivitySchema,
       { quiet: true },
     );
   }
 
   getDocument(kind: DocumentKind, etag: string | null): Promise<ApiResult<LoadedEnvelope>> {
-    return this.request("GET", `${API_BASE}/${kind}`, DOCUMENT_SCHEMAS[kind], { etag });
+    return this.request("GET", `${apiBase()}/${kind}`, DOCUMENT_SCHEMAS[kind], { etag });
   }
 
   /** Limits a profile or harness to chat, orch runs or both; the server runs `dispatch.ts <kind> set-usage`. */
   setUsage(kind: "profile" | "harness", id: string, usage: UsageChoice): Promise<ApiResult<UsageResultDto>> {
     return this.request(
       "PATCH",
-      `${API_BASE}/${kind === "profile" ? "profiles" : "harnesses"}/${encodeURIComponent(id)}/usage`,
+      `${apiBase()}/${kind === "profile" ? "profiles" : "harnesses"}/${encodeURIComponent(id)}/usage`,
       usageSchema,
       { body: { usage } },
     );
   }
 
   putDocument(kind: DocumentKind, body: unknown, ifMatch: string): Promise<ApiResult<z.infer<typeof putOkSchema>>> {
-    return this.request("PUT", `${API_BASE}/${kind}`, putOkSchema, { ifMatch, body });
+    return this.request("PUT", `${apiBase()}/${kind}`, putOkSchema, { ifMatch, body });
   }
 
   getSchedules(etag: string | null): Promise<ApiResult<SchedulesEnvelope>> {
-    return this.request("GET", `${API_BASE}/schedules`, schedulesSchema, { etag });
+    return this.request("GET", `${apiBase()}/schedules`, schedulesSchema, { etag });
   }
 
   createSchedule(input: ScheduleInput): Promise<ApiResult<ScheduleCreatedDto>> {
-    return this.request("POST", `${API_BASE}/schedules`, createdSchema, { body: input });
+    return this.request("POST", `${apiBase()}/schedules`, createdSchema, { body: input });
   }
 
   editSchedule(id: string, edit: ScheduleEdit): Promise<ApiResult<OkDto>> {
-    return this.request("PUT", `${API_BASE}/schedules/${encodeURIComponent(id)}`, okSchema, { body: edit });
+    return this.request("PUT", `${apiBase()}/schedules/${encodeURIComponent(id)}`, okSchema, { body: edit });
   }
 
   previewSchedule(cron: string): Promise<ApiResult<SchedulePreviewDto>> {
-    return this.request("GET", `${API_BASE}/schedules/preview?cron=${encodeURIComponent(cron)}`, previewSchema, {
+    return this.request("GET", `${apiBase()}/schedules/preview?cron=${encodeURIComponent(cron)}`, previewSchema, {
       quiet: true,
     });
   }
@@ -374,34 +456,34 @@ export class ApiClient {
     id: string,
     action: "run" | "enable" | "disable" | "mute" | "unmute" | "remove",
   ): Promise<ApiResult<OkDto>> {
-    return this.request("POST", `${API_BASE}/schedules/${encodeURIComponent(id)}/${action}`, okSchema);
+    return this.request("POST", `${apiBase()}/schedules/${encodeURIComponent(id)}/${action}`, okSchema);
   }
 
   getScheduleRunLog(id: string, index: number): Promise<ApiResult<ScheduleLogDto>> {
-    return this.request("GET", `${API_BASE}/schedules/${encodeURIComponent(id)}/runs/${index}/log`, logSchema, {
+    return this.request("GET", `${apiBase()}/schedules/${encodeURIComponent(id)}/runs/${index}/log`, logSchema, {
       quiet: true,
     });
   }
 
   /** `refresh` skips the server's short cache, for the Re-detect button. */
   getHarnesses(refresh = false): Promise<ApiResult<HarnessesEnvelope>> {
-    return this.request("GET", `${API_BASE}/harnesses${refresh ? "?refresh=1" : ""}`, harnessesSchema, {
+    return this.request("GET", `${apiBase()}/harnesses${refresh ? "?refresh=1" : ""}`, harnessesSchema, {
       quiet: true,
     });
   }
 
   startHarnessLogin(harness: string): Promise<ApiResult<HarnessLoginStatus>> {
-    return this.request("POST", `${API_BASE}/harnesses/login`, loginStatusSchema, { body: { harness } });
+    return this.request("POST", `${apiBase()}/harnesses/login`, loginStatusSchema, { body: { harness } });
   }
 
   getHarnessLogin(id: string): Promise<ApiResult<HarnessLoginStatus>> {
-    return this.request("GET", `${API_BASE}/harnesses/login/${encodeURIComponent(id)}`, loginStatusSchema, {
+    return this.request("GET", `${apiBase()}/harnesses/login/${encodeURIComponent(id)}`, loginStatusSchema, {
       quiet: true,
     });
   }
 
   stopHarnessLogin(id: string): Promise<ApiResult<OkDto>> {
-    return this.request("POST", `${API_BASE}/harnesses/login/${encodeURIComponent(id)}/stop`, okSchema);
+    return this.request("POST", `${apiBase()}/harnesses/login/${encodeURIComponent(id)}/stop`, okSchema);
   }
 
   profileSanity(profiles?: readonly string[]) {
@@ -411,36 +493,36 @@ export class ApiClient {
         : profiles.length === 1
           ? { profile: profiles[0] }
           : { profiles };
-    return this.request("POST", `${API_BASE}/profiles/sanity`, sanitySchema, { body });
+    return this.request("POST", `${apiBase()}/profiles/sanity`, sanitySchema, { body });
   }
 
   scanSuggestions(): Promise<ApiResult<OkDto>> {
-    return this.request("POST", `${API_BASE}/suggestions/scan`, okSchema);
+    return this.request("POST", `${apiBase()}/suggestions/scan`, okSchema);
   }
 
   applySuggestions(ids?: readonly string[], all?: boolean) {
     const body = all === true ? { all: true } : ids !== undefined && ids.length > 0 ? { ids } : undefined;
-    return this.request("POST", `${API_BASE}/suggestions/apply`, suggestionApplySchema, { body });
+    return this.request("POST", `${apiBase()}/suggestions/apply`, suggestionApplySchema, { body });
   }
 
   dismissSuggestion(id: string): Promise<ApiResult<OkDto>> {
-    return this.request("POST", `${API_BASE}/suggestions/${encodeURIComponent(id)}/dismiss`, okSchema);
+    return this.request("POST", `${apiBase()}/suggestions/${encodeURIComponent(id)}/dismiss`, okSchema);
   }
 
   getLessons(): Promise<ApiResult<Lesson[]>> {
-    return this.request("GET", `${API_BASE}/learning/lessons`, lessonsSchema);
+    return this.request("GET", `${apiBase()}/learning/lessons`, lessonsSchema);
   }
 
   getLearningArchive(): Promise<ApiResult<LearningArchiveEntryDto[]>> {
-    return this.request("GET", `${API_BASE}/learning/archive`, learningArchiveSchema);
+    return this.request("GET", `${apiBase()}/learning/archive`, learningArchiveSchema);
   }
 
   changeLesson(id: string, action: "apply" | "revert"): Promise<ApiResult<OkDto>> {
-    return this.request("POST", `${API_BASE}/learning/lessons/${encodeURIComponent(id)}/${action}`, okSchema);
+    return this.request("POST", `${apiBase()}/learning/lessons/${encodeURIComponent(id)}/${action}`, okSchema);
   }
 
   revertLearningOutcome(id: string): Promise<ApiResult<OkDto>> {
-    return this.request("POST", `${API_BASE}/learning/outcomes/${encodeURIComponent(id)}/revert`, okSchema);
+    return this.request("POST", `${apiBase()}/learning/outcomes/${encodeURIComponent(id)}/revert`, okSchema);
   }
 
   private headersFor(method: Method, options: RequestOptions): Headers {

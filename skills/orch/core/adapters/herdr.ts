@@ -536,7 +536,9 @@ async function hcStartJob(home: string, jobDir: string, argv: string[]): Promise
   writeLauncher(launcher, jobDir, launchTs(), null);
   const place = await appPlacement(home, jobDir, run, node);
   const placeArgs = place ? ["--name", place.name, ...place.labels.flatMap((l) => ["--label", l])] : [];
-  const r = await hcCli(["run", "--bg", "--json", ...placeArgs, "--cwd", process.cwd(), "--label", HC_LABEL, "--label", ORCH_SKILL_LABEL, "--label", `run=${run}`, "--label", `node=${node}`, "--label", `job=${job}`, ...(process.env.ORCH_MUTED === "1" ? ["--label", MUTED_LABEL] : []), "sh", launcher]);
+  // --no-notify: hc would type an "<hc> exited" note into the parent (coordinator) for every node, and each note costs
+  // a full coordinator turn. `run watch` and the watchdog already report node exits.
+  const r = await hcCli(["run", "--bg", "--json", "--no-notify", ...placeArgs, "--cwd", process.cwd(), "--label", HC_LABEL, "--label", ORCH_SKILL_LABEL, "--label", `run=${run}`, "--label", `node=${node}`, "--label", `job=${job}`, ...(process.env.ORCH_MUTED === "1" ? ["--label", MUTED_LABEL] : []), "sh", launcher]);
   let addr = "";
   try { addr = JSON.parse(r.stdout).address ?? ""; } catch { /* no address */ }
   if (!r.ok || !addr) return false;
