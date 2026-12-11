@@ -3,8 +3,15 @@ ARG IMAGE_REGISTRY=docker.io
 FROM ${IMAGE_REGISTRY}/oven/bun:1.4.4-slim AS install-prod
 
 WORKDIR /app
+# EXTRA_CA_PEM: base64 of a corporate TLS-inspection root CA, for `bun install` behind such a proxy.
+# Empty builds without it. A CA is public, so a build arg is safe.
+ARG EXTRA_CA_PEM=""
 COPY --link package.json bun.lock ./
 RUN --mount=type=cache,id=orch-bun,target=/root/.bun/install/cache \
+    if [ -n "$EXTRA_CA_PEM" ]; then \
+      echo "$EXTRA_CA_PEM" | base64 -d > /tmp/extra-ca.pem; \
+      export NODE_EXTRA_CA_CERTS=/tmp/extra-ca.pem; \
+    fi; \
     bun install --frozen-lockfile --production --omit=peer
 
 COPY --link . ./

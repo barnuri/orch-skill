@@ -17,3 +17,9 @@ test("release stage does not COPY the orch symlink", () => {
 test("release stage recreates the orch symlink to dispatch.ts", () => {
   expect(release).toMatch(/RUN ln -sf \/app\/skills\/orch\/scripts\/dispatch\.ts \/usr\/local\/bin\/orch/);
 });
+
+test("install stage takes an optional corporate CA for bun install", () => {
+  const install = dockerfile.slice(0, dockerfile.indexOf("AS release"));
+  expect(install).toContain('ARG EXTRA_CA_PEM=""');
+  expect(install.indexOf("NODE_EXTRA_CA_CERTS")).toBeLessThan(install.indexOf("bun install --frozen-lockfile"));
+});
