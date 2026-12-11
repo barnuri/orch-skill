@@ -15,10 +15,13 @@ const list = mock(async () => ({ items: [] as HostRegistration[] }));
 
 mock.module("../api/hosts", () => ({
   LOCAL_HOST: LOCAL,
-  apiBase: () => selected.id === LOCAL.id ? "/api" : `/api/remote/${encodeURIComponent(selected.id)}`,
+  apiBase: () => (selected.id === LOCAL.id ? "/api" : `/api/remote/${encodeURIComponent(selected.id)}`),
   hostQueryKey: () => selected.id,
   selectedHostSnapshot: () => selected,
-  subscribeSelectedHost: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener); },
+  subscribeSelectedHost: (listener: () => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
   selectHost: select,
   hostsApi: { list },
 }));
@@ -67,7 +70,14 @@ const originalFetch = globalThis.fetch;
 
 describe("HostSwitcher", () => {
   test("defaults to This PC, switches to a remote host, and shows the remote banner", async () => {
-    render(wrap(<><HostSwitcher /><RemoteHostBanner /></>));
+    render(
+      wrap(
+        <>
+          <HostSwitcher />
+          <RemoteHostBanner />
+        </>,
+      ),
+    );
     const switcher = await screen.findByRole("button", { name: "This PC" }, { timeout: UI_WAIT_TIMEOUT });
     expect(switcher).toBeTruthy();
     fireEvent.click(switcher);
@@ -80,10 +90,21 @@ describe("HostSwitcher", () => {
 
   test("shows loading and turns a slow host list into a retryable state", async () => {
     let resolve: ((value: { items: HostRegistration[] }) => void) | undefined;
-    list.mockImplementation(() => new Promise((done) => { resolve = done; }));
+    list.mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
     const realSetTimeout = globalThis.setTimeout;
     let fireSlow: (() => void) | undefined;
-    globalThis.setTimeout = ((fn: () => void, ms?: number) => { if (ms === 8000) { fireSlow = fn; return 0; } return realSetTimeout(fn, ms); }) as typeof setTimeout;
+    globalThis.setTimeout = ((fn: () => void, ms?: number) => {
+      if (ms === 8000) {
+        fireSlow = fn;
+        return 0;
+      }
+      return realSetTimeout(fn, ms);
+    }) as typeof setTimeout;
     try {
       render(wrap(<HostSwitcher />));
       fireEvent.click(await screen.findByRole("button", { name: "This PC" }, { timeout: UI_WAIT_TIMEOUT }));
@@ -99,7 +120,9 @@ describe("HostSwitcher", () => {
   });
 
   test("shows a host-list error with retry", async () => {
-    list.mockImplementationOnce(async () => { throw new Error("offline"); });
+    list.mockImplementationOnce(async () => {
+      throw new Error("offline");
+    });
     render(wrap(<HostSwitcher />));
     fireEvent.click(await screen.findByRole("button", { name: "This PC" }, { timeout: UI_WAIT_TIMEOUT }));
     expect(await screen.findByText("Hosts could not be loaded.", {}, { timeout: UI_WAIT_TIMEOUT })).toBeTruthy();
@@ -112,7 +135,24 @@ describe("HostSwitcher", () => {
     const requested: string[] = [];
     globalThis.fetch = ((url: string) => {
       requested.push(String(url));
-      return Promise.resolve(Response.json({ status: "ok", pid: 1, bun_version: "1.4.4", version: "9.1", dashboard_root: ".", dashboard_sha: "abc", generated_at: "now", stale: false, source: "local", older_than_master: 0, dirty: false, runs: [], items: [], devices: [] }));
+      return Promise.resolve(
+        Response.json({
+          status: "ok",
+          pid: 1,
+          bun_version: "1.4.4",
+          version: "9.1",
+          dashboard_root: ".",
+          dashboard_sha: "abc",
+          generated_at: "now",
+          stale: false,
+          source: "local",
+          older_than_master: 0,
+          dirty: false,
+          runs: [],
+          items: [],
+          devices: [],
+        }),
+      );
     }) as typeof fetch;
     select(REMOTE);
     await api.getRuns(null);

@@ -466,6 +466,30 @@ describe("sandbox screens", () => {
     expect(await screen.findByText("The GitHub App cannot apply repository rules.")).toBeTruthy();
   });
 
+  test("review shows controller runtime, PAT, updater, alerts and service state", async () => {
+    stubApi({
+      "/api/health/sources": () => json({ items: [CONTROLLER] }),
+      "/api/health/dashboard": () =>
+        json(
+          health("ok", {
+            queue: { queued: 2 },
+            workers: 1,
+            pull_requests: [{ taskId: "1", number: 7 }],
+            image: "sha-abc",
+            updater: { state: "idle" },
+            alerts: [],
+            pat_valid: true,
+            services: { controller: "ok" },
+          }),
+        ),
+    });
+    renderPage(<ReviewPage />);
+    for (const label of ["Queue", "Workers", "Pull requests", "Image", "Updater", "Alerts", "PAT", "Services"]) {
+      expect(await screen.findByText(label)).toBeTruthy();
+    }
+    expect(screen.getByText("valid")).toBeTruthy();
+  });
+
   test("review requires the dry run before launch", async () => {
     stubApi({
       "POST /api/intake": () =>

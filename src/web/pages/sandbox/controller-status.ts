@@ -42,7 +42,11 @@ export function useControllerStatus(): ControllerStatus {
   }
   const registered = sources.data.items.some((item) => item.id === CONTROLLER_SOURCE_ID);
   if (!registered) {
-    return { ...base, state: "empty", message: `Register a status source with id "${CONTROLLER_SOURCE_ID}" to report cluster state.` };
+    return {
+      ...base,
+      state: "empty",
+      message: `Register a status source with id "${CONTROLLER_SOURCE_ID}" to report cluster state.`,
+    };
   }
   if (health.isPending) {
     return { ...base, state: "loading", message: "Reading controller status" };
@@ -81,7 +85,56 @@ export function clusterRowState(status: ControllerStatus): { state: SandboxCheck
   if (status.health === "error") {
     return { state: "blocked", detail: `Controller reports error: ${status.message}` };
   }
-  return { state: "attention", detail: status.health === "degraded" ? `Controller degraded: ${status.message}` : "No probe result yet" };
+  return {
+    state: "attention",
+    detail: status.health === "degraded" ? `Controller degraded: ${status.message}` : "No probe result yet",
+  };
+}
+
+export function controllerMetrics(
+  status: ControllerStatus,
+): readonly { readonly label: string; readonly value: string }[] {
+  const queue = recordMetric(status.metrics.queue);
+  const updater = recordMetric(status.metrics.updater);
+  const services = recordMetric(status.metrics.services);
+  const pullRequests = Array.isArray(status.metrics.pull_requests) ? status.metrics.pull_requests.length : 0;
+  const alerts = Array.isArray(status.metrics.alerts) ? status.metrics.alerts.length : 0;
+  return [
+    {
+      label: "Queue",
+      value:
+        queue === null
+          ? "not reported"
+          : Object.entries(queue)
+              .map(([key, value]) => `${key} ${String(value)}`)
+              .join(" · "),
+    },
+    { label: "Workers", value: String(status.metrics.workers ?? "not reported") },
+    { label: "Pull requests", value: String(pullRequests) },
+    { label: "Image", value: typeof status.metrics.image === "string" ? status.metrics.image : "not reported" },
+    { label: "Updater", value: updater === null ? "not reported" : String(updater.state ?? "unknown") },
+    { label: "Alerts", value: String(alerts) },
+    {
+      label: "PAT",
+      value:
+        status.metrics.pat_valid === true ? "valid" : status.metrics.pat_valid === false ? "invalid" : "not reported",
+    },
+    {
+      label: "Services",
+      value:
+        services === null
+          ? "not reported"
+          : Object.entries(services)
+              .map(([key, value]) => `${key}: ${String(value)}`)
+              .join(" · "),
+    },
+  ];
+}
+
+function recordMetric(value: unknown): Readonly<Record<string, unknown>> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Readonly<Record<string, unknown>>)
+    : null;
 }
 
 /** Maps one controller metric value onto the check state. A missing value is `pending`. */
