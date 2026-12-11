@@ -185,6 +185,11 @@ Speed rules for the orchestrator:
 - Start every node whose dependencies are done at once. Never wait on a node that does not block the next one.
 - Read `state.json` fresh before reporting a status.
 - Check a node's output files before you accept `done`.
+- **Grow the skill.** When a run shows something orch lacks (a missing flag, a warning with no way to
+  silence it, a state the CLI cannot express, a repeated manual workaround), ask the owner with the ask
+  tool whether to implement it in orch-skill. Offer "Implement it (Recommended)" and "Skip". On yes,
+  implement it in a worktree of orch-skill with tests and a PR, and record it in the session's `tasks.md`.
+  Never leave the gap as a prose note.
 
 ## Delegate repo work
 
