@@ -22,14 +22,9 @@ function fieldPath(index: number, key: string): string {
  * Field-specific rules for a value that is already known to be a string.
  * Notes may hold newlines, so there is deliberately no control-character rule.
  */
-function stringFieldIssue(
-  index: number,
-  key: MemoryKey,
-  value: string,
-  outcomes: readonly string[],
-): Issue | null {
+function stringFieldIssue(index: number, key: MemoryKey, value: string, outcomes: readonly string[]): Issue | null {
   const path = fieldPath(index, key);
-  if (key === "ts" && !TS.test(value)) {
+  if ((key === "ts" || key === "reverted_at") && !TS.test(value)) {
     return { path, reason: "must be a UTC timestamp like 2026-01-31T12:00:00Z" };
   }
   if (key === "profile" && value.length === 0) {
@@ -54,6 +49,12 @@ function entryIssues(entry: unknown, index: number, outcomes: readonly string[])
   for (const [key, value] of Object.entries(entry)) {
     if (!isMemoryKey(key)) {
       issues.push({ path: fieldPath(index, key), reason: "unknown key" });
+      continue;
+    }
+    if (key === "evidence" || key === "revert_evidence") {
+      if (!isPlainObject(value)) {
+        issues.push({ path: fieldPath(index, key), reason: "must be an object" });
+      }
       continue;
     }
     if (typeof value !== "string") {

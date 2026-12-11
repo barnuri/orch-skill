@@ -7,4 +7,9 @@ export interface MemoryEntry {
   model_id?: string;
   outcome: string;
   note?: string;
+  id?: string;
+  source?: string;
+  evidence?: Readonly<Record<string, unknown>>;
+  reverted_at?: string;
+  revert_evidence?: Readonly<Record<string, unknown>>;
 }

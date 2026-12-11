@@ -159,6 +159,7 @@ export const COMMANDS: Record<string, Handler> = {
   "settings get": L(config, (m) => (a) => m.settings(["get", ...a])),
   "settings set": L(config, (m) => (a) => m.settings(["set", ...a])),
   "memory add": L(config, (m) => (a) => m.memory(["add", ...a])),
+  "memory revert": L(config, (m) => (a) => m.memory(["revert", ...a])),
   "memory list": L(config, (m) => (a) => m.memory(["list", ...a])),
   "lessons list": L(() => import("./commands/lessons.ts"), (m) => (a) => m.lessonsCommand(["list", ...a])),
   "lessons add": L(() => import("./commands/lessons.ts"), (m) => (a) => m.lessonsCommand(["add", ...a])),
