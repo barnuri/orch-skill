@@ -1,5 +1,6 @@
 // Suggestions and the learning loop: suggest scan|list|apply|dismiss, and `sync`.
 import { existsSync, readdirSync, renameSync, writeFileSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import { env, err, home as ioHome, out } from "../io.ts";
 import { nowIso } from "../state/clock.ts";
@@ -12,7 +13,38 @@ export const LIST_USAGE = "dispatch.ts suggest list [--pending]";
 export const APPLY_USAGE = "dispatch.ts suggest apply <id> | apply --all | apply --id ID [--id ID...] [--json]";
 export const DISMISS_USAGE = "dispatch.ts suggest dismiss <id>";
 export const SYNC_USAGE = "dispatch.ts sync [--no-serve]";
-export const MEMORY_ADD_USAGE = 'dispatch.ts memory add --profile P --outcome success|failure|partial [--kind K] [--note "…"] [--source S] [--evidence JSON]';
+export const MEMORY_ADD_USAGE =
+  'dispatch.ts memory add --profile P --outcome success|failure|partial [--kind K] [--note "…"] [--source S] [--evidence JSON] | memory revert <id>';
+
+interface RevertibleMemoryEntry {
+  id?: string;
+  reverted_at?: string;
+  revert_evidence?: { source: string; outcomeId: string };
+}
+
+export function memoryRevert(home: string, id: string, report: (s: string) => void = err): number {
+  const file = join(home, "memory.json");
+  let rows: RevertibleMemoryEntry[];
+  try {
+    rows = readJsonFile(file);
+  } catch {
+    report(`memory revert: could not update ${file}\n`);
+    return 1;
+  }
+  const target = rows.find((row) => row?.id === id);
+  if (!target) {
+    report(`memory revert: unknown id ${id}\n`);
+    return 2;
+  }
+  if (target.reverted_at) {
+    report(`memory revert: ${id} is already reverted\n`);
+    return 2;
+  }
+  target.reverted_at = nowIso();
+  target.revert_evidence = { source: "learning-ui", outcomeId: id };
+  writeAtomic(file, rows);
+  return 0;
+}
 
 type Sug = Record<string, any>;
 type SugFile = { generated_at?: string; suggestions: Sug[] };
@@ -151,14 +183,19 @@ export function suggestScan(home: string, quiet = false): boolean {
     if (Array.isArray(m)) mem = m;
   } catch {}
   const data = readSug(home);
-  const runs = readRuns(home).filter(({ s }) => (s.status === "done" || s.status === "error") && (s.finished ?? "") !== "");
+  const runs = readRuns(home).filter(
+    ({ s }) => (s.status === "done" || s.status === "error") && (s.finished ?? "") !== "",
+  );
   const cands: Sug[] = [];
   for (const [name, p] of Object.entries<any>(pr.profiles ?? {})) {
     if ((p.description ?? "") !== "") continue;
     const text = profileDescription(p);
     if (!text) continue;
     cands.push({
-      status: "pending", created: ts, confidence: "low", kind: "profile_description",
+      status: "pending",
+      created: ts,
+      confidence: "low",
+      kind: "profile_description",
       title: `Auto description for ${name}`,
       reason: "Empty profile description — apply to seed routing metadata.",
       evidence: [{ type: "profile", id: name }],
@@ -171,7 +208,10 @@ export function suggestScan(home: string, quiet = false): boolean {
     const text = modelDescription(id, m);
     if (!text) continue;
     cands.push({
-      status: "pending", created: ts, confidence: "low", kind: "model_description",
+      status: "pending",
+      created: ts,
+      confidence: "low",
+      kind: "model_description",
       title: `Auto description for model ${id}`,
       reason: "Empty model description — apply to seed the catalog.",
       evidence: [{ type: "model", id }],
@@ -183,18 +223,26 @@ export function suggestScan(home: string, quiet = false): boolean {
     for (const n of r.s.nodes ?? []) {
       if (!(n.id ?? "") || !(n.status === "done" || n.status === "error") || !(n.profile ?? "")) continue;
       const profile = n.profile;
-      const kind = Array.from(asciiLower(n.label ?? "")).slice(0, 32).join("");
+      const kind = Array.from(asciiLower(n.label ?? ""))
+        .slice(0, 32)
+        .join("");
       if (mem.some((m) => m.profile === profile && (m.task_kind ?? "") === kind && m.outcome === "success")) continue;
       cands.push({
-        status: "pending", created: ts, confidence: "medium", kind: "memory_record",
+        status: "pending",
+        created: ts,
+        confidence: "medium",
+        kind: "memory_record",
         title: `Record memory: ${profile} / ${kind}`,
         reason: "Finished node has no matching memory row for this kind.",
         evidence: [{ type: "run", id: r.rid, node: n.id }],
         action: {
           type: "memory_record",
           memory: {
-            profile, outcome: n.status === "done" ? "success" : "failure", task_kind: kind,
-            note: `from run ${r.rid} node ${n.id}`, model_id: resolveModel(pr, profile),
+            profile,
+            outcome: n.status === "done" ? "success" : "failure",
+            task_kind: kind,
+            note: `from run ${r.rid} node ${n.id}`,
+            model_id: resolveModel(pr, profile),
           },
         },
         fingerprint: `memory_record:${profile}:${kind}`,
@@ -208,7 +256,19 @@ export function suggestScan(home: string, quiet = false): boolean {
   return true;
 }
 
-export function memoryAdd(home: string, a: { profile: string; outcome: string; kind: string; note: string; modelId: string; source?: string; evidence?: Record<string, unknown> }, report: (s: string) => void = err): number {
+export function memoryAdd(
+  home: string,
+  a: {
+    profile: string;
+    outcome: string;
+    kind: string;
+    note: string;
+    modelId: string;
+    source?: string;
+    evidence?: Record<string, unknown>;
+  },
+  report: (s: string) => void = err,
+): number {
   const cat: Catalog = readJsonFile(join(home, "profiles.json"));
   if (!a.profile || !a.outcome) {
     report(`usage: ${MEMORY_ADD_USAGE}\n`);
@@ -220,7 +280,11 @@ export function memoryAdd(home: string, a: { profile: string; outcome: string; k
   }
   const prof = cat.profiles?.[a.profile];
   if (!prof) {
-    report(`profile ${a.profile}: unknown profile. Available: ${Object.keys(cat.profiles ?? {}).sort().join(", ")}\n`);
+    report(
+      `profile ${a.profile}: unknown profile. Available: ${Object.keys(cat.profiles ?? {})
+        .sort()
+        .join(", ")}\n`,
+    );
     return 2;
   }
   let modelId = a.modelId || modelIdResolve(cat, a.profile) || "";
@@ -238,10 +302,23 @@ export function memoryAdd(home: string, a: { profile: string; outcome: string; k
     report(`memory add: could not update ${file}\n`);
     return 1;
   }
+  const ts = nowIso();
+  const id = `memory-${createHash("sha256")
+    .update(`${a.profile}\0${a.outcome}\0${a.kind}\0${a.note}\0${ts}`)
+    .digest("hex")
+    .slice(0, 16)}`;
   rows.push({
-    ts: nowIso(), task_kind: a.kind, profile: a.profile, harness: prof.harness ?? "", model,
-    model_id: modelId === "" ? null : modelId, outcome: a.outcome, note: a.note,
-    source: a.source ?? "orch", evidence: a.evidence ?? {},
+    ts,
+    id,
+    task_kind: a.kind,
+    profile: a.profile,
+    harness: prof.harness ?? "",
+    model,
+    model_id: modelId === "" ? null : modelId,
+    outcome: a.outcome,
+    note: a.note,
+    source: a.source ?? "orch",
+    evidence: a.evidence ?? {},
   });
   writeAtomic(file, rows);
   return 0;
@@ -275,7 +352,13 @@ function applyOne(home: string, id: string): Applied {
     const buf: string[] = [];
     const rc = memoryAdd(
       home,
-      { profile: m.profile ?? "", outcome: m.outcome ?? "", kind: m.task_kind ?? "", note: m.note ?? "", modelId: m.model_id ?? "" },
+      {
+        profile: m.profile ?? "",
+        outcome: m.outcome ?? "",
+        kind: m.task_kind ?? "",
+        note: m.note ?? "",
+        modelId: m.model_id ?? "",
+      },
       (t) => buf.push(t),
     );
     if (rc !== 0) return { code: 1, msg: buf.join("") };
@@ -284,7 +367,12 @@ function applyOne(home: string, id: string): Applied {
     if (!profile) return { code: 2, msg: "profile_description apply: missing profile\n" };
     const cat = readJsonFile(join(home, "profiles.json"));
     if (!cat.profiles?.[profile]) {
-      return { code: 2, msg: `profile ${profile}: unknown profile. Available: ${Object.keys(cat.profiles ?? {}).sort().join(", ")}\n` };
+      return {
+        code: 2,
+        msg: `profile ${profile}: unknown profile. Available: ${Object.keys(cat.profiles ?? {})
+          .sort()
+          .join(", ")}\n`,
+      };
     }
     const desc = action.description || profileDescription(cat.profiles[profile]);
     if (!desc) return { code: 1, msg: `profile_description apply: could not generate description for ${profile}\n` };
@@ -316,7 +404,12 @@ export function applySafe(home: string): void {
   for (const s of pendingRows(home)) if (isAutoKind(s.kind)) applyOne(home, s.id);
 }
 
-const tsv = (v: unknown) => String(v ?? "").replace(/\\/g, "\\\\").replace(/\t/g, "\\t").replace(/\n/g, "\\n").replace(/\r/g, "\\r");
+const tsv = (v: unknown) =>
+  String(v ?? "")
+    .replace(/\\/g, "\\\\")
+    .replace(/\t/g, "\\t")
+    .replace(/\n/g, "\\n")
+    .replace(/\r/g, "\\r");
 
 function suggestList(home: string, args: string[]): number {
   let pendingOnly = false;
@@ -337,7 +430,8 @@ function suggestList(home: string, args: string[]): number {
 
 function suggestApply(home: string, args: string[]): number {
   const ids: string[] = [];
-  let all = false, asJson = false;
+  let all = false,
+    asJson = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? "";
     if (a === "--all") all = true;
@@ -361,7 +455,8 @@ function suggestApply(home: string, args: string[]): number {
     return r.code;
   }
   const results: any[] = [];
-  let applied = 0, failed = 0;
+  let applied = 0,
+    failed = 0;
   for (const id of ids) {
     if (!id) continue;
     const r = applyOne(home, id);
@@ -384,7 +479,9 @@ function suggestDismiss(home: string, args: string[]): number {
     return 2;
   }
   const data = readSug(home);
-  data.suggestions = data.suggestions.map((s) => (s.id === id && s.status === "pending" ? { ...s, status: "dismissed" } : s));
+  data.suggestions = data.suggestions.map((s) =>
+    s.id === id && s.status === "pending" ? { ...s, status: "dismissed" } : s,
+  );
   writeAtomic(sugFile(home), data);
   return 0;
 }
@@ -401,12 +498,18 @@ export async function suggestCommand(args: string[]): Promise<number> {
   suggestEnsure(home);
   const rest = args.slice(1);
   switch (sub) {
-    case "scan": return suggestScan(home) ? 0 : 1;
-    case "list": return suggestList(home, rest);
-    case "apply": return suggestApply(home, rest);
-    case "dismiss": return suggestDismiss(home, rest);
+    case "scan":
+      return suggestScan(home) ? 0 : 1;
+    case "list":
+      return suggestList(home, rest);
+    case "apply":
+      return suggestApply(home, rest);
+    case "dismiss":
+      return suggestDismiss(home, rest);
     // Called by `run finish` after a run ends: scan and apply the safe kinds, by settings.
-    case "finish": learningAfterFinish(home, false); return 0;
+    case "finish":
+      learningAfterFinish(home, false);
+      return 0;
     default:
       err(`usage: ${SCAN_USAGE}\n${LIST_USAGE}\n${APPLY_USAGE}\n${DISMISS_USAGE}\n`);
       return 2;
@@ -416,7 +519,9 @@ export async function suggestCommand(args: string[]): Promise<number> {
 export async function dispatchSh(args: string[]): Promise<{ code: number; stdout: string }> {
   const dispatch = resolve(import.meta.dir, "../../scripts/dispatch.ts");
   const p = Bun.spawn([process.execPath, dispatch, ...args], {
-    stdin: "ignore", stdout: "pipe", stderr: "inherit",
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "inherit",
     env: { ...env(), HARNESS_ORCH_HOME: ioHome() } as Record<string, string>,
   });
   const stdout = await new Response(p.stdout).text();

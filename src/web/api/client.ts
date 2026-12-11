@@ -521,6 +521,10 @@ export class ApiClient {
     return this.request("POST", `${apiBase()}/learning/lessons/${encodeURIComponent(id)}/${action}`, okSchema);
   }
 
+  revertLearningOutcome(id: string): Promise<ApiResult<OkDto>> {
+    return this.request("POST", `${apiBase()}/learning/outcomes/${encodeURIComponent(id)}/revert`, okSchema);
+  }
+
   private headersFor(method: Method, options: RequestOptions): Headers {
     const headers = new Headers();
     const token = getToken();

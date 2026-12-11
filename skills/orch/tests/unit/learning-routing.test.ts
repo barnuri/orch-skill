@@ -26,9 +26,61 @@ test("learned profile pick samples only free profiles", () => {
   expect(pick?.reason).toContain("learned=thompson");
 });
 
+test("reverted outcomes do not affect learned profile selection", () => {
+  const catalog = {
+    settings: { disabled_harnesses: [] },
+    profiles: {
+      freeA: { harness: "opencode", cost: "free", enabled: true },
+      freeB: { harness: "cline", cost: "free", enabled: true },
+    },
+  };
+  const memory = [
+    { profile: "freeA", task_kind: "fix", outcome: "success", reverted_at: "2026-12-10T00:00:00Z" },
+    { profile: "freeB", task_kind: "fix", outcome: "success" },
+  ];
+  const values = [0.2, 0.4, 0.6, 0.8, 0.1, 0.9, 0.3, 0.7];
+  let withRevertedIndex = 0;
+  let activeOnlyIndex = 0;
+  const withReverted = profilePick(
+    catalog,
+    memory,
+    "medium",
+    "fix",
+    true,
+    true,
+    () => values[withRevertedIndex++ % values.length]!,
+  );
+  const activeOnly = profilePick(
+    catalog,
+    [memory[1]!],
+    "medium",
+    "fix",
+    true,
+    true,
+    () => values[activeOnlyIndex++ % values.length]!,
+  );
+  expect(withReverted?.name).toBe(activeOnly?.name);
+  const heuristic = profilePick(catalog, memory, "medium", "fix", true, false);
+  expect(heuristic?.name).toBe("freeB");
+});
+
 test("memory add stores external source and evidence", () => {
   const home = seedHome();
-  const result = cli(home, "memory", "add", "--profile", "claude-default", "--outcome", "success", "--kind", "fix", "--source", "github", "--evidence", '{"pr":42}');
+  const result = cli(
+    home,
+    "memory",
+    "add",
+    "--profile",
+    "claude-default",
+    "--outcome",
+    "success",
+    "--kind",
+    "fix",
+    "--source",
+    "github",
+    "--evidence",
+    '{"pr":42}',
+  );
   expect(result.rc).toBe(0);
   const row = readJson(join(home, "memory.json"))[0];
   expect(row).toMatchObject({ profile: "claude-default", outcome: "success", source: "github", evidence: { pr: 42 } });

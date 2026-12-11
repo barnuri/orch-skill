@@ -54,6 +54,6 @@ export class LessonInputDto extends ZodDto {
 
 @ZodObject({ description: "A lesson id." })
 export class LessonParamsDto extends ZodDto {
-  @ZodField(z.string().min(1).max(128))
+  @ZodField(z.string().min(1).max(256))
   id!: string;
 }

@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { profileAllowedFor } from "../../../../src/shared/profile-usage.ts";
 import { isSmartAutoModel, validateSmartAutoProfiles } from "./smart-auto.ts";
 
-export const PROFILE_PICK_USAGE = 'dispatch.ts profile pick "<task>" [--complexity trivial|small|medium|large] [--kind K] [--learn] [--policy free-only] [--data-policy no-train|may-train]';
+export const PROFILE_PICK_USAGE =
+  'dispatch.ts profile pick "<task>" [--complexity trivial|small|medium|large] [--kind K] [--learn] [--policy free-only] [--data-policy no-train|may-train]';
 export const MODEL_LIST_USAGE = "dispatch.ts model list [--profile P] [--harness H]";
 export const DEFAULT_BUDGET_THRESHOLD = 85;
 export const snapshotMaxAgeSecs = (): number => Number(process.env.HARNESS_ORCH_SNAPSHOT_MAX_AGE ?? 900);
@@ -86,14 +87,27 @@ export function nodeModelOverride(cat: Catalog, profile: string, ref: string): {
   const prof = cat.profiles?.[profile];
   if (!prof) return { modelId: "", error: "" };
   const byId = cat.models?.[ref];
-  const hit = byId && hasHarness(byId, prof.harness) ? ref : Object.entries(cat.models ?? {}).find(([, m]) => m.slug === ref && hasHarness(m, prof.harness))?.[0];
-  if (!hit) return { modelId: "", error: `model ${ref} is not served by profile ${profile} (harness ${prof.harness}); use a profile on a harness that serves it, or change --model` };
-  if (!modelIdAllowed(cat, profile, hit)) return { modelId: "", error: `model ${hit} is not in allowed_models of profile ${profile}` };
+  const hit =
+    byId && hasHarness(byId, prof.harness)
+      ? ref
+      : Object.entries(cat.models ?? {}).find(([, m]) => m.slug === ref && hasHarness(m, prof.harness))?.[0];
+  if (!hit)
+    return {
+      modelId: "",
+      error: `model ${ref} is not served by profile ${profile} (harness ${prof.harness}); use a profile on a harness that serves it, or change --model`,
+    };
+  if (!modelIdAllowed(cat, profile, hit))
+    return { modelId: "", error: `model ${hit} is not in allowed_models of profile ${profile}` };
   return { modelId: hit, error: "" };
 }
 
 // @tsv escaping: backslash, tab, newline and carriage return.
-const tsv = (v: unknown) => String(v ?? "").replace(/\\/g, "\\\\").replace(/\t/g, "\\t").replace(/\n/g, "\\n").replace(/\r/g, "\\r");
+const tsv = (v: unknown) =>
+  String(v ?? "")
+    .replace(/\\/g, "\\\\")
+    .replace(/\t/g, "\\t")
+    .replace(/\n/g, "\\n")
+    .replace(/\r/g, "\\r");
 
 // model list rows: [id, slug, description, cost, quality] for a profile, a harness, or all models.
 export function modelListText(cat: Catalog, profile: string, harness: string): string {
@@ -103,7 +117,9 @@ export function modelListText(cat: Catalog, profile: string, harness: string): s
     const prof = cat.profiles?.[profile];
     if (!prof) return "";
     const allowed = list(prof.allowed_models);
-    rows = models.filter(([id, m]) => hasHarness(m, prof.harness) && (allowed.length === 0 || modelAllowed(id, m.slug, allowed)));
+    rows = models.filter(
+      ([id, m]) => hasHarness(m, prof.harness) && (allowed.length === 0 || modelAllowed(id, m.slug, allowed)),
+    );
   } else {
     rows = models.filter(([, m]) => harness === "" || hasHarness(m, harness));
   }
@@ -114,17 +130,28 @@ const RANK: Record<string, number> = { trivial: 1, small: 2, medium: 3, large: 4
 const rank = (x: string) => RANK[x] ?? 3;
 
 function inBand(p: any, c: string): boolean {
-  return (p.min_complexity ? rank(c) >= rank(p.min_complexity) : true) && (p.max_complexity ? rank(c) <= rank(p.max_complexity) : true);
+  return (
+    (p.min_complexity ? rank(c) >= rank(p.min_complexity) : true) &&
+    (p.max_complexity ? rank(c) <= rank(p.max_complexity) : true)
+  );
 }
 
 function costScore(p: any, budgetOk: boolean): number {
   const cost = p.cost ?? "subscription";
-  if (!budgetOk) return ({ free: 0, low: 1, subscription: 4, metered: 3, high: 5 } as Record<string, number>)[cost] ?? 3;
+  if (!budgetOk)
+    return ({ free: 0, low: 1, subscription: 4, metered: 3, high: 5 } as Record<string, number>)[cost] ?? 3;
   return ({ free: 2, low: 1, subscription: 0, metered: 1, high: 3 } as Record<string, number>)[cost] ?? 0;
 }
 
+function activeMemory(mem: any[], name: string, kind: string): any[] {
+  return mem.filter(
+    (entry) =>
+      entry.profile === name && entry.reverted_at === undefined && (kind === "" || (entry.task_kind ?? "") === kind),
+  );
+}
+
 function memoryBoost(mem: any[], name: string, kind: string): number {
-  return mem.filter((e) => e.profile === name && e.outcome === "success" && (kind === "" || (e.task_kind ?? "") === kind)).length;
+  return activeMemory(mem, name, kind).filter((entry) => entry.outcome === "success").length;
 }
 
 export interface ProfilePickOptions {
@@ -157,7 +184,7 @@ function gammaSample(shape: number, random: () => number): number {
     const v = Math.pow(1 + c * normal, 3);
     if (v <= 0) continue;
     const uniform = Math.max(random(), Number.EPSILON);
-    if (Math.log(uniform) < normal * normal / 2 + d - d * v + d * Math.log(v)) return d * v;
+    if (Math.log(uniform) < (normal * normal) / 2 + d - d * v + d * Math.log(v)) return d * v;
   }
 }
 
@@ -167,23 +194,47 @@ function normalSample(random: () => number): number {
 }
 
 function learnedScore(mem: any[], name: string, kind: string, random: () => number): number {
-  const rows = mem.filter((entry) => entry.profile === name && (kind === "" || (entry.task_kind ?? "") === kind));
+  const rows = activeMemory(mem, name, kind);
   const success = rows.filter((entry) => entry.outcome === "success").length;
   const failure = rows.filter((entry) => entry.outcome === "failure" || entry.outcome === "partial").length;
   return betaSample(success + 1, failure + 1, random);
 }
 
 // profile pick: the lowest score wins.
-export function profilePick(cat: Catalog, mem: any[], complexity: string, kind: string, budgetOk: boolean, learn = false, random: () => number = Math.random, options: ProfilePickOptions = {}): { name: string; modelId: string | null; reason: string } | null {
+export function profilePick(
+  cat: Catalog,
+  mem: any[],
+  complexity: string,
+  kind: string,
+  budgetOk: boolean,
+  learn = false,
+  random: () => number = Math.random,
+  options: ProfilePickOptions = {},
+): { name: string; modelId: string | null; reason: string } | null {
   const disabled = list(cat.settings?.disabled_harnesses);
   const scored = Object.entries(cat.profiles ?? {})
-    .filter(([name, p]) => p.enabled !== false && !disabled.includes(p.harness) && profileAllowedFor(cat, name, "runs") && inBand(p, complexity) && (!learn || p.cost === "free") && profileEligible(p, options))
+    .filter(
+      ([name, p]) =>
+        p.enabled !== false &&
+        !disabled.includes(p.harness) &&
+        profileAllowedFor(cat, name, "runs") &&
+        inBand(p, complexity) &&
+        (!learn || p.cost === "free") &&
+        profileEligible(p, options),
+    )
     .map(([name, p]) => ({
       name,
-      score: learn ? learnedScore(mem, name, kind, random) : memoryBoost(mem, name, kind) * -10 + costScore(p, budgetOk) + (10 - (p.priority ?? 5)),
+      score: learn
+        ? learnedScore(mem, name, kind, random)
+        : memoryBoost(mem, name, kind) * -10 + costScore(p, budgetOk) + (10 - (p.priority ?? 5)),
     }))
-    .sort((a, b) => learn ? b.score - a.score || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) : a.score - b.score || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  const pick = scored[0]?.name ?? (learn || options.policy || options.dataPolicy ? "" : setting(cat, "default_profile", ""));
+    .sort((a, b) =>
+      learn
+        ? b.score - a.score || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+        : a.score - b.score || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+    );
+  const pick =
+    scored[0]?.name ?? (learn || options.policy || options.dataPolicy ? "" : setting(cat, "default_profile", ""));
   if (!pick) return null;
   const modelId = modelIdResolve(cat, pick);
   let reason = `complexity=${complexity}`;
@@ -202,15 +253,19 @@ export async function budgetCheck(cat: Catalog): Promise<boolean> {
 }
 
 export async function budgetVerdict(cat: Catalog): Promise<{ ok: boolean; reason: string }> {
-  const threshold = Number(process.env.HARNESS_ORCH_BUDGET_THRESHOLD ?? setting(cat, "budget_threshold", String(DEFAULT_BUDGET_THRESHOLD)));
-  const snapFile = process.env.CLAUDE_USAGE_SNAPSHOT ?? join(process.env.HOME || homedir(), ".claude", "usage-snapshot.json");
+  const threshold = Number(
+    process.env.HARNESS_ORCH_BUDGET_THRESHOLD ?? setting(cat, "budget_threshold", String(DEFAULT_BUDGET_THRESHOLD)),
+  );
+  const snapFile =
+    process.env.CLAUDE_USAGE_SNAPSHOT ?? join(process.env.HOME || homedir(), ".claude", "usage-snapshot.json");
   let snap: any;
   try {
     snap = JSON.parse(await readFile(snapFile, "utf8"));
   } catch {
     return { ok: true, reason: `no snapshot at ${snapFile}, assuming safe` };
   }
-  if (snap?.api?.type !== "subscription") return { ok: true, reason: "account is not subscription, no rate-limit gating" };
+  if (snap?.api?.type !== "subscription")
+    return { ok: true, reason: "account is not subscription, no rate-limit gating" };
   let snapMs = Date.parse(snap.captured_at ?? "");
   if (Number.isNaN(snapMs)) snapMs = (await stat(snapFile)).mtimeMs;
   const age = Math.round((Date.now() - snapMs) / 1000);
@@ -218,7 +273,8 @@ export async function budgetVerdict(cat: Catalog): Promise<{ ok: boolean; reason
   for (const w of ["five_hour", "day", "week", "seven_day"]) {
     const pct = snap.rate_limits?.[w]?.used_percentage;
     if (pct === undefined || pct === null || pct === "") continue;
-    if (Number(pct) >= threshold) return { ok: false, reason: `${w.replace("_", "-")} window at ${pct}% (threshold ${threshold}%)` };
+    if (Number(pct) >= threshold)
+      return { ok: false, reason: `${w.replace("_", "-")} window at ${pct}% (threshold ${threshold}%)` };
   }
   return { ok: true, reason: `all windows below ${threshold}%` };
 }
