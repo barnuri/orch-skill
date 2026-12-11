@@ -6,8 +6,8 @@ import { api } from "../../api/client";
 import { invalidateGitHubApp, useGitHubApp } from "../../api/queries";
 import type { GitHubDeviceFlowStart } from "../../../shared/types/github";
 import type { GitHubTokenValidation } from "../../../shared/types/github-token";
-import { SetupGate } from "./SetupGate";
-import { SetupLayout } from "./SetupLayout";
+import { SandboxGate } from "./SandboxGate";
+import { SandboxLayout } from "./SandboxLayout";
 
 const TOKEN_PERMISSIONS = [
   { name: "Metadata", level: "read", why: "Read account and repository metadata" },
@@ -187,27 +187,27 @@ export function GithubAppPage() {
   };
 
   return (
-    <SetupLayout
+    <SandboxLayout
       screen="github"
       title="GitHub access"
-      subtitle="Use one fine-grained barnuri token. GitHub App setup remains available as an advanced option."
+      subtitle="Use one fine-grained barnuri token. GitHub App sandbox remains available as an advanced option."
     >
-      <SetupGate
+      <SandboxGate
         state={state}
         label="GitHub access"
         message={query.error instanceof Error ? query.error.message : undefined}
         onRetry={() => void query.refetch()}
       >
-        <div className="setup-github-grid">
-          <PanelBox className="setup-permissions">
-            <div className="setup-permission-head">
+        <div className="sandbox-github-grid">
+          <PanelBox className="sandbox-permissions">
+            <div className="sandbox-permission-head">
               <div>
                 <span className="eyebrow">Recommended</span>
                 <h2>Create a fine-grained token</h2>
                 <p>GitHub requires one manual step. Create the token for the barnuri account.</p>
               </div>
             </div>
-            <ol className="setup-token-steps">
+            <ol className="sandbox-token-steps">
               <li>
                 <strong>Open token settings</strong>
                 <p>
@@ -223,9 +223,9 @@ export function GithubAppPage() {
               </li>
               <li>
                 <strong>Set these permissions</strong>
-                <div className="setup-token-permissions">
+                <div className="sandbox-token-permissions">
                   {TOKEN_PERMISSIONS.map((item) => (
-                    <div className="setup-token-permission" key={item.name}>
+                    <div className="sandbox-token-permission" key={item.name}>
                       <span>{item.name}</span>
                       <strong>{item.level}</strong>
                       <small>{item.why}</small>
@@ -248,12 +248,12 @@ export function GithubAppPage() {
               }}
               onTest={() => void validateToken()}
             />
-            <label className="setup-repository-label" htmlFor="github-repositories">
+            <label className="sandbox-repository-label" htmlFor="github-repositories">
               Selected repositories <span>One owner/name per line</span>
             </label>
             <textarea
               id="github-repositories"
-              className="setup-repository-input"
+              className="sandbox-repository-input"
               value={repositories}
               onChange={(event) => {
                 setRepositories(event.target.value);
@@ -261,16 +261,16 @@ export function GithubAppPage() {
               }}
               spellCheck={false}
             />
-            <div className="setup-create">
+            <div className="sandbox-create">
               <Button variant="primary" disabled={tokenStatus === "testing"} onClick={() => void validateToken()}>
                 {tokenStatus === "testing" ? "Validating…" : "Validate token"}
               </Button>
               <p>The orch server uses the token only for this validation request. It is never saved or returned.</p>
             </div>
           </PanelBox>
-          <aside className="setup-github-side">
-            <PanelBox className="setup-manifest">
-              <div className="setup-panel-head">
+          <aside className="sandbox-github-side">
+            <PanelBox className="sandbox-manifest">
+              <div className="sandbox-panel-head">
                 <h2>Validation result</h2>
                 <span className={`chip ${validation?.valid ? "done" : validation ? "warn" : "idle"}`}>
                   {validation ? (validation.valid ? "Valid" : "Attention") : "Not checked"}
@@ -284,7 +284,7 @@ export function GithubAppPage() {
                 </p>
               ) : (
                 <>
-                  <dl className="setup-summary-list">
+                  <dl className="sandbox-summary-list">
                     <div>
                       <dt>Account</dt>
                       <dd>{validation.account ?? "unknown"}</dd>
@@ -302,26 +302,26 @@ export function GithubAppPage() {
                       </dd>
                     </div>
                   </dl>
-                  <div className="setup-token-permissions">
+                  <div className="sandbox-token-permissions">
                     {validation.permissions.map((permission) => (
-                      <div className="setup-token-permission" key={permission.name}>
+                      <div className="sandbox-token-permission" key={permission.name}>
                         <span>{permission.name}</span>
                         <strong>{permission.access}</strong>
                       </div>
                     ))}
                   </div>
                   {validation.warnings.length > 0 ? (
-                    <div className="setup-inline-warning" role="status">
+                    <div className="sandbox-inline-warning" role="status">
                       {validation.warnings.map((item) => (
                         <p key={item}>{item}</p>
                       ))}
                     </div>
                   ) : null}
-                  <p className="setup-validation-time">Checked {new Date(validation.checked_at).toLocaleString()}</p>
+                  <p className="sandbox-validation-time">Checked {new Date(validation.checked_at).toLocaleString()}</p>
                 </>
               )}
             </PanelBox>
-            <PanelBox className="setup-manifest">
+            <PanelBox className="sandbox-manifest">
               <h2>Store and rotate</h2>
               <ol>
                 <li>
@@ -337,8 +337,8 @@ export function GithubAppPage() {
             </PanelBox>
           </aside>
         </div>
-        <Disclosure className="setup-advanced-github" label="Advanced: GitHub App mode">
-          <div className="setup-github-grid">
+        <Disclosure className="sandbox-advanced-github" label="Advanced: GitHub App mode">
+          <div className="sandbox-github-grid">
             {app?.configured === false ? (
               <EmptyState
                 title="No GitHub App configured"
@@ -354,8 +354,8 @@ export function GithubAppPage() {
             ) : null}
             {app?.configured === true ? (
               <>
-                <PanelBox className="setup-permissions">
-                  <div className="setup-permission-head">
+                <PanelBox className="sandbox-permissions">
+                  <div className="sandbox-permission-head">
                     <div>
                       <h2>App permissions</h2>
                       <p>The App uses the same narrow permission ceiling as token mode.</p>
@@ -396,18 +396,18 @@ export function GithubAppPage() {
                     />
                   ))}
                   {warning === undefined ? null : (
-                    <div className="setup-inline-warning" role="status">
+                    <div className="sandbox-inline-warning" role="status">
                       <strong>Permission changed.</strong> {warning.elevated}
                     </div>
                   )}
                 </PanelBox>
-                <aside className="setup-github-side">
-                  <PanelBox className="setup-manifest">
-                    <div className="setup-panel-head">
+                <aside className="sandbox-github-side">
+                  <PanelBox className="sandbox-manifest">
+                    <div className="sandbox-panel-head">
                       <h2>Configured App</h2>
                       <span className="mono">#{app.id}</span>
                     </div>
-                    <dl className="setup-summary-list">
+                    <dl className="sandbox-summary-list">
                       <div>
                         <dt>Name</dt>
                         <dd>{app.name}</dd>
@@ -421,11 +421,11 @@ export function GithubAppPage() {
                         <dd>{app.has_user_token ? "stored on server" : "not completed"}</dd>
                       </div>
                     </dl>
-                    <Disclosure className="setup-code-disclosure" label="Manifest preview">
+                    <Disclosure className="sandbox-code-disclosure" label="Manifest preview">
                       <pre>{JSON.stringify(app.manifest, null, 2)}</pre>
                     </Disclosure>
                   </PanelBox>
-                  <div className="setup-create">
+                  <div className="sandbox-create">
                     {app.has_user_token ? (
                       <span className="chip done">User authorized</span>
                     ) : (
@@ -440,7 +440,7 @@ export function GithubAppPage() {
                           {busy ? "Checking…" : device === null ? "Authorize GitHub user" : "Finish authorization"}
                         </Button>
                         {device === null ? null : (
-                          <div className="setup-inline-warning" role="status">
+                          <div className="sandbox-inline-warning" role="status">
                             <strong>Open GitHub and enter</strong>
                             <code>{device.user_code}</code>
                           </div>
@@ -455,7 +455,7 @@ export function GithubAppPage() {
             ) : null}
           </div>
         </Disclosure>
-      </SetupGate>
-    </SetupLayout>
+      </SandboxGate>
+    </SandboxLayout>
   );
 }

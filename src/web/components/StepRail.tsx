@@ -28,7 +28,7 @@ function StepIcon({ status }: { status: StepRailStatus }) {
   return <span className="step-rail-icon" aria-hidden="true">{status === "done" ? "✓" : status === "blocked" ? "!" : ""}</span>;
 }
 
-export function StepRail({ label = "Setup steps", steps }: StepRailProps) {
+export function StepRail({ label = "Sandbox steps", steps }: StepRailProps) {
   return (
     <nav className="step-rail" aria-label={label}>
       <ol>

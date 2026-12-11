@@ -1,6 +1,6 @@
 import { useDashboardHealth, useStatusSources } from "../../api/queries";
 import type { HealthState } from "../../../shared/types/health";
-import type { SetupCheckState } from "./setup-data";
+import type { SandboxCheckState } from "./sandbox-data";
 
 /** The id the agent controller registers with `POST /api/health/sources`. */
 export const CONTROLLER_SOURCE_ID = "agent-controller";
@@ -64,8 +64,8 @@ export function useControllerStatus(): ControllerStatus {
   };
 }
 
-/** One row for the setup overview and the review checklist: the cluster state from the controller. */
-export function clusterRowState(status: ControllerStatus): { state: SetupCheckState; detail: string } {
+/** One row for the sandbox overview and the review checklist: the cluster state from the controller. */
+export function clusterRowState(status: ControllerStatus): { state: SandboxCheckState; detail: string } {
   if (status.state === "loading") {
     return { state: "pending", detail: "Reading controller status" };
   }
@@ -85,7 +85,7 @@ export function clusterRowState(status: ControllerStatus): { state: SetupCheckSt
 }
 
 /** Maps one controller metric value onto the check state. A missing value is `pending`. */
-export function checkState(value: unknown): SetupCheckState {
+export function checkState(value: unknown): SandboxCheckState {
   if (value === "ok") {
     return "done";
   }

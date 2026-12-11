@@ -4,9 +4,9 @@ import { invalidateGitHubRepositories, useGitHubApp, useGitHubInstallations, use
 import { Button, Checkbox, Chip, EmptyState, SearchField, Select, SelectionBar, Segmented } from "../../components";
 import { useToast } from "../../components/Toast";
 import type { GitHubRepository, GitHubRulesetPlanResult } from "../../../shared/types/github";
-import { SetupGate } from "./SetupGate";
-import { persistRepoPolicy, readRepoPolicy } from "./setup-state";
-import { SetupLayout } from "./SetupLayout";
+import { SandboxGate } from "./SandboxGate";
+import { persistRepoPolicy, readRepoPolicy } from "./sandbox-state";
+import { SandboxLayout } from "./SandboxLayout";
 
 type PrivacyPolicy = "no-train" | "all models";
 type SortKey = "full_name" | "visibility" | "default_branch" | "ruleset" | "updated_at" | "policy";
@@ -138,26 +138,26 @@ export function ReposPage() {
   const installationsOptions = (installations.data?.items ?? []).map((item) => ({ value: String(item.id), label: item.account }));
 
   return (
-    <SetupLayout screen="repos" title="Repos" subtitle="Select installed repositories, then check protection and the default privacy route.">
-      <SetupGate state={state} label="GitHub repositories" message={error instanceof Error ? error.message : undefined} onRetry={() => { void app.refetch(); void installations.refetch(); void repositories.refetch(); }}>
-        {app.data?.configured !== true ? <EmptyState title="Create a GitHub App first" action={<a className="button primary" href="#/setup/github">Open GitHub App setup</a>}>The repository connector is available after the App credentials exist on the server.</EmptyState> : null}
-        {app.data?.configured === true && app.data.has_user_token === false ? <EmptyState title="Authorize the GitHub user first" action={<a className="button primary" href="#/setup/github">Open GitHub App setup</a>}>The server needs a user token before it can list installations and repositories.</EmptyState> : null}
+    <SandboxLayout screen="repos" title="Repos" subtitle="Select installed repositories, then check protection and the default privacy route.">
+      <SandboxGate state={state} label="GitHub repositories" message={error instanceof Error ? error.message : undefined} onRetry={() => { void app.refetch(); void installations.refetch(); void repositories.refetch(); }}>
+        {app.data?.configured !== true ? <EmptyState title="Create a GitHub App first" action={<a className="button primary" href="#/sandbox/github">Open GitHub</a>}>The repository connector is available after the App credentials exist on the server.</EmptyState> : null}
+        {app.data?.configured === true && app.data.has_user_token === false ? <EmptyState title="Authorize the GitHub user first" action={<a className="button primary" href="#/sandbox/github">Open GitHub</a>}>The server needs a user token before it can list installations and repositories.</EmptyState> : null}
         {state === "ready" ? <>
-          <div className="setup-repo-tools"><Select value={installationId === null ? "" : String(installationId)} aria-label="GitHub installation" options={installationsOptions} onChange={(value) => { setInstallationId(Number(value)); setPlans([]); }} /><SearchField label="Filter repositories" value={query} onChange={setQuery} placeholder="Filter every column" /><Segmented label="Sort direction" value={direction} options={[{ value: "asc", label: "Ascending" }, { value: "desc", label: "Descending" }]} onChange={(value) => setDirection(value as "asc" | "desc")} /></div>
-          <div className="setup-repo-table" role="table" aria-label="GitHub repositories">
-            <div className="setup-repo-head" role="row"><Checkbox checked={rows.length > 0 && rows.every((repo) => selected.has(repo.id))} onChange={(checked) => { void chooseAll(checked); }} aria-label="Select all filtered repositories" />{([["full_name", "Repository"], ["visibility", "Visibility"], ["default_branch", "Branch"], ["ruleset", "Ruleset"], ["policy", "Privacy"], ["updated_at", "Last push"]] as const).map(([key, label]) => <button type="button" role="columnheader" aria-sort={sort === key ? (direction === "asc" ? "ascending" : "descending") : "none"} onClick={() => sortBy(key)} key={key}>{label}{sort === key ? (direction === "asc" ? " ↑" : " ↓") : ""}</button>)}</div>
+          <div className="sandbox-repo-tools"><Select value={installationId === null ? "" : String(installationId)} aria-label="GitHub installation" options={installationsOptions} onChange={(value) => { setInstallationId(Number(value)); setPlans([]); }} /><SearchField label="Filter repositories" value={query} onChange={setQuery} placeholder="Filter every column" /><Segmented label="Sort direction" value={direction} options={[{ value: "asc", label: "Ascending" }, { value: "desc", label: "Descending" }]} onChange={(value) => setDirection(value as "asc" | "desc")} /></div>
+          <div className="sandbox-repo-table" role="table" aria-label="GitHub repositories">
+            <div className="sandbox-repo-head" role="row"><Checkbox checked={rows.length > 0 && rows.every((repo) => selected.has(repo.id))} onChange={(checked) => { void chooseAll(checked); }} aria-label="Select all filtered repositories" />{([["full_name", "Repository"], ["visibility", "Visibility"], ["default_branch", "Branch"], ["ruleset", "Ruleset"], ["policy", "Privacy"], ["updated_at", "Last push"]] as const).map(([key, label]) => <button type="button" role="columnheader" aria-sort={sort === key ? (direction === "asc" ? "ascending" : "descending") : "none"} onClick={() => sortBy(key)} key={key}>{label}{sort === key ? (direction === "asc" ? " ↑" : " ↓") : ""}</button>)}</div>
             {rows.length === 0 ? <EmptyState title="No repositories match">Widen the filter to show repositories from this installation.</EmptyState> : rows.map((repo) => (
-              <div className="setup-repo-row" role="row" key={repo.id}>
+              <div className="sandbox-repo-row" role="row" key={repo.id}>
                 <Checkbox checked={selected.has(repo.id)} onChange={(checked) => { void changeSelection(repo, checked); }} disabled={busy} aria-label={`Select ${repo.full_name}`} />
                 <strong role="cell">{repo.full_name}</strong><span role="cell"><Chip status={repo.visibility === "private" ? "default" : "done"}>{repo.visibility}</Chip></span><span role="cell" className="mono">{repo.default_branch}</span><span role="cell"><Chip status={repo.ruleset === "active" ? "done" : repo.ruleset === "missing" ? "waiting" : "default"}>{repo.ruleset}</Chip></span><span role="cell"><Select value={repo.policy} aria-label={`Privacy for ${repo.full_name}`} options={repo.visibility === "private" ? [{ value: "no-train", label: "No-train" }, { value: "all models", label: "All models · warning", disabled: true }] : [{ value: "all models", label: "All models" }, { value: "no-train", label: "No-train · stricter" }]} onChange={(next) => choosePolicy(repo, next as PrivacyPolicy)} /></span><span role="cell" className="muted">{lastPush(repo.updated_at)}</span>
               </div>
             ))}
           </div>
           {selected.size === 0 ? null : <SelectionBar summary={`${selected.size} repos selected`} detail={`${rows.filter((repo) => selected.has(repo.id) && repo.ruleset !== "active").length} without an active ruleset`} actions={<Button variant="primary" disabled={busy} onClick={() => { void generatePlans(); }}>Generate ruleset plans</Button>} />}
-          {plans.length === 0 ? null : <div className="setup-inline-warning" role="status"><strong>The GitHub App cannot apply repository rules.</strong>{plans.map((plan) => <section key={`${plan.owner}/${plan.repo}`}><p>{plan.owner}/{plan.repo}</p><pre>{plan.commands.map((command) => command.command).join("\n")}</pre></section>)}<Button onClick={() => { void copyPlan(); }}>Copy ghx commands</Button></div>}
+          {plans.length === 0 ? null : <div className="sandbox-inline-warning" role="status"><strong>The GitHub App cannot apply repository rules.</strong>{plans.map((plan) => <section key={`${plan.owner}/${plan.repo}`}><p>{plan.owner}/{plan.repo}</p><pre>{plan.commands.map((command) => command.command).join("\n")}</pre></section>)}<Button onClick={() => { void copyPlan(); }}>Copy ghx commands</Button></div>}
         </> : null}
         {state === "empty" && app.data?.configured === true && app.data.has_user_token === true ? <EmptyState title="No GitHub installations found">Install the App for an account or organization, then refresh this page.</EmptyState> : null}
-      </SetupGate>
-    </SetupLayout>
+      </SandboxGate>
+    </SandboxLayout>
   );
 }

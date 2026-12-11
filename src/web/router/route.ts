@@ -5,7 +5,7 @@ export type Route =
   | { kind: "project"; projectId: string }
   | { kind: "profiles" }
   | { kind: "harnesses" }
-  | { kind: "setup"; screen: "overview" | "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review" }
+  | { kind: "sandbox"; screen: "overview" | "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review" }
   | { kind: "health" }
   | { kind: "schedules" }
   | { kind: "memory" }
@@ -21,7 +21,8 @@ const RUN_HASH = /^#\/run\/(.+)$/;
 const NEW_CHAT_HASH = /^#\/chats\/new(?:\?(.*))?$/;
 const CHAT_HASH = /^#\/chats\/(.+)$/;
 const PROJECT_HASH = /^#\/projects\/(.+)$/;
-const SETUP_HASH = /^#\/setup(?:\/(cluster|models|harnesses|accounts|github|repos|review))?$/;
+const SANDBOX_HASH = /^#\/sandbox(?:\/(cluster|models|harnesses|accounts|github|repos|review))?$/;
+const LEGACY_SETUP_HASH = /^#\/setup(?<screen>\/(?:cluster|models|harnesses|accounts|github|repos|review))?$/;
 const SECTION_HASHES: Readonly<Record<string, Route>> = {
   "#/chats": { kind: "chats", chatId: null },
   "#/profiles": { kind: "profiles" },
@@ -46,6 +47,14 @@ function decodeRunId(raw: string): string | null {
     }
     throw err;
   }
+}
+
+export function canonicalSandboxHash(hash: string): string | null {
+  const legacySetup = LEGACY_SETUP_HASH.exec(hash);
+  if (legacySetup === null) {
+    return null;
+  }
+  return `#/sandbox${legacySetup.groups?.screen ?? ""}`;
 }
 
 export function parseRoute(hash: string): Route {
@@ -73,9 +82,14 @@ export function parseRoute(hash: string): Route {
     const chatId = chat[1] === undefined ? null : decodeRunId(chat[1]);
     return chatId === null || chatId === "" ? { kind: "chats", chatId: null } : { kind: "chats", chatId };
   }
-  const setup = SETUP_HASH.exec(hash);
-  if (setup !== null) {
-    return { kind: "setup", screen: (setup[1] as "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review" | undefined) ?? "overview" };
+  const sandbox = SANDBOX_HASH.exec(hash);
+  if (sandbox !== null) {
+    return { kind: "sandbox", screen: (sandbox[1] as "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review" | undefined) ?? "overview" };
+  }
+  const legacySetup = LEGACY_SETUP_HASH.exec(hash);
+  if (legacySetup !== null) {
+    const screen = legacySetup.groups?.screen;
+    return { kind: "sandbox", screen: (screen?.slice(1) as "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review" | undefined) ?? "overview" };
   }
   const project = PROJECT_HASH.exec(hash);
   if (project !== null) {
@@ -101,8 +115,8 @@ export function routeKey(route: Route): string {
         : `chats:${route.chatId ?? ""}`
       : route.kind === "project"
         ? `project:${route.projectId}`
-        : route.kind === "setup"
-          ? `setup:${route.screen}`
+        : route.kind === "sandbox"
+          ? `sandbox:${route.screen}`
           : route.kind;
 }
 
@@ -114,7 +128,7 @@ export const SECTION_HREF: Readonly<Record<RouteKind, string>> = {
   project: "#/chats",
   profiles: "#/profiles",
   harnesses: "#/harnesses",
-  setup: "#/setup",
+  sandbox: "#/sandbox",
   health: "#/health",
   schedules: "#/schedules",
   memory: "#/memory",
@@ -130,7 +144,7 @@ export const NAV_LINKS: readonly { href: string; label: string }[] = [
   { href: "#/chats", label: "Chats" },
   { href: "#/profiles", label: "Profiles" },
   { href: "#/harnesses", label: "Harnesses" },
-  { href: "#/setup", label: "Setup" },
+  { href: "#/sandbox", label: "Sandbox" },
   { href: "#/health", label: "Health" },
   { href: "#/schedules", label: "Schedules" },
   { href: "#/memory", label: "Memory" },

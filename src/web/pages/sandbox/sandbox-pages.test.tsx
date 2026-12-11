@@ -6,16 +6,16 @@ installDom();
 const { cleanup, fireEvent, render, screen, waitFor } = await import("@testing-library/react");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { ToastProvider } = await import("../../components/Toast");
-const { parseRoute } = await import("../../router/route");
+const { canonicalSandboxHash, parseRoute } = await import("../../router/route");
 const { AccountsPage } = await import("./AccountsPage");
 const { ClusterPage } = await import("./ClusterPage");
 const { GithubAppPage } = await import("./GithubAppPage");
-const { HarnessesSetupPage } = await import("./HarnessesSetupPage");
+const { HarnessesSandboxPage } = await import("./HarnessesSandboxPage");
 const { ModelsPage } = await import("./ModelsPage");
 const { ReposPage } = await import("./ReposPage");
 const { ReviewPage } = await import("./ReviewPage");
-const { SetupOverview } = await import("./SetupOverview");
-const { persistRepoPolicy, readRepoPolicy } = await import("./setup-state");
+const { SandboxOverview } = await import("./SandboxOverview");
+const { persistRepoPolicy, readRepoPolicy } = await import("./sandbox-state");
 
 const realFetch = globalThis.fetch;
 let calls: Array<{ method: string; url: string; body: unknown }> = [];
@@ -192,26 +192,33 @@ function renderPage(page: ReactNode) {
   );
 }
 
-describe("setup routes", () => {
+describe("sandbox routes", () => {
   test("parses overview and every child screen", () => {
-    expect(parseRoute("#/setup")).toEqual({ kind: "setup", screen: "overview" });
+    expect(parseRoute("#/sandbox")).toEqual({ kind: "sandbox", screen: "overview" });
     for (const screenName of ["cluster", "models", "harnesses", "accounts", "github", "repos", "review"] as const) {
-      expect(parseRoute(`#/setup/${screenName}`)).toEqual({ kind: "setup", screen: screenName });
+      expect(parseRoute(`#/sandbox/${screenName}`)).toEqual({ kind: "sandbox", screen: screenName });
     }
+  });
+
+  test("redirects legacy setup hashes without changing the screen", () => {
+    expect(canonicalSandboxHash("#/setup")).toBe("#/sandbox");
+    expect(canonicalSandboxHash("#/setup/github")).toBe("#/sandbox/github");
+    expect(parseRoute("#/setup")).toEqual({ kind: "sandbox", screen: "overview" });
+    expect(parseRoute("#/setup/github")).toEqual({ kind: "sandbox", screen: "github" });
   });
 });
 
-describe("setup screens", () => {
+describe("sandbox screens", () => {
   test("overview renders the live plan and continue action", () => {
-    renderPage(<SetupOverview />);
-    expect(screen.getByRole("heading", { name: "Setup" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Continue setup" })).toBeTruthy();
+    renderPage(<SandboxOverview />);
+    expect(screen.getByRole("heading", { name: "Sandbox" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Continue sandbox" })).toBeTruthy();
     expect(screen.getAllByText("Models").length).toBeGreaterThan(0);
   });
 
   test("overview cluster row says no controller is registered when no status source exists", async () => {
     stubApi({ "/api/health/sources": () => json({ items: [] }) });
-    renderPage(<SetupOverview />);
+    renderPage(<SandboxOverview />);
     expect((await screen.findAllByText("No controller registered yet")).length).toBeGreaterThan(0);
     expect(screen.queryByText("Controller reports ok")).toBeNull();
   });
@@ -221,7 +228,7 @@ describe("setup screens", () => {
       "/api/health/sources": () => json({ items: [CONTROLLER] }),
       "/api/health/dashboard": () => json(health("ok")),
     });
-    renderPage(<SetupOverview />);
+    renderPage(<SandboxOverview />);
     expect(await screen.findByText("Controller reports ok")).toBeTruthy();
   });
 
@@ -320,7 +327,7 @@ describe("setup screens", () => {
         json({ id: "job-1", harness: "codex", state: "running", output: "Open the login link" }),
       "POST /api/harnesses/login/job-1/stop": () => json({ ok: true }),
     });
-    renderPage(<HarnessesSetupPage />);
+    renderPage(<HarnessesSandboxPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Log in" }));
     expect(await screen.findByText(/Open the login link/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close Log in to codex" }));
@@ -465,13 +472,13 @@ describe("setup screens", () => {
         json(
           {
             kind: "run",
-            id: "run-setup-1",
-            url: "#/runs/run-setup-1",
+            id: "run-sandbox-1",
+            url: "#/runs/run-sandbox-1",
             metadata: {
-              issue: "setup-dry-run",
+              issue: "sandbox-dry-run",
               repo: "barnuri/agent-sandbox",
               trace_id: "t",
-              source: "orch-setup-review",
+              source: "orch-sandbox-review",
               data_policy: "no-train",
             },
           },
@@ -482,13 +489,13 @@ describe("setup screens", () => {
     const start = screen.getByRole("button", { name: "Start agent" }) as HTMLButtonElement;
     expect(start.disabled).toBeTrue();
     fireEvent.click(screen.getByRole("button", { name: "Create dry-run issue" }));
-    await waitFor(() => expect(screen.getByText("Run run-setup-1 created")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Run run-sandbox-1 created")).toBeTruthy());
     expect(start.disabled).toBeFalse();
     const intake = calls.find((call) => call.method === "POST" && call.url.endsWith("/api/intake"));
     expect(intake?.body).toMatchObject({
       kind: "run",
       repo: "barnuri/agent-sandbox",
-      source: "orch-setup-review",
+      source: "orch-sandbox-review",
       data_policy: "no-train",
     });
   });
