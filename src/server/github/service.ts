@@ -171,7 +171,7 @@ export class GitHubService {
   }
 
   private manifest(): Record<string, unknown> {
-    const setupUrl = `${this.publicBaseUrl}/#/setup/github`;
+    const setupUrl = `${this.publicBaseUrl}/#/sandbox/github`;
     return buildGitHubAppManifest({
       name: "orch-agent",
       owner: "barnuri",

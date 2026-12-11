@@ -16,7 +16,7 @@ import { RemoteHostBanner } from "./HostSwitcher";
 const RunPage = lazy(() => import("../runs/RunPage").then((m) => ({ default: m.RunPage })));
 const RunsPage = lazy(() => import("../runs/RunsPage").then((m) => ({ default: m.RunsPage })));
 const HarnessesPage = lazy(() => import("../pages/HarnessesPage").then((m) => ({ default: m.HarnessesPage })));
-const SetupPage = lazy(() => import("../pages/setup/SetupPage").then((m) => ({ default: m.SetupPage })));
+const SandboxPage = lazy(() => import("../pages/sandbox/SandboxPage").then((m) => ({ default: m.SandboxPage })));
 const HealthPage = lazy(() => import("../pages/HealthPage").then((m) => ({ default: m.HealthPage })));
 const MemoryPage = lazy(() => import("../pages/MemoryPage").then((m) => ({ default: m.MemoryPage })));
 const LearningPage = lazy(() => import("../pages/LearningPage").then((m) => ({ default: m.LearningPage })));
@@ -45,8 +45,8 @@ function Page({ route }: { route: Route }): ReactNode {
       return <ProfilesPage />;
     case "harnesses":
       return <HarnessesPage />;
-    case "setup":
-      return <SetupPage screen={route.screen} />;
+    case "sandbox":
+      return <SandboxPage screen={route.screen} />;
     case "health":
       return <HealthPage />;
     case "schedules":

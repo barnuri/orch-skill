@@ -2,26 +2,26 @@ import { ErrorBoundary } from "../../components/ErrorBoundary";
 import { AccountsPage } from "./AccountsPage";
 import { ClusterPage } from "./ClusterPage";
 import { GithubAppPage } from "./GithubAppPage";
-import { HarnessesSetupPage } from "./HarnessesSetupPage";
+import { HarnessesSandboxPage } from "./HarnessesSandboxPage";
 import { ModelsPage } from "./ModelsPage";
 import { ReposPage } from "./ReposPage";
 import { ReviewPage } from "./ReviewPage";
-import type { SetupScreen } from "./setup-data";
-import { SetupOverview } from "./SetupOverview";
+import type { SandboxScreen } from "./sandbox-data";
+import { SandboxOverview } from "./SandboxOverview";
 
-export function SetupPage({ screen }: { screen: SetupScreen }) {
-  return <ErrorBoundary resetKey={screen}><SetupScreenView screen={screen} /></ErrorBoundary>;
+export function SandboxPage({ screen }: { screen: SandboxScreen }) {
+  return <ErrorBoundary resetKey={screen}><SandboxScreenView screen={screen} /></ErrorBoundary>;
 }
 
-function SetupScreenView({ screen }: { screen: SetupScreen }) {
+function SandboxScreenView({ screen }: { screen: SandboxScreen }) {
   switch (screen) {
     case "cluster": return <ClusterPage />;
     case "models": return <ModelsPage />;
-    case "harnesses": return <HarnessesSetupPage />;
+    case "harnesses": return <HarnessesSandboxPage />;
     case "accounts": return <AccountsPage />;
     case "github": return <GithubAppPage />;
     case "repos": return <ReposPage />;
     case "review": return <ReviewPage />;
-    case "overview": return <SetupOverview />;
+    case "overview": return <SandboxOverview />;
   }
 }
