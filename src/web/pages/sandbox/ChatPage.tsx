@@ -10,8 +10,8 @@ import { SandboxTabs } from "./SandboxTabs";
 import { defaultPrivacy, useSandboxRepos } from "./use-sandbox-repos";
 import "./sandbox-tasks.css";
 
-function newChatId(): string {
-  return `chat-${crypto.randomUUID()}`;
+export function newChatId(): string {
+  return `c-${crypto.randomUUID()}`;
 }
 
 export function ChatPage() {
