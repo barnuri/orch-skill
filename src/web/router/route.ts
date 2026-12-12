@@ -5,7 +5,7 @@ export type Route =
   | { kind: "project"; projectId: string }
   | { kind: "profiles" }
   | { kind: "harnesses" }
-  | { kind: "sandbox"; screen: "overview" | "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review" }
+  | { kind: "sandbox"; screen: "overview" | "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review" | "tasks" | "chat" }
   | { kind: "health" }
   | { kind: "schedules" }
   | { kind: "memory" }
@@ -21,8 +21,8 @@ const RUN_HASH = /^#\/run\/(.+)$/;
 const NEW_CHAT_HASH = /^#\/chats\/new(?:\?(.*))?$/;
 const CHAT_HASH = /^#\/chats\/(.+)$/;
 const PROJECT_HASH = /^#\/projects\/(.+)$/;
-const SANDBOX_HASH = /^#\/sandbox(?:\/(cluster|models|harnesses|accounts|github|repos|review))?$/;
-const LEGACY_SETUP_HASH = /^#\/setup(?<screen>\/(?:cluster|models|harnesses|accounts|github|repos|review))?$/;
+const SANDBOX_HASH = /^#\/sandbox(?:\/(cluster|models|harnesses|accounts|github|repos|review|tasks|chat))?$/;
+const LEGACY_SETUP_HASH = /^#\/setup(?<screen>\/(?:cluster|models|harnesses|accounts|github|repos|review|tasks|chat))?$/;
 const SECTION_HASHES: Readonly<Record<string, Route>> = {
   "#/chats": { kind: "chats", chatId: null },
   "#/profiles": { kind: "profiles" },
@@ -84,12 +84,12 @@ export function parseRoute(hash: string): Route {
   }
   const sandbox = SANDBOX_HASH.exec(hash);
   if (sandbox !== null) {
-    return { kind: "sandbox", screen: (sandbox[1] as "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review" | undefined) ?? "overview" };
+    return { kind: "sandbox", screen: (sandbox[1] as "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review" | "tasks" | "chat" | undefined) ?? "overview" };
   }
   const legacySetup = LEGACY_SETUP_HASH.exec(hash);
   if (legacySetup !== null) {
     const screen = legacySetup.groups?.screen;
-    return { kind: "sandbox", screen: (screen?.slice(1) as "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review" | undefined) ?? "overview" };
+    return { kind: "sandbox", screen: (screen?.slice(1) as "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review" | "tasks" | "chat" | undefined) ?? "overview" };
   }
   const project = PROJECT_HASH.exec(hash);
   if (project !== null) {

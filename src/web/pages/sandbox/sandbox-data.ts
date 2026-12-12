@@ -1,6 +1,6 @@
 import type { StepRailItem } from "../../components/StepRail";
 
-export type SandboxScreen = "overview" | "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review";
+export type SandboxScreen = "overview" | "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review" | "tasks" | "chat";
 export type SandboxCheckState = "done" | "attention" | "blocked" | "pending";
 
 export interface SandboxItem {

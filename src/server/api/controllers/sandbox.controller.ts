@@ -1,0 +1,126 @@
+import { Body, Controller, Get, Param, Post, Query, Response as ResponseSchema } from "@barnuri/hono-decorators";
+import { z } from "zod";
+
+import { ErrorDto } from "../../../shared/dto/common";
+import {
+  SandboxAcceptedSchema,
+  SandboxChatInputSchema,
+  SandboxChatTaskInputSchema,
+  SandboxMessageInputSchema,
+  SandboxTaskCreatedSchema,
+  SandboxTaskIdParamsSchema,
+  SandboxTaskInputSchema,
+  SandboxTaskListSchema,
+  SandboxTaskQuerySchema,
+  SandboxTaskSchema,
+} from "../../../shared/dto/sandbox";
+import { forwardToController } from "../../sandbox/proxy";
+import type { ServerContext } from "../../types/server-context";
+import type { ApiContext } from "../pipeline";
+import { valid } from "./support";
+
+const NOT_CONFIGURED = "No agent-sandbox status source or token on this server.";
+const UNREACHABLE = "The agent-sandbox controller did not answer.";
+
+/**
+ * Forwards task and chat requests to the agent-sandbox controller. The controller token comes from
+ * the server environment and never reaches the browser. A remote host is reached through
+ * `/api/remote/{id}/sandbox/...`, which lands on this controller of that host.
+ */
+@Controller({ path: "/api/sandbox", tags: ["sandbox"] })
+export class SandboxController {
+  constructor(private readonly ctx: ServerContext) {}
+
+  @Get("/tasks", { summary: "List sandbox tasks", description: "Lists agent-sandbox tasks, optionally by state and repository." })
+  @Query(SandboxTaskQuerySchema)
+  @ResponseSchema(SandboxTaskListSchema, { description: "Tasks." })
+  @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
+  @ResponseSchema(ErrorDto.schema, { status: 502, description: UNREACHABLE })
+  list(c: ApiContext): Promise<Response> {
+    const query = valid<Record<string, string | undefined>>(c, "query");
+    const params = new URLSearchParams();
+    for (const key of ["state", "repo"]) {
+      const value = query[key];
+      if (value !== undefined) params.set(key, value);
+    }
+    const suffix = params.toString();
+    return this.forward(c, "GET", `/tasks${suffix === "" ? "" : `?${suffix}`}`);
+  }
+
+  @Post("/tasks", { summary: "Create a sandbox task", description: "Creates a GitHub issue labelled agent:task through the controller." })
+  @Body(SandboxTaskInputSchema)
+  @ResponseSchema(SandboxTaskCreatedSchema, { status: 201, description: "Created task." })
+  @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
+  create(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", "/tasks", valid(c, "json"));
+  }
+
+  @Get("/tasks/{id}", { summary: "Read one sandbox task", description: "Reads one task from the controller." })
+  @Param(SandboxTaskIdParamsSchema)
+  @ResponseSchema(SandboxTaskSchema, { description: "The task." })
+  @ResponseSchema(ErrorDto.schema, { status: 404, description: "No such task." })
+  read(c: ApiContext): Promise<Response> {
+    return this.forward(c, "GET", `/tasks/${this.taskId(c)}`);
+  }
+
+  @Get("/tasks/{id}/events", {
+    summary: "Follow a sandbox task",
+    description: "Server-Sent Events: state changes and the last worker log lines, with secrets redacted by the controller.",
+  })
+  @Param(SandboxTaskIdParamsSchema)
+  @ResponseSchema(z.string(), { description: "An event stream." })
+  events(c: ApiContext): Promise<Response> {
+    return this.forward(c, "GET", `/tasks/${this.taskId(c)}/events`);
+  }
+
+  @Post("/tasks/{id}/messages", { summary: "Continue a sandbox task", description: "Acts like an owner comment: starts another attempt on the same branch." })
+  @Param(SandboxTaskIdParamsSchema)
+  @Body(SandboxMessageInputSchema)
+  @ResponseSchema(SandboxAcceptedSchema, { description: "Message accepted." })
+  message(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", `/tasks/${this.taskId(c)}/messages`, valid(c, "json"));
+  }
+
+  @Post("/tasks/{id}/cancel", { summary: "Cancel a sandbox task", description: "Stops the worker of a task." })
+  @Param(SandboxTaskIdParamsSchema)
+  @ResponseSchema(SandboxAcceptedSchema, { description: "Cancel accepted." })
+  cancel(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", `/tasks/${this.taskId(c)}/cancel`);
+  }
+
+  @Post("/tasks/{id}/retry", { summary: "Retry a sandbox task", description: "Queues another attempt of a failed or cancelled task." })
+  @Param(SandboxTaskIdParamsSchema)
+  @ResponseSchema(SandboxAcceptedSchema, { description: "Retry accepted." })
+  retry(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", `/tasks/${this.taskId(c)}/retry`);
+  }
+
+  @Post("/chat", { summary: "Chat with a read-only repo worker", description: "Streams an answer from a read-only chat worker. The worker cannot push." })
+  @Body(SandboxChatInputSchema)
+  @ResponseSchema(z.string(), { description: "A streamed answer." })
+  chat(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", "/chat", valid(c, "json"));
+  }
+
+  @Post("/chat/{id}/task", { summary: "Create a task from a chat", description: "Turns the chat into a task body and creates it like a new task." })
+  @Param(SandboxTaskIdParamsSchema)
+  @Body(SandboxChatTaskInputSchema)
+  @ResponseSchema(SandboxTaskCreatedSchema, { status: 201, description: "Created task." })
+  chatTask(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", `/chat/${this.taskId(c)}/task`, valid(c, "json"));
+  }
+
+  private taskId(c: ApiContext): string {
+    return encodeURIComponent(valid<{ id: string }>(c, "param").id);
+  }
+
+  private forward(c: ApiContext, method: "GET" | "POST", path: string, body?: unknown): Promise<Response> {
+    return forwardToController({
+      home: this.ctx.paths.home,
+      method,
+      path,
+      ...(body === undefined ? {} : { body }),
+      signal: c.req.raw.signal,
+    });
+  }
+}

@@ -1,0 +1,89 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { hostQueryKey } from "../../api/hosts";
+import { ApiFailure, queryClient } from "../../api/queries";
+import { describeFailure, type NonOk } from "../../api/result";
+import { sandboxApi } from "../../api/sandbox";
+import { Button, Chip, EmptyState, PanelBox } from "../../components";
+import { PageLoader } from "../../components/Skeleton";
+import { useToast } from "../../components/Toast";
+import { POLL_MS } from "../../lib/constants";
+import { TASK_BODY_MAX } from "../../../shared/dto/sandbox";
+import { ACTIVE_STATES, issueLabel, RETRY_STATES, safeLink, STATE_PALETTE } from "./task-view";
+import { TASKS_KEY } from "./use-sandbox-tasks";
+import { useTaskEvents } from "./use-task-events";
+
+/** Row detail: live event stream, last log lines, Retry, Cancel and the "Continue this task" box. */
+export function TaskDetail({ taskId, onClose }: { readonly taskId: string; readonly onClose: () => void }) {
+  const push = useToast();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const detailKey = `${hostQueryKey()}:${TASKS_KEY}:${taskId}`;
+  const task = useQuery({
+    queryKey: [detailKey],
+    queryFn: async () => {
+      const result = await sandboxApi.getTask(taskId);
+      if (result.kind !== "ok") throw new ApiFailure(result as NonOk);
+      return result.body;
+    },
+    refetchInterval: POLL_MS,
+  });
+  const { events, stream, error } = useTaskEvents(taskId);
+
+  const refresh = async (): Promise<void> => {
+    await queryClient.invalidateQueries({ queryKey: [detailKey] });
+    await queryClient.invalidateQueries({ queryKey: [`${hostQueryKey()}:${TASKS_KEY}`] });
+  };
+  const act = async (label: string, run: () => ReturnType<typeof sandboxApi.cancelTask>): Promise<void> => {
+    setBusy(true);
+    const result = await run();
+    setBusy(false);
+    if (result.kind !== "ok") {
+      push("error", describeFailure(result, `${label} failed`));
+      return;
+    }
+    push("ok", `${label} accepted`);
+    await refresh();
+  };
+
+  if (task.isPending) return <PageLoader label="Loading task…" onRetry={() => { void task.refetch(); }} />;
+  if (task.isError) {
+    return (
+      <div className="page-error" role="alert">
+        <h2>Task failed to load</h2>
+        <p className="muted">{task.error.message}</p>
+        <Button onClick={() => { void task.refetch(); }}>Retry</Button>
+      </div>
+    );
+  }
+  const data = task.data;
+  const pr = safeLink(data.pr_url);
+  const logs = events.filter((event) => event.kind === "log").slice(-30);
+  const changes = events.filter((event) => event.kind !== "log");
+  return (
+    <PanelBox className="sandbox-task-detail">
+      <div className="sandbox-panel-head">
+        <h2>{data.repo} · {data.id}</h2>
+        <Button onClick={onClose} aria-label="Close task detail">Close</Button>
+      </div>
+      <p className="sandbox-hint"><Chip status={STATE_PALETTE[data.state]}>{data.state}</Chip> {issueLabel(data)} {pr === null ? null : <a href={pr} target="_blank" rel="noopener noreferrer">Pull request</a>} · attempt {data.attempts}</p>
+      <div className="sandbox-actions">
+        <Button disabled={busy || !RETRY_STATES.includes(data.state)} onClick={() => { void act("Retry", () => sandboxApi.retryTask(taskId)); }}>Retry</Button>
+        <Button variant="danger" disabled={busy || !ACTIVE_STATES.includes(data.state)} onClick={() => { void act("Cancel", () => sandboxApi.cancelTask(taskId)); }}>Cancel</Button>
+      </div>
+      <h3>Live events <Chip status={stream === "live" ? "done" : "waiting"}>{stream}</Chip></h3>
+      {error === "" ? null : <p className="sandbox-error" role="alert">{error}</p>}
+      {changes.length === 0 ? <EmptyState title="No events yet">State changes appear here while the task runs.</EmptyState> : <ol className="sandbox-events" aria-label="Task events">{changes.map((event, index) => <li key={index}>{event.text}</li>)}</ol>}
+      <h3>Last log lines</h3>
+      {logs.length === 0 ? <p className="muted">No worker output yet.</p> : <pre className="sandbox-log" aria-label="Worker log">{logs.map((event) => event.text).join("\n")}</pre>}
+      <form className="sandbox-field" aria-label="Continue this task" onSubmit={(event) => {
+        event.preventDefault();
+        void act("Message", () => sandboxApi.sendMessage(taskId, text.trim())).then(() => setText(""));
+      }}>
+        <span>Continue this task</span>
+        <textarea className="sandbox-input" rows={3} value={text} maxLength={TASK_BODY_MAX} onChange={(event) => setText(event.target.value)} placeholder="Tell the agent what to change. It starts another attempt on the same branch." />
+        <Button variant="primary" type="submit" disabled={busy || text.trim() === ""}>Send message</Button>
+      </form>
+    </PanelBox>
+  );
+}
