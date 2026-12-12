@@ -7,6 +7,7 @@ import {
   SandboxChatInputSchema,
   SandboxChatTaskInputSchema,
   SandboxMessageInputSchema,
+  SandboxRepoListSchema,
   SandboxTaskCreatedSchema,
   SandboxTaskIdParamsSchema,
   SandboxTaskInputSchema,
@@ -30,6 +31,14 @@ const UNREACHABLE = "The agent-sandbox dispatcher did not answer.";
 @Controller({ path: "/api/sandbox", tags: ["sandbox"] })
 export class SandboxController {
   constructor(private readonly ctx: ServerContext) {}
+
+  @Get("/repos", { summary: "List sandbox repositories", description: "The dispatcher allow-list with the privacy default of each repository." })
+  @ResponseSchema(SandboxRepoListSchema, { description: "Repositories." })
+  @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
+  @ResponseSchema(ErrorDto.schema, { status: 502, description: UNREACHABLE })
+  repos(c: ApiContext): Promise<Response> {
+    return this.forward(c, "GET", "/repos");
+  }
 
   @Get("/tasks", { summary: "List sandbox tasks", description: "Lists agent-sandbox tasks, optionally by state and repository." })
   @Query(SandboxTaskQuerySchema)

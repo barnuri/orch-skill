@@ -210,6 +210,8 @@ The fast tier lives in `tests/unit/`: `smoke.test.ts` (every core command module
 `--changed[=ref]` maps each changed path to test files named `<stem>` or `<stem>-*`, plus the extras in
 `tests/changed-map.txt`. A path with no mapping (docs, config) runs the fast tier only.
 
+**Contract tests.** Every UI page that calls the dispatcher needs one contract test against the real handler, not a hand-written fake. For agent-sandbox, `src/server/sandbox/contract/*.json` is the real ui-api output (written by agent-sandbox `tests/ui-api/contract.test.ts`) and `src/server/sandbox/ui-api-contract.test.ts` parses it with the client schemas. Page tests build their fake responses from the same fixtures' shapes. A new dispatcher route gets a fixture and a case in both repos.
+
 **Rules:** run `--changed` after an edit, the fast tier before a commit, and `--full` once, at the final
 gate. On exit 75 resume, never raise the budget. Stop any other test command at 5 minutes (`timeout 300`).
 Use `bun test <file>` for TypeScript. Many agents share this machine: five full suites at

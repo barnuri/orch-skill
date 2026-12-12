@@ -30,25 +30,14 @@ function stub(extra: Record<string, () => Response>): void {
 }
 
 const SOURCE = { id: "agent-dispatcher", name: "agent-sandbox", url: "http://c/status", timeout_ms: 5000, enabled: true, headers_from_env: {} };
-const APP = { configured: true, id: 8, slug: "a", name: "a", html_url: "https://x", has_user_token: true, manifest: {} };
-const REPOS = {
-  installation_id: 1,
-  available: [
-    { id: 1, name: "secret", full_name: "barnuri/secret", visibility: "private", default_branch: "master", updated_at: null, ruleset: "active", selected: true },
-    { id: 2, name: "open", full_name: "barnuri/open", visibility: "public", default_branch: "master", updated_at: null, ruleset: "active", selected: true },
-    { id: 3, name: "off", full_name: "barnuri/off", visibility: "public", default_branch: "master", updated_at: null, ruleset: "active", selected: false },
-  ],
-  selected: [],
-};
+const REPOS = { repos: [{ full_name: "barnuri/secret", privacy: "no-train" }, { full_name: "barnuri/open", privacy: "any" }] };
 const task = (over: Record<string, unknown> = {}) => ({
   id: "t-1", repo: "barnuri/secret", issue: 7, issue_url: "https://github.com/barnuri/secret/issues/7", state: "running",
   pr_url: "https://github.com/barnuri/secret/pull/9", attempts: 2, started: null, updated: null, model: "free/private", policy: "no-train", ...over,
 });
 const base = {
   "/api/health/sources": () => json({ items: [SOURCE] }),
-  "/api/github/app": () => json(APP),
-  "/api/github/installations": () => json({ items: [{ id: 1, account: "barnuri", account_type: "User", repository_selection: "selected", permissions: {} }] }),
-  "/api/github/installations/1/repositories": () => json(REPOS),
+  "/api/sandbox/repos": () => json(REPOS),
 };
 
 function mount(screenName: "tasks" | "chat" | "overview") {
@@ -102,7 +91,7 @@ describe("parseSse", () => {
 
 describe("Tasks page", () => {
   test("shows a loader, then the empty state", async () => {
-    stub({ ...base, "/api/sandbox/tasks": () => json([]) });
+    stub({ ...base, "/api/sandbox/tasks": () => json({ tasks: [] }) });
     mount("tasks");
     expect(await screen.findByText("No tasks yet")).toBeTruthy();
   });
@@ -115,7 +104,7 @@ describe("Tasks page", () => {
   });
 
   test("lists the queue with state, links, attempts, model and policy", async () => {
-    stub({ ...base, "/api/sandbox/tasks": () => json({ items: [task(), task({ id: "t-2", state: "failed", pr_url: null, policy: "may-train" })] }) });
+    stub({ ...base, "/api/sandbox/tasks": () => json({ tasks: [task(), task({ id: "t-2", state: "failed", pr_url: null, policy: "may-train" })] }) });
     mount("tasks");
     const table = await screen.findByRole("table", { name: "Task queue" });
     expect(table.textContent).toContain("running");
@@ -128,10 +117,10 @@ describe("Tasks page", () => {
   });
 
   test("the form defaults a private repo to no-train with the reason, and creates the task", async () => {
-    stub({ ...base, "/api/sandbox/tasks": () => json([]), "POST /api/sandbox/tasks": () => json({ id: "t-9", issue_url: "https://github.com/x/y/issues/1" }, 201), "/api/sandbox/tasks/t-9": () => json(task({ id: "t-9" })), "/api/sandbox/tasks/t-9/events": () => sse("") });
+    stub({ ...base, "/api/sandbox/tasks": () => json({ tasks: [] }), "POST /api/sandbox/tasks": () => json({ id: "t-9", issue_url: "https://github.com/x/y/issues/1" }, 201), "/api/sandbox/tasks/t-9": () => json(task({ id: "t-9" })), "/api/sandbox/tasks/t-9/events": () => sse("") });
     mount("tasks");
     const form = await screen.findByRole("form", { name: "New task" });
-    await waitFor(() => expect(form.textContent).toContain("Private repository: only models that do not train on prompts."));
+    await waitFor(() => expect(form.textContent).toContain("only models that do not train on prompts"));
     expect(screen.queryByRole("radio", { name: "Any model" })).toBeNull();
     const submit = screen.getByRole("button", { name: "Create task" }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
@@ -144,7 +133,7 @@ describe("Tasks page", () => {
   });
 
   test("the allow-list only offers selected repositories", async () => {
-    stub({ ...base, "/api/sandbox/tasks": () => json([]) });
+    stub({ ...base, "/api/sandbox/tasks": () => json({ tasks: [] }) });
     mount("tasks");
     await screen.findByRole("form", { name: "New task" });
     fireEvent.click(await screen.findByRole("button", { name: "Repository" }));
@@ -155,7 +144,7 @@ describe("Tasks page", () => {
   test("row detail streams events and log lines, retries, cancels and continues", async () => {
     stub({
       ...base,
-      "/api/sandbox/tasks": () => json([task()]),
+      "/api/sandbox/tasks": () => json({ tasks: [task()] }),
       "/api/sandbox/tasks/t-1": () => json(task()),
       "/api/sandbox/tasks/t-1/events": () => sse('event: state\ndata: {"state":"running"}\n\nevent: log\ndata: {"line":"cloning repo"}\n\n'),
       "POST /api/sandbox/tasks/t-1/cancel": () => json({ ok: true }, 202),
@@ -175,7 +164,7 @@ describe("Tasks page", () => {
 
   test("Retry is enabled for a failed task", async () => {
     stub({
-      ...base, "/api/sandbox/tasks": () => json([task({ state: "failed" })]), "/api/sandbox/tasks/t-1": () => json(task({ state: "failed" })),
+      ...base, "/api/sandbox/tasks": () => json({ tasks: [task({ state: "failed" })] }), "/api/sandbox/tasks/t-1": () => json(task({ state: "failed" })),
       "/api/sandbox/tasks/t-1/events": () => sse(""), "POST /api/sandbox/tasks/t-1/retry": () => json({ ok: true }, 202),
     });
     mount("tasks");
@@ -227,7 +216,7 @@ describe("Chat page", () => {
   });
 
   test("no allowed repositories shows the empty state", async () => {
-    stub({ ...base, "/api/github/installations/1/repositories": () => json({ ...REPOS, available: [] }) });
+    stub({ ...base, "/api/sandbox/repos": () => json({ repos: [] }) });
     mount("chat");
     expect(await screen.findByText("No repositories allowed yet")).toBeTruthy();
   });
