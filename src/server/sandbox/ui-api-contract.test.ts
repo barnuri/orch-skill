@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { streamChat } from "../../web/api/sandbox";
 import { newChatId } from "../../web/pages/sandbox/ChatPage";
 import { CHAT_ID_PATTERN, SandboxRepoListSchema, SandboxTaskCreatedSchema, SandboxTaskListSchema, taskItems } from "../../shared/dto/sandbox";
 
@@ -27,5 +28,30 @@ describe("ui-api contract: orch client schemas accept the real handler output", 
   });
   test("POST /chat: the generated chat id matches the handler pattern", () => {
     expect(newChatId()).toMatch(CHAT_ID_PATTERN);
+  });
+  test("POST /chat: the client reads the real SSE stream", async () => {
+    const sse = (fixture("chat-stream") as { sse: string }).sse;
+    const fake = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(sse, { headers: { "content-type": "text/event-stream" } })) as unknown as typeof fetch;
+    try {
+      const chunks: string[] = [];
+      const id = await streamChat({ chat_id: "c-00000000", repo: "a/b", messages: [{ role: "user", content: "hi" }] }, (c) => chunks.push(c), new AbortController().signal);
+      expect(chunks.join("")).toBe("hello world");
+      expect(id).toBe("c-11111111-1111-4111-8111-111111111111");
+    } finally {
+      globalThis.fetch = fake;
+    }
+  });
+  test("POST /chat: an error event and an error body show the message", async () => {
+    const fake = globalThis.fetch;
+    const input = { chat_id: "c-00000000", repo: "a/b", messages: [{ role: "user" as const, content: "hi" }] };
+    try {
+      globalThis.fetch = (async () => new Response('event: error\ndata: {"code":"upstream_failed","message":"the chat worker failed"}\n\n')) as unknown as typeof fetch;
+      await expect(streamChat(input, () => {}, new AbortController().signal)).rejects.toThrow("the chat worker failed");
+      globalThis.fetch = (async () => Response.json({ error: { code: "validation_failed", message: "request is invalid" } }, { status: 400 })) as unknown as typeof fetch;
+      await expect(streamChat(input, () => {}, new AbortController().signal)).rejects.toThrow("request is invalid");
+    } finally {
+      globalThis.fetch = fake;
+    }
   });
 });

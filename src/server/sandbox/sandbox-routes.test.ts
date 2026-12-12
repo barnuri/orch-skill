@@ -72,7 +72,7 @@ describe("/api/sandbox", () => {
   });
 
   test("chat streams the answer and the chat id; chat task forwards", async () => {
-    const res = await post("/api/sandbox/chat", { chat_id: "c-1", repo: "barnuri/demo", messages: [{ role: "user", content: "hi" }] });
+    const res = await post("/api/sandbox/chat", { chat_id: "c-00000001", repo: "barnuri/demo", messages: [{ role: "user", content: "hi" }] });
     expect(await res.text()).toBe("The repo has one package.");
     expect(res.headers.get("x-chat-id")).toBe("c-1");
     expect((await post("/api/sandbox/chat/c-1/task", { title: "From chat" })).status).toBe(202);
