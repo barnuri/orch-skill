@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { parseSse } from "../pages/sandbox/sse";
 import {
   SandboxAcceptedSchema,
   SandboxRepoListSchema,
@@ -86,6 +87,9 @@ async function readStream(res: Response, onText: (chunk: string) => void): Promi
     try {
       const body = (await res.json()) as { error?: unknown };
       if (typeof body.error === "string") message = body.error;
+      else if (body.error !== null && typeof body.error === "object" && typeof (body.error as { message?: unknown }).message === "string") {
+        message = (body.error as { message: string }).message;
+      }
     } catch {
       // keep the HTTP status
     }
@@ -113,9 +117,30 @@ export async function streamChat(
   signal: AbortSignal,
 ): Promise<string> {
   const res = await fetch(`${base()}/chat`, { method: "POST", headers: authHeaders(true), body: JSON.stringify(input), cache: "no-store", signal });
-  const chatId = res.headers.get("x-chat-id") ?? input.chat_id;
-  await readStream(res, onText);
+  if (!res.ok) return readStream(res, onText).then(() => input.chat_id);
+  let chatId = input.chat_id;
+  let buffer = "";
+  const handle = (text: string): void => {
+    const parsed = parseSse(buffer + text);
+    buffer = parsed.rest;
+    for (const event of parsed.events) {
+      if (event.kind === "delta") onText(event.text);
+      else if (event.kind === "error") throw new SandboxStreamError(event.text);
+      else if (event.kind === "chat") chatId = chatIdOf(event.text) ?? chatId;
+    }
+  };
+  await readStream(res, handle);
+  handle("\n\n");
   return chatId;
+}
+
+function chatIdOf(data: string): string | undefined {
+  try {
+    const id = (JSON.parse(data) as { chat_id?: unknown }).chat_id;
+    return typeof id === "string" ? id : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export type SharedFolderReply<T> =

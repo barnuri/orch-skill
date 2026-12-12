@@ -188,7 +188,7 @@ describe("Chat page", () => {
   test("streams the answer and creates a task from the chat", async () => {
     stub({
       ...base,
-      "POST /api/sandbox/chat": () => new Response("One package.", { headers: { "content-type": "text/plain", "x-chat-id": "c-7" } }),
+      "POST /api/sandbox/chat": () => new Response('event: chat\ndata: {"chat_id":"c-7"}\n\nevent: delta\ndata: {"text":"One package."}\n\nevent: done\ndata: {"chat_id":"c-7"}\n\n', { headers: { "content-type": "text/event-stream" } }),
       "POST /api/sandbox/chat/c-7/task": () => json({ id: "t-3", issue_url: null }, 201),
     });
     mount("chat");
