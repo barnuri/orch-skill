@@ -32,6 +32,6 @@ test("profiles-and-models.md gives the OpenHands reason next to the other exclus
 test("agent-sandbox-integration.md names decision D29 and points to the serve image", () => {
   const doc = read("skills/orch/references/agent-sandbox-integration.md");
   expect(doc).toContain("GitHub App setup remains an advanced explicit mode");
-  expect(doc).toContain("The agent-sandbox controller never calls merge operations");
+  expect(doc).toContain("The agent-sandbox dispatcher never calls merge operations");
   expect(doc).toContain("README.md#serve-container-image");
 });

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button, Chip, PanelBox } from "../../components";
 import { describeFailure } from "../../api/result";
 import { api } from "../../api/client";
-import { clusterRowState, controllerMetrics, useControllerStatus } from "./controller-status";
+import { clusterRowState, dispatcherMetrics, useDispatcherStatus } from "./dispatcher-status";
 import type { SandboxCheckState } from "./sandbox-data";
 import { SandboxLayout } from "./SandboxLayout";
 
@@ -29,12 +29,12 @@ type DryRun =
   | { kind: "failed"; message: string };
 
 export function ReviewPage() {
-  const controller = useControllerStatus();
-  const cluster = clusterRowState(controller);
-  const runtime: readonly ReviewRow[] = controllerMetrics(controller).map((metric) => ({
+  const dispatcher = useDispatcherStatus();
+  const cluster = clusterRowState(dispatcher);
+  const runtime: readonly ReviewRow[] = dispatcherMetrics(dispatcher).map((metric) => ({
     name: metric.label,
     detail: metric.value,
-    state: controller.state === "ready" ? "done" : "pending",
+    state: dispatcher.state === "ready" ? "done" : "pending",
   }));
   const review: readonly ReviewRow[] = [{ name: "Cluster isolation", ...cluster }, ...runtime, ...STATIC_REVIEW];
   const open = review.filter((item) => item.state !== "done").length;
@@ -121,7 +121,7 @@ export function ReviewPage() {
           <strong>{started ? "Agent started" : "Ready when you are"}</strong>
           <span>
             {started
-              ? "The controller is polling trusted owner-labelled issues."
+              ? "The dispatcher is polling trusted owner-labelled issues."
               : "Normal intake remains off until you start the agent."}
           </span>
         </div>

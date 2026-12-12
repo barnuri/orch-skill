@@ -1,11 +1,11 @@
 import { Button, Chip, KpiTile, PanelBox } from "../../components";
-import { clusterRowState, controllerMetrics, useControllerStatus } from "./controller-status";
+import { clusterRowState, dispatcherMetrics, useDispatcherStatus } from "./dispatcher-status";
 import { SANDBOX_ITEMS, nextSandboxItem, type SandboxItem } from "./sandbox-data";
 import { SandboxLayout } from "./SandboxLayout";
 
 export function SandboxOverview() {
-  const controller = useControllerStatus();
-  const cluster = clusterRowState(controller);
+  const dispatcher = useDispatcherStatus();
+  const cluster = clusterRowState(dispatcher);
   // Only the cluster row is live. The other rows are still demo data and carry the "Demo data" label.
   const items: readonly SandboxItem[] = SANDBOX_ITEMS.map((item) =>
     item.id === "cluster" ? { ...item, ...cluster } : item,
@@ -46,18 +46,18 @@ export function SandboxOverview() {
       </section>
       <PanelBox className="sandbox-check-list">
         <div className="sandbox-panel-head">
-          <h2>Controller status</h2>
-          <span>{controller.message}</span>
+          <h2>Dispatcher status</h2>
+          <span>{dispatcher.message}</span>
         </div>
         <div className="sandbox-kpis">
-          {controllerMetrics(controller)
+          {dispatcherMetrics(dispatcher)
             .slice(0, 5)
             .map((metric) => (
               <KpiTile
                 key={metric.label}
                 label={metric.label}
                 value={metric.value}
-                meta="controller status"
+                meta="dispatcher status"
                 tone="neutral"
               />
             ))}

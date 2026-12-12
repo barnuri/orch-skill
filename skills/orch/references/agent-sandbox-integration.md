@@ -1,6 +1,6 @@
 # Agent sandbox integration
 
-Orch can run as the dashboard and worker coordinator for an external agent controller. The controller owns task intake, secrets and GitHub operations. Orch owns runs, chats, profile selection, worker dispatch and observable state.
+Orch can run as the dashboard and worker coordinator for an external agent dispatcher. The dispatcher owns task intake, secrets and GitHub operations. Orch owns runs, chats, profile selection, worker dispatch and observable state.
 
 ## Worker runtime
 
@@ -10,7 +10,7 @@ The root `Dockerfile` builds the headless serve image (port 6724, `orch serve --
 
 - A node dispatch keeps the selected profile, prompt, environment, model and run metadata in one job object.
 - `k8s-job` fails with exit code 2 when the embedding process does not install an external spawner hook.
-- Orch does not create the Kubernetes Job itself. The controller or embedding process installs the spawner and owns the Job lifecycle.
+- Orch does not create the Kubernetes Job itself. The dispatcher or embedding process installs the spawner and owns the Job lifecycle.
 
 ## External task intake
 
@@ -20,7 +20,7 @@ Every request carries `issue`, `repo`, `trace_id`, optional `source`, and option
 
 A chat request also supplies `title`, `prompt`, `harness`, `profile`, optional `project_id`, `model_id`, `cwd`, `subfolder` and `effort`. A run request supplies `title`, `prompt`, and optional stable `id`.
 
-The server preserves the task metadata with the created resource. Run intake does not replace the controller's trusted-input or credential checks. The external boundary owns those checks.
+The server preserves the task metadata with the created resource. Run intake does not replace the dispatcher's trusted-input or credential checks. The external boundary owns those checks.
 
 ## Routing and data policy
 
@@ -63,10 +63,10 @@ The CLI equivalents are `lessons list`, `lessons add`, `lessons apply` and `less
 
 ## GitHub connector boundaries
 
-The dashboard uses a fine-grained personal access token as the recommended GitHub access mode. Token validation is request-scoped. The server never saves or returns the token. It reports the account, visible repositories, endpoint permissions, and extra permissions. Orch validates the submitted token directly because controller `/status` reports only its stored-token health. GitHub does not expose fine-grained PAT write grants. Orch marks Contents, Issues, and Pull requests write access as unverified until the owner confirms those grants in GitHub token settings.
+The dashboard uses a fine-grained personal access token as the recommended GitHub access mode. Token validation is request-scoped. The server never saves or returns the token. It reports the account, visible repositories, endpoint permissions, and extra permissions. Orch validates the submitted token directly because dispatcher `/status` reports only its stored-token health. GitHub does not expose fine-grained PAT write grants. Orch marks Contents, Issues, and Pull requests write access as unverified until the owner confirms those grants in GitHub token settings.
 
 GitHub App setup remains an advanced explicit mode. The GitHub server modules build an App manifest and exchange the manifest code. They also perform the user OAuth or device flow, list installation repositories, and check rulesets. App credentials stay in protected server state. The dashboard cannot read them.
 
-GitHub has no permission that allows branch pushes and pull request creation while blocking merges. The agent-sandbox controller never calls merge operations. The controller also pushes only `agent/<issue>-<slug>` branches and rejects workflow-file changes before push. A person merges pull requests.
+GitHub has no permission that allows branch pushes and pull request creation while blocking merges. The agent-sandbox dispatcher never calls merge operations. The dispatcher also pushes only `agent/<issue>-<slug>` branches and rejects workflow-file changes before push. A person merges pull requests.
 
 The generated repository ruleset requires pull requests and resolved review threads. It blocks deletion and non-fast-forward updates. It has no bypass actor and does not merge pull requests. The `owner-gate` approval environment and automatic merge flow are not part of the connector. Ruleset creation is optional where the repository plan and GitHub endpoint support it. Consumers apply the generated `ghx` commands with suitable host credentials.

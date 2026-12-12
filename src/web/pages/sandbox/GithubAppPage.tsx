@@ -331,7 +331,7 @@ export function GithubAppPage() {
                 <li>Replace the file and repeat bootstrap before expiry.</li>
               </ol>
               <p>
-                Merging remains a controller code rule. The controller never calls a merge API and rejects workflow
+                Merging remains a dispatcher code rule. The dispatcher never calls a merge API and rejects workflow
                 changes before push.
               </p>
             </PanelBox>

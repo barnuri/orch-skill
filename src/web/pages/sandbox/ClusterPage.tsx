@@ -1,14 +1,14 @@
 import { Button, Chip, EmptyState, KpiTile, PanelBox } from "../../components";
 import { SandboxGate } from "./SandboxGate";
 import { SandboxLayout } from "./SandboxLayout";
-import { CLUSTER_CHECKS, checkState, controllerMetrics, useControllerStatus } from "./controller-status";
+import { CLUSTER_CHECKS, checkState, dispatcherMetrics, useDispatcherStatus } from "./dispatcher-status";
 
 function checkDetail(value: unknown): string {
-  return typeof value === "string" ? `controller reports ${value}` : "not reported by the controller";
+  return typeof value === "string" ? `dispatcher reports ${value}` : "not reported by the dispatcher";
 }
 
 export function ClusterPage() {
-  const status = useControllerStatus();
+  const status = useDispatcherStatus();
   const metrics = status.metrics;
   const checks = CLUSTER_CHECKS.map((check) => ({
     ...check,
@@ -34,17 +34,17 @@ export function ClusterPage() {
       {/* "empty" has its own EmptyState below, so the gate passes children through for it. */}
       <SandboxGate
         state={status.state === "empty" ? "ready" : status.state}
-        label="controller status"
+        label="dispatcher status"
         message={status.message}
         onRetry={status.refetch}
       >
         {status.state === "empty" ? (
-          <EmptyState title="No controller registered yet">{status.message}</EmptyState>
+          <EmptyState title="No dispatcher registered yet">{status.message}</EmptyState>
         ) : (
           <>
             <section className="sandbox-kpis" aria-label="Cluster summary">
               <KpiTile
-                label="Controller"
+                label="Dispatcher"
                 value={status.health ?? "unknown"}
                 meta={status.message}
                 tone={status.health === "ok" ? "ok" : "neutral"}
@@ -52,17 +52,17 @@ export function ClusterPage() {
               <KpiTile
                 label="Checks"
                 value={`${ready}/${checks.length}`}
-                meta="reported ok by the controller"
+                meta="reported ok by the dispatcher"
                 tone={ready === checks.length ? "ok" : "neutral"}
               />
-              <KpiTile label="Last check" value={checkedAt} meta="from the controller status source" tone="neutral" />
+              <KpiTile label="Last check" value={checkedAt} meta="from the dispatcher status source" tone="neutral" />
             </section>
             <PanelBox className="sandbox-ledger" aria-busy={status.state === "loading"}>
               <div className="sandbox-panel-head">
-                <h2>Controller runtime</h2>
+                <h2>Dispatcher runtime</h2>
                 <span>{checkedAt}</span>
               </div>
-              {controllerMetrics(status).map((metric) => (
+              {dispatcherMetrics(status).map((metric) => (
                 <article className="sandbox-ledger-row" key={metric.label}>
                   <div>
                     <strong>{metric.label}</strong>
