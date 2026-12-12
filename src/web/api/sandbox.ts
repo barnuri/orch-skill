@@ -11,6 +11,7 @@ import {
   type SandboxTaskInput,
   type SandboxTaskState,
 } from "../../shared/dto/sandbox";
+import { InstallStatusSchema, type InstallStatus } from "../../shared/dto/sandbox-install";
 import { api } from "./client";
 import { apiBase } from "./hosts";
 import type { ApiResult } from "./result";
@@ -24,6 +25,8 @@ const taskSchema = typed<SandboxTask>(SandboxTaskSchema);
 const listSchema = typed<z.infer<typeof SandboxTaskListSchema>>(SandboxTaskListSchema);
 const createdSchema = typed<SandboxTaskCreated>(SandboxTaskCreatedSchema);
 const acceptedSchema = typed<Record<string, unknown>>(SandboxAcceptedSchema);
+
+const installStatusSchema = typed<InstallStatus>(InstallStatusSchema);
 
 const base = (): string => `${apiBase()}/sandbox`;
 const taskPath = (id: string): string => `${base()}/tasks/${encodeURIComponent(id)}`;
@@ -105,4 +108,19 @@ export async function streamChat(
   const chatId = res.headers.get("x-chat-id") ?? input.chat_id;
   await readStream(res, onText);
   return chatId;
+}
+
+const installerBase = (): string => `${base()}/installer`;
+
+/** The typed client of `/api/sandbox/installer`. Only the owner reaches it. */
+export const installerApi = {
+  status: (): Promise<ApiResult<InstallStatus>> => api.request("GET", `${installerBase()}/status`, installStatusSchema, { quiet: true }),
+  check: (): Promise<ApiResult<InstallStatus>> => api.request("POST", `${installerBase()}/check`, installStatusSchema, { body: {} }),
+  apply: (planId: string): Promise<ApiResult<InstallStatus>> => api.request("POST", `${installerBase()}/apply`, installStatusSchema, { body: { planId } }),
+};
+
+/** Follows the install output from line `from` until the install ends or `signal` aborts. */
+export async function streamInstallEvents(from: number, onText: (chunk: string) => void, signal: AbortSignal): Promise<void> {
+  const res = await fetch(`${installerBase()}/events?from=${from}`, { headers: authHeaders(false), cache: "no-store", signal });
+  await readStream(res, onText);
 }

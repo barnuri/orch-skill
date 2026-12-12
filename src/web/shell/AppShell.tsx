@@ -47,7 +47,7 @@ function Page({ route }: { route: Route }): ReactNode {
     case "harnesses":
       return <HarnessesPage />;
     case "sandbox":
-      return <SandboxRoute><SandboxPage screen={route.screen} /></SandboxRoute>;
+      return <SandboxRoute overview={route.screen === "overview"}><SandboxPage screen={route.screen} /></SandboxRoute>;
     case "health":
       return <HealthPage />;
     case "schedules":

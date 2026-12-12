@@ -14,6 +14,7 @@ export class CapabilitiesController {
   })
   @ResponseSchema(CapabilitiesDto.schema, { description: "Section flags." })
   async get(): Promise<Response> {
-    return jsonResponse(200, { sandbox: (await this.ctx.sandboxAccess?.visible()) === true });
+    const [sandbox, sandboxInstall] = await Promise.all([this.ctx.sandboxAccess?.visible(), this.ctx.sandboxAccess?.owner()]);
+    return jsonResponse(200, { sandbox: sandbox === true, sandboxInstall: sandboxInstall === true });
   }
 }

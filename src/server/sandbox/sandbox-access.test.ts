@@ -101,7 +101,7 @@ describe("SandboxAccess.visible", () => {
 describe("/api/sandbox and /api/capabilities", () => {
   function serverFor(login: LoginReader, installed: boolean, env: Record<string, string | undefined> = { [OWNER_ENV_VARIABLE]: "barnuri" }) {
     let real: SandboxAccess | null = null;
-    const srv = startTestServer({ sandboxAccess: { visible: () => (real as SandboxAccess).visible() } });
+    const srv = startTestServer({ sandboxAccess: { visible: () => (real as SandboxAccess).visible(), owner: () => (real as SandboxAccess).owner() } });
     if (installed) install(srv.home.path);
     real = access(srv.home.path, login, env);
     return srv;
@@ -110,7 +110,7 @@ describe("/api/sandbox and /api/capabilities", () => {
   test("owner: capabilities true and the API is reachable (503, no token on this server)", async () => {
     const srv = serverFor(async () => "barnuri", true);
     try {
-      expect(await (await srv.api("/api/capabilities")).json()).toEqual({ sandbox: true });
+      expect(await (await srv.api("/api/capabilities")).json()).toEqual({ sandbox: true, sandboxInstall: true });
       expect((await srv.api("/api/sandbox/tasks")).status).toBe(503);
     } finally {
       srv.stop();
@@ -120,7 +120,7 @@ describe("/api/sandbox and /api/capabilities", () => {
   test("another user: capabilities false and every sandbox route answers 404 like an undeclared path", async () => {
     const srv = serverFor(async () => "someone-else", true);
     try {
-      expect(await (await srv.api("/api/capabilities")).json()).toEqual({ sandbox: false });
+      expect(await (await srv.api("/api/capabilities")).json()).toEqual({ sandbox: false, sandboxInstall: false });
       const missing = await srv.api("/api/does-not-exist");
       for (const [path, method] of [["/api/sandbox/tasks", "GET"], ["/api/sandbox/tasks/t-1", "GET"], ["/api/sandbox/tasks/t-1/events", "GET"], ["/api/sandbox/chat", "POST"], ["/api/sandbox/tasks", "POST"]] as const) {
         const res = await srv.api(path, { method, ...(method === "POST" ? { headers: { "Content-Type": "application/json" }, body: "{}" } : {}) });
@@ -132,10 +132,10 @@ describe("/api/sandbox and /api/capabilities", () => {
     }
   });
 
-  test("not installed: hidden", async () => {
+  test("not installed: section hidden, owner may still install", async () => {
     const srv = serverFor(async () => "barnuri", false);
     try {
-      expect(await (await srv.api("/api/capabilities")).json()).toEqual({ sandbox: false });
+      expect(await (await srv.api("/api/capabilities")).json()).toEqual({ sandbox: false, sandboxInstall: true });
       expect((await srv.api("/api/sandbox/tasks")).status).toBe(404);
     } finally {
       srv.stop();

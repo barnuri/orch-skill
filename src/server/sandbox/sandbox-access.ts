@@ -18,6 +18,8 @@ export type LoginReader = () => Promise<string | null>;
 /** What the server needs to know: may this host see the Sandbox section? */
 export interface SandboxVisibility {
   visible(): Promise<boolean>;
+  /** True when this host belongs to the agent-sandbox owner, installed or not. The installer needs this. */
+  owner(): Promise<boolean>;
 }
 
 export interface SandboxAccessOptions {
@@ -62,9 +64,16 @@ export class SandboxAccess implements SandboxVisibility {
 
   async visible(): Promise<boolean> {
     try {
-      if (!this.installed()) return false;
+      return this.installed() && (await this.owner());
+    } catch {
+      return false;
+    }
+  }
+
+  async owner(): Promise<boolean> {
+    try {
       if (this.hasToken()) return true;
-      const owner = this.owner();
+      const owner = this.configuredOwner();
       if (owner === "") return false;
       const login = await this.login();
       return login !== null && login.toLowerCase() === owner;
@@ -86,7 +95,7 @@ export class SandboxAccess implements SandboxVisibility {
     }
   }
 
-  private owner(): string {
+  private configuredOwner(): string {
     const fromEnv = this.env[OWNER_ENV_VARIABLE]?.trim() ?? "";
     if (fromEnv !== "") return fromEnv.toLowerCase();
     const file = join(this.options.home, OWNER_FILE);

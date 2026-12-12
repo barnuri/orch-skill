@@ -38,6 +38,7 @@ import { LoginsController } from "./controllers/logins.controller";
 import { LearningController } from "./controllers/learning.controller";
 import { CapabilitiesController } from "./controllers/capabilities.controller";
 import { SandboxController } from "./controllers/sandbox.controller";
+import { SandboxInstallerController } from "./controllers/sandbox-installer.controller";
 import { WatchdogController } from "./controllers/watchdog.controller";
 import { DOCS_HTML } from "./docs-page";
 import { DOCS_PATH, OPENAPI_PATH } from "./openapi-path";
@@ -63,6 +64,7 @@ export function buildApi(ctx: ServerContext, loginRunner?: LoginRunner): OpenAPI
   registerController(api, new HostsController(ctx), options);
   registerController(api, new CapabilitiesController(ctx), options);
   registerController(api, new SandboxController(ctx), { middleware: [gate, sandboxGuard(ctx) as unknown as MiddlewareHandler] });
+  registerController(api, new SandboxInstallerController(ctx), { middleware: [gate, sandboxGuard(ctx, "owner") as unknown as MiddlewareHandler] });
   registerController(api, new GitHubController(ctx), options);
   registerController(api, new ActiveController(ctx), options);
   registerController(api, new BuildController(ctx), options);
