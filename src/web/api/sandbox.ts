@@ -11,6 +11,7 @@ import {
   type SandboxTaskInput,
   type SandboxTaskState,
 } from "../../shared/dto/sandbox";
+import type { SharedFolderInput, SharedFolderList, SharedFolderValidation } from "../../shared/dto/shared-folders";
 import { InstallStatusSchema, type InstallStatus } from "../../shared/dto/sandbox-install";
 import { api } from "./client";
 import { apiBase } from "./hosts";
@@ -110,6 +111,42 @@ export async function streamChat(
   return chatId;
 }
 
+export type SharedFolderReply<T> =
+  | { readonly kind: "ok"; readonly body: T }
+  | { readonly kind: "rejected"; readonly body: SharedFolderValidation }
+  | { readonly kind: "failed"; readonly message: string };
+
+async function sharedFolderCall<T>(method: string, route: string, body?: unknown): Promise<SharedFolderReply<T>> {
+  let res: Response;
+  try {
+    res = await fetch(`${base()}/shared-folders${route}`, {
+      method,
+      headers: authHeaders(body !== undefined),
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+    });
+  } catch {
+    return { kind: "failed", message: "could not reach the dashboard" };
+  }
+  let parsed: unknown;
+  try {
+    parsed = await res.json();
+  } catch {
+    return { kind: "failed", message: `HTTP ${res.status}` };
+  }
+  if (res.ok) return { kind: "ok", body: parsed as T };
+  if (res.status === 422) return { kind: "rejected", body: parsed as SharedFolderValidation };
+  const message = (parsed as { error?: unknown }).error;
+  return { kind: "failed", message: typeof message === "string" ? message : `HTTP ${res.status}` };
+}
+
+/** Shared folders of the sandbox. A rejection (422) keeps every reason the validator found. */
+export const sharedFoldersApi = {
+  list: (): Promise<SharedFolderReply<SharedFolderList>> => sharedFolderCall("GET", ""),
+  validate: (entry: SharedFolderInput): Promise<SharedFolderReply<SharedFolderValidation>> => sharedFolderCall("POST", "/validate", entry),
+  add: (entry: SharedFolderInput): Promise<SharedFolderReply<SharedFolderValidation>> => sharedFolderCall("POST", "", entry),
+  remove: (name: string): Promise<SharedFolderReply<Record<string, unknown>>> => sharedFolderCall("DELETE", `/${encodeURIComponent(name)}`),
+};
 const installerBase = (): string => `${base()}/installer`;
 
 /** The typed client of `/api/sandbox/installer`. Only the owner reaches it. */

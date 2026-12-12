@@ -537,6 +537,24 @@
     min-height: 44px;
   }
 }
+.shared-folder-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-top: 1px solid var(--line);
+}
+.shared-folder-result {
+  display: flex;
+  gap: var(--s2);
+  align-items: flex-start;
+  padding: var(--s2) var(--s4);
+  color: var(--tx2);
+  font-size: var(--fs-meta);
+}
+.shared-folder-result ul {
+  margin: 0;
+  padding-left: var(--s3);
 
 /* Install card (owner only) */
 .install-card { display: block; }

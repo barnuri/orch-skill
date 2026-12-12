@@ -6,6 +6,7 @@ import { SANDBOX_ITEMS, nextSandboxItem, type SandboxItem } from "./sandbox-data
 import { useSandboxInstalled } from "./sandbox-installed";
 import { SandboxLayout } from "./SandboxLayout";
 import { SandboxTabs } from "./SandboxTabs";
+import { SharedFoldersCard } from "./SharedFoldersCard";
 
 export function SandboxOverview() {
   const dispatcher = useDispatcherStatus();
@@ -73,6 +74,7 @@ export function SandboxOverview() {
             ))}
         </div>
       </PanelBox>
+      <SharedFoldersCard />
       <PanelBox className="sandbox-check-list">
         <div className="sandbox-panel-head">
           <h2>Readiness checklist</h2>
