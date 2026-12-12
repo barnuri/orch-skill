@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { SandboxRepoListSchema, SandboxTaskCreatedSchema, SandboxTaskListSchema, taskItems } from "../../shared/dto/sandbox";
+import { newChatId } from "../../web/pages/sandbox/ChatPage";
+import { CHAT_ID_PATTERN, SandboxRepoListSchema, SandboxTaskCreatedSchema, SandboxTaskListSchema, taskItems } from "../../shared/dto/sandbox";
 
 /**
  * Contract: the files in ./contract are the output of the real agent-sandbox ui-api handler
@@ -23,5 +24,8 @@ describe("ui-api contract: orch client schemas accept the real handler output", 
   });
   test("POST /tasks", () => {
     expect(SandboxTaskCreatedSchema.parse(fixture("task-created")).issue_url).toContain("/issues/");
+  });
+  test("POST /chat: the generated chat id matches the handler pattern", () => {
+    expect(newChatId()).toMatch(CHAT_ID_PATTERN);
   });
 });
