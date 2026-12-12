@@ -13,6 +13,7 @@ import { MAX_UPLOAD_REQUEST_BYTES } from "./chats/limits";
 import { caCrtResponse, mobileConfigResponse, trustPageResponse } from "./tls/trust-routes";
 import { MAX_BODY_BYTES } from "./routes/document-routes";
 import type { ServerContext } from "./types/server-context";
+import { SandboxAccess } from "./sandbox/sandbox-access";
 import type { ServerOptions } from "./types/server-options";
 
 // Declared beside the PUT handler that enforces it; re-exported here as the server's public limit.
@@ -39,6 +40,7 @@ function contextOf(options: ServerOptions): ServerContext {
     requireRemoteToken: options.requireRemoteToken,
     harnesses: options.harnesses,
     outcomes: options.outcomes,
+    sandboxAccess: options.sandboxAccess ?? new SandboxAccess({ home: options.home }),
     ...(options.tls === undefined ? {} : { tls: options.tls }),
     ...(options.httpsPort === undefined ? {} : { httpsPort: options.httpsPort }),
     ...(options.secureLinkHint === undefined ? {} : { secureLinkHint: options.secureLinkHint }),

@@ -39,6 +39,22 @@ export function guard(ctx: ServerContext): MiddlewareHandler<ApiEnv> {
   };
 }
 
+/**
+ * Runs after `guard` on `/api/sandbox/*`. A host that is not the agent-sandbox owner answers the same
+ * 404 as a path nobody declared (never 403), so the section does not reveal itself.
+ */
+export function sandboxGuard(ctx: ServerContext): MiddlewareHandler<ApiEnv> {
+  return async (c, next) => {
+    if ((await ctx.sandboxAccess?.visible()) !== true) {
+      c.res = notFound();
+      logRequest(c.req.raw, c.res.status);
+      return undefined;
+    }
+    await next();
+    return undefined;
+  };
+}
+
 /** A validation failure answers in the API's own `{ "error": "<path>: <reason>" }` shape. */
 export function validationHook(
   result: { success: boolean; error?: { issues: readonly { path: readonly PropertyKey[]; message: string }[] } },

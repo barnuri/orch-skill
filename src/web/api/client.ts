@@ -1,3 +1,4 @@
+import { CapabilitiesDto } from "../../shared/dto/capabilities";
 import { ServerInfoDto } from "../../shared/dto/server-info";
 import { DashboardHealthSummaryDto, StatusSourcesEnvelopeDto } from "../../shared/dto/health";
 import type { DashboardHealthSummary, StatusSourcesEnvelope } from "../../shared/types/health";
@@ -89,6 +90,7 @@ function typed<T>(schema: unknown): z.ZodType<T> {
 
 const activeSchema = typed<ActiveEnvelope>(ActiveEnvelopeDto.schema);
 const buildSchema = typed<BuildInfo>(BuildInfoDto.schema);
+const capabilitiesSchema = typed<CapabilitiesDto>(CapabilitiesDto.schema);
 const serverInfoSchema = typed<ServerInfoDto>(ServerInfoDto.schema);
 const restartSchema = typed<RestartAcceptedDto>(RestartAcceptedDto.schema);
 const schedulesSchema = typed<SchedulesEnvelope>(SchedulesEnvelopeDto.schema);
@@ -171,6 +173,10 @@ export class ApiClient {
 
   getBuild(): Promise<ApiResult<BuildInfo>> {
     return this.request("GET", `${apiBase()}/build`, buildSchema, { quiet: true });
+  }
+
+  getCapabilities(): Promise<ApiResult<CapabilitiesDto>> {
+    return this.request("GET", `${apiBase()}/capabilities`, capabilitiesSchema, { quiet: true });
   }
 
   getServerInfo(): Promise<ApiResult<ServerInfoDto>> {

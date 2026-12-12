@@ -1,8 +1,9 @@
 import { chatOnlyUrl } from "../chats/chat-only-link";
-import { NAV_LINKS } from "../router/route";
 import { NavIcon } from "./NavIcons";
+import { useNavLinks } from "./use-nav-links";
 
 export function Rail({ current, collapsed, onToggle }: { current: string; collapsed: boolean; onToggle: () => void }) {
+  const links = useNavLinks();
   return (
     <aside className="rail">
       <div className="rail-brand">
@@ -18,7 +19,7 @@ export function Rail({ current, collapsed, onToggle }: { current: string; collap
         </a>
       </div>
       <nav className="rail-nav" aria-label="Sections">
-        {NAV_LINKS.map((link) => {
+        {links.map((link) => {
           const item = (
             <a key={link.href} href={link.href} title={link.label} aria-label={link.label} aria-current={link.href === current ? "page" : undefined}>
               <NavIcon href={link.href} />
@@ -57,9 +58,10 @@ export function Rail({ current, collapsed, onToggle }: { current: string; collap
 }
 
 export function TabBar({ current }: { current: string }) {
+  const links = useNavLinks();
   return (
     <nav className="tabbar" aria-label="Sections (mobile)">
-      {NAV_LINKS.map((link) => (
+      {links.map((link) => (
         <a key={link.href} href={link.href} aria-current={link.href === current ? "page" : undefined}>
           <NavIcon href={link.href} />
           <span>{link.label}</span>
