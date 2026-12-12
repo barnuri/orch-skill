@@ -31,7 +31,7 @@ beforeAll(() => {
   const script = path.join(dir, "cli.ts");
   writeFileSync(script, FAKE_CLI);
   process.env.ORCH_SHARED_FOLDERS_CLI = script;
-  srv = startTestServer({ sandboxAccess: { visible: async () => true } });
+  srv = startTestServer({ sandboxAccess: { visible: async () => true, owner: async () => true } });
 });
 
 afterAll(() => {

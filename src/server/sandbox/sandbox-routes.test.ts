@@ -12,7 +12,7 @@ let srv: ReturnType<typeof startTestServer>;
 
 beforeAll(() => {
   fake = startFakeDispatcher(TOKEN);
-  srv = startTestServer({ sandboxAccess: { visible: async () => true } });
+  srv = startTestServer({ sandboxAccess: { visible: async () => true, owner: async () => true } });
   process.env[VARIABLE] = TOKEN;
   new StatusSourceRegistry(srv.home.path).create({
     id: "agent-dispatcher", name: "agent-sandbox (minikube)", url: `${fake.url}/status`,
@@ -96,7 +96,7 @@ describe("/api/sandbox", () => {
   });
 
   test("answers 503 when no source is registered", async () => {
-    const other = startTestServer({ sandboxAccess: { visible: async () => true } });
+    const other = startTestServer({ sandboxAccess: { visible: async () => true, owner: async () => true } });
     try {
       expect((await other.api("/api/sandbox/tasks")).status).toBe(503);
     } finally {

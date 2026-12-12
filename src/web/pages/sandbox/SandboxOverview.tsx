@@ -1,4 +1,6 @@
 import { Button, Chip, KpiTile, PanelBox } from "../../components";
+import { useSandboxVisible } from "../../api/queries";
+import { InstallCard } from "./InstallCard";
 import { clusterRowState, dispatcherMetrics, useDispatcherStatus } from "./dispatcher-status";
 import { SANDBOX_ITEMS, nextSandboxItem, type SandboxItem } from "./sandbox-data";
 import { useSandboxInstalled } from "./sandbox-installed";
@@ -8,6 +10,7 @@ import { SharedFoldersCard } from "./SharedFoldersCard";
 
 export function SandboxOverview() {
   const dispatcher = useDispatcherStatus();
+  const { install } = useSandboxVisible();
   const installed = useSandboxInstalled().state === "installed";
   const cluster = clusterRowState(dispatcher);
   // Only the cluster row is live. The other rows are still demo data and carry the "Demo data" label.
@@ -31,6 +34,7 @@ export function SandboxOverview() {
         </>
       }
     >
+      {install ? <InstallCard /> : null}
       <section className="sandbox-overview-lead">
         <div>
           <span className="sandbox-kicker">Live sandbox plan</span>

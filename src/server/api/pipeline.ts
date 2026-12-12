@@ -41,11 +41,13 @@ export function guard(ctx: ServerContext): MiddlewareHandler<ApiEnv> {
 
 /**
  * Runs after `guard` on `/api/sandbox/*`. A host that is not the agent-sandbox owner answers the same
- * 404 as a path nobody declared (never 403), so the section does not reveal itself.
+ * 404 as a path nobody declared (never 403), so the section does not reveal itself. Mode `owner` is for the
+ * installer: it works before agent-sandbox is installed, so it checks the owner and not the installation.
  */
-export function sandboxGuard(ctx: ServerContext): MiddlewareHandler<ApiEnv> {
+export function sandboxGuard(ctx: ServerContext, mode: "visible" | "owner" = "visible"): MiddlewareHandler<ApiEnv> {
   return async (c, next) => {
-    if ((await ctx.sandboxAccess?.visible()) !== true) {
+    const allowed = mode === "owner" ? await ctx.sandboxAccess?.owner() : await ctx.sandboxAccess?.visible();
+    if (allowed !== true) {
       c.res = notFound();
       logRequest(c.req.raw, c.res.status);
       return undefined;
