@@ -72,6 +72,7 @@ export const keys = {
   harnesses: "harnesses",
   dashboardHealth: "dashboard-health",
   statusSources: "status-sources",
+  capabilities: "capabilities",
   githubApp: "github-app",
   githubInstallations: "github-installations",
   githubRepositories: (installationId: number): string => `github-repositories:${installationId}`,
@@ -114,6 +115,20 @@ export function useSchedules() {
     queryFn: () => conditionalGet(key, (etag) => api.getSchedules(etag)),
     refetchInterval: POLL_MS,
   });
+}
+
+/** True once the server says the Sandbox section is shown here. Loading, an error or an older server all mean hidden. */
+export function useSandboxVisible(): { readonly visible: boolean; readonly settled: boolean } {
+  const query = useQuery({
+    queryKey: [scopedKey(keys.capabilities)],
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async () => {
+      const result = await api.getCapabilities();
+      return result.kind === "ok" ? result.body.sandbox : false;
+    },
+  });
+  return { visible: query.data === true, settled: !query.isPending };
 }
 
 export function useStatusSources() {

@@ -11,6 +11,7 @@ import { Rail, TabBar } from "./Rail";
 import { TokenGate } from "./TokenGate";
 import { useAuthRequired } from "./use-connection";
 import { RemoteHostBanner } from "./HostSwitcher";
+import { SandboxRoute } from "./SandboxRoute";
 
 // Each page is its own chunk: the first load pays only for the page it opens.
 const RunPage = lazy(() => import("../runs/RunPage").then((m) => ({ default: m.RunPage })));
@@ -46,7 +47,7 @@ function Page({ route }: { route: Route }): ReactNode {
     case "harnesses":
       return <HarnessesPage />;
     case "sandbox":
-      return <SandboxPage screen={route.screen} />;
+      return <SandboxRoute><SandboxPage screen={route.screen} /></SandboxRoute>;
     case "health":
       return <HealthPage />;
     case "schedules":

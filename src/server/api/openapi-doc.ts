@@ -15,6 +15,7 @@ import * as push from "../../shared/dto/push";
 import * as runHealth from "../../shared/dto/run-health";
 import * as runs from "../../shared/dto/runs";
 import * as schedule from "../../shared/dto/schedule";
+import * as capabilities from "../../shared/dto/capabilities";
 import * as serverInfo from "../../shared/dto/server-info";
 import * as skills from "../../shared/dto/skills";
 import * as usage from "../../shared/dto/usage";
@@ -24,7 +25,7 @@ import * as workspace from "../../shared/dto/workspace";
 
 const DTO_MODULES: readonly Record<string, unknown>[] = [
   active, artifacts, browserProfiles, build, chatAutomation, chatQuestion, chatQueue, chatSettings, chats, common,
-  feedback, push, runHealth, runs, schedule, serverInfo, skills, usage, voice, watchdog, workspace,
+  capabilities, feedback, push, runHealth, runs, schedule, serverInfo, skills, usage, voice, watchdog, workspace,
 ];
 
 let registered = false;

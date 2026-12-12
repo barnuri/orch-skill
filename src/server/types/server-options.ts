@@ -1,4 +1,5 @@
 import type { LoginRunner } from "../logins/login-runner";
+import type { SandboxVisibility } from "../sandbox/sandbox-access";
 import type { TlsRuntime } from "../tls/manager";
 
 export interface ServerOptions {
@@ -18,6 +19,8 @@ export interface ServerOptions {
   githubEndpoints?: { apiBaseUrl: string; webBaseUrl: string };
   /** Agent-sandbox dispatcher URL used for server-side token validation. */
   agentSandboxUrl?: string;
+  /** Test seam for the owner-only Sandbox decision. */
+  sandboxAccess?: SandboxVisibility;
   /** Present only when the opt-in HTTPS listener is configured. */
   tls?: TlsRuntime;
   /** The HTTPS port, 0 when off. Only informs /api/server-info; no link is built from it automatically. */

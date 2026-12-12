@@ -1,0 +1,8 @@
+import { ZodDto, ZodField, ZodObject } from "@barnuri/zod-decorators";
+import { z } from "zod";
+
+@ZodObject({ description: "Optional dashboard sections this host shows. The server decides, never the browser." })
+export class CapabilitiesDto extends ZodDto {
+  @ZodField(z.boolean(), { description: "True when the Sandbox section (Sandbox, Tasks, Chat) is shown: agent-sandbox is installed here and the host belongs to its owner." })
+  sandbox!: boolean;
+}
