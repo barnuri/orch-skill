@@ -1,11 +1,13 @@
 import type { z } from "zod";
 import {
   SandboxAcceptedSchema,
+  SandboxRepoListSchema,
   SandboxTaskCreatedSchema,
   SandboxTaskListSchema,
   SandboxTaskSchema,
   taskItems,
   type SandboxChatMessage,
+  type SandboxRepo,
   type SandboxTask,
   type SandboxTaskCreated,
   type SandboxTaskInput,
@@ -24,6 +26,7 @@ function typed<T>(schema: unknown): z.ZodType<T> {
 
 const taskSchema = typed<SandboxTask>(SandboxTaskSchema);
 const listSchema = typed<z.infer<typeof SandboxTaskListSchema>>(SandboxTaskListSchema);
+const repoListSchema = typed<z.infer<typeof SandboxRepoListSchema>>(SandboxRepoListSchema);
 const createdSchema = typed<SandboxTaskCreated>(SandboxTaskCreatedSchema);
 const acceptedSchema = typed<Record<string, unknown>>(SandboxAcceptedSchema);
 
@@ -46,6 +49,10 @@ export const sandboxApi = {
     const suffix = query.toString();
     const result = await api.request("GET", `${base()}/tasks${suffix === "" ? "" : `?${suffix}`}`, listSchema, { quiet: true });
     return result.kind === "ok" ? { ...result, body: taskItems(result.body) } : result;
+  },
+  async listRepos(): Promise<ApiResult<SandboxRepo[]>> {
+    const result = await api.request("GET", `${base()}/repos`, repoListSchema, { quiet: true });
+    return result.kind === "ok" ? { ...result, body: result.body.repos } : result;
   },
   getTask: (id: string): Promise<ApiResult<SandboxTask>> => api.request("GET", taskPath(id), taskSchema, { quiet: true }),
   createTask: (input: SandboxTaskInput): Promise<ApiResult<SandboxTaskCreated>> =>

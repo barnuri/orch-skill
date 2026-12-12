@@ -50,17 +50,22 @@ export const SandboxTaskSchema = z.looseObject({
   policy: z.string().nullable().optional(),
 });
 
-/** The dispatcher answers the list either as a bare array or as `{ items }`. */
-export const SandboxTaskListSchema = z.union([z.array(SandboxTaskSchema), z.object({ items: z.array(SandboxTaskSchema) })]);
+/** `GET /tasks` on the dispatcher: `{ tasks }`. Contract fixtures: src/server/sandbox/contract/. */
+export const SandboxTaskListSchema = z.object({ tasks: z.array(SandboxTaskSchema) });
+
+/** `GET /repos` on the dispatcher: the allow-list with the privacy default of each repo. */
+export const SandboxRepoSchema = z.looseObject({ full_name: repoName, privacy: z.enum(["no-train", "any"]) });
+export const SandboxRepoListSchema = z.object({ repos: z.array(SandboxRepoSchema) });
 export const SandboxTaskCreatedSchema = z.looseObject({ id: z.string(), issue_url: z.string().nullable().optional() });
 export const SandboxAcceptedSchema = z.looseObject({});
 
 export type SandboxTaskState = z.infer<typeof SandboxTaskStateSchema>;
+export type SandboxRepo = z.infer<typeof SandboxRepoSchema>;
 export type SandboxTask = z.infer<typeof SandboxTaskSchema>;
 export type SandboxTaskInput = z.infer<typeof SandboxTaskInputSchema>;
 export type SandboxTaskCreated = z.infer<typeof SandboxTaskCreatedSchema>;
 export type SandboxChatMessage = z.infer<typeof SandboxChatInputSchema>["messages"][number];
 
 export function taskItems(list: z.infer<typeof SandboxTaskListSchema>): SandboxTask[] {
-  return Array.isArray(list) ? list : list.items;
+  return list.tasks;
 }

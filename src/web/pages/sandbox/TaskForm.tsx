@@ -43,7 +43,7 @@ export function TaskForm({ onCreated }: { readonly onCreated: (id: string) => vo
   if (selected === undefined) return null;
   const fallback = defaultPrivacy(selected);
   const chosen = privacy ?? fallback.value;
-  const lockedPrivate = selected.visibility === "private";
+  const lockedPrivate = selected.privacy === "no-train";
   const valid = title.trim() !== "" && title.length <= TASK_TITLE_MAX && body.length <= TASK_BODY_MAX;
 
   const submit = async (): Promise<void> => {
