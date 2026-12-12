@@ -6868,7 +6868,7 @@
             }
           },
           "502": {
-            "description": "The agent-sandbox controller did not answer.",
+            "description": "The agent-sandbox dispatcher did not answer.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6891,7 +6891,7 @@
       },
       "post": {
         "summary": "Create a sandbox task",
-        "description": "Creates a GitHub issue labelled agent:task through the controller.",
+        "description": "Creates a GitHub issue labelled agent:task through the dispatcher.",
         "tags": [
           "sandbox"
         ],
@@ -7005,7 +7005,7 @@
     "/api/sandbox/tasks/{id}": {
       "get": {
         "summary": "Read one sandbox task",
-        "description": "Reads one task from the controller.",
+        "description": "Reads one task from the dispatcher.",
         "tags": [
           "sandbox"
         ],
@@ -7146,7 +7146,7 @@
     "/api/sandbox/tasks/{id}/events": {
       "get": {
         "summary": "Follow a sandbox task",
-        "description": "Server-Sent Events: state changes and the last worker log lines, with secrets redacted by the controller.",
+        "description": "Server-Sent Events: state changes and the last worker log lines, with secrets redacted by the dispatcher.",
         "tags": [
           "sandbox"
         ],

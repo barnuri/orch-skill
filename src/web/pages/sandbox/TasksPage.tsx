@@ -21,7 +21,7 @@ function Queue({ selectedId, onSelect }: { readonly selectedId: string | null; r
       </div>
     );
   }
-  if (tasks.data.length === 0) return <EmptyState title="No tasks yet">Create a task with the form. It appears here as soon as the controller queues it.</EmptyState>;
+  if (tasks.data.length === 0) return <EmptyState title="No tasks yet">Create a task with the form. It appears here as soon as the dispatcher queues it.</EmptyState>;
   return <TaskTable tasks={tasks.data} selectedId={selectedId} onSelect={onSelect} />;
 }
 

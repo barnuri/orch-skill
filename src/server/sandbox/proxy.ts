@@ -1,5 +1,5 @@
 import { jsonResponse } from "../http/responses";
-import { resolveControllerTarget, SandboxNotConfiguredError } from "./controller-target";
+import { resolveDispatcherTarget, SandboxNotConfiguredError } from "./dispatcher-target";
 
 const CONNECT_TIMEOUT_MS = 15_000;
 const FORWARD_RESPONSE_HEADERS = ["content-type", "x-chat-id", "cache-control"] as const;
@@ -7,7 +7,7 @@ const FORWARD_RESPONSE_HEADERS = ["content-type", "x-chat-id", "cache-control"] 
 export interface ForwardOptions {
   readonly home: string;
   readonly method: "GET" | "POST";
-  /** Path and query on the controller, such as `/tasks?state=running`. */
+  /** Path and query on the dispatcher, such as `/tasks?state=running`. */
   readonly path: string;
   readonly body?: unknown;
   readonly signal?: AbortSignal;
@@ -16,14 +16,14 @@ export interface ForwardOptions {
 }
 
 /**
- * Sends one request to the controller with the server-side token. The body streams back untouched,
+ * Sends one request to the dispatcher with the server-side token. The body streams back untouched,
  * so Server-Sent Events and chat answers reach the browser as they are produced. Failures become
  * a typed JSON error and never carry the token.
  */
-export async function forwardToController(options: ForwardOptions): Promise<Response> {
+export async function forwardToDispatcher(options: ForwardOptions): Promise<Response> {
   let target;
   try {
-    target = resolveControllerTarget(options.home, options.env);
+    target = resolveDispatcherTarget(options.home, options.env);
   } catch (error: unknown) {
     if (error instanceof SandboxNotConfiguredError) {
       return jsonResponse(503, { error: error.message });
@@ -53,7 +53,7 @@ export async function forwardToController(options: ForwardOptions): Promise<Resp
     }
     return new Response(response.body, { status: response.status, headers: out });
   } catch {
-    return jsonResponse(502, { error: "the agent-sandbox controller did not answer" });
+    return jsonResponse(502, { error: "the agent-sandbox dispatcher did not answer" });
   } finally {
     clearTimeout(timer);
   }

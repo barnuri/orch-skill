@@ -14,16 +14,16 @@ import {
   SandboxTaskQuerySchema,
   SandboxTaskSchema,
 } from "../../../shared/dto/sandbox";
-import { forwardToController } from "../../sandbox/proxy";
+import { forwardToDispatcher } from "../../sandbox/proxy";
 import type { ServerContext } from "../../types/server-context";
 import type { ApiContext } from "../pipeline";
 import { valid } from "./support";
 
 const NOT_CONFIGURED = "No agent-sandbox status source or token on this server.";
-const UNREACHABLE = "The agent-sandbox controller did not answer.";
+const UNREACHABLE = "The agent-sandbox dispatcher did not answer.";
 
 /**
- * Forwards task and chat requests to the agent-sandbox controller. The controller token comes from
+ * Forwards task and chat requests to the agent-sandbox dispatcher. The dispatcher token comes from
  * the server environment and never reaches the browser. A remote host is reached through
  * `/api/remote/{id}/sandbox/...`, which lands on this controller of that host.
  */
@@ -47,7 +47,7 @@ export class SandboxController {
     return this.forward(c, "GET", `/tasks${suffix === "" ? "" : `?${suffix}`}`);
   }
 
-  @Post("/tasks", { summary: "Create a sandbox task", description: "Creates a GitHub issue labelled agent:task through the controller." })
+  @Post("/tasks", { summary: "Create a sandbox task", description: "Creates a GitHub issue labelled agent:task through the dispatcher." })
   @Body(SandboxTaskInputSchema)
   @ResponseSchema(SandboxTaskCreatedSchema, { status: 201, description: "Created task." })
   @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
@@ -55,7 +55,7 @@ export class SandboxController {
     return this.forward(c, "POST", "/tasks", valid(c, "json"));
   }
 
-  @Get("/tasks/{id}", { summary: "Read one sandbox task", description: "Reads one task from the controller." })
+  @Get("/tasks/{id}", { summary: "Read one sandbox task", description: "Reads one task from the dispatcher." })
   @Param(SandboxTaskIdParamsSchema)
   @ResponseSchema(SandboxTaskSchema, { description: "The task." })
   @ResponseSchema(ErrorDto.schema, { status: 404, description: "No such task." })
@@ -65,7 +65,7 @@ export class SandboxController {
 
   @Get("/tasks/{id}/events", {
     summary: "Follow a sandbox task",
-    description: "Server-Sent Events: state changes and the last worker log lines, with secrets redacted by the controller.",
+    description: "Server-Sent Events: state changes and the last worker log lines, with secrets redacted by the dispatcher.",
   })
   @Param(SandboxTaskIdParamsSchema)
   @ResponseSchema(z.string(), { description: "An event stream." })
@@ -115,7 +115,7 @@ export class SandboxController {
   }
 
   private forward(c: ApiContext, method: "GET" | "POST", path: string, body?: unknown): Promise<Response> {
-    return forwardToController({
+    return forwardToDispatcher({
       home: this.ctx.paths.home,
       method,
       path,

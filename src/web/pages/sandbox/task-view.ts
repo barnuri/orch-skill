@@ -17,7 +17,7 @@ export function issueLabel(task: { readonly issue?: number | string | null | und
   return task.issue === null || task.issue === undefined ? "" : `#${String(task.issue).replace(/^#/, "")}`;
 }
 
-/** Only https links from the controller become anchors. */
+/** Only https links from the dispatcher become anchors. */
 export function safeLink(url: string | null | undefined): string | null {
   return typeof url === "string" && url.startsWith("https://") ? url : null;
 }

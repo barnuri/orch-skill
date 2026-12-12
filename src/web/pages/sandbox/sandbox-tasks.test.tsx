@@ -29,7 +29,7 @@ function stub(extra: Record<string, () => Response>): void {
   }) as unknown as typeof fetch;
 }
 
-const SOURCE = { id: "agent-controller", name: "agent-sandbox", url: "http://c/status", timeout_ms: 5000, enabled: true, headers_from_env: {} };
+const SOURCE = { id: "agent-dispatcher", name: "agent-sandbox", url: "http://c/status", timeout_ms: 5000, enabled: true, headers_from_env: {} };
 const APP = { configured: true, id: 8, slug: "a", name: "a", html_url: "https://x", has_user_token: true, manifest: {} };
 const REPOS = {
   installation_id: 1,
@@ -67,7 +67,7 @@ describe("routes and hidden state", () => {
     expect(canonicalSandboxHash("#/setup/tasks")).toBe("#/sandbox/tasks");
   });
 
-  test("without a registered controller, Tasks and Chat redirect to the sandbox setup", async () => {
+  test("without a registered dispatcher, Tasks and Chat redirect to the sandbox setup", async () => {
     for (const name of ["tasks", "chat"] as const) {
       location.hash = `#/sandbox/${name}`;
       stub({ "/api/health/sources": () => json({ items: [] }) });
@@ -78,10 +78,10 @@ describe("routes and hidden state", () => {
     }
   });
 
-  test("the setup overview hides the Tasks and Chat tabs until the controller is registered", async () => {
+  test("the setup overview hides the Tasks and Chat tabs until the dispatcher is registered", async () => {
     stub({ ...base, "/api/health/sources": () => json({ items: [] }), "/api/health/dashboard": () => json({}) });
     const view = mount("overview");
-    await screen.findByText("Controller status");
+    await screen.findByText("Dispatcher status");
     expect(screen.queryByRole("link", { name: "Tasks" })).toBeNull();
     view.unmount();
     stub({ ...base, "/api/health/dashboard": () => json({}) });
@@ -108,9 +108,9 @@ describe("Tasks page", () => {
   });
 
   test("shows an error with retry", async () => {
-    stub({ ...base, "/api/sandbox/tasks": () => json({ error: "controller down" }, 502) });
+    stub({ ...base, "/api/sandbox/tasks": () => json({ error: "dispatcher down" }, 502) });
     mount("tasks");
-    expect((await screen.findByRole("alert")).textContent).toContain("controller down");
+    expect((await screen.findByRole("alert")).textContent).toContain("dispatcher down");
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
   });
 

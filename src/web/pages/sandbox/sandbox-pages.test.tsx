@@ -36,10 +36,10 @@ function stubApi(routes: Record<string, () => Response>): void {
   }) as unknown as typeof fetch;
 }
 
-const CONTROLLER = {
-  id: "agent-controller",
-  name: "Agent controller",
-  url: "http://controller/health",
+const DISPATCHER = {
+  id: "agent-dispatcher",
+  name: "Agent dispatcher",
+  url: "http://dispatcher/health",
   timeout_ms: 5000,
   enabled: true,
   headers_from_env: {},
@@ -56,12 +56,12 @@ function health(status: "ok" | "degraded" | "error", metrics: Record<string, unk
     warnings: [],
     sources: [
       {
-        id: "agent-controller",
-        name: "Agent controller",
+        id: "agent-dispatcher",
+        name: "Agent dispatcher",
         status,
         checked_at: "2026-12-10T10:00:00Z",
         age_seconds: 0,
-        message: `controller ${status}`,
+        message: `dispatcher ${status}`,
         metrics,
       },
     ],
@@ -216,47 +216,57 @@ describe("sandbox screens", () => {
     expect(screen.getAllByText("Models").length).toBeGreaterThan(0);
   });
 
-  test("overview cluster row says no controller is registered when no status source exists", async () => {
+  test("overview cluster row says no dispatcher is registered when no status source exists", async () => {
     stubApi({ "/api/health/sources": () => json({ items: [] }) });
     renderPage(<SandboxOverview />);
-    expect((await screen.findAllByText("No controller registered yet")).length).toBeGreaterThan(0);
-    expect(screen.queryByText("Controller reports ok")).toBeNull();
+    expect((await screen.findAllByText("No dispatcher registered yet")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Dispatcher reports ok")).toBeNull();
   });
 
-  test("overview cluster row reads the controller status when it is registered", async () => {
+  test("overview cluster row reads the dispatcher status when it is registered", async () => {
     stubApi({
-      "/api/health/sources": () => json({ items: [CONTROLLER] }),
+      "/api/health/sources": () => json({ items: [DISPATCHER] }),
       "/api/health/dashboard": () => json(health("ok")),
     });
     renderPage(<SandboxOverview />);
-    expect(await screen.findByText("Controller reports ok")).toBeTruthy();
+    expect(await screen.findByText("Dispatcher reports ok")).toBeTruthy();
   });
 
-  test("cluster without a registered controller shows the empty state, not green checks", async () => {
+  test("overview still reads a source registered under the pre-rename id", async () => {
+    stubApi({
+      "/api/health/sources": () => json({ items: [{ ...DISPATCHER, id: "agent-controller" }] }),
+      "/api/health/dashboard": () =>
+        json({ ...health("ok"), sources: [{ ...health("ok").sources[0], id: "agent-controller" }] }),
+    });
+    renderPage(<SandboxOverview />);
+    expect(await screen.findByText("Dispatcher reports ok")).toBeTruthy();
+  });
+
+  test("cluster without a registered dispatcher shows the empty state, not green checks", async () => {
     stubApi({ "/api/health/sources": () => json({ items: [] }) });
     renderPage(<ClusterPage />);
-    expect(await screen.findByText("No controller registered yet")).toBeTruthy();
+    expect(await screen.findByText("No dispatcher registered yet")).toBeTruthy();
     expect(screen.queryByText("gVisor RuntimeClass")).toBeNull();
     expect(screen.queryByText("Demo data")).toBeNull();
   });
 
-  test("cluster shows each check the controller reports and marks the rest not reported", async () => {
+  test("cluster shows each check the dispatcher reports and marks the rest not reported", async () => {
     stubApi({
-      "/api/health/sources": () => json({ items: [CONTROLLER] }),
+      "/api/health/sources": () => json({ items: [DISPATCHER] }),
       "/api/health/dashboard": () =>
         json(health("degraded", { minikube: "ok", runtime_class_gvisor: "ok", network_policy: "error" })),
     });
     renderPage(<ClusterPage />);
     expect(await screen.findByText("gVisor RuntimeClass")).toBeTruthy();
-    expect(screen.getByText("controller reports error")).toBeTruthy();
+    expect(screen.getByText("dispatcher reports error")).toBeTruthy();
     expect(screen.getByText("Persistent volumes").parentElement?.textContent).toContain(
-      "not reported by the controller",
+      "not reported by the dispatcher",
     );
   });
 
   test("cluster re-check refetches the status sources", async () => {
     stubApi({
-      "/api/health/sources": () => json({ items: [CONTROLLER] }),
+      "/api/health/sources": () => json({ items: [DISPATCHER] }),
       "/api/health/dashboard": () => json(health("ok", { minikube: "ok" })),
     });
     renderPage(<ClusterPage />);
@@ -466,9 +476,9 @@ describe("sandbox screens", () => {
     expect(await screen.findByText("The GitHub App cannot apply repository rules.")).toBeTruthy();
   });
 
-  test("review shows controller runtime, PAT, updater, alerts and service state", async () => {
+  test("review shows dispatcher runtime, PAT, updater, alerts and service state", async () => {
     stubApi({
-      "/api/health/sources": () => json({ items: [CONTROLLER] }),
+      "/api/health/sources": () => json({ items: [DISPATCHER] }),
       "/api/health/dashboard": () =>
         json(
           health("ok", {
@@ -479,7 +489,7 @@ describe("sandbox screens", () => {
             updater: { state: "idle" },
             alerts: [],
             pat_valid: true,
-            services: { controller: "ok" },
+            services: { dispatcher: "ok" },
           }),
         ),
     });

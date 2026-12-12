@@ -1,4 +1,4 @@
-export interface FakeControllerCall {
+export interface FakeDispatcherCall {
   readonly method: string;
   readonly path: string;
   readonly authorization: string | null;
@@ -11,9 +11,9 @@ const TASK = {
   model: "free/private", policy: "no-train",
 };
 
-/** A stand-in for the agent-sandbox controller API (src/ui-api), for tests only. */
-export function startFakeController(token: string): { readonly url: string; readonly calls: FakeControllerCall[]; stop(): void } {
-  const calls: FakeControllerCall[] = [];
+/** A stand-in for the agent-sandbox dispatcher API (src/ui-api), for tests only. */
+export function startFakeDispatcher(token: string): { readonly url: string; readonly calls: FakeDispatcherCall[]; stop(): void } {
+  const calls: FakeDispatcherCall[] = [];
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
