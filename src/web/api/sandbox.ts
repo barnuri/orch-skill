@@ -1,0 +1,108 @@
+import type { z } from "zod";
+import {
+  SandboxAcceptedSchema,
+  SandboxTaskCreatedSchema,
+  SandboxTaskListSchema,
+  SandboxTaskSchema,
+  taskItems,
+  type SandboxChatMessage,
+  type SandboxTask,
+  type SandboxTaskCreated,
+  type SandboxTaskInput,
+  type SandboxTaskState,
+} from "../../shared/dto/sandbox";
+import { api } from "./client";
+import { apiBase } from "./hosts";
+import type { ApiResult } from "./result";
+import { getToken } from "./token";
+
+function typed<T>(schema: unknown): z.ZodType<T> {
+  return schema as z.ZodType<T>;
+}
+
+const taskSchema = typed<SandboxTask>(SandboxTaskSchema);
+const listSchema = typed<z.infer<typeof SandboxTaskListSchema>>(SandboxTaskListSchema);
+const createdSchema = typed<SandboxTaskCreated>(SandboxTaskCreatedSchema);
+const acceptedSchema = typed<Record<string, unknown>>(SandboxAcceptedSchema);
+
+const base = (): string => `${apiBase()}/sandbox`;
+const taskPath = (id: string): string => `${base()}/tasks/${encodeURIComponent(id)}`;
+
+export interface TaskFilter {
+  readonly state?: SandboxTaskState;
+  readonly repo?: string;
+}
+
+/** The typed client of `/api/sandbox/*`. The controller token never reaches the browser. */
+export const sandboxApi = {
+  async listTasks(filter: TaskFilter = {}): Promise<ApiResult<SandboxTask[]>> {
+    const query = new URLSearchParams();
+    if (filter.state !== undefined) query.set("state", filter.state);
+    if (filter.repo !== undefined) query.set("repo", filter.repo);
+    const suffix = query.toString();
+    const result = await api.request("GET", `${base()}/tasks${suffix === "" ? "" : `?${suffix}`}`, listSchema, { quiet: true });
+    return result.kind === "ok" ? { ...result, body: taskItems(result.body) } : result;
+  },
+  getTask: (id: string): Promise<ApiResult<SandboxTask>> => api.request("GET", taskPath(id), taskSchema, { quiet: true }),
+  createTask: (input: SandboxTaskInput): Promise<ApiResult<SandboxTaskCreated>> =>
+    api.request("POST", `${base()}/tasks`, createdSchema, { body: input }),
+  sendMessage: (id: string, text: string): Promise<ApiResult<Record<string, unknown>>> =>
+    api.request("POST", `${taskPath(id)}/messages`, acceptedSchema, { body: { text } }),
+  cancelTask: (id: string): Promise<ApiResult<Record<string, unknown>>> =>
+    api.request("POST", `${taskPath(id)}/cancel`, acceptedSchema, { body: {} }),
+  retryTask: (id: string): Promise<ApiResult<Record<string, unknown>>> =>
+    api.request("POST", `${taskPath(id)}/retry`, acceptedSchema, { body: {} }),
+  chatToTask: (chatId: string, title?: string): Promise<ApiResult<SandboxTaskCreated>> =>
+    api.request("POST", `${base()}/chat/${encodeURIComponent(chatId)}/task`, createdSchema, {
+      body: title === undefined ? {} : { title },
+    }),
+};
+
+function authHeaders(json: boolean): Headers {
+  const headers = new Headers({ Accept: "text/event-stream, text/plain, application/json" });
+  const token = getToken();
+  if (token !== null) headers.set("Authorization", `Bearer ${token}`);
+  if (json) headers.set("Content-Type", "application/json");
+  return headers;
+}
+
+export class SandboxStreamError extends Error {}
+
+/** Reads a response body as text chunks. Throws SandboxStreamError with the server's message on a non-2xx. */
+async function readStream(res: Response, onText: (chunk: string) => void): Promise<void> {
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`;
+    try {
+      const body = (await res.json()) as { error?: unknown };
+      if (typeof body.error === "string") message = body.error;
+    } catch {
+      // keep the HTTP status
+    }
+    throw new SandboxStreamError(message);
+  }
+  if (res.body === null) return;
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  for (;;) {
+    const next = await reader.read();
+    if (next.done) return;
+    onText(next.value);
+  }
+}
+
+/** Follows the Server-Sent Events of one task until the stream ends or `signal` aborts. */
+export async function streamTaskEvents(id: string, onText: (chunk: string) => void, signal: AbortSignal): Promise<void> {
+  const res = await fetch(`${taskPath(id)}/events`, { headers: authHeaders(false), cache: "no-store", signal });
+  await readStream(res, onText);
+}
+
+/** Posts a chat turn and streams the answer. Returns the chat id the controller answered with. */
+export async function streamChat(
+  input: { readonly chat_id: string; readonly repo: string; readonly messages: readonly SandboxChatMessage[] },
+  onText: (chunk: string) => void,
+  signal: AbortSignal,
+): Promise<string> {
+  const res = await fetch(`${base()}/chat`, { method: "POST", headers: authHeaders(true), body: JSON.stringify(input), cache: "no-store", signal });
+  const chatId = res.headers.get("x-chat-id") ?? input.chat_id;
+  await readStream(res, onText);
+  return chatId;
+}

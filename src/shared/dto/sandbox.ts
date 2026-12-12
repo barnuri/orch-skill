@@ -1,0 +1,66 @@
+import { z } from "zod";
+
+const repoName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9._-]+$/, "repo must be owner/name").max(200);
+const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/);
+
+export const TASK_STATES = ["queued", "running", "pr-open", "done", "failed", "cancelled"] as const;
+export const TASK_TITLE_MAX = 200;
+export const TASK_BODY_MAX = 20_000;
+
+export const SandboxTaskStateSchema = z.enum(TASK_STATES);
+export const SandboxTaskIdParamsSchema = z.object({ id });
+
+export const SandboxTaskInputSchema = z
+  .object({
+    repo: repoName,
+    title: z.string().trim().min(1).max(TASK_TITLE_MAX),
+    body: z.string().max(TASK_BODY_MAX),
+    privacy: z.enum(["no-train", "any"]).optional(),
+  })
+  .strict();
+
+export const SandboxTaskQuerySchema = z.object({ state: SandboxTaskStateSchema.optional(), repo: repoName.optional() });
+
+export const SandboxMessageInputSchema = z.object({ text: z.string().trim().min(1).max(TASK_BODY_MAX) }).strict();
+
+export const SandboxChatInputSchema = z
+  .object({
+    chat_id: id.optional(),
+    repo: repoName,
+    messages: z
+      .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().min(1).max(TASK_BODY_MAX) }).strict())
+      .min(1)
+      .max(100),
+  })
+  .strict();
+
+export const SandboxChatTaskInputSchema = z.object({ title: z.string().trim().min(1).max(TASK_TITLE_MAX).optional() }).strict();
+
+export const SandboxTaskSchema = z.looseObject({
+  id: z.string(),
+  repo: z.string(),
+  issue: z.union([z.number(), z.string()]).nullable().optional(),
+  issue_url: z.string().nullable().optional(),
+  state: SandboxTaskStateSchema,
+  pr_url: z.string().nullable().optional(),
+  attempts: z.number().int().nonnegative(),
+  started: z.string().nullable().optional(),
+  updated: z.string().nullable().optional(),
+  model: z.string().nullable().optional(),
+  policy: z.string().nullable().optional(),
+});
+
+/** The controller answers the list either as a bare array or as `{ items }`. */
+export const SandboxTaskListSchema = z.union([z.array(SandboxTaskSchema), z.object({ items: z.array(SandboxTaskSchema) })]);
+export const SandboxTaskCreatedSchema = z.looseObject({ id: z.string(), issue_url: z.string().nullable().optional() });
+export const SandboxAcceptedSchema = z.looseObject({});
+
+export type SandboxTaskState = z.infer<typeof SandboxTaskStateSchema>;
+export type SandboxTask = z.infer<typeof SandboxTaskSchema>;
+export type SandboxTaskInput = z.infer<typeof SandboxTaskInputSchema>;
+export type SandboxTaskCreated = z.infer<typeof SandboxTaskCreatedSchema>;
+export type SandboxChatMessage = z.infer<typeof SandboxChatInputSchema>["messages"][number];
+
+export function taskItems(list: z.infer<typeof SandboxTaskListSchema>): SandboxTask[] {
+  return Array.isArray(list) ? list : list.items;
+}

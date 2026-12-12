@@ -36,6 +36,7 @@ import { VoiceController } from "./controllers/voice.controller";
 import { UsageController } from "./controllers/usage.controller";
 import { LoginsController } from "./controllers/logins.controller";
 import { LearningController } from "./controllers/learning.controller";
+import { SandboxController } from "./controllers/sandbox.controller";
 import { WatchdogController } from "./controllers/watchdog.controller";
 import { DOCS_HTML } from "./docs-page";
 import { DOCS_PATH, OPENAPI_PATH } from "./openapi-path";
@@ -59,6 +60,7 @@ export function buildApi(ctx: ServerContext, loginRunner?: LoginRunner): OpenAPI
 
   registerController(api, new HealthController(ctx), options);
   registerController(api, new HostsController(ctx), options);
+  registerController(api, new SandboxController(ctx), options);
   registerController(api, new GitHubController(ctx), options);
   registerController(api, new ActiveController(ctx), options);
   registerController(api, new BuildController(ctx), options);

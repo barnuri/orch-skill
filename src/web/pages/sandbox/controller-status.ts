@@ -1,9 +1,10 @@
 import { useDashboardHealth, useStatusSources } from "../../api/queries";
 import type { HealthState } from "../../../shared/types/health";
 import type { SandboxCheckState } from "./sandbox-data";
+import { CONTROLLER_SOURCE_ID } from "../../../shared/sandbox";
 
-/** The id the agent controller registers with `POST /api/health/sources`. */
-export const CONTROLLER_SOURCE_ID = "agent-controller";
+export { CONTROLLER_SOURCE_ID };
+
 
 /**
  * Cluster checks the controller reports. The controller puts `metrics[key]` on its status source as

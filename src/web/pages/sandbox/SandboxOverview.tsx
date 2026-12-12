@@ -1,10 +1,13 @@
 import { Button, Chip, KpiTile, PanelBox } from "../../components";
 import { clusterRowState, controllerMetrics, useControllerStatus } from "./controller-status";
 import { SANDBOX_ITEMS, nextSandboxItem, type SandboxItem } from "./sandbox-data";
+import { useSandboxInstalled } from "./sandbox-installed";
 import { SandboxLayout } from "./SandboxLayout";
+import { SandboxTabs } from "./SandboxTabs";
 
 export function SandboxOverview() {
   const controller = useControllerStatus();
+  const installed = useSandboxInstalled().state === "installed";
   const cluster = clusterRowState(controller);
   // Only the cluster row is live. The other rows are still demo data and carry the "Demo data" label.
   const items: readonly SandboxItem[] = SANDBOX_ITEMS.map((item) =>
@@ -19,9 +22,12 @@ export function SandboxOverview() {
       demoData
       subtitle="Build a trusted route from issue intake to a reviewed pull request."
       toolbar={
-        <Chip status="waiting">
-          {complete} of {items.length} ready
-        </Chip>
+        <>
+          {installed ? <SandboxTabs current="overview" /> : null}
+          <Chip status="waiting">
+            {complete} of {items.length} ready
+          </Chip>
+        </>
       }
     >
       <section className="sandbox-overview-lead">

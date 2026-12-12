@@ -1,0 +1,60 @@
+import { jsonResponse } from "../http/responses";
+import { resolveControllerTarget, SandboxNotConfiguredError } from "./controller-target";
+
+const CONNECT_TIMEOUT_MS = 15_000;
+const FORWARD_RESPONSE_HEADERS = ["content-type", "x-chat-id", "cache-control"] as const;
+
+export interface ForwardOptions {
+  readonly home: string;
+  readonly method: "GET" | "POST";
+  /** Path and query on the controller, such as `/tasks?state=running`. */
+  readonly path: string;
+  readonly body?: unknown;
+  readonly signal?: AbortSignal;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly fetcher?: typeof fetch;
+}
+
+/**
+ * Sends one request to the controller with the server-side token. The body streams back untouched,
+ * so Server-Sent Events and chat answers reach the browser as they are produced. Failures become
+ * a typed JSON error and never carry the token.
+ */
+export async function forwardToController(options: ForwardOptions): Promise<Response> {
+  let target;
+  try {
+    target = resolveControllerTarget(options.home, options.env);
+  } catch (error: unknown) {
+    if (error instanceof SandboxNotConfiguredError) {
+      return jsonResponse(503, { error: error.message });
+    }
+    throw error;
+  }
+  const connect = new AbortController();
+  const timer = setTimeout(() => connect.abort(), CONNECT_TIMEOUT_MS);
+  const signals = options.signal === undefined ? [connect.signal] : [connect.signal, options.signal];
+  const headers = new Headers({ Authorization: target.authorization, Accept: "application/json, text/event-stream" });
+  const init: RequestInit = { method: options.method, headers, redirect: "error", signal: AbortSignal.any(signals) };
+  if (options.body !== undefined) {
+    headers.set("Content-Type", "application/json");
+    init.body = JSON.stringify(options.body);
+  }
+  try {
+    const response = await (options.fetcher ?? fetch)(`${target.baseUrl}${options.path}`, init);
+    const out = new Headers({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+    for (const name of FORWARD_RESPONSE_HEADERS) {
+      const value = response.headers.get(name);
+      if (value !== null && name !== "cache-control") {
+        out.set(name, value);
+      }
+    }
+    if ((response.headers.get("content-type") ?? "").includes("text/event-stream")) {
+      out.set("X-Accel-Buffering", "no");
+    }
+    return new Response(response.body, { status: response.status, headers: out });
+  } catch {
+    return jsonResponse(502, { error: "the agent-sandbox controller did not answer" });
+  } finally {
+    clearTimeout(timer);
+  }
+}
