@@ -33,7 +33,7 @@ export interface TaskFilter {
   readonly repo?: string;
 }
 
-/** The typed client of `/api/sandbox/*`. The controller token never reaches the browser. */
+/** The typed client of `/api/sandbox/*`. The dispatcher token never reaches the browser. */
 export const sandboxApi = {
   async listTasks(filter: TaskFilter = {}): Promise<ApiResult<SandboxTask[]>> {
     const query = new URLSearchParams();
@@ -95,7 +95,7 @@ export async function streamTaskEvents(id: string, onText: (chunk: string) => vo
   await readStream(res, onText);
 }
 
-/** Posts a chat turn and streams the answer. Returns the chat id the controller answered with. */
+/** Posts a chat turn and streams the answer. Returns the chat id the dispatcher answered with. */
 export async function streamChat(
   input: { readonly chat_id: string; readonly repo: string; readonly messages: readonly SandboxChatMessage[] },
   onText: (chunk: string) => void,

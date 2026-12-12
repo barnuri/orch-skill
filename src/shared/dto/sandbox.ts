@@ -50,7 +50,7 @@ export const SandboxTaskSchema = z.looseObject({
   policy: z.string().nullable().optional(),
 });
 
-/** The controller answers the list either as a bare array or as `{ items }`. */
+/** The dispatcher answers the list either as a bare array or as `{ items }`. */
 export const SandboxTaskListSchema = z.union([z.array(SandboxTaskSchema), z.object({ items: z.array(SandboxTaskSchema) })]);
 export const SandboxTaskCreatedSchema = z.looseObject({ id: z.string(), issue_url: z.string().nullable().optional() });
 export const SandboxAcceptedSchema = z.looseObject({});

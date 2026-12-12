@@ -1,12 +1,12 @@
 import { useEffect, type ReactNode } from "react";
 import { useStatusSources } from "../../api/queries";
-import { isControllerSourceId } from "../../../shared/sandbox";
+import { isDispatcherSourceId } from "../../../shared/sandbox";
 import { PageLoader } from "../../components/Skeleton";
 import { Button } from "../../components";
 
 export type InstalledState = "loading" | "error" | "installed" | "absent";
 
-/** `installed` means an agent-sandbox controller is registered as a status source. */
+/** `installed` means an agent-sandbox dispatcher is registered as a status source. */
 export function useSandboxInstalled(): { readonly state: InstalledState; readonly message: string; readonly refetch: () => void } {
   const sources = useStatusSources();
   const refetch = (): void => {
@@ -14,7 +14,7 @@ export function useSandboxInstalled(): { readonly state: InstalledState; readonl
   };
   if (sources.isPending) return { state: "loading", message: "", refetch };
   if (sources.isError) return { state: "error", message: sources.error.message, refetch };
-  const found = sources.data.items.some((item) => isControllerSourceId(item.id));
+  const found = sources.data.items.some((item) => isDispatcherSourceId(item.id));
   return { state: found ? "installed" : "absent", message: "", refetch };
 }
 

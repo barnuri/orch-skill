@@ -2,20 +2,20 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { StatusSourceRegistry } from "../health/status-sources";
 import { startTestServer } from "../test-support/test-server";
-import { startFakeController, type FakeControllerCall } from "../test-support/fake-controller";
+import { startFakeDispatcher, type FakeDispatcherCall } from "../test-support/fake-dispatcher";
 
-const TOKEN = "controller-secret-token";
+const TOKEN = "dispatcher-secret-token";
 const VARIABLE = "AGENT_SANDBOX_STATUS_TOKEN";
 const original = process.env[VARIABLE];
-let fake: ReturnType<typeof startFakeController>;
+let fake: ReturnType<typeof startFakeDispatcher>;
 let srv: ReturnType<typeof startTestServer>;
 
 beforeAll(() => {
-  fake = startFakeController(TOKEN);
+  fake = startFakeDispatcher(TOKEN);
   srv = startTestServer();
   process.env[VARIABLE] = TOKEN;
   new StatusSourceRegistry(srv.home.path).create({
-    id: "agent-controller", name: "agent-sandbox (minikube)", url: `${fake.url}/status`,
+    id: "agent-dispatcher", name: "agent-sandbox (minikube)", url: `${fake.url}/status`,
     headers_from_env: { Authorization: VARIABLE },
   });
 });
@@ -29,7 +29,7 @@ afterAll(() => {
 
 const post = (path: string, body: unknown): Promise<Response> =>
   srv.api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-const last = (): FakeControllerCall => fake.calls[fake.calls.length - 1] as FakeControllerCall;
+const last = (): FakeDispatcherCall => fake.calls[fake.calls.length - 1] as FakeDispatcherCall;
 
 describe("/api/sandbox", () => {
   test("lists tasks with the server-side token and never leaks it", async () => {
@@ -84,15 +84,15 @@ describe("/api/sandbox", () => {
     expect((await srv.api("/api/sandbox/tasks", {}, false)).status).toBe(401);
   });
 
-  test("answers 503 without a token and 502 when the controller is down", async () => {
+  test("answers 503 without a token and 502 when the dispatcher is down", async () => {
     delete process.env[VARIABLE];
     const missing = await srv.api("/api/sandbox/tasks");
     expect(missing.status).toBe(503);
     expect((await missing.json()).error).toContain(VARIABLE);
     process.env[VARIABLE] = TOKEN;
-    new StatusSourceRegistry(srv.home.path).update("agent-controller", { url: "http://127.0.0.1:1/status" });
+    new StatusSourceRegistry(srv.home.path).update("agent-dispatcher", { url: "http://127.0.0.1:1/status" });
     expect((await srv.api("/api/sandbox/tasks")).status).toBe(502);
-    new StatusSourceRegistry(srv.home.path).update("agent-controller", { url: `${fake.url}/status` });
+    new StatusSourceRegistry(srv.home.path).update("agent-dispatcher", { url: `${fake.url}/status` });
   });
 
   test("answers 503 when no source is registered", async () => {
