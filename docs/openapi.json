@@ -71,10 +71,15 @@
           "sandbox": {
             "type": "boolean",
             "description": "True when the Sandbox section (Sandbox, Tasks, Chat) is shown: agent-sandbox is installed here and the host belongs to its owner."
+          },
+          "sandboxInstall": {
+            "type": "boolean",
+            "description": "True when this host belongs to the agent-sandbox owner, so the Sandbox overview shows the Install card (even before agent-sandbox is installed)."
           }
         },
         "required": [
-          "sandbox"
+          "sandbox",
+          "sandboxInstall"
         ],
         "description": "Optional dashboard sections this host shows. The server decides, never the browser."
       },
@@ -7647,6 +7652,589 @@
                   "additionalProperties": {
                     "nullable": true
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/installer/status": {
+      "get": {
+        "summary": "Read the install state",
+        "description": "State, plan table and the last output lines of the installer.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "Install state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "checking",
+                        "ready",
+                        "running",
+                        "failed",
+                        "done",
+                        "resume"
+                      ]
+                    },
+                    "platform": {
+                      "type": "string"
+                    },
+                    "installerDir": {
+                      "type": "string"
+                    },
+                    "plan": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "present",
+                                  "missing",
+                                  "outdated",
+                                  "unknown"
+                                ]
+                              },
+                              "detail": {
+                                "type": "string"
+                              },
+                              "action": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "status",
+                              "detail",
+                              "action"
+                            ]
+                          }
+                        },
+                        "nextStep": {
+                          "type": "string"
+                        },
+                        "upToDate": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "rows",
+                        "nextStep",
+                        "upToDate"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "exitCode": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "startedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "finishedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "lineCount": {
+                      "type": "integer"
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "platform",
+                    "installerDir",
+                    "plan",
+                    "message",
+                    "exitCode",
+                    "startedAt",
+                    "finishedAt",
+                    "lineCount",
+                    "lines"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/installer/check": {
+      "post": {
+        "summary": "Check this host",
+        "description": "Runs the installer in plan-only mode. Installs nothing.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "The plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "checking",
+                        "ready",
+                        "running",
+                        "failed",
+                        "done",
+                        "resume"
+                      ]
+                    },
+                    "platform": {
+                      "type": "string"
+                    },
+                    "installerDir": {
+                      "type": "string"
+                    },
+                    "plan": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "present",
+                                  "missing",
+                                  "outdated",
+                                  "unknown"
+                                ]
+                              },
+                              "detail": {
+                                "type": "string"
+                              },
+                              "action": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "status",
+                              "detail",
+                              "action"
+                            ]
+                          }
+                        },
+                        "nextStep": {
+                          "type": "string"
+                        },
+                        "upToDate": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "rows",
+                        "nextStep",
+                        "upToDate"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "exitCode": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "startedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "finishedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "lineCount": {
+                      "type": "integer"
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "platform",
+                    "installerDir",
+                    "plan",
+                    "message",
+                    "exitCode",
+                    "startedAt",
+                    "finishedAt",
+                    "lineCount",
+                    "lines"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another install runs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/installer/apply": {
+      "post": {
+        "summary": "Apply the plan",
+        "description": "Starts the real install for the plan the owner saw. Needs the plan id of the last check.",
+        "tags": [
+          "sandbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "planId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "planId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Install started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "checking",
+                        "ready",
+                        "running",
+                        "failed",
+                        "done",
+                        "resume"
+                      ]
+                    },
+                    "platform": {
+                      "type": "string"
+                    },
+                    "installerDir": {
+                      "type": "string"
+                    },
+                    "plan": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "present",
+                                  "missing",
+                                  "outdated",
+                                  "unknown"
+                                ]
+                              },
+                              "detail": {
+                                "type": "string"
+                              },
+                              "action": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "status",
+                              "detail",
+                              "action"
+                            ]
+                          }
+                        },
+                        "nextStep": {
+                          "type": "string"
+                        },
+                        "upToDate": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "rows",
+                        "nextStep",
+                        "upToDate"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "exitCode": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "startedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "finishedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "lineCount": {
+                      "type": "integer"
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "platform",
+                    "installerDir",
+                    "plan",
+                    "message",
+                    "exitCode",
+                    "startedAt",
+                    "finishedAt",
+                    "lineCount",
+                    "lines"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another install runs, or the plan is stale.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/installer/events": {
+      "get": {
+        "summary": "Follow the install output",
+        "description": "Server-Sent Events: one `line` event per output line, `state` on every change. Ends when the install ends.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "nullable": true,
+              "minimum": 0
+            },
+            "required": false,
+            "name": "from",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An event stream.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }

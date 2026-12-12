@@ -117,18 +117,18 @@ export function useSchedules() {
   });
 }
 
-/** True once the server says the Sandbox section is shown here. Loading, an error or an older server all mean hidden. */
-export function useSandboxVisible(): { readonly visible: boolean; readonly settled: boolean } {
+/** `visible`: the Sandbox section is shown here. `install`: the owner may open the overview and its Install card, even before agent-sandbox is installed. Loading, an error or an older server all mean hidden. */
+export function useSandboxVisible(): { readonly visible: boolean; readonly install: boolean; readonly settled: boolean } {
   const query = useQuery({
     queryKey: [scopedKey(keys.capabilities)],
     staleTime: 60_000,
     retry: false,
     queryFn: async () => {
       const result = await api.getCapabilities();
-      return result.kind === "ok" ? result.body.sandbox : false;
+      return result.kind === "ok" ? result.body : { sandbox: false, sandboxInstall: false };
     },
   });
-  return { visible: query.data === true, settled: !query.isPending };
+  return { visible: query.data?.sandbox === true, install: query.data?.sandboxInstall === true, settled: !query.isPending };
 }
 
 export function useStatusSources() {

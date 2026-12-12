@@ -41,6 +41,7 @@ function contextOf(options: ServerOptions): ServerContext {
     harnesses: options.harnesses,
     outcomes: options.outcomes,
     sandboxAccess: options.sandboxAccess ?? new SandboxAccess({ home: options.home }),
+    ...(options.sandboxInstaller === undefined ? {} : { sandboxInstaller: options.sandboxInstaller }),
     ...(options.tls === undefined ? {} : { tls: options.tls }),
     ...(options.httpsPort === undefined ? {} : { httpsPort: options.httpsPort }),
     ...(options.secureLinkHint === undefined ? {} : { secureLinkHint: options.secureLinkHint }),

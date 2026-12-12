@@ -22,8 +22,8 @@ function serve(handler: () => Response | Promise<Response>): void {
   }) as typeof fetch;
 }
 
-const capabilities = (sandbox: boolean): Response =>
-  new Response(JSON.stringify({ sandbox }), { status: 200, headers: { "Content-Type": "application/json" } });
+const capabilities = (sandbox: boolean, sandboxInstall: boolean = sandbox): Response =>
+  new Response(JSON.stringify({ sandbox, sandboxInstall }), { status: 200, headers: { "Content-Type": "application/json" } });
 
 function app(node: React.ReactNode) {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>);

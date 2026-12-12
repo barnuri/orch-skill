@@ -1,4 +1,5 @@
 import type { LoginRunner } from "../logins/login-runner";
+import type { InstallerRunner } from "../sandbox/installer/installer-runner";
 import type { SandboxVisibility } from "../sandbox/sandbox-access";
 import type { TlsRuntime } from "../tls/manager";
 
@@ -21,6 +22,7 @@ export interface ServerOptions {
   agentSandboxUrl?: string;
   /** Test seam for the owner-only Sandbox decision. */
   sandboxAccess?: SandboxVisibility;
+  sandboxInstaller?: InstallerRunner;
   /** Present only when the opt-in HTTPS listener is configured. */
   tls?: TlsRuntime;
   /** The HTTPS port, 0 when off. Only informs /api/server-info; no link is built from it automatically. */
