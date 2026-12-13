@@ -2,7 +2,7 @@ import type { BuildInfo, DeployHistory } from "../../../shared/types/build-info"
 import { Button } from "../../components/Button";
 import { Checkbox } from "../../components/Checkbox";
 import { commitWord, when } from "./format";
-import { behindCommits, busyWarning, canSetUp, commitUrl, failingChecks, manualCommand, restartNeeded, updateLabel } from "./updates-logic";
+import { behindCommits, busyWarning, canSetUp, commitUrl, failingChecks, gitRefusalFix, manualCommand, restartNeeded, updateLabel } from "./updates-logic";
 
 interface Props {
   hostName: string;
@@ -61,6 +61,9 @@ export function HostDetail({ hostName, build, history, updating, checking, onUpd
       {canSetUp(build) && !updating ? <p className="hint" data-testid="setup-hint">{build.update.reason}</p> : null}
       {manualCommand(build) === null ? null : <p className="hint" data-testid="manual-command">Run this on the host: <code>{manualCommand(build)}</code></p>}
       {reason !== null && !updating ? <p className="hint" data-testid="update-reason">{reason}</p> : null}
+      {gitRefusalFix(build.error) === null ? null : (
+        <p className="updates-error" role="alert" data-testid="git-refused">Git on this host refuses to read the orch folder because another user owns it. Run this on the host, then press Check now: <code>{gitRefusalFix(build.error)}</code></p>
+      )}
       {checkError === null ? null : <p className="updates-error" role="alert">{checkError}</p>}
       {busy === null ? null : <p className="updates-busy" role="status"><strong>Busy.</strong> {busy}</p>}
 
