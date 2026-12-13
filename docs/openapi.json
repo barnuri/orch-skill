@@ -287,11 +287,24 @@
                 "type": "string",
                 "nullable": true,
                 "description": "Why it cannot, when it cannot."
+              },
+              "setup": {
+                "type": "boolean",
+                "default": false,
+                "description": "True when the host has no deploy checkout and Update now runs the one-time setup (first deploy from the running checkout)."
+              },
+              "command": {
+                "type": "string",
+                "nullable": true,
+                "default": null,
+                "description": "The exact command to run on the host by hand, when the dashboard cannot start the update."
               }
             },
             "default": {
               "available": true,
-              "reason": null
+              "reason": null,
+              "setup": false,
+              "command": null
             },
             "required": [
               "available",
@@ -510,6 +523,89 @@
             "type": "boolean",
             "description": "True when the deploy succeeded."
           },
+          "state": {
+            "type": "string",
+            "enum": [
+              "deployed",
+              "failed",
+              "waiting"
+            ],
+            "default": "failed",
+            "description": "deployed, failed, or waiting (the gate waits for pending checks; nothing was deployed)."
+          },
+          "waiting": {
+            "type": "string",
+            "nullable": true,
+            "default": null,
+            "description": "\"waiting for <names>\" on a waiting entry."
+          },
+          "checks": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "host": {
+                "type": "string",
+                "description": "Host OS the gate used: macos, windows or linux."
+              },
+              "waited": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Checks the host waited for."
+              },
+              "ignored": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "reason"
+                  ]
+                },
+                "description": "Checks that belong to another OS, with the reason."
+              },
+              "failed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Applicable checks that failed, as name=conclusion."
+              },
+              "pending": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Applicable checks still running."
+              },
+              "retried": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Known-flake jobs the deploy reran."
+              }
+            },
+            "default": null,
+            "required": [
+              "host",
+              "waited",
+              "ignored",
+              "failed",
+              "pending",
+              "retried"
+            ],
+            "description": "Checks the host waited for, ignored and saw fail."
+          },
           "sha": {
             "type": "string",
             "nullable": true,
@@ -529,6 +625,18 @@
             "type": "string",
             "nullable": true,
             "description": "Failure reason; null on success."
+          },
+          "skipped_checks": {
+            "type": "string",
+            "nullable": true,
+            "default": null,
+            "description": "\"checks skipped by the owner\" when the owner bypassed the GitHub checks for this deploy."
+          },
+          "skipped_detail": {
+            "type": "string",
+            "nullable": true,
+            "default": null,
+            "description": "The GitHub check state that was skipped."
           },
           "checks_url": {
             "type": "string",
@@ -6908,6 +7016,382 @@
         }
       }
     },
+    "/api/sandbox/overview": {
+      "get": {
+        "summary": "Sandbox overview",
+        "description": "Needs-you items, running tasks, the last 7 days and the guardrail counts, aggregated by the dispatcher. `offset` is the viewer's minutes ahead of UTC.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "nullable": true,
+              "minimum": -840,
+              "maximum": 840
+            },
+            "required": false,
+            "name": "offset",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The overview.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "generated_at": {
+                      "type": "string"
+                    },
+                    "worker_limit": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "exclusiveMinimum": true
+                    },
+                    "needs_you": {
+                      "type": "object",
+                      "properties": {
+                        "pull_requests": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "task_id": {
+                                "type": "string"
+                              },
+                              "repo": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "pr_url": {
+                                "type": "string"
+                              },
+                              "updated": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "task_id",
+                              "repo",
+                              "title",
+                              "pr_url",
+                              "updated"
+                            ]
+                          }
+                        },
+                        "failed": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "task_id": {
+                                "type": "string"
+                              },
+                              "repo": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "attempts": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "updated": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "task_id",
+                              "repo",
+                              "title",
+                              "reason",
+                              "attempts",
+                              "updated"
+                            ]
+                          }
+                        },
+                        "chats": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "chat_id": {
+                                "type": "string"
+                              },
+                              "repo": {
+                                "type": "string"
+                              },
+                              "since": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "chat_id",
+                              "repo",
+                              "since"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "pull_requests",
+                        "failed",
+                        "chats"
+                      ]
+                    },
+                    "running": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "task_id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "queued",
+                              "running"
+                            ]
+                          },
+                          "started": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "model": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "policy": {
+                            "type": "string"
+                          },
+                          "repos": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "repo": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "queued",
+                                    "running",
+                                    "pr-open",
+                                    "done",
+                                    "failed",
+                                    "cancelled"
+                                  ]
+                                },
+                                "pr_url": {
+                                  "type": "string",
+                                  "nullable": true
+                                }
+                              },
+                              "required": [
+                                "repo",
+                                "state",
+                                "pr_url"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "task_id",
+                          "title",
+                          "state",
+                          "started",
+                          "model",
+                          "policy",
+                          "repos"
+                        ]
+                      }
+                    },
+                    "week": {
+                      "type": "object",
+                      "properties": {
+                        "days": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "date": {
+                                "type": "string"
+                              },
+                              "tasks": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "succeeded": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "failed": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "tokens_in": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "tokens_out": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "date",
+                              "tasks",
+                              "succeeded",
+                              "failed",
+                              "tokens_in",
+                              "tokens_out"
+                            ]
+                          }
+                        },
+                        "tasks": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "success_rate": {
+                          "type": "number",
+                          "nullable": true,
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "median_minutes_to_pr": {
+                          "type": "number",
+                          "nullable": true,
+                          "minimum": 0
+                        },
+                        "repos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "repo": {
+                                "type": "string"
+                              },
+                              "tasks": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "repo",
+                              "tasks"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "days",
+                        "tasks",
+                        "success_rate",
+                        "median_minutes_to_pr",
+                        "repos"
+                      ]
+                    },
+                    "pull_requests": {
+                      "type": "object",
+                      "properties": {
+                        "opened": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "merged_by_sandbox": {
+                          "type": "number",
+                          "enum": [
+                            0
+                          ]
+                        }
+                      },
+                      "required": [
+                        "opened",
+                        "merged_by_sandbox"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "generated_at",
+                    "worker_limit",
+                    "needs_you",
+                    "running",
+                    "week",
+                    "pull_requests"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The agent-sandbox dispatcher did not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No agent-sandbox status source or token on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sandbox/tasks": {
       "get": {
         "summary": "List sandbox tasks",
@@ -7011,6 +7495,10 @@
                             "nullable": true
                           },
                           "policy": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "reason": {
                             "type": "string",
                             "nullable": true
                           }
@@ -7280,6 +7768,10 @@
                       "nullable": true
                     },
                     "policy": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "reason": {
                       "type": "string",
                       "nullable": true
                     }
@@ -10637,7 +11129,7 @@
     "/api/build/deploy": {
       "post": {
         "summary": "Deploy the latest eligible origin/master commit",
-        "description": "Starts scripts/deploy.ts detached. It fetches origin, waits for GitHub checks by returning before any pending deploy, and preserves the current deploy on failure.",
+        "description": "Starts scripts/deploy.ts detached. `?skip_checks=1` is the owner's opt-in to bypass the GitHub checks gate (local checks still run; history records it). It fetches origin, waits for GitHub checks by returning before any pending deploy, and preserves the current deploy on failure.",
         "tags": [
           "build"
         ],

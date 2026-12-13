@@ -30,8 +30,15 @@ export function TasksPage() {
   return <SandboxInstalledGate><TasksContent /></SandboxInstalledGate>;
 }
 
+/** One query parameter of the current `#/sandbox/...?x=y` hash, for links from the Overview page. */
+export function hashParam(name: string): string | null {
+  const query = window.location.hash.split("?")[1];
+  const value = query === undefined ? null : new URLSearchParams(query).get(name);
+  return value === null || value === "" ? null : value;
+}
+
 function TasksContent() {
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(() => hashParam("task"));
   return (
     <div className="sbx-page sandbox-tasks">
       <div className="sandbox-tasks-grid">

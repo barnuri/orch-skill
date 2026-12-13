@@ -7,6 +7,8 @@ import {
   SandboxChatInputSchema,
   SandboxChatTaskInputSchema,
   SandboxMessageInputSchema,
+  SandboxOverviewQuerySchema,
+  SandboxOverviewSchema,
   SandboxRepoListSchema,
   SandboxTaskCreatedSchema,
   SandboxTaskIdParamsSchema,
@@ -38,6 +40,16 @@ export class SandboxController {
   @ResponseSchema(ErrorDto.schema, { status: 502, description: UNREACHABLE })
   repos(c: ApiContext): Promise<Response> {
     return this.forward(c, "GET", "/repos");
+  }
+
+  @Get("/overview", { summary: "Sandbox overview", description: "Needs-you items, running tasks, the last 7 days and the guardrail counts, aggregated by the dispatcher. `offset` is the viewer's minutes ahead of UTC." })
+  @Query(SandboxOverviewQuerySchema)
+  @ResponseSchema(SandboxOverviewSchema, { description: "The overview." })
+  @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
+  @ResponseSchema(ErrorDto.schema, { status: 502, description: UNREACHABLE })
+  overview(c: ApiContext): Promise<Response> {
+    const { offset } = valid<{ offset?: number }>(c, "query");
+    return this.forward(c, "GET", `/overview${offset === undefined ? "" : `?offset=${offset}`}`);
   }
 
   @Get("/tasks", { summary: "List sandbox tasks", description: "Lists agent-sandbox tasks, optionally by state and repository." })

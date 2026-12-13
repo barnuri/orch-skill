@@ -7,6 +7,7 @@ import { PageLoader } from "../../components/Skeleton";
 import { useToast } from "../../components/Toast";
 import { SandboxInstalledGate } from "./sandbox-installed";
 import { defaultPrivacy, useSandboxRepos } from "./use-sandbox-repos";
+import { hashParam } from "./TasksPage";
 import "./sandbox.css";
 import "./sandbox-tasks.css";
 
@@ -24,7 +25,7 @@ function ChatContent() {
   const [repo, setRepo] = useState("");
   const [chatId, setChatId] = useState(newChatId);
   const [messages, setMessages] = useState<readonly SandboxChatMessage[]>([]);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(() => hashParam("q") ?? "");
   const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState("");
   const abort = useRef<AbortController | null>(null);
@@ -35,6 +36,7 @@ function ChatContent() {
   }, [repo, repos.repos]);
   useEffect(() => () => abort.current?.abort(), []);
 
+  const autoSend = useRef(hashParam("q") !== null);
   const selected = repos.repos.find((item) => item.full_name === repo);
   const policy = selected === undefined ? null : defaultPrivacy(selected);
 
@@ -74,6 +76,13 @@ function ChatContent() {
       setStreaming(false);
     }
   };
+
+  useEffect(() => {
+    // A question typed on the Overview page starts the chat once, as soon as a repository is selected.
+    if (!autoSend.current || selected === undefined || draft.trim() === "") return;
+    autoSend.current = false;
+    void send();
+  });
 
   const createTask = async (): Promise<void> => {
     const result = await sandboxApi.chatToTask(chatId);

@@ -2,12 +2,14 @@ import type { z } from "zod";
 import { parseSse } from "../pages/sandbox/sse";
 import {
   SandboxAcceptedSchema,
+  SandboxOverviewSchema,
   SandboxRepoListSchema,
   SandboxTaskCreatedSchema,
   SandboxTaskListSchema,
   SandboxTaskSchema,
   taskItems,
   type SandboxChatMessage,
+  type SandboxOverview,
   type SandboxRepo,
   type SandboxTask,
   type SandboxTaskCreated,
@@ -29,6 +31,7 @@ const taskSchema = typed<SandboxTask>(SandboxTaskSchema);
 const listSchema = typed<z.infer<typeof SandboxTaskListSchema>>(SandboxTaskListSchema);
 const repoListSchema = typed<z.infer<typeof SandboxRepoListSchema>>(SandboxRepoListSchema);
 const createdSchema = typed<SandboxTaskCreated>(SandboxTaskCreatedSchema);
+const overviewSchema = typed<SandboxOverview>(SandboxOverviewSchema);
 const acceptedSchema = typed<Record<string, unknown>>(SandboxAcceptedSchema);
 
 const installStatusSchema = typed<InstallStatus>(InstallStatusSchema);
@@ -55,6 +58,8 @@ export const sandboxApi = {
     const result = await api.request("GET", `${base()}/repos`, repoListSchema, { quiet: true });
     return result.kind === "ok" ? { ...result, body: result.body.repos } : result;
   },
+  /** The aggregate behind the Overview page. `offset` is the viewer's minutes ahead of UTC. */
+  overview: (offset: number): Promise<ApiResult<SandboxOverview>> => api.request("GET", `${base()}/overview?offset=${offset}`, overviewSchema, { quiet: true }),
   getTask: (id: string): Promise<ApiResult<SandboxTask>> => api.request("GET", taskPath(id), taskSchema, { quiet: true }),
   createTask: (input: SandboxTaskInput): Promise<ApiResult<SandboxTaskCreated>> =>
     api.request("POST", `${base()}/tasks`, createdSchema, { body: input }),

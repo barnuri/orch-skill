@@ -62,6 +62,41 @@ export const SandboxRepoListSchema = z.object({ repos: z.array(SandboxRepoSchema
 export const SandboxTaskCreatedSchema = z.looseObject({ id: z.string(), issue_url: z.string().nullable().optional() });
 export const SandboxAcceptedSchema = z.looseObject({});
 
+const overviewState = z.enum(["queued", "running", "pr-open", "done", "failed", "cancelled"]);
+const count = z.number().int().nonnegative();
+
+/** `GET /overview` on the dispatcher: everything the Sandbox Overview page shows, aggregated in one call. */
+export const SandboxOverviewSchema = z.object({
+  generated_at: z.string(),
+  worker_limit: z.number().int().positive(),
+  needs_you: z.object({
+    pull_requests: z.array(z.object({ task_id: z.string(), repo: z.string(), title: z.string(), pr_url: z.string(), updated: z.string() })),
+    failed: z.array(z.object({ task_id: z.string(), repo: z.string(), title: z.string(), reason: z.string().nullable(), attempts: count, updated: z.string() })),
+    chats: z.array(z.object({ chat_id: z.string(), repo: z.string(), since: z.string() })),
+  }),
+  running: z.array(
+    z.object({
+      task_id: z.string(),
+      title: z.string(),
+      state: z.enum(["queued", "running"]),
+      started: z.string().nullable(),
+      model: z.string().nullable(),
+      policy: z.string(),
+      repos: z.array(z.object({ repo: z.string(), state: overviewState, pr_url: z.string().nullable() })),
+    }),
+  ),
+  week: z.object({
+    days: z.array(z.object({ date: z.string(), tasks: count, succeeded: count, failed: count, tokens_in: count, tokens_out: count })),
+    tasks: count,
+    success_rate: z.number().min(0).max(1).nullable(),
+    median_minutes_to_pr: z.number().nonnegative().nullable(),
+    repos: z.array(z.object({ repo: z.string(), tasks: count })),
+  }),
+  pull_requests: z.object({ opened: count, merged_by_sandbox: z.literal(0) }),
+});
+export const SandboxOverviewQuerySchema = z.object({ offset: z.coerce.number().int().min(-840).max(840).optional() });
+export type SandboxOverview = z.infer<typeof SandboxOverviewSchema>;
+
 export type SandboxTaskState = z.infer<typeof SandboxTaskStateSchema>;
 export type SandboxRepo = z.infer<typeof SandboxRepoSchema>;
 export type SandboxTask = z.infer<typeof SandboxTaskSchema>;
