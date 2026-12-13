@@ -54,16 +54,16 @@ describe("profilesIssues", () => {
     ]);
   });
 
-  test("unknown root key", () => {
+  test("unknown root key is tolerated", () => {
     const document = loadTemplate();
     document["extra"] = 1;
-    expect(issuesFor(document)).toEqual([{ path: "extra", reason: "unknown key" }]);
+    expect(issuesFor(document)).toEqual([]);
   });
 
-  test("unknown settings key", () => {
+  test("unknown settings key is tolerated", () => {
     const document = loadTemplate();
     (document["settings"] as Mutable)["theme"] = "dark";
-    expect(issuesFor(document)).toEqual([{ path: "settings.theme", reason: "unknown key" }]);
+    expect(issuesFor(document)).toEqual([]);
   });
 
   test("settings written by orch commands and the Herdr adapter are accepted", () => {
@@ -93,11 +93,14 @@ describe("profilesIssues", () => {
     expect(issuesFor(document)).toEqual([]);
   });
 
-  test("harness outside the list carries the exact path and the allowed values", () => {
-    const document = documentWithProfile({ harness: "gemini" });
-    expect(issuesFor(document)).toEqual([
-      { path: "profiles.x.harness", reason: "must be one of claude, cursor-agent, opencode, local-llm, copilot, pi, codex, aider, goose, kilo, cline, antigravity" },
-    ]);
+  test("a harness id this version does not know is tolerated (it comes from a newer orch)", () => {
+    const document = documentWithProfile({ harness: "future-harness" });
+    expect(issuesFor(document)).toEqual([]);
+  });
+
+  test("a non-string harness is still an issue", () => {
+    const document = documentWithProfile({ harness: 7 });
+    expect(issuesFor(document)).toEqual([{ path: "profiles.x.harness", reason: "must be a string" }]);
   });
 
   test("missing harness is required", () => {
@@ -213,9 +216,9 @@ describe("profilesIssues", () => {
     expect(issuesFor(document)).toEqual([{ path: "profiles.x", reason: "must be an object" }]);
   });
 
-  test("unknown profile key", () => {
+  test("unknown profile key is tolerated", () => {
     const document = documentWithProfile({ temperature: 0.2 });
-    expect(issuesFor(document)).toEqual([{ path: "profiles.x.temperature", reason: "unknown key" }]);
+    expect(issuesFor(document)).toEqual([]);
   });
 
   test("model must be a short string without control characters", () => {
@@ -375,7 +378,7 @@ describe("profilesIssues", () => {
   });
 
   test("all issues are collected, not just the first", () => {
-    const document = documentWithProfile({ harness: "gemini", flags: [7] });
+    const document = documentWithProfile({ harness: 7, flags: [7] });
     (document["settings"] as Mutable)["budget_threshold"] = 101;
     const issues = issuesFor(document);
     expect(issues).toHaveLength(3);

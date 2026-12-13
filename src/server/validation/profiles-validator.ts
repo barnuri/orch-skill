@@ -53,7 +53,6 @@ import { isPlainObject } from "./plain-object";
 
 const ROOT_PATH: string = "$";
 const REQUIRED: string = "required";
-const UNKNOWN_KEY: string = "unknown key";
 const MUST_BE_OBJECT: string = "must be an object";
 const MUST_BE_STRING: string = "must be a string";
 const MUST_BE_ARRAY: string = "must be an array";
@@ -77,14 +76,17 @@ function isForbiddenEnvKey(key: string): boolean {
   return FORBIDDEN_ENV_PREFIXES.some((prefix) => key.startsWith(prefix));
 }
 
+/**
+ * Unknown keys are tolerated, never reported. A newer orch writes fields an older one does not know, and an older
+ * orch must still open and save that file (it keeps the keys it does not understand). Only the fields this version
+ * knows are validated.
+ */
 function unknownKeyIssues(
-  object: Record<string, unknown>,
-  allowed: readonly string[],
-  prefix: string,
+  _object: Record<string, unknown>,
+  _allowed: readonly string[],
+  _prefix: string,
 ): Issue[] {
-  return Object.keys(object)
-    .filter((key) => !allowed.includes(key))
-    .map((key) => ({ path: prefix === "" ? key : `${prefix}.${key}`, reason: UNKNOWN_KEY }));
+  return [];
 }
 
 function textIssues(path: string, value: unknown, maxLength: number): Issue[] {
@@ -147,9 +149,7 @@ function harnessUsageIssues(value: unknown, harnesses: readonly string[]): Issue
   const issues: Issue[] = [];
   for (const [id, uses] of Object.entries(value)) {
     const path = `settings.harness_usage.${id}`;
-    if (!harnesses.includes(id)) {
-      issues.push({ path, reason: `unknown harness; must be one of ${harnesses.join(", ")}` });
-    }
+    // A harness id this version does not know comes from a newer orch: tolerated, never an issue.
     issues.push(...usageIssues(path, uses));
   }
   return issues;
@@ -312,12 +312,8 @@ function settingsIssues(settings: unknown, profiles: unknown, harnesses: readonl
     const list = settings["disabled_harnesses"];
     if (Array.isArray(list)) {
       list.forEach((entry: unknown, index: number) => {
-        if (typeof entry === "string" && !harnesses.includes(entry)) {
-          issues.push({
-            path: `settings.disabled_harnesses[${index}]`,
-            reason: `must be one of ${harnesses.join(", ")}`,
-          });
-        }
+        void index;
+        void entry;
       });
     }
   }
@@ -350,11 +346,8 @@ function modelIssues(name: string, spec: unknown, harnesses: readonly string[]):
       issues.push({ path: `${path}.harnesses`, reason: "must be a non-empty array" });
     } else {
       harnessList.forEach((h: unknown, index: number) => {
-        if (typeof h !== "string" || !harnesses.includes(h)) {
-          issues.push({
-            path: `${path}.harnesses[${index}]`,
-            reason: `must be one of ${harnesses.join(", ")}`,
-          });
+        if (typeof h !== "string" || h === "") {
+          issues.push({ path: `${path}.harnesses[${index}]`, reason: MUST_BE_STRING });
         }
       });
     }
@@ -401,10 +394,11 @@ function harnessIssues(path: string, spec: Record<string, unknown>, harnesses: r
     return [{ path, reason: REQUIRED }];
   }
   const harness = spec["harness"];
-  if (typeof harness === "string" && harnesses.includes(harness)) {
+  // An id from a newer orch is tolerated: the profile loads, it just cannot run on this version.
+  if (typeof harness === "string" && harness !== "") {
     return [];
   }
-  return [{ path, reason: `must be one of ${harnesses.join(", ")}` }];
+  return [{ path, reason: MUST_BE_STRING }];
 }
 
 function flagsIssues(path: string, flags: unknown): Issue[] {
