@@ -1,3 +1,4 @@
+import { sandboxErrorText } from "./sandbox-error";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { hostQueryKey } from "../../api/hosts";
@@ -63,7 +64,7 @@ export function TaskDetail({ taskId, onClose }: { readonly taskId: string; reado
     return (
       <Shell title="Task detail"><div className="page-error" role="alert">
         <h2>Task failed to load</h2>
-        <p className="muted">{task.error.message}</p>
+        <p className="muted">{sandboxErrorText(task.error.message)}</p>
         <Button onClick={() => { void task.refetch(); }}>Retry</Button>
       </div></Shell>
     );

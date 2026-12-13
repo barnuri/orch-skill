@@ -1,3 +1,4 @@
+import { sandboxErrorText } from "./sandbox-error";
 import { useState } from "react";
 import { Button, EmptyState, PageHead } from "../../components";
 import { PageLoader } from "../../components/Skeleton";
@@ -16,7 +17,7 @@ function Queue({ selectedId, onSelect }: { readonly selectedId: string | null; r
     return (
       <div className="page-error" role="alert">
         <h2>Tasks failed to load</h2>
-        <p className="muted">{tasks.error.message}</p>
+        <p className="muted">{sandboxErrorText(tasks.error.message)}</p>
         <Button onClick={() => { void tasks.refetch(); }}>Retry</Button>
       </div>
     );
