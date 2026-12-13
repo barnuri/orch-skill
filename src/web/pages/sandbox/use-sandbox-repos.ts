@@ -4,7 +4,6 @@ import { ApiFailure } from "../../api/queries";
 import { hostQueryKey } from "../../api/hosts";
 import { sandboxApi } from "../../api/sandbox";
 import type { NonOk } from "../../api/result";
-import { readRepoPolicy } from "./sandbox-state";
 
 export type { SandboxRepo };
 export type Privacy = "no-train" | "any";
@@ -12,12 +11,9 @@ export type Privacy = "no-train" | "any";
 /** The default privacy of a repo and the reason, shown next to the form so the choice is never silent. */
 export function defaultPrivacy(repo: SandboxRepo): { readonly value: Privacy; readonly reason: string } {
   if (repo.privacy === "no-train") {
-    return { value: "no-train", reason: "The dispatcher allows only models that do not train on prompts for this repository." };
+    return { value: "no-train", reason: "Private repository: the dispatcher allows only models that do not train on prompts." };
   }
-  if (readRepoPolicy(repo.full_name) === "no-train") {
-    return { value: "no-train", reason: "You set this repository to no-train on the Repos page." };
-  }
-  return { value: "any", reason: "Any model may be used for this repository." };
+  return { value: "any", reason: "Any model may be used. Restrict it with DISPATCHER_REPOSITORY_POLICY_OVERRIDES on the dispatcher." };
 }
 
 /** The repositories the dispatcher allows (its allow-list), through the orch proxy. */

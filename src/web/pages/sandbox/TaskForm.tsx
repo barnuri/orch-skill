@@ -37,7 +37,7 @@ export function TaskForm({ onCreated }: { readonly onCreated: (id: string) => vo
     );
   }
   if (repos.state === "empty") {
-    return <EmptyState title="No repositories allowed yet" action={<a className="button primary" href="#/sandbox/repos">Open Repos</a>}>{repos.message}</EmptyState>;
+    return <EmptyState title="No repositories allowed yet" action={<a className="button primary" href="#/sandbox/setup">Open Setup</a>}>{repos.message}</EmptyState>;
   }
   const selected = repos.repos.find((item) => item.full_name === repo) ?? repos.repos[0];
   if (selected === undefined) return null;

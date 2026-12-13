@@ -18,11 +18,11 @@ export function useSandboxInstalled(): { readonly state: InstalledState; readonl
   return { state: found ? "installed" : "absent", message: "", refetch };
 }
 
-/** Shows its children only when agent-sandbox is installed. Otherwise it sends the user to the sandbox setup. */
+/** Shows its children only when agent-sandbox is installed. Otherwise it sends the user to the Setup page. */
 export function SandboxInstalledGate({ children }: { readonly children: ReactNode }) {
   const installed = useSandboxInstalled();
   useEffect(() => {
-    if (installed.state === "absent") location.replace("#/sandbox");
+    if (installed.state === "absent") location.replace("#/sandbox/setup");
   }, [installed.state]);
   if (installed.state === "loading") return <PageLoader label="Checking for agent-sandbox…" onRetry={installed.refetch} />;
   if (installed.state === "error") {

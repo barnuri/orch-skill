@@ -6,8 +6,8 @@ import { Button, Chip, EmptyState, PageHead, Select } from "../../components";
 import { PageLoader } from "../../components/Skeleton";
 import { useToast } from "../../components/Toast";
 import { SandboxInstalledGate } from "./sandbox-installed";
-import { SandboxTabs } from "./SandboxTabs";
 import { defaultPrivacy, useSandboxRepos } from "./use-sandbox-repos";
+import "./sandbox.css";
 import "./sandbox-tasks.css";
 
 export function newChatId(): string {
@@ -96,7 +96,7 @@ function ChatContent() {
       </div>
     );
   } else if (repos.state === "empty") {
-    body = <EmptyState title="No repositories allowed yet" action={<a className="button primary" href="#/sandbox/repos">Open Repos</a>}>{repos.message}</EmptyState>;
+    body = <EmptyState title="No repositories allowed yet" action={<a className="button primary" href="#/sandbox/setup">Open Setup</a>}>{repos.message}</EmptyState>;
   } else {
     body = (
       <div className="sandbox-chat">
@@ -120,8 +120,7 @@ function ChatContent() {
     );
   }
   return (
-    <div className="sandbox-page">
-      <PageHead title="Chat" subtitle="Ask a read-only agent about a repository, then turn the answer into a task." toolbar={<SandboxTabs current="chat" />} />
+    <div className="sbx-page">
       {body}
     </div>
   );

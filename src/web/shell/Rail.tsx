@@ -1,6 +1,62 @@
 import { chatOnlyUrl } from "../chats/chat-only-link";
 import { NavIcon } from "./NavIcons";
-import { useNavLinks } from "./use-nav-links";
+import { useState } from "react";
+import { useNavLinks, useSandboxMenu } from "./use-nav-links";
+
+const SANDBOX_HREF = "#/sandbox";
+const GROUP_KEY = "orch-rail-sandbox";
+
+function readOpen(): boolean {
+  try {
+    return localStorage.getItem(GROUP_KEY) !== "closed";
+  } catch {
+    return true;
+  }
+}
+
+/** Sandbox with its sub menu. The group opens on its own when the current page is inside it. */
+function SandboxGroup({ current }: { current: string }) {
+  const children = useSandboxMenu();
+  const inside = current.startsWith(SANDBOX_HREF);
+  const [open, setOpen] = useState(readOpen);
+  const expanded = open || inside;
+  const toggle = (): void => {
+    const next = !expanded;
+    setOpen(next);
+    try {
+      localStorage.setItem(GROUP_KEY, next ? "open" : "closed");
+    } catch {
+      /* storage blocked: the choice lasts for this page */
+    }
+  };
+  const first = children[0];
+  return (
+    <div className="rail-group" data-inside={inside ? "1" : undefined}>
+      <div className="rail-row">
+        <a href={first?.href ?? SANDBOX_HREF} title="Sandbox" aria-label="Sandbox" aria-current={inside && children.length < 2 ? "page" : undefined}>
+          <NavIcon href={SANDBOX_HREF} />
+          <span className="rail-label">Sandbox</span>
+        </a>
+        {children.length < 2 ? null : (
+          <button type="button" className="rail-chevron" aria-expanded={expanded} aria-controls="rail-sandbox-menu" aria-label={expanded ? "Collapse Sandbox menu" : "Expand Sandbox menu"} onClick={toggle}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d={expanded ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"} />
+            </svg>
+          </button>
+        )}
+      </div>
+      {children.length < 2 || !expanded ? null : (
+        <div className="rail-sub" id="rail-sandbox-menu" role="group" aria-label="Sandbox">
+          {children.map((link) => (
+            <a key={link.href} href={link.href} aria-current={link.href === current ? "page" : undefined}>
+              <span className="rail-label">{link.label}</span>
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function Rail({ current, collapsed, onToggle }: { current: string; collapsed: boolean; onToggle: () => void }) {
   const links = useNavLinks();
@@ -20,6 +76,7 @@ export function Rail({ current, collapsed, onToggle }: { current: string; collap
       </div>
       <nav className="rail-nav" aria-label="Sections">
         {links.map((link) => {
+          if (link.href === SANDBOX_HREF) return <SandboxGroup key={link.href} current={current} />;
           const item = (
             <a key={link.href} href={link.href} title={link.label} aria-label={link.label} aria-current={link.href === current ? "page" : undefined}>
               <NavIcon href={link.href} />
@@ -62,7 +119,7 @@ export function TabBar({ current }: { current: string }) {
   return (
     <nav className="tabbar" aria-label="Sections (mobile)">
       {links.map((link) => (
-        <a key={link.href} href={link.href} aria-current={link.href === current ? "page" : undefined}>
+        <a key={link.href} href={link.href} aria-current={link.href === current || (link.href === SANDBOX_HREF && current.startsWith(SANDBOX_HREF)) ? "page" : undefined}>
           <NavIcon href={link.href} />
           <span>{link.label}</span>
         </a>

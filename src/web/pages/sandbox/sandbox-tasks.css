@@ -1,27 +1,7 @@
-.sandbox-tabs {
-  display: inline-flex;
-  gap: var(--s1);
-  padding: var(--s1);
-  background: var(--inset);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-}
-.sandbox-tabs a {
-  min-height: var(--touch);
-  display: inline-flex;
-  align-items: center;
-  padding: 0 var(--s3);
-  color: var(--tx2);
-  font-size: var(--fs-ctl);
-  border-radius: var(--r-sm);
-  text-decoration: none;
-}
-.sandbox-tabs a[aria-current="page"] { color: var(--tx); background: var(--panel); font-weight: 600; }
-.sandbox-tabs a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .sandbox-tasks-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
   gap: var(--s4);
   align-items: start;
 }
