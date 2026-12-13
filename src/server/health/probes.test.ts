@@ -73,4 +73,29 @@ describe("health probes", () => {
       expect.objectContaining({ name: "mistral", status: "error" }),
     ]);
   });
+  test("falls back to the profile list when provider health has no rows", async () => {
+    const seen: string[] = [];
+    const result = await probeLlmHubProviders("http://hub.test", "key", {
+      now: () => new Date(),
+      fetch: async (url) => {
+        seen.push(url);
+        if (url.endsWith("/api/providers/health")) return Response.json({ providers: [] });
+        return Response.json({
+          profiles: [
+            { name: "copilot", enabled: true, healthy: true },
+            { name: "local", enabled: true, healthy: false },
+            { name: "off", enabled: false, healthy: null },
+            { name: "idle", enabled: true, healthy: null },
+          ],
+        });
+      },
+    });
+    expect(seen).toEqual(["http://hub.test/api/providers/health", "http://hub.test/api/profiles"]);
+    expect(result.message).toBeNull();
+    expect(result.providers.map((provider) => [provider.name, provider.status])).toEqual([
+      ["copilot", "ok"],
+      ["local", "error"],
+      ["idle", "ok"],
+    ]);
+  });
 });

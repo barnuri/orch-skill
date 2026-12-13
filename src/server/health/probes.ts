@@ -170,6 +170,50 @@ function providerState(provider: z.infer<typeof providerShape>): ProviderQuotaHe
   return "ok";
 }
 
+const profilesShape = z.object({
+  profiles: z.array(
+    z.object({
+      name: z.string().min(1),
+      enabled: z.boolean().optional(),
+      healthy: z.boolean().nullable().optional(),
+    }),
+  ),
+});
+
+// llm-hub lists only preset providers in /api/providers/health. A hub built from plain profiles
+// (copilot, local, llm gateways) reports none, so the profile list stands in for them.
+async function profileFallback(
+  url: string,
+  headers: Headers,
+  signal: AbortSignal,
+  clock: ProbeClock,
+): Promise<ProviderProbeResult> {
+  const response = await clock.fetch(`${url.replace(/\/$/, "")}/api/profiles`, { headers, signal, redirect: "error" });
+  if (!response.ok) {
+    return { providers: [], message: null };
+  }
+  const parsed = profilesShape.safeParse(await boundedJson(response));
+  if (!parsed.success) {
+    return { providers: [], message: null };
+  }
+  return {
+    providers: parsed.data.profiles
+      .filter((profile) => profile.enabled !== false)
+      .map((profile) => ({
+        name: profile.name,
+        status: profile.healthy === false ? "error" : "ok",
+        remaining_requests: null,
+        request_limit: null,
+        remaining_tokens: null,
+        token_limit: null,
+        cooldown_until: null,
+        reset_at: null,
+        message: "",
+      })),
+    message: null,
+  };
+}
+
 export async function probeLlmHubProviders(
   url: string | undefined,
   apiKey: string | undefined,
@@ -196,6 +240,9 @@ export async function probeLlmHubProviders(
     const parsed = providersShape.safeParse(await boundedJson(response));
     if (!parsed.success) {
       return { providers: [], message: "llm-hub returned an invalid provider health document" };
+    }
+    if (parsed.data.providers.length === 0) {
+      return profileFallback(url, headers, controller.signal, clock);
     }
     return {
       providers: parsed.data.providers.map((provider, index) => ({
