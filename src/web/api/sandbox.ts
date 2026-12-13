@@ -2,12 +2,18 @@ import type { z } from "zod";
 import { parseSse } from "../pages/sandbox/sse";
 import {
   SandboxAcceptedSchema,
+  SandboxGroupCreatedSchema,
+  SandboxGroupListSchema,
+  SandboxGroupSchema,
   SandboxRepoListSchema,
   SandboxTaskCreatedSchema,
   SandboxTaskListSchema,
   SandboxTaskSchema,
   taskItems,
   type SandboxChatMessage,
+  type SandboxGroup,
+  type SandboxGroupCreated,
+  type SandboxGroupTaskInput,
   type SandboxRepo,
   type SandboxTask,
   type SandboxTaskCreated,
@@ -30,6 +36,11 @@ const listSchema = typed<z.infer<typeof SandboxTaskListSchema>>(SandboxTaskListS
 const repoListSchema = typed<z.infer<typeof SandboxRepoListSchema>>(SandboxRepoListSchema);
 const createdSchema = typed<SandboxTaskCreated>(SandboxTaskCreatedSchema);
 const acceptedSchema = typed<Record<string, unknown>>(SandboxAcceptedSchema);
+
+const groupSchema = typed<SandboxGroup>(SandboxGroupSchema);
+const groupListSchema = typed<z.infer<typeof SandboxGroupListSchema>>(SandboxGroupListSchema);
+const groupCreatedSchema = typed<SandboxGroupCreated>(SandboxGroupCreatedSchema);
+const groupPath = (id: string): string => `${base()}/task-groups/${encodeURIComponent(id)}`;
 
 const installStatusSchema = typed<InstallStatus>(InstallStatusSchema);
 
@@ -58,6 +69,17 @@ export const sandboxApi = {
   getTask: (id: string): Promise<ApiResult<SandboxTask>> => api.request("GET", taskPath(id), taskSchema, { quiet: true }),
   createTask: (input: SandboxTaskInput): Promise<ApiResult<SandboxTaskCreated>> =>
     api.request("POST", `${base()}/tasks`, createdSchema, { body: input }),
+  createTaskGroup: (input: SandboxGroupTaskInput): Promise<ApiResult<SandboxGroupCreated>> =>
+    api.request("POST", `${base()}/tasks`, groupCreatedSchema, { body: input }),
+  async listGroups(): Promise<ApiResult<SandboxGroup[]>> {
+    const result = await api.request("GET", `${base()}/task-groups`, groupListSchema, { quiet: true });
+    return result.kind === "ok" ? { ...result, body: result.body.groups } : result;
+  },
+  getGroup: (id: string): Promise<ApiResult<SandboxGroup>> => api.request("GET", groupPath(id), groupSchema, { quiet: true }),
+  cancelGroup: (id: string, repo?: string): Promise<ApiResult<SandboxGroup>> =>
+    api.request("POST", `${groupPath(id)}/cancel`, groupSchema, { body: repo === undefined ? {} : { repo } }),
+  retryGroup: (id: string, repo?: string): Promise<ApiResult<SandboxGroup>> =>
+    api.request("POST", `${groupPath(id)}/retry`, groupSchema, { body: repo === undefined ? {} : { repo } }),
   sendMessage: (id: string, text: string): Promise<ApiResult<Record<string, unknown>>> =>
     api.request("POST", `${taskPath(id)}/messages`, acceptedSchema, { body: { text } }),
   cancelTask: (id: string): Promise<ApiResult<Record<string, unknown>>> =>

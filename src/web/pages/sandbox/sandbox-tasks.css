@@ -74,3 +74,28 @@
 @media (max-width: 600px) {
   .sandbox-chat-compose { grid-template-columns: minmax(0, 1fr); }
 }
+
+.sandbox-queue { display: grid; gap: var(--s3); min-width: 0; }
+.sandbox-group { display: grid; gap: var(--s2); padding: var(--s3); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-xl); min-width: 0; }
+.sandbox-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.sandbox-group-toggle { display: flex; align-items: center; gap: var(--s2); flex: 1 1 12rem; min-width: 0; min-height: var(--touch); padding: 0; background: none; border: 0; color: var(--tx); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.sandbox-group-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-sm); }
+.sandbox-group-badges { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2); font-size: var(--fs-meta); }
+.sandbox-group-badges li { display: inline-flex; align-items: center; gap: var(--s1); }
+.sandbox-group-children { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; border-top: 1px solid var(--border); }
+.sandbox-group-children[hidden] { display: none; }
+.sandbox-group-child { display: grid; grid-template-columns: minmax(0, 1.6fr) 96px 48px minmax(0, 1fr) 92px auto; gap: var(--s3); align-items: center; padding: var(--s2) 0; font-size: var(--fs-ctl); min-width: 0; }
+.sandbox-group-child + .sandbox-group-child { border-top: 1px solid var(--border); }
+.sandbox-group-child > * { min-width: 0; overflow-wrap: anywhere; }
+.sandbox-group-child .sandbox-task-reason, .sandbox-group-child .sandbox-hint { grid-column: 1 / -1; }
+
+.sandbox-repo-picks { border: 0; margin: 0; padding: 0; display: grid; gap: var(--s1); min-width: 0; }
+.sandbox-repo-picks legend { padding: 0; color: var(--tx2); font-size: var(--fs-meta); font-weight: 600; margin-bottom: var(--s1); }
+.sandbox-repo-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-height: var(--touch); min-width: 0; }
+.sandbox-repo-pick > label { overflow-wrap: anywhere; min-width: 0; }
+
+@media (max-width: 900px) {
+  .sandbox-group-child { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s1) var(--s3); }
+  .sandbox-group-child [data-label]::before { content: attr(data-label) " "; color: var(--tx3); font-size: var(--fs-micro); }
+  .sandbox-group-child strong { grid-column: 1 / -1; }
+}

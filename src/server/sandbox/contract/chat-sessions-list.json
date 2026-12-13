@@ -1,0 +1,13 @@
+{
+  "sessions": [
+    {
+      "id": "s-<uuid>",
+      "title": "Sandbox",
+      "repos": ["barnuri/agent-sandbox"],
+      "created": "2026-12-12T10:00:00.000Z",
+      "last_activity": "2026-12-12T10:00:00.000Z",
+      "running": false,
+      "waiting": false
+    }
+  ]
+}

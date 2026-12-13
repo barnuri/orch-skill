@@ -1,0 +1,11 @@
+{
+  "group_id": "<uuid>",
+  "children": [
+    {
+      "repo": "barnuri/agent-sandbox",
+      "id": "<uuid>",
+      "issue_url": "https://github.com/barnuri/agent-sandbox/issues/1",
+      "error": null
+    }
+  ]
+}

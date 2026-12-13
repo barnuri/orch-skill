@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
-import { TASK_BODY_MAX, TASK_TITLE_MAX } from "../../../shared/dto/sandbox";
+import { TASK_BODY_MAX, TASK_GROUP_REPOS_MAX, TASK_TITLE_MAX } from "../../../shared/dto/sandbox";
 import { queryClient } from "../../api/queries";
 import { describeFailure } from "../../api/result";
 import { sandboxApi } from "../../api/sandbox";
-import { Button, Chip, EmptyState, Segmented, Select } from "../../components";
+import { Button, Checkbox, Chip, EmptyState, Segmented, Select } from "../../components";
 import { PageLoader } from "../../components/Skeleton";
 import { useToast } from "../../components/Toast";
 import { defaultPrivacy, useSandboxRepos, type Privacy } from "./use-sandbox-repos";
 import { TASKS_KEY } from "./use-sandbox-tasks";
+import { GROUPS_KEY } from "./use-sandbox-groups";
 import { hostQueryKey } from "../../api/hosts";
 
 /** The new-task form: repo from the allow-list, title, description and the privacy default with its reason. */
@@ -17,6 +18,7 @@ export function TaskForm({ onCreated }: { readonly onCreated: (id: string) => vo
   const [repo, setRepo] = useState("");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [extras, setExtras] = useState<readonly string[]>([]);
   const [privacy, setPrivacy] = useState<Privacy | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -44,11 +46,32 @@ export function TaskForm({ onCreated }: { readonly onCreated: (id: string) => vo
   const fallback = defaultPrivacy(selected);
   const chosen = privacy ?? fallback.value;
   const lockedPrivate = selected.privacy === "no-train";
+  const others = repos.repos.filter((item) => item.full_name !== selected.full_name);
+  const extraRepos = others.filter((item) => extras.includes(item.full_name));
+  const group = extraRepos.length > 0;
+  const picked = [selected, ...extraRepos];
   const valid = title.trim() !== "" && title.length <= TASK_TITLE_MAX && body.length <= TASK_BODY_MAX;
 
   const submit = async (): Promise<void> => {
     setBusy(true);
     setError("");
+    if (group) {
+      const created = await sandboxApi.createTaskGroup({ repos: picked.map((item) => item.full_name), title: title.trim(), body });
+      setBusy(false);
+      if (created.kind !== "ok") {
+        setError(describeFailure(created, "Could not create the task group"));
+        return;
+      }
+      const failed = created.body.children.filter((child) => child.error !== null);
+      if (failed.length > 0) push("error", `Not created for ${failed.map((child) => child.repo).join(", ")}: ${failed[0]?.error ?? ""}`);
+      else push("ok", `Task group created for ${picked.length} repositories`);
+      setTitle("");
+      setBody("");
+      setExtras([]);
+      await queryClient.invalidateQueries({ queryKey: [`${hostQueryKey()}:${GROUPS_KEY}`] });
+      await queryClient.invalidateQueries({ queryKey: [`${hostQueryKey()}:${TASKS_KEY}`] });
+      return;
+    }
     const result = await sandboxApi.createTask({ repo: selected.full_name, title: title.trim(), body, privacy: chosen });
     setBusy(false);
     if (result.kind !== "ok") {
@@ -67,20 +90,41 @@ export function TaskForm({ onCreated }: { readonly onCreated: (id: string) => vo
     <form className="sandbox-form" aria-label="New task" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
       <h2>New task</h2>
       <label className="sandbox-field"><span>Repository</span>
-        <Select value={selected.full_name} aria-label="Repository" options={repos.repos.map((item) => ({ value: item.full_name, label: item.full_name }))} onChange={(next) => { setRepo(next); setPrivacy(null); }} />
+        <Select value={selected.full_name} aria-label="Repository" options={repos.repos.map((item) => ({ value: item.full_name, label: item.full_name }))} onChange={(next) => { setRepo(next); setPrivacy(null); setExtras((current) => current.filter((name) => name !== next)); }} />
       </label>
+      {others.length === 0 ? null : (
+        <fieldset className="sandbox-repo-picks">
+          <legend>Also run on ({picked.length} of {TASK_GROUP_REPOS_MAX} repositories)</legend>
+          {others.map((item) => {
+            const on = extras.includes(item.full_name);
+            const locked = item.privacy === "no-train";
+            return (
+              <div className="sandbox-repo-pick" key={item.full_name}>
+                <Checkbox label={item.full_name} checked={on} disabled={!on && picked.length >= TASK_GROUP_REPOS_MAX}
+                  onChange={(next) => setExtras((current) => (next ? [...current, item.full_name] : current.filter((name) => name !== item.full_name)))} />
+                <Chip status={locked ? "done" : "waiting"} title={defaultPrivacy(item).reason}>{locked ? "no-train" : "may-train"}</Chip>
+                {on && locked ? <span className="sandbox-hint">{defaultPrivacy(item).reason}</span> : null}
+              </div>
+            );
+          })}
+        </fieldset>
+      )}
       <label className="sandbox-field"><span>Title</span>
         <input className="sandbox-input" value={title} maxLength={TASK_TITLE_MAX} onChange={(event) => setTitle(event.target.value)} placeholder="What should the agent do?" />
       </label>
       <label className="sandbox-field"><span>Description</span>
         <textarea className="sandbox-input" rows={5} value={body} maxLength={TASK_BODY_MAX} onChange={(event) => setBody(event.target.value)} placeholder="Context, files, acceptance checks" />
       </label>
+      {group ? (
+        <p className="sandbox-hint" role="note">One task per repository. Each repository keeps its own privacy policy, so a no-train repository never gets a model that may train.</p>
+      ) : (
       <div className="sandbox-field"><span>Privacy</span>
         <Segmented label="Privacy" value={chosen} options={lockedPrivate ? [{ value: "no-train", label: "No-train" }] : [{ value: "any", label: "Any model" }, { value: "no-train", label: "No-train" }]} onChange={(next) => setPrivacy(next as Privacy)} />
         <p className="sandbox-hint"><Chip status={chosen === "no-train" ? "done" : "waiting"}>{chosen === "no-train" ? "no-train" : "may-train"}</Chip> {chosen === fallback.value ? fallback.reason : "Changed from the default for this task."}</p>
       </div>
+      )}
       {error === "" ? null : <p className="sandbox-error" role="alert">{error}</p>}
-      <Button variant="primary" type="submit" disabled={!valid || busy}>{busy ? "Creating…" : "Create task"}</Button>
+      <Button variant="primary" type="submit" disabled={!valid || busy}>{busy ? "Creating…" : group ? `Create ${picked.length} tasks` : "Create task"}</Button>
     </form>
   );
 }
