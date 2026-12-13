@@ -3,6 +3,7 @@ import { stat } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 
 import type { BuildCommit, BuildInfo, DeployInfo } from "../../shared/types/build-info";
+import { explainGitError, safeDirectoryArgs } from "./git-safe";
 import { lastFailure, readCurrent } from "./deploy-status";
 import { EVERY_MS, FIRST_MS, Periodic, type Timers } from "./periodic";
 
@@ -159,7 +160,7 @@ export class BuildService {
       deploy: this.bootDeploy(),
       repo_url: null,
       orch_version: readOrchVersion(this.root),
-      update: { available: true, reason: null },
+      update: { available: true, reason: null, setup: false, command: null },
       boot_at: this.bootAt,
       boot_head: this.bootHead,
       head,
@@ -177,12 +178,12 @@ export class BuildService {
   /** git at nice 19 (no nice on Windows); the abort signal (the refresh timeout) kills it. */
   private async git(args: string[], signal: AbortSignal): Promise<string> {
     signal.throwIfAborted();
-    const cmd = [this.gitBin, "-C", this.root, ...args];
+    const cmd = [this.gitBin, ...safeDirectoryArgs(this.root), "-C", this.root, ...args];
     const proc = Bun.spawn(process.platform === "win32" ? cmd : ["nice", "-n", "19", ...cmd], { stdin: "ignore", stdout: "pipe", stderr: "pipe", signal, killSignal: "SIGKILL" });
     const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
     signal.throwIfAborted();
     if (code !== 0) {
-      throw new Error(`git ${args[0] ?? ""} failed: ${err.trim().slice(0, 200)}`);
+      throw new Error(`git ${args[0] ?? ""} failed: ${explainGitError(this.root, err)}`);
     }
     return out;
   }

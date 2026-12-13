@@ -80,6 +80,12 @@ export class UpdateAvailabilityDto extends ZodDto {
 
   @ZodField(z.string().nullable(), { description: "Why it cannot, when it cannot." })
   reason!: string | null;
+
+  @ZodField(z.boolean().default(false), { description: "True when the host has no deploy checkout and Update now runs the one-time setup (first deploy from the running checkout)." })
+  setup!: boolean;
+
+  @ZodField(z.string().nullable().default(null), { description: "The exact command to run on the host by hand, when the dashboard cannot start the update." })
+  command!: string | null;
 }
 
 @ZodObject({ description: "Whether the running server includes the code on disk." })
@@ -93,7 +99,7 @@ export class BuildInfoDto extends ZodDto {
   @ZodField(z.string().nullable().default(null), { description: "Orch plugin version from .claude-plugin/marketplace.json of the running checkout." })
   orch_version!: string | null;
 
-  @ZodField(UpdateAvailabilityDto.schema.default({ available: true, reason: null }), { description: "Whether Update now can start on this host." })
+  @ZodField(UpdateAvailabilityDto.schema.default({ available: true, reason: null, setup: false, command: null }), { description: "Whether Update now can start on this host." })
   update!: UpdateAvailabilityDto;
 
   @ZodField(z.string(), { description: "When this server process started, ISO 8601 UTC." })

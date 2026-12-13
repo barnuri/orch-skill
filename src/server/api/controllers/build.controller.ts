@@ -7,7 +7,7 @@ import { BuildInfoDto, DeployHistoryDto, RestartAcceptedDto, RestartRefusedDto }
 import type { BuildInfo } from "../../../shared/types/build-info";
 import { BuildService } from "../../build/build-service";
 import { readDeployHistory } from "../../build/deploy-history";
-import { Deployer } from "../../build/deployer";
+import { canSetUpDeploy, DEPLOY_COMMAND, Deployer } from "../../build/deployer";
 import { deployDir } from "../../build/deploy-status";
 import { MANUAL_COMMAND, REPO_ROOT, RESTART_DELAY_MS, Restarter, SERVICE_COMMAND } from "../../build/restart";
 import { chatServiceFor } from "../../chats/service";
@@ -54,13 +54,16 @@ export class BuildController {
 
   /** Whether Update now can start: needs a deploy record to follow, and no deploy running. */
   private update(): BuildInfo["update"] {
-    if (!existsSync(join(deployDir(this.ctx.paths.home), "current.json"))) {
-      return { available: false, reason: "This host has no deploy yet. Run `bun scripts/deploy.ts` on it once." };
-    }
     if (existsSync(join(deployDir(this.ctx.paths.home), "lock.d"))) {
-      return { available: false, reason: "A deploy is running now." };
+      return { available: false, reason: "A deploy is running now.", command: null };
     }
-    return { available: true, reason: null };
+    if (!existsSync(join(deployDir(this.ctx.paths.home), "current.json"))) {
+      if (canSetUpDeploy(REPO_ROOT)) {
+        return { available: true, reason: "This host has no deploy checkout yet. Set up updates runs the first deploy from the running checkout.", setup: true, command: DEPLOY_COMMAND };
+      }
+      return { available: false, reason: `This host has no deploy yet and its checkout is not a git repo. Run \`${DEPLOY_COMMAND}\` from a git clone of the orch repo on it once.`, command: DEPLOY_COMMAND };
+    }
+    return { available: true, reason: null, setup: false, command: null };
   }
 
   @Get("/build", {
@@ -110,7 +113,7 @@ export class BuildController {
     if (outcome.kind === "already") {
       return jsonResponse(409, { error: "deploy already requested", command: "bun scripts/deploy.ts" });
     }
-    return jsonResponse(409, { error: "no current deploy", command: "bun scripts/deploy.ts" });
+    return jsonResponse(409, { error: "no current deploy and this checkout is not a git repo", command: DEPLOY_COMMAND });
   }
 
   @Post("/build/restart", {

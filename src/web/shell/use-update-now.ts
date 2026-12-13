@@ -12,6 +12,8 @@ interface Options {
   base: string;
   /** The host's running head now; a different head means the new build is live. */
   head: string | null;
+  /** True once the host has a deploy record; it turning true finishes a first-time setup even when the head is the same. */
+  deployed?: boolean;
   refetch: () => unknown;
   /** True reloads the dashboard when the new build is live (this server updated itself). */
   reloadWhenDone: boolean;
@@ -21,14 +23,15 @@ interface Options {
  * The Update now action: asks the host to deploy, then polls its build until the head changes.
  * `pending` is true from the request until the new head shows or the 5 minute cap passes.
  */
-export function useUpdateNow({ base, head, refetch, reloadWhenDone }: Options): { pending: boolean; start: (skipChecks?: boolean) => Promise<void> } {
+export function useUpdateNow({ base, head, deployed = true, refetch, reloadWhenDone }: Options): { pending: boolean; start: (skipChecks?: boolean) => Promise<void> } {
   const toast = useToast();
   // The head when the user pressed Update now; done once the host reports another one.
+  const key = `${head ?? ""}|${deployed}`;
   const [pendingFrom, setPendingFrom] = useState<string | null>(null);
 
   useEffect(() => {
     if (pendingFrom === null) return undefined;
-    if (head !== null && head !== pendingFrom) {
+    if (head !== null && key !== pendingFrom) {
       if (reloadWhenDone) {
         globalThis.location?.reload();
       } else {
@@ -41,10 +44,10 @@ export function useUpdateNow({ base, head, refetch, reloadWhenDone }: Options): 
     // deploy.ts exits without deploying while the commit's checks still run; stop waiting after the cap.
     const cap = setTimeout(() => setPendingFrom(null), UPDATE_WAIT_MS);
     return () => { clearInterval(t); clearTimeout(cap); };
-  }, [pendingFrom, head]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pendingFrom, key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = async (skipChecks = false): Promise<void> => {
-    setPendingFrom(head ?? "");
+    setPendingFrom(key);
     const result = await api.requestDeploy(base, skipChecks);
     if (result.kind === "ok") {
       toast("ok", reloadWhenDone ? "Update started. The page reloads when the new build is live." : "Update started. This page refreshes when the new build is live.");
