@@ -82,7 +82,10 @@ describe("HostSwitcher", () => {
     expect(switcher).toBeTruthy();
     fireEvent.click(switcher);
     expect(await screen.findByText("Remote Mac", {}, { timeout: UI_WAIT_TIMEOUT })).toBeTruthy();
+    const reload = mock(() => undefined);
+    Object.defineProperty(window, "location", { configurable: true, value: { ...window.location, reload } });
     fireEvent.click(screen.getByRole("menuitemradio", { name: /Remote Mac/ }));
+    expect(reload).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/Viewing/).textContent).toContain("Viewing Remote Mac");
     expect(select).toHaveBeenCalledWith(REMOTE);
     expect(clear).toHaveBeenCalledTimes(1);
