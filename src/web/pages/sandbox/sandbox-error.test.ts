@@ -1,0 +1,9 @@
+import { expect, test } from "bun:test";
+import { sandboxErrorText } from "./sandbox-error";
+
+test("a bare not found becomes a sentence", () => {
+  expect(sandboxErrorText("not found")).toContain("does not offer the sandbox");
+});
+test("other messages pass through", () => {
+  expect(sandboxErrorText("Rejected: bad path")).toBe("Rejected: bad path");
+});
