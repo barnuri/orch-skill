@@ -50,7 +50,7 @@
 .shared-folder-result ul {
   margin: 0;
   padding-left: var(--s3);
-
+}
 
 /* Install card (owner only) */
 .install-card { display: block; }
