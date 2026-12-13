@@ -1,4 +1,4 @@
-export type SandboxScreen = "tasks" | "chat" | "setup";
+export type SandboxScreen = "overview" | "tasks" | "chat" | "setup";
 
 export type Route =
   | { kind: "list" }
@@ -24,9 +24,9 @@ const RUN_HASH = /^#\/run\/(.+)$/;
 const NEW_CHAT_HASH = /^#\/chats\/new(?:\?(.*))?$/;
 const CHAT_HASH = /^#\/chats\/(.+)$/;
 const PROJECT_HASH = /^#\/projects\/(.+)$/;
-const SANDBOX_HASH = /^#\/sandbox(?:\/(tasks|chat|setup))?$/;
+const SANDBOX_HASH = /^#\/sandbox(?:\/(overview|tasks|chat|setup))?(?:\?.*)?$/;
 // Old Sandbox URLs: the removed pages (cluster, models, ...) and the `#/setup` prefix all land on a current page.
-const LEGACY_SANDBOX_HASH = /^#\/(?:sandbox|setup)(?:\/(?<screen>cluster|models|harnesses|accounts|github|repos|review|overview|tasks|chat))?$/;
+const LEGACY_SANDBOX_HASH = /^#\/(?:sandbox|setup)(?:\/(?<screen>cluster|models|harnesses|accounts|github|repos|review|overview|tasks|chat))?(?:\?.*)?$/;
 const SECTION_HASHES: Readonly<Record<string, Route>> = {
   "#/chats": { kind: "chats", chatId: null },
   "#/profiles": { kind: "profiles" },
@@ -61,7 +61,7 @@ export function canonicalSandboxHash(hash: string): string | null {
     return null;
   }
   const screen = legacy.groups?.screen;
-  if (screen === "tasks" || screen === "chat") {
+  if (screen === "overview" || screen === "tasks" || screen === "chat") {
     return hash.startsWith("#/setup") ? `#/sandbox/${screen}` : null;
   }
   if (screen === undefined) {
@@ -97,7 +97,7 @@ export function parseRoute(hash: string): Route {
   }
   const sandbox = SANDBOX_HASH.exec(hash);
   if (sandbox !== null) {
-    return { kind: "sandbox", screen: (sandbox[1] as SandboxScreen | undefined) ?? "tasks" };
+    return { kind: "sandbox", screen: (sandbox[1] as SandboxScreen | undefined) ?? "overview" };
   }
   const project = PROJECT_HASH.exec(hash);
   if (project !== null) {
@@ -150,6 +150,7 @@ export const SECTION_HREF: Readonly<Record<RouteKind, string>> = {
 
 /** The Sandbox sub menu, in order. `#/sandbox` opens the first entry. */
 export const SANDBOX_LINKS: readonly { href: string; label: string; screen: SandboxScreen }[] = [
+  { href: "#/sandbox/overview", label: "Overview", screen: "overview" },
   { href: "#/sandbox/tasks", label: "Tasks", screen: "tasks" },
   { href: "#/sandbox/chat", label: "Chat", screen: "chat" },
   { href: "#/sandbox/setup", label: "Setup", screen: "setup" },

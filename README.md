@@ -22,6 +22,10 @@ you ──▶ your agent ──┬──▶ claude       (subscription, or via a
                      live dashboard on :6724
 ```
 
+## Sandbox pages
+
+`#/sandbox` opens **Overview**, then Tasks, Chat and Setup. Overview reads one dispatcher call, `GET /api/sandbox/overview?offset=<minutes ahead of UTC>`, plus the dispatcher status, repos and shared folders. It shows the status strip, what needs the owner (pull requests to review, failed tasks with Retry, unanswered chats), live tasks, the last 7 days, and the guardrails. Token cost is not shown: llm-hub cannot attribute requests to the sandbox, so the page shows tokens per day from dispatcher metrics. Screenshots: `design-system/shots/sandbox-overview/`.
+
 ## Dispatcher status token
 
 The Sandbox pages call the dispatcher with a bearer token. Orch reads it from the environment variable named by the status source (default `AGENT_SANDBOX_STATUS_TOKEN`). When that variable is unset, orch reads `~/.harness-orch/secrets/agent-sandbox-status-token` (mode 0600, the raw token, no `Bearer ` prefix needed). The file survives a service restart, so a launchd or systemd start needs no environment setup.

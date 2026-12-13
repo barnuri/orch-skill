@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { streamChat } from "../../web/api/sandbox";
 import { newChatId } from "../../web/pages/sandbox/chat-id";
-import { CHAT_ID_PATTERN, SandboxRepoListSchema, SandboxTaskCreatedSchema, SandboxTaskListSchema, taskItems } from "../../shared/dto/sandbox";
+import { CHAT_ID_PATTERN, SandboxOverviewSchema, SandboxRepoListSchema, SandboxTaskCreatedSchema, SandboxTaskListSchema, taskItems } from "../../shared/dto/sandbox";
 
 /**
  * Contract: the files in ./contract are the output of the real agent-sandbox ui-api handler
@@ -22,6 +22,11 @@ describe("ui-api contract: orch client schemas accept the real handler output", 
   });
   test("GET /repos", () => {
     expect(SandboxRepoListSchema.parse(fixture("repos")).repos[0]?.privacy).toBe("no-train");
+  });
+  test("GET /overview", () => {
+    const overview = SandboxOverviewSchema.parse(fixture("overview"));
+    expect(overview.week.days).toHaveLength(7);
+    expect(overview.pull_requests.merged_by_sandbox).toBe(0);
   });
   test("POST /tasks", () => {
     expect(SandboxTaskCreatedSchema.parse(fixture("task-created")).issue_url).toContain("/issues/");

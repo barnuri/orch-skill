@@ -7920,6 +7920,382 @@
         }
       }
     },
+    "/api/sandbox/overview": {
+      "get": {
+        "summary": "Sandbox overview",
+        "description": "Needs-you items, running tasks, the last 7 days and the guardrail counts, aggregated by the dispatcher. `offset` is the viewer's minutes ahead of UTC.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "nullable": true,
+              "minimum": -840,
+              "maximum": 840
+            },
+            "required": false,
+            "name": "offset",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The overview.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "generated_at": {
+                      "type": "string"
+                    },
+                    "worker_limit": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "exclusiveMinimum": true
+                    },
+                    "needs_you": {
+                      "type": "object",
+                      "properties": {
+                        "pull_requests": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "task_id": {
+                                "type": "string"
+                              },
+                              "repo": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "pr_url": {
+                                "type": "string"
+                              },
+                              "updated": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "task_id",
+                              "repo",
+                              "title",
+                              "pr_url",
+                              "updated"
+                            ]
+                          }
+                        },
+                        "failed": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "task_id": {
+                                "type": "string"
+                              },
+                              "repo": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "attempts": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "updated": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "task_id",
+                              "repo",
+                              "title",
+                              "reason",
+                              "attempts",
+                              "updated"
+                            ]
+                          }
+                        },
+                        "chats": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "chat_id": {
+                                "type": "string"
+                              },
+                              "repo": {
+                                "type": "string"
+                              },
+                              "since": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "chat_id",
+                              "repo",
+                              "since"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "pull_requests",
+                        "failed",
+                        "chats"
+                      ]
+                    },
+                    "running": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "task_id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "queued",
+                              "running"
+                            ]
+                          },
+                          "started": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "model": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "policy": {
+                            "type": "string"
+                          },
+                          "repos": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "repo": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "queued",
+                                    "running",
+                                    "pr-open",
+                                    "done",
+                                    "failed",
+                                    "cancelled"
+                                  ]
+                                },
+                                "pr_url": {
+                                  "type": "string",
+                                  "nullable": true
+                                }
+                              },
+                              "required": [
+                                "repo",
+                                "state",
+                                "pr_url"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "task_id",
+                          "title",
+                          "state",
+                          "started",
+                          "model",
+                          "policy",
+                          "repos"
+                        ]
+                      }
+                    },
+                    "week": {
+                      "type": "object",
+                      "properties": {
+                        "days": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "date": {
+                                "type": "string"
+                              },
+                              "tasks": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "succeeded": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "failed": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "tokens_in": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "tokens_out": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "date",
+                              "tasks",
+                              "succeeded",
+                              "failed",
+                              "tokens_in",
+                              "tokens_out"
+                            ]
+                          }
+                        },
+                        "tasks": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "success_rate": {
+                          "type": "number",
+                          "nullable": true,
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "median_minutes_to_pr": {
+                          "type": "number",
+                          "nullable": true,
+                          "minimum": 0
+                        },
+                        "repos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "repo": {
+                                "type": "string"
+                              },
+                              "tasks": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "repo",
+                              "tasks"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "days",
+                        "tasks",
+                        "success_rate",
+                        "median_minutes_to_pr",
+                        "repos"
+                      ]
+                    },
+                    "pull_requests": {
+                      "type": "object",
+                      "properties": {
+                        "opened": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "merged_by_sandbox": {
+                          "type": "number",
+                          "enum": [
+                            0
+                          ]
+                        }
+                      },
+                      "required": [
+                        "opened",
+                        "merged_by_sandbox"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "generated_at",
+                    "worker_limit",
+                    "needs_you",
+                    "running",
+                    "week",
+                    "pull_requests"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The agent-sandbox dispatcher did not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No agent-sandbox status source or token on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sandbox/tasks": {
       "get": {
         "summary": "List sandbox tasks",

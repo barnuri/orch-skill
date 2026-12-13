@@ -69,8 +69,10 @@ describe("routes and hidden state", () => {
   });
 
   test("legacy sandbox URLs land on the right page", () => {
-    expect(parseRoute("#/sandbox")).toEqual({ kind: "sandbox", screen: "tasks" });
-    for (const old of ["cluster", "models", "harnesses", "accounts", "github", "repos", "review", "overview"]) expect(canonicalSandboxHash(`#/sandbox/${old}`)).toBe("#/sandbox/setup");
+    expect(parseRoute("#/sandbox")).toEqual({ kind: "sandbox", screen: "overview" });
+    expect(parseRoute("#/sandbox/tasks?task=t-1")).toEqual({ kind: "sandbox", screen: "tasks" });
+    expect(canonicalSandboxHash("#/sandbox/overview")).toBeNull();
+    for (const old of ["cluster", "models", "harnesses", "accounts", "github", "repos", "review"]) expect(canonicalSandboxHash(`#/sandbox/${old}`)).toBe("#/sandbox/setup");
   });
 
   test("the setup page shows the real cards and no demo data", async () => {
