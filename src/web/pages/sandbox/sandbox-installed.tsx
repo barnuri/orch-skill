@@ -1,3 +1,4 @@
+import { sandboxErrorText } from "./sandbox-error";
 import { useEffect, type ReactNode } from "react";
 import { useStatusSources } from "../../api/queries";
 import { isDispatcherSourceId } from "../../../shared/sandbox";
@@ -13,7 +14,7 @@ export function useSandboxInstalled(): { readonly state: InstalledState; readonl
     void sources.refetch();
   };
   if (sources.isPending) return { state: "loading", message: "", refetch };
-  if (sources.isError) return { state: "error", message: sources.error.message, refetch };
+  if (sources.isError) return { state: "error", message: sandboxErrorText(sources.error.message), refetch };
   const found = sources.data.items.some((item) => isDispatcherSourceId(item.id));
   return { state: found ? "installed" : "absent", message: "", refetch };
 }

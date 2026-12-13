@@ -1,3 +1,4 @@
+import { sandboxErrorText } from "./sandbox-error";
 import { useQuery } from "@tanstack/react-query";
 import type { SandboxRepo } from "../../../shared/dto/sandbox";
 import { ApiFailure } from "../../api/queries";
@@ -27,7 +28,7 @@ export function useSandboxRepos(): { readonly state: "loading" | "error" | "empt
     },
   });
   const refetch = (): void => void query.refetch();
-  if (query.error !== null) return { state: "error", message: query.error.message, repos: [], refetch };
+  if (query.error !== null) return { state: "error", message: sandboxErrorText(query.error.message), repos: [], refetch };
   if (query.isPending) return { state: "loading", message: "", repos: [], refetch };
   const repos = query.data ?? [];
   return repos.length === 0
