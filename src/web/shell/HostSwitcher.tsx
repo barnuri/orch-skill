@@ -27,6 +27,9 @@ export function HostSwitcher() {
     dropEtags();
     void queryClient.clear();
     setOpen(false);
+    // Pages keep host data in component state, SSE streams and effects the query cache does not own. A full reload
+    // (the choice is already in localStorage) is the only way every page starts clean on the new host.
+    window.location.reload();
   };
   return (
     <div className="host-switcher" ref={root}>
