@@ -12,6 +12,8 @@ interface HistoryLine {
   sha?: unknown;
   ref?: unknown;
   reason?: unknown;
+  skipped_checks?: unknown;
+  skipped_detail?: unknown;
 }
 
 const text = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
@@ -27,6 +29,8 @@ function toItem(line: HistoryLine, repoUrl: string | null): DeployHistoryItem | 
     short: sha === null ? null : sha.slice(0, 7),
     ref: text(line.ref),
     reason: line.ok ? null : (text(line.reason) ?? "unknown"),
+    skipped_checks: text(line.skipped_checks),
+    skipped_detail: text(line.skipped_detail),
     checks_url: !line.ok && sha !== null && repoUrl !== null ? `${repoUrl}/commit/${sha}/checks` : null,
   };
 }

@@ -22,6 +22,7 @@ export function DeployHistory({ history, problem }: Props) {
                 <strong>{item.ok ? "Deployed" : "Failed"}</strong>{" "}
                 <code>{item.short ?? "—"}</code>
                 {item.ref === null ? null : <span className="updates-meta"> · {item.ref}</span>}
+                {item.skipped_checks === null ? null : <span className="updates-meta" data-testid="history-skipped"> · {item.skipped_checks}{item.skipped_detail === null ? "" : ` (${item.skipped_detail})`}</span>}
                 {item.reason === null ? null : <span className="updates-fail-reason"> {item.reason}</span>}
                 {item.checks_url === null ? null : <> <a href={item.checks_url} target="_blank" rel="noopener noreferrer">GitHub checks</a></>}
               </span>

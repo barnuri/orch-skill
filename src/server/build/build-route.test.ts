@@ -144,6 +144,22 @@ describe("POST /api/build/deploy", () => {
   });
 });
 
+describe("POST /api/build/deploy?skip_checks=1", () => {
+  test("passes --skip-checks to the deploy script, and only then", async () => {
+    installFake(true);
+    srv = startTestServer();
+    mkdirSync(join(srv.home.path, "deploy"), { recursive: true });
+    writeFileSync(join(srv.home.path, "deploy", "current.json"), JSON.stringify({ sha: "a".repeat(40), ref: "origin/master", deployed_at: "2026-01-01T00:00:00Z", tests: "passed" }));
+    const script = join(dir, "deploy.ts");
+    writeFileSync(script, `import { appendFileSync } from "node:fs";\nappendFileSync("${dir}/args", process.argv.slice(2).join(" ") + "|\\n");\n`);
+    process.env["ORCH_DEPLOY_SCRIPT"] = script;
+    expect((await srv.api("/api/build/deploy?skip_checks=1", { method: "POST" })).status).toBe(202);
+    for (let i = 0; i < 200 && !existsSync(join(dir, "args")); i++) await Bun.sleep(25);
+    expect(readFileSync(join(dir, "args"), "utf8")).toBe("--skip-checks|\n");
+    delete process.env["ORCH_DEPLOY_SCRIPT"];
+  });
+});
+
 describe("POST /api/build/restart", () => {
   test("not installed answers 409 with the manual command and runs nothing", async () => {
     installFake(false);

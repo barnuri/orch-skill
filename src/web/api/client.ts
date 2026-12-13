@@ -267,8 +267,8 @@ export class ApiClient {
     return this.request("POST", `${apiBase()}/build/restart`, restartSchema);
   }
 
-  requestDeploy(base: string = apiBase()): Promise<ApiResult<RestartAcceptedDto>> {
-    return this.request("POST", `${base}/build/deploy`, restartSchema);
+  requestDeploy(base: string = apiBase(), skipChecks = false): Promise<ApiResult<RestartAcceptedDto>> {
+    return this.request("POST", `${base}/build/deploy${skipChecks ? "?skip_checks=1" : ""}`, restartSchema);
   }
 
   getRuns(etag: string | null, bypassCache = false) {

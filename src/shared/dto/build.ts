@@ -171,6 +171,12 @@ export class DeployHistoryItemDto extends ZodDto {
   @ZodField(z.string().nullable(), { description: "Failure reason; null on success." })
   reason!: string | null;
 
+  @ZodField(z.string().nullable().default(null), { description: "\"checks skipped by the owner\" when the owner bypassed the GitHub checks for this deploy." })
+  skipped_checks!: string | null;
+
+  @ZodField(z.string().nullable().default(null), { description: "The GitHub check state that was skipped." })
+  skipped_detail!: string | null;
+
   @ZodField(z.string().nullable(), { description: "GitHub checks page of the sha, for a failed deploy." })
   checks_url!: string | null;
 }

@@ -117,6 +117,31 @@ describe("deploy.ts", () => {
     expect(readFileSync(join(deployDir(home), "history.jsonl"), "utf8").trim().split("\n").pop()).toContain('"ok":false');
   }, 120_000);
 
+  test("--skip-checks bypasses a failed GitHub gate, still runs the local tests, and records the skip", async () => {
+    git(repo, "rm", "-q", "BADHEALTH");
+    git(repo, "commit", "-q", "-m", "drop bad health");
+    commit("FAILTEST", "bad tests again");
+    const gate = { ORCH_DEPLOY_CHECKS_CMD: 'echo "failure CI=failure" #' };
+    const refused = await deploy(gate);
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("GitHub checks failed: failure CI=failure");
+    const stillTested = await deploy(gate, "--skip-checks");
+    expect(stillTested.code).toBe(1);
+    expect(stillTested.err).toContain("tests failed");
+    git(repo, "rm", "-q", "FAILTEST");
+    git(repo, "commit", "-q", "-m", "fix tests again");
+    const skipped = await deploy(gate, "--skip-checks");
+    expect(skipped.err).toBe("");
+    expect(skipped.code).toBe(0);
+    expect(skipped.out).toContain("checks skipped by the owner");
+    expect(readCurrent(home)?.sha).toBe(git(repo, "rev-parse", "HEAD"));
+    expect(readCurrent(home)?.tests).toContain("checks skipped by the owner");
+    const last = JSON.parse(readFileSync(join(deployDir(home), "history.jsonl"), "utf8").trim().split("\n").pop() ?? "{}");
+    expect(last).toMatchObject({ ok: true, skipped_checks: "checks skipped by the owner" });
+    expect(last.skipped_detail).toContain("CI=failure");
+    good = git(repo, "rev-parse", "HEAD");
+  }, 120_000);
+
   test("a live lock blocks a second deploy", async () => {
     const lock = join(deployDir(home), "lock.d");
     mkdirSync(lock, { recursive: true });

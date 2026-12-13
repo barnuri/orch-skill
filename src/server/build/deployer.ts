@@ -13,7 +13,7 @@ export class Deployer {
 
   constructor(private readonly home: string) {}
 
-  request(): DeployRequestOutcome {
+  request(skipChecks = false): DeployRequestOutcome {
     if (this.requested || existsSync(join(deployDir(this.home), "lock.d"))) {
       return { kind: "already" };
     }
@@ -24,7 +24,7 @@ export class Deployer {
     const log = join(deployDir(this.home), "manual-update.log");
     const fd = openSync(log, "a");
     const script = process.env["ORCH_DEPLOY_SCRIPT"] ?? join(REPO_ROOT, "scripts", "deploy.ts");
-    const child = spawn(process.execPath, [script], {
+    const child = spawn(process.execPath, [script, ...(skipChecks ? ["--skip-checks"] : [])], {
       detached: true,
       stdio: ["ignore", fd, fd],
       env: { ...process.env, HARNESS_ORCH_HOME: this.home },
