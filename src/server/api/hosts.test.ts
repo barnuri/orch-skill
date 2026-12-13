@@ -91,6 +91,20 @@ describe("hosts API", () => {
     expect(seenCookie).toBe("");
   });
 
+  test("proxy drops content-encoding because fetch already decoded the body", async () => {
+    const payload = JSON.stringify({ ok: true, text: "x".repeat(2000) });
+    const upstream = await remote(() => new Response(Bun.gzipSync(new TextEncoder().encode(payload)), {
+      headers: { "Content-Type": "application/json", "Content-Encoding": "gzip" },
+    }));
+    const srv = local();
+    addRemote(srv, upstream.url, upstream.fingerprint);
+
+    const response = await srv.api("/api/remote/remote/api/profiles");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-encoding")).toBeNull();
+    expect(await response.text()).toBe(payload);
+  });
+
   test("blocks redirects, SSRF targets, and oversized responses", async () => {
     const srv = local();
     const redirect = await remote(() => Response.redirect("https://example.com", 302));
