@@ -33,8 +33,8 @@ describe("usage validation", () => {
   test("defaults.usage follows the same rule", () => {
     expect(paths(doc((d) => { d.defaults = { usage: ["x"] }; }))).toEqual(['defaults.usage[0]: must be "chat" or "runs"']);
   });
-  test("harness_usage needs known harness ids and valid arrays", () => {
-    expect(paths(doc((d) => { d.settings.harness_usage = { nope: ["chat"] }; }))[0]).toContain("settings.harness_usage.nope: unknown harness");
+  test("harness_usage tolerates unknown harness ids and needs valid arrays", () => {
+    expect(paths(doc((d) => { d.settings.harness_usage = { nope: ["chat"] }; }))).toEqual([]);
     expect(paths(doc((d) => { d.settings.harness_usage = { claude: [] }; }))).toEqual(['settings.harness_usage.claude: must not be empty; use ["chat","runs"] for both']);
     expect(paths(doc((d) => { d.settings.harness_usage = []; }))).toEqual(["settings.harness_usage: must be an object"]);
   });
