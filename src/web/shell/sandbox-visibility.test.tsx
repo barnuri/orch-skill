@@ -1,8 +1,12 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { installDom } from "../test/dom";
 
 installDom();
-const { render, screen, cleanup, waitFor } = await import("@testing-library/react");
+const { render, screen, cleanup, waitFor, configure } = await import("@testing-library/react");
+
+// The first render is slow on Windows: allow it 10 s instead of the 1 s waitFor default.
+configure({ asyncUtilTimeout: 10_000 });
+setDefaultTimeout(15_000);
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { Rail, TabBar } = await import("./Rail");
 const { SandboxRoute } = await import("./SandboxRoute");

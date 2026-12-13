@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 
 import { profilesIssues } from "./profiles-validator";
 
-const HARNESSES = ["claude", "cursor-agent", "opencode", "local-llm", "copilot", "pi"];
+const HARNESSES = ["claude", "cursor-agent", "opencode", "local-llm", "copilot", "pi", "codex", "aider", "goose", "kilo", "cline", "antigravity"];
 type Obj = Record<string, any>;
 
 function doc(patch: (d: Obj) => void): Obj {

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { Issue } from "../../shared/types/issue";
 import { profilesIssues } from "./profiles-validator";
 
-const HARNESSES: readonly string[] = ["claude", "cursor-agent", "opencode", "local-llm", "copilot", "pi"];
+const HARNESSES: readonly string[] = ["claude", "cursor-agent", "opencode", "local-llm", "copilot", "pi", "codex", "aider", "goose", "kilo", "cline", "antigravity"];
 
 function issuesWith(settings: Record<string, unknown>): Issue[] {
   const doc = {

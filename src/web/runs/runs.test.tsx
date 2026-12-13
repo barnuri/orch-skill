@@ -104,6 +104,8 @@ describe("node session transcript", () => {
 describe("node terminal panel", () => {
   test("shows the prompt, colored output, message box, and status line in order", async () => {
     const n = node({ status: "waiting", job_id: null, log_tail: ["\u001b[32mgreen\u001b[0m output"], profile: "test-profile", actual_model: "test-model" });
+    const { saveGraphNodeView } = await import("../lib/graph-prefs");
+    saveGraphNodeView("output");
     render(<NodePanel run={runOf([n])} selectedId="n1" maxAttempts={5} flash={0} />);
 
     const panel = document.querySelector(".node-terminal") as HTMLElement;

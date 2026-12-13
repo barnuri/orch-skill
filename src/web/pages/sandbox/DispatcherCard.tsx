@@ -16,7 +16,7 @@ function stats(status: DispatcherStatus): readonly Stat[] {
   const report = readDispatcherReport(status.metrics);
   const queue = QUEUE_ORDER.map((name): Stat => {
     const count = report.queue?.[name];
-    return { label: name, value: count === undefined ? "–" : String(count), ...(name === "failed" && (count ?? 0) > 0 ? { tone: "bad" as const } : {}) };
+    return { label: name, value: count === undefined ? "–" : String(count), ...(name === "failed" && (count ?? 0) > 0 ? { tone: "error" as const } : {}) };
   });
   return [
     ...queue,

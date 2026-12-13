@@ -7,7 +7,7 @@ import { profilesIssues } from "./profiles-validator";
 import type { Issue } from "../../shared/types/issue";
 
 const TEMPLATE_PATH: string = resolve(import.meta.dir, "../../../skills/orch/templates/profiles.json");
-const HARNESSES: readonly string[] = ["claude", "cursor-agent", "opencode", "local-llm", "copilot", "pi"];
+const HARNESSES: readonly string[] = ["claude", "cursor-agent", "opencode", "local-llm", "copilot", "pi", "codex", "aider", "goose", "kilo", "cline", "antigravity"];
 
 type Mutable = Record<string, unknown>;
 
@@ -94,9 +94,9 @@ describe("profilesIssues", () => {
   });
 
   test("harness outside the list carries the exact path and the allowed values", () => {
-    const document = documentWithProfile({ harness: "codex" });
+    const document = documentWithProfile({ harness: "gemini" });
     expect(issuesFor(document)).toEqual([
-      { path: "profiles.x.harness", reason: "must be one of claude, cursor-agent, opencode, local-llm, copilot, pi" },
+      { path: "profiles.x.harness", reason: "must be one of claude, cursor-agent, opencode, local-llm, copilot, pi, codex, aider, goose, kilo, cline, antigravity" },
     ]);
   });
 
@@ -375,7 +375,7 @@ describe("profilesIssues", () => {
   });
 
   test("all issues are collected, not just the first", () => {
-    const document = documentWithProfile({ harness: "codex", flags: [7] });
+    const document = documentWithProfile({ harness: "gemini", flags: [7] });
     (document["settings"] as Mutable)["budget_threshold"] = 101;
     const issues = issuesFor(document);
     expect(issues).toHaveLength(3);

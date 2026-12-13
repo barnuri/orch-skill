@@ -305,6 +305,8 @@ function migrateSmartAuto(d: Obj, tpl: Obj): void {
     if (jt(tpl.profiles?.[n])) alt(d.profiles, n, tpl.profiles[n]);
     else if (!jt(d.profiles?.[n]) && jt(tpl.profiles?.[replacement])) {
       d.profiles[n] = { ...tpl.profiles[replacement], description: `Compatibility alias for ${replacement}.` };
+      const model = d.profiles[n].model;
+      if (typeof model === "string" && !jt(d.models?.[model]) && jt(tpl.models?.[model])) d.models[model] = tpl.models[model];
     }
   }
 }

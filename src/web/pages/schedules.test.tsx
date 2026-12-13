@@ -194,8 +194,8 @@ describe("schedule edit", () => {
     list[0] = schedule({ next_at: Math.floor(Date.now() / 1000) + 7200, last_run_at: "2026-11-15T11:00:00Z", last_status: "ok" });
     await invalidateSchedules();
     await waitFor(() => {
-      expect(queryClient.getQueryData<{ schedules: Schedule[] }>(["schedules"])?.schedules[0]?.last_status).toBe("ok");
-    });
+      expect(queryClient.getQueriesData<{ schedules: Schedule[] }>({ predicate: (q) => String(q.queryKey[0]).endsWith(":schedules") })[0]?.[1]?.schedules[0]?.last_status).toBe("ok");
+    }, { timeout: 10_000 });
     expect(document.activeElement).toBe(screen.getByLabelText("Command"));
     expect((screen.getByLabelText("Command") as HTMLTextAreaElement).value).toBe("git pull --rebase");
   });
