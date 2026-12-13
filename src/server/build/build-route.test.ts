@@ -82,6 +82,47 @@ describe("GET /api/build", () => {
     srv = startTestServer();
     expect((await srv.api("/api/build", {}, false)).status).toBe(401);
   });
+
+  test("update is unavailable with a reason until a deploy exists, and while one runs", async () => {
+    installFake(true);
+    srv = startTestServer();
+    const none = (await (await srv.api("/api/build")).json()) as { update: { available: boolean; reason: string | null } };
+    expect(none.update.available).toBe(false);
+    expect(none.update.reason).toContain("no deploy");
+    mkdirSync(join(srv.home.path, "deploy"), { recursive: true });
+    writeFileSync(join(srv.home.path, "deploy", "current.json"), JSON.stringify({ sha: "a".repeat(40), ref: "origin/master", deployed_at: "2026-01-01T00:00:00Z", tests: "passed" }));
+    const ok = (await (await srv.api("/api/build")).json()) as { update: { available: boolean } };
+    expect(ok.update.available).toBe(true);
+    mkdirSync(join(srv.home.path, "deploy", "lock.d"));
+    const busy = (await (await srv.api("/api/build")).json()) as { update: { available: boolean; reason: string } };
+    expect(busy.update).toEqual({ available: false, reason: "A deploy is running now." });
+  });
+});
+
+describe("GET /api/build/history and POST /api/build/check", () => {
+  test("history lists attempts newest first, empty without a file", async () => {
+    installFake(true);
+    srv = startTestServer();
+    expect(await (await srv.api("/api/build/history")).json()).toEqual({ items: [] });
+    mkdirSync(join(srv.home.path, "deploy"), { recursive: true });
+    writeFileSync(
+      join(srv.home.path, "deploy", "history.jsonl"),
+      [
+        { at: "2026-01-01T00:00:00Z", ref: "origin/master", ok: true, sha: "a".repeat(40) },
+        { at: "2026-01-02T00:00:00Z", ref: "origin/master", ok: false, reason: "GitHub checks failed: check=failure", sha: "b".repeat(40) },
+      ].map((l) => JSON.stringify(l)).join("\n") + "\n",
+    );
+    const body = (await (await srv.api("/api/build/history")).json()) as { items: { ok: boolean; reason: string | null }[] };
+    expect(body.items.map((i) => i.ok)).toEqual([false, true]);
+    expect(body.items[0]?.reason).toBe("GitHub checks failed: check=failure");
+  });
+
+  test("both need auth", async () => {
+    installFake(true);
+    srv = startTestServer();
+    expect((await srv.api("/api/build/history", {}, false)).status).toBe(401);
+    expect((await srv.api("/api/build/check", { method: "POST" }, false)).status).toBe(401);
+  });
 });
 
 describe("POST /api/build/deploy", () => {

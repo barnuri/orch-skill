@@ -31,6 +31,33 @@ export function isTracked(path: string): boolean {
   return !path.split("/").includes("node_modules") && !/\.test\.[^/]*$/.test(path);
 }
 
+/** Plugin version of the checkout, or null when the manifest is missing or unreadable. */
+export function readOrchVersion(root: string): string | null {
+  try {
+    const manifest = JSON.parse(readFileSync(join(root, ".claude-plugin", "marketplace.json"), "utf8")) as { plugins?: { version?: unknown }[]; metadata?: { version?: unknown } };
+    const v = manifest.plugins?.[0]?.version ?? manifest.metadata?.version;
+    return typeof v === "string" && v !== "" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseCommits(log: string): BuildCommit[] {
+  return log
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => {
+      const [sha = "", subject = "", date = "", author = ""] = line.split(FIELD);
+      return { sha, subject, date, author };
+    });
+}
+
+/** `https://github.com/o/r` from an origin URL (https or ssh form); null for any other host. */
+export function githubWebUrl(remote: string): string | null {
+  const m = /^(?:https:\/\/(?:[^@/]+@)?github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(remote.trim());
+  return m === null ? null : `https://github.com/${m[1]}`;
+}
+
 const SHA = /^[0-9a-f]{40,64}$/;
 
 function readText(path: string): string | null {
@@ -80,6 +107,7 @@ export class BuildService {
   private readonly root: string;
   private readonly home: string | null;
   private readonly gitBin: string;
+  private readonly timeoutMs: number;
   private readonly periodic: Periodic<Core>;
 
   constructor(options: BuildServiceOptions) {
@@ -89,6 +117,7 @@ export class BuildService {
     this.bootAt = new Date().toISOString();
     this.bootHead = readHeadSha(this.root);
     const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
+    this.timeoutMs = timeoutMs;
     this.periodic = new Periodic<Core>((signal) => this.compute(signal), {
       timeoutMs,
       firstMs: options.firstMs ?? FIRST_MS,
@@ -113,6 +142,12 @@ export class BuildService {
     return this.periodic.get() ?? this.empty(null, this.bootHead);
   }
 
+  /** Fetches origin (killed after `timeoutMs`), then refreshes. A failed fetch rejects with the git error. */
+  async check(): Promise<Core> {
+    await this.git(["fetch", "origin", "--quiet"], AbortSignal.timeout(this.timeoutMs));
+    return this.refresh();
+  }
+
   /** Runs one refresh now (skipped when one is running) and answers the current value; never rejects. */
   async refresh(): Promise<Core> {
     await this.periodic.tick();
@@ -122,6 +157,9 @@ export class BuildService {
   private empty(error: string | null, head: string | null = null): Core {
     return {
       deploy: this.bootDeploy(),
+      repo_url: null,
+      orch_version: readOrchVersion(this.root),
+      update: { available: true, reason: null },
       boot_at: this.bootAt,
       boot_head: this.bootHead,
       head,
@@ -136,10 +174,11 @@ export class BuildService {
     };
   }
 
-  /** git at nice 19; the abort signal (the refresh timeout) kills it. */
+  /** git at nice 19 (no nice on Windows); the abort signal (the refresh timeout) kills it. */
   private async git(args: string[], signal: AbortSignal): Promise<string> {
     signal.throwIfAborted();
-    const proc = Bun.spawn(["nice", "-n", "19", this.gitBin, "-C", this.root, ...args], { stdin: "ignore", stdout: "pipe", stderr: "pipe", signal, killSignal: "SIGKILL" });
+    const cmd = [this.gitBin, "-C", this.root, ...args];
+    const proc = Bun.spawn(process.platform === "win32" ? cmd : ["nice", "-n", "19", ...cmd], { stdin: "ignore", stdout: "pipe", stderr: "pipe", signal, killSignal: "SIGKILL" });
     const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
     signal.throwIfAborted();
     if (code !== 0) {
@@ -192,40 +231,32 @@ export class BuildService {
       const range = `${cur.sha}..${hasOrigin ? "origin/master" : "master"}`;
       const [n, log] = await Promise.all([
         this.git(["rev-list", "--count", range], signal).catch(() => ""),
-        this.git(["log", `--format=%H${FIELD}%s${FIELD}%cI`, "-n", String(MAX_COMMITS), range], signal).catch(() => ""),
+        this.git(["log", `--format=%H${FIELD}%s${FIELD}%cI${FIELD}%an`, "-n", String(MAX_COMMITS), range], signal).catch(() => ""),
       ]);
       behind = /^\d+$/.test(n.trim()) ? Number(n.trim()) : null;
-      missing = log.split("\n").filter((line) => line !== "").map((line) => {
-        const [s = "", subject = "", date = ""] = line.split(FIELD);
-        return { sha: s, subject, date };
-      });
+      missing = parseCommits(log);
     }
     return { sha: cur?.sha ?? null, short: cur === null ? null : cur.sha.slice(0, 7), ref: cur?.ref ?? null, deployed_at: cur?.deployed_at ?? null, behind, failed, missing };
   }
 
   private async compute(signal: AbortSignal): Promise<Core> {
     const sha = readHeadSha(this.root) ?? (await this.git(["rev-parse", "HEAD"], signal)).trim();
-    const [branch, status, files, deploy] = await Promise.all([
+    const [branch, status, files, deploy, remote] = await Promise.all([
       this.git(["rev-parse", "--abbrev-ref", "HEAD"], signal),
       this.git(["status", "--porcelain"], signal),
       this.changedFiles(Date.parse(this.bootAt), signal),
       this.deployInfo(signal),
+      this.git(["remote", "get-url", "origin"], signal).catch(() => ""),
     ]);
     let commits: BuildCommit[] = [];
     let total = 0;
     if (this.bootHead !== null && sha !== this.bootHead) {
       const range = `${this.bootHead}..${sha}`;
       const [log, count] = await Promise.all([
-        this.git(["log", `--format=%H${FIELD}%s${FIELD}%cI`, "-n", String(MAX_COMMITS), range], signal),
+        this.git(["log", `--format=%H${FIELD}%s${FIELD}%cI${FIELD}%an`, "-n", String(MAX_COMMITS), range], signal),
         this.git(["rev-list", "--count", range], signal),
       ]);
-      commits = log
-        .split("\n")
-        .filter((line) => line !== "")
-        .map((line) => {
-          const [s = "", subject = "", date = ""] = line.split(FIELD);
-          return { sha: s, subject, date };
-        });
+      commits = parseCommits(log);
       total = Number.parseInt(count.trim(), 10) || commits.length;
     }
     const reasons: ("commits" | "files")[] = [];
@@ -238,6 +269,7 @@ export class BuildService {
     return {
       ...this.empty(null),
       deploy,
+      repo_url: githubWebUrl(remote),
       head: sha,
       branch: branch.trim(),
       stale: reasons.length > 0,

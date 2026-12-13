@@ -15,7 +15,8 @@ export type Route =
   | { kind: "suggestions" }
   | { kind: "feedback" }
   | { kind: "how" }
-  | { kind: "hosts" };
+  | { kind: "hosts" }
+  | { kind: "updates" };
 
 export type RouteKind = Route["kind"];
 
@@ -38,6 +39,7 @@ const SECTION_HASHES: Readonly<Record<string, Route>> = {
   "#/feedback": { kind: "feedback" },
   "#/how": { kind: "how" },
   "#/hosts": { kind: "hosts" },
+  "#/updates": { kind: "updates" },
 };
 
 // The hash is user-controlled: a malformed escape must fall back to the list, not throw.
@@ -143,6 +145,7 @@ export const SECTION_HREF: Readonly<Record<RouteKind, string>> = {
   feedback: "#/feedback",
   how: "#/how",
   hosts: "#/hosts",
+  updates: "#/updates",
 };
 
 /** The Sandbox sub menu, in order. `#/sandbox` opens the first entry. */
@@ -165,6 +168,7 @@ export const NAV_LINKS: readonly { href: string; label: string }[] = [
   { href: "#/suggestions", label: "Suggestions" },
   { href: "#/feedback", label: "Feedback" },
   { href: "#/hosts", label: "Hosts" },
+  { href: "#/updates", label: "Updates" },
   { href: "#/how", label: "How orch works" },
 ];
 
