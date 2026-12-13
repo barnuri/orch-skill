@@ -132,3 +132,7 @@
 .page-error { padding: 1.25rem; max-width: 40rem; }
 .page-error h2 { margin: 0 0 0.4rem; }
 .page-error-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
+.rail-nav a, .tabbar a { position: relative; }
+.rail-dot { width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: var(--wa); flex: none; }
+.tabbar .rail-dot { position: absolute; top: 6px; right: calc(50% - 16px); margin: 0; }
+.shell[data-rail="collapsed"] .rail-nav .rail-dot { position: absolute; top: 8px; right: 10px; margin: 0; }

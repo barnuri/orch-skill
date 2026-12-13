@@ -1,0 +1,65 @@
+import { describe, expect, test } from "bun:test";
+
+import type { BuildInfo } from "../../../shared/types/build-info";
+import { build } from "../../test/build-fixture";
+import type { ApiResult } from "../../api/result";
+import { busyWarning, confirmBody, hostStatus, needsAttention, restartNeeded } from "./updates-logic";
+
+const ok = (b: BuildInfo): ApiResult<BuildInfo> => ({ kind: "ok", body: b, etag: null });
+
+describe("hostStatus", () => {
+  test("up to date", () => expect(hostStatus(ok(build())).state).toBe("current"));
+  test("behind", () => expect(hostStatus(ok(build({}, { behind: 3 }))).state).toBe("behind"));
+  test("a failed deploy outranks behind and carries its reason", () => {
+    const s = hostStatus(ok(build({}, { behind: 3, failed: "GitHub checks failed: check=failure" })));
+    expect(s).toMatchObject({ state: "failed", message: "GitHub checks failed: check=failure" });
+  });
+  test("no deploy record", () => expect(hostStatus(ok(build({}, null))).state).toBe("no-deploy"));
+  test("network failure is unreachable with a message, not a spinner", () => {
+    const s = hostStatus({ kind: "network" });
+    expect(s.state).toBe("unreachable");
+    expect(s.message).toContain("did not answer");
+  });
+  test("401 and 403 are no permission", () => {
+    expect(hostStatus({ kind: "error", status: 403, body: null }).state).toBe("no-access");
+    expect(hostStatus({ kind: "error", status: 401, body: { error: "bad token" } })).toMatchObject({ state: "no-access", message: "bad token" });
+  });
+  test("a proxy 502 and an unknown shape are unreachable", () => {
+    expect(hostStatus({ kind: "error", status: 502, body: { error: "remote host unavailable" } })).toMatchObject({ state: "unreachable", message: "remote host unavailable" });
+    expect(hostStatus({ kind: "invalid", message: "x" }).state).toBe("unreachable");
+  });
+});
+
+describe("restartNeeded", () => {
+  test("equal heads: no", () => expect(restartNeeded(build())).toBe(false));
+  test("boot head differs from the deployed sha: yes", () => expect(restartNeeded(build({ boot_head: "b".repeat(40) }))).toBe(true));
+  test("unknown boot head or no deploy: no", () => {
+    expect(restartNeeded(build({ boot_head: null }))).toBe(false);
+    expect(restartNeeded(build({ boot_head: "b".repeat(40) }, null))).toBe(false);
+  });
+});
+
+describe("needsAttention", () => {
+  test("behind or failed on any host", () => {
+    expect(needsAttention(["current", "behind"])).toBe(true);
+    expect(needsAttention(["current", "failed"])).toBe(true);
+  });
+  test("up to date, unreachable, no permission and no deploy do not light the dot", () => {
+    expect(needsAttention(["current", "unreachable", "no-access", "no-deploy"])).toBe(false);
+    expect(needsAttention([])).toBe(false);
+  });
+});
+
+describe("busy", () => {
+  test("none", () => expect(busyWarning(build())).toBeNull());
+  test("chats are cut, runs keep going", () => {
+    const text = busyWarning(build({ busy: { chats_streaming: 2, runs_running: 1 } })) ?? "";
+    expect(text).toContain("2 chats are streaming");
+    expect(text).toContain("1 run node is running");
+    expect(text).toContain("keep going");
+  });
+  test("confirm body repeats the busy warning", () => {
+    expect(confirmBody("This PC", build({ busy: { chats_streaming: 1, runs_running: 0 } }))).toContain("1 chat is streaming");
+    expect(confirmBody("This PC", null)).toContain("deploys it");
+  });
+});

@@ -1,0 +1,52 @@
+.updates-page { padding: var(--s5); max-width: 1080px; margin: 0 auto; display: grid; gap: var(--s5); align-content: start; }
+.updates-section { min-width: 0; }
+.updates-actions { display: inline-flex; gap: var(--s2); flex-wrap: wrap; }
+.updates-table-wrap { overflow-x: auto; }
+.updates-table { width: 100%; border-collapse: collapse; font-size: var(--fs-meta); }
+.updates-table th, .updates-table td { text-align: left; padding: var(--s3) var(--s3) var(--s3) 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+.updates-table thead th { color: var(--tx3); font-weight: 500; font-size: var(--fs-micro); }
+.updates-table tbody th { font-weight: 400; min-width: 150px; }
+.updates-table code { display: block; margin-top: 2px; color: var(--tx3); font-size: var(--fs-micro); overflow-wrap: anywhere; }
+.updates-host-row[data-viewing="1"] { background: var(--accs); }
+.updates-host-name { border: 0; background: transparent; padding: 0; color: var(--tx); font: 600 var(--fs-meta)/1.3 inherit; cursor: pointer; text-align: left; }
+.updates-host-name:hover { color: var(--acct); }
+.updates-state { display: inline-flex; align-items: center; gap: 6px; color: var(--tx2); }
+.updates-state .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mute); flex: none; }
+.updates-state.is-current .dot { background: var(--ok); }
+.updates-state.is-behind, .updates-state.is-failed { color: var(--wa); }
+.updates-state.is-behind .dot, .updates-state.is-failed .dot, .updates-state.is-no-access .dot { background: var(--wa); }
+.updates-state.is-error { color: var(--er); }
+.updates-state.is-error .dot { background: var(--er); }
+.updates-row-note { margin: 4px 0 0; color: var(--tx3); font-size: var(--fs-micro); max-width: 36ch; }
+.updates-row-action { white-space: nowrap; }
+.updates-row-action .updates-row-note { white-space: normal; }
+.updates-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s3); margin: var(--s4) 0; }
+.updates-facts > div { display: grid; gap: 2px; }
+.updates-facts dt { color: var(--tx3); font-size: var(--fs-micro); }
+.updates-facts dd { margin: 0; font-size: var(--fs-meta); }
+.updates-busy, .updates-restart { margin: var(--s3) 0; padding: var(--s3); border: 1px solid var(--wabd); border-radius: var(--r-md); background: var(--wabg); color: var(--tx1); font-size: var(--fs-meta); }
+.updates-busy strong, .updates-restart strong { color: var(--wa); }
+.updates-fail, .updates-error { margin: var(--s3) 0; padding: var(--s3); border: 1px solid var(--erbd); border-radius: var(--r-md); background: var(--erbg); color: var(--tx1); font-size: var(--fs-meta); }
+.updates-fail strong { color: var(--er); }
+.updates-fail-reason { overflow-wrap: anywhere; }
+.updates-sub { margin: var(--s4) 0 var(--s2); font-size: var(--fs-meta); font-weight: 600; color: var(--tx2); }
+.updates-commits, .updates-history { list-style: none; margin: 0; padding: 0; }
+.updates-commits li { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: var(--s3); align-items: baseline; padding: var(--s2) 0; border-bottom: 1px solid var(--border); font-size: var(--fs-meta); }
+.updates-commit-subject { overflow-wrap: anywhere; }
+.updates-meta { color: var(--tx3); font-size: var(--fs-micro); }
+.updates-history li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: var(--s3); align-items: baseline; padding: var(--s2) 0; border-bottom: 1px solid var(--border); font-size: var(--fs-meta); }
+.updates-history-mark { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.updates-history li.is-failed .updates-history-mark { background: var(--er); }
+.updates-history li.is-failed strong { color: var(--er); }
+.updates-history time { color: var(--tx3); font-size: var(--fs-micro); white-space: nowrap; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 640px) {
+  .updates-table th:nth-child(2), .updates-table td:nth-child(2), .updates-table th:nth-child(3), .updates-table td:nth-child(3) { display: none; }
+  .updates-table tbody th { min-width: 0; }
+  .updates-row-note { max-width: 22ch; }
+  .updates-page { padding: var(--s3); }
+  .updates-commits li { grid-template-columns: 70px minmax(0, 1fr); }
+  .updates-commits li .updates-meta { grid-column: 2; }
+  .updates-history li { grid-template-columns: 10px minmax(0, 1fr); }
+  .updates-history li time { grid-column: 2; }
+}

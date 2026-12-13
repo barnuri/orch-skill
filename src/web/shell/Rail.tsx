@@ -1,5 +1,6 @@
 import { chatOnlyUrl } from "../chats/chat-only-link";
 import { NavIcon } from "./NavIcons";
+import { UpdatesDot } from "./UpdatesDot";
 import { useNavLinks } from "./use-nav-links";
 
 export function Rail({ current, collapsed, onToggle }: { current: string; collapsed: boolean; onToggle: () => void }) {
@@ -24,6 +25,7 @@ export function Rail({ current, collapsed, onToggle }: { current: string; collap
             <a key={link.href} href={link.href} title={link.label} aria-label={link.label} aria-current={link.href === current ? "page" : undefined}>
               <NavIcon href={link.href} />
               <span className="rail-label">{link.label}</span>
+              {link.href === "#/updates" ? <UpdatesDot /> : null}
             </a>
           );
           return link.href === "#/chats" ? (
@@ -65,6 +67,7 @@ export function TabBar({ current }: { current: string }) {
         <a key={link.href} href={link.href} aria-current={link.href === current ? "page" : undefined}>
           <NavIcon href={link.href} />
           <span>{link.label}</span>
+          {link.href === "#/updates" ? <UpdatesDot /> : null}
         </a>
       ))}
     </nav>
