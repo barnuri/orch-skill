@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { hostQueryKey, selectedHostSnapshot } from "../../api/hosts";
 import { sharedFoldersApi, sandboxApi } from "../../api/sandbox";
@@ -223,17 +223,11 @@ function Guardrails({ data }: { readonly data: SandboxOverview }) {
 }
 
 function Footer() {
-  const [text, setText] = useState("");
-  const start = (event: FormEvent): void => {
-    event.preventDefault();
-    const question = text.trim();
-    window.location.hash = question === "" ? "#/sandbox/chat" : `#/sandbox/chat?q=${encodeURIComponent(question)}`;
-  };
   return (
-    <form className="sbx-card ov-footer" onSubmit={start} aria-label="Start work">
-      <input aria-label="Start a chat" placeholder="Ask a read-only question about a repository" value={text} onChange={(event) => setText(event.target.value)} />
-      <Button type="submit" variant="primary">Start a chat</Button>
+    <div className="sbx-card ov-footer">
+      <span className="sbx-muted">Ask a read-only question about your code, or hand a change to the sandbox.</span>
+      <a className="btn primary" href="#/sandbox/chat">Start a chat</a>
       <a className="btn" href="#/sandbox/tasks">New task</a>
-    </form>
+    </div>
   );
 }

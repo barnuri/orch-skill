@@ -78,12 +78,10 @@ describe("Sandbox overview", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("dispatcher down");
   });
 
-  test("the Start a chat box opens the chat with the question", async () => {
+  test("the footer links to Chat and New task", async () => {
     stub(() => json(overview()));
     mount();
-    const input = await screen.findByLabelText("Start a chat");
-    fireEvent.change(input, { target: { value: "what changed?" } });
-    fireEvent.submit(input.closest("form") as HTMLFormElement);
-    expect(location.hash).toBe("#/sandbox/chat?q=what%20changed%3F");
+    expect((await screen.findByRole("link", { name: "Start a chat" })).getAttribute("href")).toBe("#/sandbox/chat");
+    expect(screen.getByRole("link", { name: "New task" }).getAttribute("href")).toBe("#/sandbox/tasks");
   });
 });

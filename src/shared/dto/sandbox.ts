@@ -107,3 +107,62 @@ export type SandboxChatMessage = z.infer<typeof SandboxChatInputSchema>["message
 export function taskItems(list: z.infer<typeof SandboxTaskListSchema>): SandboxTask[] {
   return list.tasks;
 }
+
+export const TASK_GROUP_REPOS_MAX = 8;
+export const SandboxGroupIdParamsSchema = z.object({ id });
+
+/** `POST /tasks` with `repos`: one issue per repo. Exactly one of `repo` and `repos` per request. */
+export const SandboxGroupTaskInputSchema = z
+  .object({
+    repos: z.array(repoName).min(1).max(TASK_GROUP_REPOS_MAX),
+    title: z.string().trim().min(1).max(TASK_TITLE_MAX),
+    body: z.string().max(TASK_BODY_MAX),
+    privacy: z.enum(["no-train", "any"]).optional(),
+  })
+  .strict();
+
+export const SandboxGroupChildCreatedSchema = z.looseObject({
+  repo: z.string(),
+  id: z.string().nullable(),
+  issue_url: z.string().nullable(),
+  error: z.string().nullable(),
+});
+export const SandboxGroupCreatedSchema = z.looseObject({ group_id: z.string(), children: z.array(SandboxGroupChildCreatedSchema) });
+
+export const TASK_GROUP_STATES = ["queued", "running", "done", "partial", "failed", "cancelled"] as const;
+export const SandboxGroupStateSchema = z.enum(TASK_GROUP_STATES);
+
+export const SandboxGroupChildSchema = z.looseObject({
+  repo: z.string(),
+  id: z.string().nullable(),
+  issue: z.union([z.number(), z.string()]).nullable().optional(),
+  issue_url: z.string().nullable().optional(),
+  state: SandboxTaskStateSchema,
+  pr_url: z.string().nullable().optional(),
+  attempts: z.number().int().nonnegative(),
+  started: z.string().nullable().optional(),
+  updated: z.string().nullable().optional(),
+  model: z.string().nullable().optional(),
+  policy: z.string().nullable().optional(),
+  reason: z.string().nullable().optional(),
+});
+
+export const SandboxGroupSchema = z.looseObject({
+  id: z.string(),
+  title: z.string(),
+  created: z.string().nullable().optional(),
+  updated: z.string().nullable().optional(),
+  state: SandboxGroupStateSchema,
+  repos: z.array(z.string()),
+  children: z.array(SandboxGroupChildSchema),
+});
+export const SandboxGroupListSchema = z.object({ groups: z.array(SandboxGroupSchema) });
+
+/** Body of `POST /task-groups/:id/cancel|retry`: one repo, or all children when absent. */
+export const SandboxGroupActionInputSchema = z.object({ repo: repoName.optional() }).strict();
+
+export type SandboxGroupState = z.infer<typeof SandboxGroupStateSchema>;
+export type SandboxGroupChild = z.infer<typeof SandboxGroupChildSchema>;
+export type SandboxGroup = z.infer<typeof SandboxGroupSchema>;
+export type SandboxGroupTaskInput = z.infer<typeof SandboxGroupTaskInputSchema>;
+export type SandboxGroupCreated = z.infer<typeof SandboxGroupCreatedSchema>;

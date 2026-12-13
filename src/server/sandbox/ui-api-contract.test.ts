@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { streamChat } from "../../web/api/sandbox";
-import { newChatId } from "../../web/pages/sandbox/ChatPage";
+import { newChatId } from "../../web/pages/sandbox/chat-id";
 import { CHAT_ID_PATTERN, SandboxOverviewSchema, SandboxRepoListSchema, SandboxTaskCreatedSchema, SandboxTaskListSchema, taskItems } from "../../shared/dto/sandbox";
 
 /**

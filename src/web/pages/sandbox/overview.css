@@ -18,6 +18,5 @@
 .ov-bar[data-empty="true"] { background: var(--border); }
 .ov-bar-n { font-weight: 600; }
 .ov-footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: var(--s3) var(--s4); }
-.ov-footer input { flex: 1 1 240px; font: inherit; color: var(--tx); min-height: var(--touch); padding: 0 var(--s3); background: var(--inset); border: 1px solid var(--border); border-radius: var(--r-md); min-width: 0; }
-.ov-footer input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ov-footer .sbx-muted { flex: 1 1 240px; }
 @media (max-width: 900px) { .ov-two { grid-template-columns: minmax(0, 1fr); } }

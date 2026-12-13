@@ -37,6 +37,7 @@ import { UsageController } from "./controllers/usage.controller";
 import { LoginsController } from "./controllers/logins.controller";
 import { LearningController } from "./controllers/learning.controller";
 import { CapabilitiesController } from "./controllers/capabilities.controller";
+import { SandboxChatController } from "./controllers/sandbox-chat.controller";
 import { SandboxController } from "./controllers/sandbox.controller";
 import { SharedFoldersController } from "./controllers/shared-folders.controller";
 import { SandboxInstallerController } from "./controllers/sandbox-installer.controller";
@@ -64,6 +65,7 @@ export function buildApi(ctx: ServerContext, loginRunner?: LoginRunner): OpenAPI
   registerController(api, new HealthController(ctx), options);
   registerController(api, new HostsController(ctx), options);
   registerController(api, new CapabilitiesController(ctx), options);
+  registerController(api, new SandboxChatController(ctx), { middleware: [gate, sandboxGuard(ctx) as unknown as MiddlewareHandler] });
   registerController(api, new SandboxController(ctx), { middleware: [gate, sandboxGuard(ctx) as unknown as MiddlewareHandler] });
   registerController(api, new SharedFoldersController(), { middleware: [gate, sandboxGuard(ctx, "owner") as unknown as MiddlewareHandler] });
   registerController(api, new SandboxInstallerController(ctx), { middleware: [gate, sandboxGuard(ctx, "owner") as unknown as MiddlewareHandler] });

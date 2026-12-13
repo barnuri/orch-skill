@@ -27,3 +27,21 @@ export function shortModel(model: string | null | undefined): string {
   if (model === null || model === undefined || model === "") return "not set";
   return model.split("/").at(-1) ?? model;
 }
+
+import type { SandboxGroupState } from "../../../shared/dto/sandbox";
+
+export const GROUP_PALETTE: Readonly<Record<SandboxGroupState, string>> = {
+  queued: "skipped",
+  running: "waiting",
+  done: "done",
+  partial: "partial",
+  failed: "error",
+  cancelled: "skipped",
+};
+
+/** Ids of the tasks that belong to a group. Those tasks show inside the group row, never as loose rows. */
+export function groupChildIds(groups: readonly { readonly children: readonly { readonly id: string | null }[] }[]): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const group of groups) for (const child of group.children) if (child.id !== null) ids.add(child.id);
+  return ids;
+}
