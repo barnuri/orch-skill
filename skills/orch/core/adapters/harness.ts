@@ -1,7 +1,7 @@
 // Harness registry and live availability probes. Ported from lib/adapters/harness.sh. Bun built-ins only.
 import { accessSync, constants, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { orchHome, paths } from "../state/home.ts";
 import { nowIso } from "../state/clock.ts";
 import { OrchLock } from "../state/lock.ts";
@@ -32,8 +32,9 @@ function isExec(f: string): boolean {
 
 // PATH first, then the common install dirs (a supervisor starts with a minimal PATH).
 export function harnessFindBinary(name: string, e: Env = process.env): string | null {
-  for (const d of (e.PATH ?? "").split(":")) if (d !== "" && isExec(join(d, name))) return join(d, name);
-  for (const d of harnessBinDirs(e)) if (d !== "" && isExec(join(d, name))) return join(d, name);
+  const exts = process.platform === "win32" ? ["", ".exe", ".cmd", ".bat"] : [""];
+  const dirs = [...(e.PATH ?? e.Path ?? "").split(delimiter), ...harnessBinDirs(e)];
+  for (const d of dirs) for (const x of exts) if (d !== "" && isExec(join(d, name + x))) return join(d, name + x);
   return null;
 }
 
