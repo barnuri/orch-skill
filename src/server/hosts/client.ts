@@ -17,7 +17,7 @@ const STRIP_REQUEST_HEADERS = new Set([
   "te", "trailer", "transfer-encoding", "upgrade", "keep-alive",
 ]);
 const STRIP_RESPONSE_HEADERS = new Set([
-  "connection", "set-cookie", "proxy-authenticate", "proxy-authorization", "trailer",
+  "connection", "set-cookie", "proxy-authenticate", "proxy-authorization", "trailer", "content-encoding", "content-length",
   "transfer-encoding", "upgrade", "keep-alive",
 ]);
 
