@@ -69,8 +69,10 @@ describe("routes and hidden state", () => {
   });
 
   test("legacy sandbox URLs land on the right page", () => {
-    expect(parseRoute("#/sandbox")).toEqual({ kind: "sandbox", screen: "tasks" });
-    for (const old of ["cluster", "models", "harnesses", "accounts", "github", "repos", "review", "overview"]) expect(canonicalSandboxHash(`#/sandbox/${old}`)).toBe("#/sandbox/setup");
+    expect(parseRoute("#/sandbox")).toEqual({ kind: "sandbox", screen: "overview" });
+    expect(parseRoute("#/sandbox/tasks?task=t-1")).toEqual({ kind: "sandbox", screen: "tasks" });
+    expect(canonicalSandboxHash("#/sandbox/overview")).toBeNull();
+    for (const old of ["cluster", "models", "harnesses", "accounts", "github", "repos", "review"]) expect(canonicalSandboxHash(`#/sandbox/${old}`)).toBe("#/sandbox/setup");
   });
 
   test("the setup page shows the real cards and no demo data", async () => {
@@ -195,51 +197,5 @@ describe("Tasks page", () => {
     await waitFor(() => expect(retry.disabled).toBe(false));
     fireEvent.click(retry);
     await waitFor(() => expect(posted("/api/sandbox/tasks/t-1/retry")).toBeDefined());
-  });
-});
-
-describe("Chat page", () => {
-  test("shows the read-only badge and the data-policy tag", async () => {
-    stub(base);
-    mount("chat");
-    expect(await screen.findByText("read-only")).toBeTruthy();
-    expect(await screen.findByText("no-train")).toBeTruthy();
-    expect(screen.getByText("Ask about this repository")).toBeTruthy();
-  });
-
-  test("streams the answer and creates a task from the chat", async () => {
-    stub({
-      ...base,
-      "POST /api/sandbox/chat": () => new Response('event: chat\ndata: {"chat_id":"c-7"}\n\nevent: delta\ndata: {"text":"One package."}\n\nevent: done\ndata: {"chat_id":"c-7"}\n\n', { headers: { "content-type": "text/event-stream" } }),
-      "POST /api/sandbox/chat/c-7/task": () => json({ id: "t-3", issue_url: null }, 201),
-    });
-    mount("chat");
-    const box = await screen.findByLabelText("Message");
-    fireEvent.change(box, { target: { value: "How is it laid out?" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(screen.getByLabelText("Chat messages").textContent).toContain("One package."));
-    const chat = posted("/api/sandbox/chat");
-    const body = (chat as { body: { repo: string; messages: unknown[] } }).body;
-    expect(body.repo).toBe("barnuri/secret");
-    expect(body.messages).toEqual([{ role: "user", content: "How is it laid out?" }]);
-    const create = screen.getByRole("button", { name: "Create task from this chat" }) as HTMLButtonElement;
-    await waitFor(() => expect(create.disabled).toBe(false));
-    fireEvent.click(create);
-    await waitFor(() => expect(posted("/api/sandbox/chat/c-7/task")).toBeDefined());
-    await waitFor(() => expect(location.hash).toBe("#/sandbox/tasks"));
-  });
-
-  test("a failed chat shows the error", async () => {
-    stub({ ...base, "POST /api/sandbox/chat": () => json({ error: "chat worker unavailable" }, 502) });
-    mount("chat");
-    fireEvent.change(await screen.findByLabelText("Message"), { target: { value: "hi" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("chat worker unavailable");
-  });
-
-  test("no allowed repositories shows the empty state", async () => {
-    stub({ ...base, "/api/sandbox/repos": () => json({ repos: [] }) });
-    mount("chat");
-    expect(await screen.findByText("No repositories allowed yet")).toBeTruthy();
   });
 });

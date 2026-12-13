@@ -1,0 +1,110 @@
+{
+  "session": {
+    "id": "s-<uuid>",
+    "title": "Sandbox",
+    "repos": ["barnuri/agent-sandbox"],
+    "created": "2026-12-12T10:00:00.000Z",
+    "last_activity": "2026-12-12T10:00:00.000Z",
+    "running": false,
+    "waiting": false
+  },
+  "messages": [
+    {
+      "id": "<uuid>",
+      "chat_id": "s-<uuid>",
+      "role": "user",
+      "content": "hi",
+      "status": "done",
+      "error": null,
+      "model_used": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": null,
+      "started_at": "2026-12-12T10:00:00.000Z",
+      "finished_at": "2026-12-12T10:00:00.000Z",
+      "created_at": "2026-12-12T10:00:00.000Z",
+      "parts": [
+        {
+          "type": "text",
+          "text": "hi"
+        }
+      ],
+      "attachments": []
+    },
+    {
+      "id": "<uuid>",
+      "chat_id": "s-<uuid>",
+      "role": "tool",
+      "content": "",
+      "status": "done",
+      "error": null,
+      "model_used": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": null,
+      "started_at": "2026-12-12T10:00:00.000Z",
+      "finished_at": "2026-12-12T10:00:00.000Z",
+      "created_at": "2026-12-12T10:00:00.000Z",
+      "parts": [
+        {
+          "type": "reasoning",
+          "text": "look"
+        }
+      ],
+      "attachments": []
+    },
+    {
+      "id": "<uuid>",
+      "chat_id": "s-<uuid>",
+      "role": "tool",
+      "content": "",
+      "status": "done",
+      "error": null,
+      "model_used": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "cost_usd": null,
+      "started_at": "2026-12-12T10:00:00.000Z",
+      "finished_at": "2026-12-12T10:00:00.000Z",
+      "created_at": "2026-12-12T10:00:00.000Z",
+      "parts": [
+        {
+          "type": "tool-call",
+          "id": "call-1",
+          "name": "grep",
+          "summary": "intake",
+          "input": {
+            "pattern": "intake"
+          },
+          "state": "done",
+          "started_at": "2026-12-12T10:00:00.000Z",
+          "output": "src/a.ts:1: intake",
+          "ended_at": "2026-12-12T10:00:00.000Z"
+        }
+      ],
+      "attachments": []
+    },
+    {
+      "id": "<uuid>",
+      "chat_id": "s-<uuid>",
+      "role": "assistant",
+      "content": "It works",
+      "status": "done",
+      "error": null,
+      "model_used": "free/private",
+      "input_tokens": 4,
+      "output_tokens": 2,
+      "cost_usd": null,
+      "started_at": "2026-12-12T10:00:00.000Z",
+      "finished_at": "2026-12-12T10:00:00.000Z",
+      "created_at": "2026-12-12T10:00:00.000Z",
+      "parts": [
+        {
+          "type": "text",
+          "text": "It works"
+        }
+      ],
+      "attachments": []
+    }
+  ]
+}

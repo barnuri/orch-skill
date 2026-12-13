@@ -66,6 +66,13 @@ export function behindCommits(build: BuildInfo): BuildCommit[] {
 
 const DEPLOY_COMMAND = "bun scripts/deploy.ts";
 
+/** The command that lets git read the host's checkout, when the host's git refused it for its owner; else null. Works for older hosts that print only the refusal. */
+export function gitRefusalFix(error: string | null): string | null {
+  if (error === null || !/dubious ownership/i.test(error)) return null;
+  const path = /repository at '([^']+)'/.exec(error)?.[1];
+  return path === undefined ? "git config --global --add safe.directory '*'" : `git config --global --add safe.directory "${path.replaceAll("\\", "/")}"`;
+}
+
 /** The host has no deploy checkout and its server can create one (the first deploy, from its running checkout). */
 export function canSetUp(build: BuildInfo): boolean {
   return build.deploy === null && build.update.setup === true && build.update.available;

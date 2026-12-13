@@ -165,6 +165,15 @@ describe("UpdatesPage states", () => {
     expect((within(section).getByRole("button", { name: "Update now" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  test("git refuses the host's folder (dubious ownership): the page shows the exact fix command", async () => {
+    selectHost(WIN);
+    const error = "git rev-parse failed: fatal: detected dubious ownership in repository at 'E:/Projects/OpenSource/orch-skill'";
+    serve({ hosts: [HOST], remote: json(200, build({ error }, null)) });
+    app();
+    const section = (await screen.findByRole("heading", { level: 2, name: WIN.name })).closest("section") as HTMLElement;
+    expect((await within(section).findByTestId("git-refused")).textContent).toContain('git config --global --add safe.directory "E:/Projects/OpenSource/orch-skill"');
+  });
+
   test("an older remote without the history endpoint says so", async () => {
     selectHost(WIN);
     serve({ hosts: [HOST], remoteHistory: json(404, { error: "not found" }) });
