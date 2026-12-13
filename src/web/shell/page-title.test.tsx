@@ -1,5 +1,4 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import { cleanup, render } from "@testing-library/react";
 import type { Chat } from "../lib/chat-types";
 import type { RunState } from "../../shared/types/run-state";
 import { installDom } from "../test/dom";
@@ -7,6 +6,8 @@ import { chatTitleStatus, pageTitle, runTitleStatus } from "./page-title";
 import { usePageTitle } from "./use-page-title";
 
 const uninstall = installDom();
+// Imported after installDom: @testing-library binds to the first document it sees and stays cached for later files.
+const { cleanup, render } = await import("@testing-library/react");
 afterEach(cleanup);
 afterAll(uninstall);
 
