@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Response as ResponseSchema } from "@barnuri/hono-decorators";
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Response as ResponseSchema } from "@barnuri/hono-decorators";
 import { z } from "zod";
 
 import { ErrorDto, OkDto } from "../../../shared/dto/common";
@@ -82,6 +82,24 @@ export class HostsController {
   })
   @ResponseSchema(z.string(), { description: "Remote response body." })
   proxyPost(c: ApiContext): Promise<Response> {
+    return this.proxy(c);
+  }
+
+  @Put("/remote/{id}/{path{.*}}", {
+    summary: "Proxy a PUT request to a registered host",
+    description: "Forwards a request only to its registered host. The local server adds the remote bearer token.",
+  })
+  @ResponseSchema(z.string(), { description: "Remote response body." })
+  proxyPut(c: ApiContext): Promise<Response> {
+    return this.proxy(c);
+  }
+
+  @Patch("/remote/{id}/{path{.*}}", {
+    summary: "Proxy a PATCH request to a registered host",
+    description: "Forwards a request only to its registered host. The local server adds the remote bearer token.",
+  })
+  @ResponseSchema(z.string(), { description: "Remote response body." })
+  proxyPatch(c: ApiContext): Promise<Response> {
     return this.proxy(c);
   }
 
