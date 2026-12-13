@@ -11,6 +11,11 @@ const TASK = {
   model: "free/private", policy: "no-train",
 };
 
+const GROUP = {
+  id: "g-1", title: "Rename the flag", created: "2026-12-13T10:00:00Z", updated: "2026-12-13T10:01:00Z", state: "running", repos: ["barnuri/demo"],
+  children: [{ repo: "barnuri/demo", id: "t-1", issue: 7, issue_url: "https://github.com/barnuri/demo/issues/7", state: "running", pr_url: null, attempts: 1, started: null, updated: null, model: "free/private", policy: "no-train", reason: null }],
+};
+
 /** A stand-in for the agent-sandbox dispatcher API (src/ui-api), for tests only. */
 export function startFakeDispatcher(token: string): { readonly url: string; readonly calls: FakeDispatcherCall[]; stop(): void } {
   const calls: FakeDispatcherCall[] = [];
@@ -30,7 +35,13 @@ export function startFakeDispatcher(token: string): { readonly url: string; read
         return Response.json({ error: "unauthorized" }, { status: 401 });
       }
       if (url.pathname === "/tasks" && req.method === "GET") return Response.json([TASK]);
-      if (url.pathname === "/tasks" && req.method === "POST") return Response.json({ id: "t-2", issue_url: "https://github.com/barnuri/demo/issues/8" }, { status: 201 });
+      if (url.pathname === "/tasks" && req.method === "POST" && !text.includes('"repos"')) return Response.json({ id: "t-2", issue_url: "https://github.com/barnuri/demo/issues/8" }, { status: 201 });
+      if (url.pathname === "/task-groups" && req.method === "GET") return Response.json({ groups: [GROUP] });
+      if (url.pathname === "/task-groups/g-1") return Response.json(GROUP);
+      if (/^\/task-groups\/g-1\/(cancel|retry)$/.test(url.pathname)) return Response.json(GROUP);
+      if (url.pathname === "/tasks" && req.method === "POST" && text.includes('"repos"')) {
+        return Response.json({ group_id: "g-1", children: [{ repo: "barnuri/demo", id: "t-1", issue_url: "https://github.com/barnuri/demo/issues/7", error: null }] }, { status: 201 });
+      }
       if (url.pathname === "/tasks/t-1") return Response.json(TASK);
       if (url.pathname === "/tasks/t-1/events") {
         const encoder = new TextEncoder();

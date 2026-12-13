@@ -5,13 +5,17 @@ import { PageLoader } from "../../components/Skeleton";
 import { SandboxInstalledGate } from "./sandbox-installed";
 import { TaskDetail } from "./TaskDetail";
 import { TaskForm } from "./TaskForm";
+import { TaskGroupRow } from "./TaskGroupRow";
 import { TaskTable } from "./TaskTable";
+import { groupChildIds } from "./task-view";
+import { useSandboxGroups } from "./use-sandbox-groups";
 import { useSandboxTasks } from "./use-sandbox-tasks";
 import "./sandbox.css";
 import "./sandbox-tasks.css";
 
 function Queue({ selectedId, onSelect }: { readonly selectedId: string | null; readonly onSelect: (id: string) => void }) {
   const tasks = useSandboxTasks();
+  const groups = useSandboxGroups();
   if (tasks.isPending) return <PageLoader label="Loading tasks…" onRetry={() => { void tasks.refetch(); }} />;
   if (tasks.isError) {
     return (
@@ -22,8 +26,16 @@ function Queue({ selectedId, onSelect }: { readonly selectedId: string | null; r
       </div>
     );
   }
-  if (tasks.data.length === 0) return <EmptyState title="No tasks yet">Create a task with the form. It appears here as soon as the dispatcher queues it.</EmptyState>;
-  return <TaskTable tasks={tasks.data} selectedId={selectedId} onSelect={onSelect} />;
+  const groupList = groups.data ?? [];
+  const inGroup = groupChildIds(groupList);
+  const loose = tasks.data.filter((task) => !inGroup.has(task.id));
+  if (loose.length === 0 && groupList.length === 0) return <EmptyState title="No tasks yet">Create a task with the form. It appears here as soon as the dispatcher queues it.</EmptyState>;
+  return (
+    <div className="sandbox-queue">
+      {groupList.map((group) => <TaskGroupRow key={group.id} group={group} />)}
+      {loose.length === 0 ? null : <TaskTable tasks={loose} selectedId={selectedId} onSelect={onSelect} />}
+    </div>
+  );
 }
 
 export function TasksPage() {

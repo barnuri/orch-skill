@@ -1,0 +1,42 @@
+.sbc-shell { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: var(--s3); height: calc(100dvh - 180px); min-height: 420px; min-width: 0; }
+.sbc-side { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-xl); overflow: hidden; }
+.sbc-side-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s3); border-bottom: 1px solid var(--border); }
+.sbc-side-head h2 { margin: 0; font-size: var(--fs-read); }
+.sbc-list { list-style: none; margin: 0; padding: var(--s1); overflow-y: auto; flex: 1; display: grid; align-content: start; gap: 2px; }
+.sbc-row { display: grid; gap: 2px; width: 100%; text-align: start; padding: var(--s2) var(--s3); background: transparent; border: 1px solid transparent; border-radius: var(--r-md); color: var(--tx); font: inherit; cursor: pointer; min-width: 0; }
+.sbc-row:hover { background: var(--inset); }
+.sbc-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.sbc-row[aria-current="true"] { background: var(--inset); border-color: var(--border); }
+.sbc-row-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sbc-row-meta { display: flex; justify-content: space-between; gap: var(--s2); color: var(--tx2); font-size: var(--fs-meta); min-width: 0; }
+.sbc-row-meta .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sbc-row-badges { display: flex; gap: var(--s1); }
+.sbc-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-xl); overflow: hidden; }
+.sbc-pane > .skeleton-row, .sbc-pane > .runs { margin: var(--s3); }
+.sbc-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: var(--s3); border-bottom: 1px solid var(--border); }
+.sbc-head h2 { margin: 0; font-size: var(--fs-read); flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sbc-open-list { display: none; }
+.sbc-repos { padding: var(--s3); border-bottom: 1px solid var(--border); background: var(--inset); }
+.sbc-picker { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: var(--s2); }
+.sbc-picker legend { font-size: var(--fs-meta); font-weight: 600; color: var(--tx2); padding: 0; margin-bottom: var(--s1); }
+.sbc-picker ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); }
+.sbc-pick { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--panel); cursor: pointer; min-width: 0; }
+.sbc-pick[data-checked="1"] { border-color: var(--acc); }
+.sbc-pick-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sbc-hint { margin: 0; color: var(--tx2); font-size: var(--fs-meta); }
+.sbc-empty { flex: 1; display: grid; place-items: center; color: var(--tx2); padding: var(--s4); text-align: center; }
+.sbc-new { display: grid; gap: var(--s3); padding: var(--s4); align-content: start; overflow-y: auto; }
+.sbc-compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2); align-items: end; padding: var(--s3); border-top: 1px solid var(--border); }
+.sbc-error { margin: 0 var(--s3) var(--s2); padding: var(--s2) var(--s3); border: 1px solid var(--status-error-bd); background: var(--status-error-bg); color: var(--status-error); border-radius: var(--r-md); font-size: var(--fs-ctl); overflow-wrap: anywhere; }
+.sbc-pane .chat-view, .sbc-pane.chat-view { --col-pad: var(--s4); }
+
+@media (max-width: 1280px) {
+  .sbc-shell { grid-template-columns: minmax(200px, 240px) minmax(0, 1fr); }
+}
+@media (max-width: 768px) {
+  .sbc-shell { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 150px); }
+  .sbc-shell[data-view="list"] > .sbc-pane, .sbc-shell[data-view="list"] > .chat-view { display: none; }
+  .sbc-shell[data-view="pane"] > .sbc-side { display: none; }
+  .sbc-open-list { display: inline-flex; }
+  .sbc-compose { grid-template-columns: minmax(0, 1fr); }
+}

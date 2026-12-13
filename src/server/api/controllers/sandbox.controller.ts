@@ -6,6 +6,12 @@ import {
   SandboxAcceptedSchema,
   SandboxChatInputSchema,
   SandboxChatTaskInputSchema,
+  SandboxGroupActionInputSchema,
+  SandboxGroupCreatedSchema,
+  SandboxGroupIdParamsSchema,
+  SandboxGroupListSchema,
+  SandboxGroupSchema,
+  SandboxGroupTaskInputSchema,
   SandboxMessageInputSchema,
   SandboxRepoListSchema,
   SandboxTaskCreatedSchema,
@@ -57,11 +63,43 @@ export class SandboxController {
   }
 
   @Post("/tasks", { summary: "Create a sandbox task", description: "Creates a GitHub issue labelled agent:task through the dispatcher." })
-  @Body(SandboxTaskInputSchema)
-  @ResponseSchema(SandboxTaskCreatedSchema, { status: 201, description: "Created task." })
+  @Body(z.union([SandboxTaskInputSchema, SandboxGroupTaskInputSchema]))
+  @ResponseSchema(SandboxTaskCreatedSchema, { status: 201, description: "Created task, or the created group when the body has repos." })
   @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
   create(c: ApiContext): Promise<Response> {
     return this.forward(c, "POST", "/tasks", valid(c, "json"));
+  }
+
+  @Get("/task-groups", { summary: "List multi-repo task groups", description: "Groups newest first, each with one child per repository." })
+  @ResponseSchema(SandboxGroupListSchema, { description: "Groups." })
+  @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
+  @ResponseSchema(ErrorDto.schema, { status: 502, description: UNREACHABLE })
+  groups(c: ApiContext): Promise<Response> {
+    return this.forward(c, "GET", "/task-groups");
+  }
+
+  @Get("/task-groups/{id}", { summary: "Read one task group", description: "Reads one group with its children." })
+  @Param(SandboxGroupIdParamsSchema)
+  @ResponseSchema(SandboxGroupSchema, { description: "The group." })
+  @ResponseSchema(ErrorDto.schema, { status: 404, description: "No such group." })
+  group(c: ApiContext): Promise<Response> {
+    return this.forward(c, "GET", `/task-groups/${this.taskId(c)}`);
+  }
+
+  @Post("/task-groups/{id}/cancel", { summary: "Cancel a task group", description: "Cancels queued and running children: one repository, or all." })
+  @Param(SandboxGroupIdParamsSchema)
+  @Body(SandboxGroupActionInputSchema)
+  @ResponseSchema(SandboxGroupSchema, { description: "The group after the cancel." })
+  cancelGroup(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", `/task-groups/${this.taskId(c)}/cancel`, valid(c, "json"));
+  }
+
+  @Post("/task-groups/{id}/retry", { summary: "Retry a task group", description: "Retries failed and cancelled children: one repository, or all." })
+  @Param(SandboxGroupIdParamsSchema)
+  @Body(SandboxGroupActionInputSchema)
+  @ResponseSchema(SandboxGroupSchema, { description: "The group after the retry." })
+  retryGroup(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", `/task-groups/${this.taskId(c)}/retry`, valid(c, "json"));
   }
 
   @Get("/tasks/{id}", { summary: "Read one sandbox task", description: "Reads one task from the dispatcher." })
