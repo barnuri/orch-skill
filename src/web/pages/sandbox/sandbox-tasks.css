@@ -65,8 +65,11 @@
 .sandbox-chat-log p { margin: var(--s1) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sandbox-chat-compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2); align-items: end; }
 
-@media (max-width: 900px) {
+/* The form column plus the 8-column table needs about 1100px of main width; below a 1360px window stack them. */
+@media (max-width: 1360px) {
   .sandbox-tasks-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
   .sandbox-task-head { display: none; }
   .sandbox-task-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s1) var(--s3); }
   .sandbox-task-row [data-label]::before { content: attr(data-label) " "; color: var(--tx3); font-size: var(--fs-micro); }
