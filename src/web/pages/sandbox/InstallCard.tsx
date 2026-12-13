@@ -77,9 +77,9 @@ export function InstallCard() {
         <pre className="install-log" aria-label="Installer output" tabIndex={0}>{lines.join("\n")}</pre>
       )}
       <div className="install-actions">
-        <Button variant="primary" disabled={!canApply} onClick={apply}>{working && status.state === "running" ? "Installing…" : applyLabel}</Button>
-        <Button disabled={working} onClick={check}>{status.state === "idle" ? "Check this host" : "Check again"}</Button>
-        <small>Installer: <code>{status.installerDir}</code></small>
+        <Button variant={canApply ? undefined : "primary"} disabled={working} onClick={check}>{status.state === "idle" ? "Check this host" : "Check again"}</Button>
+        <Button variant={canApply ? "primary" : undefined} disabled={!canApply} onClick={apply}>{working && status.state === "running" ? "Installing…" : applyLabel}</Button>
+        <small className="install-path"><span className="sbx-key">Installer</span> <code>{status.installerDir}</code></small>
       </div>
       </div>
     </div>

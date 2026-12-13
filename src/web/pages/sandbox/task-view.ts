@@ -21,3 +21,9 @@ export function issueLabel(task: { readonly issue?: number | string | null | und
 export function safeLink(url: string | null | undefined): string | null {
   return typeof url === "string" && url.startsWith("https://") ? url : null;
 }
+
+/** `provider/model-name-2026` becomes `model-name-2026`: the last path segment, for a narrow column. The full id stays in a tooltip. */
+export function shortModel(model: string | null | undefined): string {
+  if (model === null || model === undefined || model === "") return "not set";
+  return model.split("/").at(-1) ?? model;
+}

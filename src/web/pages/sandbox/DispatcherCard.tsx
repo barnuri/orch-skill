@@ -44,7 +44,7 @@ export function DispatcherCard({ status }: { readonly status: DispatcherStatus }
     body = (
       <>
         <StatRow label="Dispatcher counts" stats={stats(status)} />
-        <p className="sbx-line"><span className="sbx-key">Worker image</span> <code>{report.image ?? "not reported"}</code> · <span className="sbx-key">opencode</span> harness · {time(status.checkedAt)}</p>
+        <p className="sbx-line">{report.image === null || report.image.toLowerCase() === "unknown" ? null : <><span className="sbx-key">Worker image</span> <code>{report.image}</code> · </>}<span className="sbx-key">opencode</span> harness · {time(status.checkedAt)}</p>
         {Object.keys(report.services).length === 0 ? null : (
           <p className="sbx-line"><span className="sbx-key">Services</span> {Object.entries(report.services).map(([name, value]) => <Chip key={name} status={value === "ok" ? "done" : "waiting"}>{`${name}: ${value}`}</Chip>)}</p>
         )}
