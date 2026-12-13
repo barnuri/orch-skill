@@ -64,8 +64,30 @@ export function behindCommits(build: BuildInfo): BuildCommit[] {
   return build.deploy?.missing ?? [];
 }
 
+const DEPLOY_COMMAND = "bun scripts/deploy.ts";
+
+/** The host has no deploy checkout and its server can create one (the first deploy, from its running checkout). */
+export function canSetUp(build: BuildInfo): boolean {
+  return build.deploy === null && build.update.setup === true && build.update.available;
+}
+
+/** The button text: the one-time setup, or the normal update. */
+export function updateLabel(build: BuildInfo | null, normal: string): string {
+  return build !== null && canSetUp(build) ? "Set up updates" : normal;
+}
+
+/** The exact command to run on the host by hand when the dashboard cannot start the update, else null. */
+export function manualCommand(build: BuildInfo): string | null {
+  if (canSetUp(build) || build.deploy !== null) return null;
+  return build.update.command ?? DEPLOY_COMMAND;
+}
+
 export function confirmBody(hostName: string, build: BuildInfo | null): string {
   const busy = build === null ? null : busyWarning(build);
+  if (build !== null && canSetUp(build)) {
+    const setup = `${hostName} has no deploy checkout yet. Set up updates runs \`${DEPLOY_COMMAND}\` once on it: it adds a deploy checkout beside its orch home, checks the GitHub checks of origin/master, deploys it and restarts the server.`;
+    return busy === null ? setup : `${setup} ${busy}`;
+  }
   const base = `${hostName} fetches origin/master, checks the GitHub checks of the newest commit, and deploys it. The page reloads when the new build is live.`;
   return busy === null ? base : `${base} ${busy}`;
 }

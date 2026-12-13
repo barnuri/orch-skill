@@ -140,6 +140,31 @@ describe("UpdatesPage states", () => {
     expect((within(section).getByRole("button", { name: "Update now" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  test("no deploy checkout and the server can set up: the button reads Set up updates, asks first, then posts deploy", async () => {
+    selectHost(WIN);
+    const setup = { available: true, reason: "This host has no deploy checkout yet. Set up updates runs the first deploy from the running checkout.", setup: true, command: "bun scripts/deploy.ts" };
+    serve({ hosts: [HOST], remote: json(200, build({ update: setup }, null)) });
+    app();
+    const section = (await screen.findByRole("heading", { level: 2, name: WIN.name })).closest("section") as HTMLElement;
+    const button = await within(section).findByRole("button", { name: "Set up updates" });
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    expect(within(section).getByTestId("setup-hint").textContent).toContain("no deploy checkout");
+    fireEvent.click(button);
+    const dialog = await screen.findByRole("dialog", { hidden: true });
+    expect(dialog.textContent).toContain("bun scripts/deploy.ts");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Set up updates", hidden: true }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST" && c.url === "/api/remote/windows-pc/api/build/deploy")).toHaveLength(1));
+  });
+
+  test("no deploy checkout and the server cannot set up (older host): the exact command is shown, not a bare disabled button", async () => {
+    selectHost(WIN);
+    serve({ hosts: [HOST], remote: json(200, build({ update: { available: false, reason: "This host has no deploy yet. Run `bun scripts/deploy.ts` on it once." } }, null)) });
+    app();
+    const section = (await screen.findByRole("heading", { level: 2, name: WIN.name })).closest("section") as HTMLElement;
+    expect((await within(section).findByTestId("manual-command")).textContent).toContain("bun scripts/deploy.ts");
+    expect((within(section).getByRole("button", { name: "Update now" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   test("an older remote without the history endpoint says so", async () => {
     selectHost(WIN);
     serve({ hosts: [HOST], remoteHistory: json(404, { error: "not found" }) });
