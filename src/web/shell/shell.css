@@ -111,6 +111,10 @@
   .build-pill .build-pill-words { display: none; }
   /* The base header rule wraps under 900px; the topbar has a fixed height, so a wrapped row spilled over the page. */
   .topbar { flex-wrap: nowrap; gap: var(--s2); }
+  /* The page title is in the nav, and the deploy badge fits on wider screens only: together they pushed the icon buttons off a 375 px screen. */
+  .topbar .topbar-title, .topbar .deploy-badge-wrap { display: none; }
+  /* On a phone the page title is in the nav and the deploy details live in the pill's popover on wider screens. */
+  .topbar-title, .deploy-badge-wrap { display: none; }
 }
 
 /* The orch herdr instance chip: green ok, amber degraded, red down. Steady dot: it is a state, not activity. */
