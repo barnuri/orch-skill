@@ -14,6 +14,7 @@ import { chatServiceFor } from "../../chats/service";
 import { jsonResponse } from "../../http/responses";
 import { listRuns } from "../../runs/runs-reader";
 import type { ServerContext } from "../../types/server-context";
+import type { ApiContext } from "../pipeline";
 
 const BUSY_TTL_MS = 3000;
 
@@ -97,12 +98,12 @@ export class BuildController {
 
   @Post("/build/deploy", {
     summary: "Deploy the latest eligible origin/master commit",
-    description: "Starts scripts/deploy.ts detached. It fetches origin, waits for GitHub checks by returning before any pending deploy, and preserves the current deploy on failure.",
+    description: "Starts scripts/deploy.ts detached. `?skip_checks=1` is the owner's opt-in to bypass the GitHub checks gate (local checks still run; history records it). It fetches origin, waits for GitHub checks by returning before any pending deploy, and preserves the current deploy on failure.",
   })
   @ResponseSchema(RestartAcceptedDto.schema, { status: 202, description: "The deploy started." })
   @ResponseSchema(RestartRefusedDto.schema, { status: 409, description: "No existing deploy, or a deploy is already running." })
-  async deploy(): Promise<Response> {
-    const outcome = this.deployer.request();
+  async deploy(c: ApiContext): Promise<Response> {
+    const outcome = this.deployer.request(c.req.query("skip_checks") === "1");
     if (outcome.kind === "accepted") {
       return jsonResponse(202, { ok: true, restart_in_ms: 0 });
     }

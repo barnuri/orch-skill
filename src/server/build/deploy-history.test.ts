@@ -25,6 +25,13 @@ describe("readDeployHistory", () => {
     expect(readDeployHistory(mkdtempSync(join(tmpdir(), "orch-none-")), null)).toEqual([]);
   });
 
+  test("carries the owner's skip note", () => {
+    const line = JSON.stringify({ at: "2026-01-01T00:00:00Z", ok: true, sha: "a".repeat(40), skipped_checks: "checks skipped by the owner", skipped_detail: "failure CI=failure" });
+    const [item] = readDeployHistory(home(line + "\n"), null);
+    expect(item).toMatchObject({ skipped_checks: "checks skipped by the owner", skipped_detail: "failure CI=failure" });
+    expect(readDeployHistory(home(ok(1) + "\n"), null)[0]?.skipped_checks).toBeNull();
+  });
+
   test("newest first, capped at 10", () => {
     const h = home(Array.from({ length: 12 }, (_, i) => ok(i + 1)).join("\n") + "\n");
     const items = readDeployHistory(h, null);

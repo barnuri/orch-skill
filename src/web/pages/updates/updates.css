@@ -1,6 +1,7 @@
 .updates-page { padding: var(--s5); max-width: 1080px; margin: 0 auto; display: grid; gap: var(--s5); align-content: start; }
 .updates-section { min-width: 0; }
 .updates-actions { display: inline-flex; gap: var(--s2); flex-wrap: wrap; }
+.updates-skip { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-meta); color: var(--tx2); }
 .updates-table-wrap { overflow-x: auto; }
 .updates-table { width: 100%; border-collapse: collapse; font-size: var(--fs-meta); }
 .updates-table th, .updates-table td { text-align: left; padding: var(--s3) var(--s3) var(--s3) 0; border-bottom: 1px solid var(--border); vertical-align: top; }

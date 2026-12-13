@@ -51,6 +51,8 @@ export interface DeployHistoryItem {
   short: string | null;
   ref: string | null;
   reason: string | null;
+  skipped_checks: string | null;
+  skipped_detail: string | null;
   checks_url: string | null;
 }
 

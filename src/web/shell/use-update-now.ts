@@ -21,7 +21,7 @@ interface Options {
  * The Update now action: asks the host to deploy, then polls its build until the head changes.
  * `pending` is true from the request until the new head shows or the 5 minute cap passes.
  */
-export function useUpdateNow({ base, head, refetch, reloadWhenDone }: Options): { pending: boolean; start: () => Promise<void> } {
+export function useUpdateNow({ base, head, refetch, reloadWhenDone }: Options): { pending: boolean; start: (skipChecks?: boolean) => Promise<void> } {
   const toast = useToast();
   // The head when the user pressed Update now; done once the host reports another one.
   const [pendingFrom, setPendingFrom] = useState<string | null>(null);
@@ -43,9 +43,9 @@ export function useUpdateNow({ base, head, refetch, reloadWhenDone }: Options): 
     return () => { clearInterval(t); clearTimeout(cap); };
   }, [pendingFrom, head]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const start = async (): Promise<void> => {
+  const start = async (skipChecks = false): Promise<void> => {
     setPendingFrom(head ?? "");
-    const result = await api.requestDeploy(base);
+    const result = await api.requestDeploy(base, skipChecks);
     if (result.kind === "ok") {
       toast("ok", reloadWhenDone ? "Update started. The page reloads when the new build is live." : "Update started. This page refreshes when the new build is live.");
       return;

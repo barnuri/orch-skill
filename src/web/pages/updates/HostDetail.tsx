@@ -1,7 +1,8 @@
 import type { BuildInfo, DeployHistory } from "../../../shared/types/build-info";
 import { Button } from "../../components/Button";
+import { Checkbox } from "../../components/Checkbox";
 import { commitWord, when } from "./format";
-import { behindCommits, busyWarning, commitUrl, restartNeeded } from "./updates-logic";
+import { behindCommits, busyWarning, commitUrl, failingChecks, restartNeeded } from "./updates-logic";
 
 interface Props {
   hostName: string;
@@ -11,6 +12,9 @@ interface Props {
   checking: boolean;
   onUpdate: () => void;
   onCheck: () => void;
+  /** The opt-in "Skip GitHub checks for this update" box; shown only when the last deploy failed on the GitHub checks. */
+  skipChecks: boolean;
+  onSkipChecks: (value: boolean) => void;
   /** Set when the check could not fetch origin: the shown state is the last one the host had. */
   checkError: string | null;
 }
@@ -30,7 +34,7 @@ function block(build: BuildInfo): string | null {
   return null;
 }
 
-export function HostDetail({ hostName, build, history, updating, checking, onUpdate, onCheck, checkError }: Props) {
+export function HostDetail({ hostName, build, history, updating, checking, onUpdate, onCheck, checkError, skipChecks, onSkipChecks }: Props) {
   const deploy = build.deploy;
   const commits = behindCommits(build);
   const behind = deploy?.behind ?? 0;
@@ -38,12 +42,18 @@ export function HostDetail({ hostName, build, history, updating, checking, onUpd
   const needRestart = restartNeeded(build);
   const failure = history?.items.find((i) => !i.ok) ?? null;
   const reason = block(build);
+  const checksFailing = failingChecks(deploy?.failed);
   return (
     <section aria-labelledby="updates-detail-title" className="updates-section">
       <div className="section-heading">
         <h2 id="updates-detail-title">{hostName}</h2>
         <span className="updates-actions">
           <Button disabled={checking} onClick={onCheck}>{checking ? "Checking…" : "Check now"}</Button>
+          {checksFailing === null ? null : (
+            <span className="updates-skip" data-testid="skip-checks">
+              <Checkbox label="Skip GitHub checks for this update" checked={skipChecks} disabled={updating} onChange={onSkipChecks} />
+            </span>
+          )}
           <Button variant="primary" disabled={reason !== null || updating} title={reason ?? undefined} onClick={onUpdate}>{updating ? "Updating…" : "Update now"}</Button>
         </span>
       </div>

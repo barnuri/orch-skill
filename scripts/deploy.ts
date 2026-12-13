@@ -1,12 +1,14 @@
 #!/usr/bin/env bun
 // Deploy a committed ref to the always-on service, from a deploy checkout that never holds edits.
 //
-//   deploy.ts [--ref REF] [--dry-run]   REF defaults to origin/master (master when there is no origin)
+//   deploy.ts [--ref REF] [--dry-run] [--skip-checks]   REF defaults to origin/master (master when there is no origin)
 //
 // Gate: for an origin/* ref the GitHub checks of the commit decide: all green deploys, any running waits (exit 0,
 // nothing recorded), any failed refuses. For a local ref (no origin) the local typecheck and fast tier decide.
 // ORCH_DEPLOY_LOCAL_CHECKS=1 runs the local checks too. ORCH_DEPLOY_CHECKS_CMD (sh -c "<cmd> <sha>", prints
 // success|pending|failure) replaces the GitHub query in tests.
+// --skip-checks (the owner's opt-in): a failed or pending GitHub gate does not stop the deploy, the local typecheck and
+// tests run instead, and history.jsonl records "checks skipped by the owner" with the failing checks.
 // Steps: update <home>/deploy/orch-skill (git worktree, detached) to REF, link or install node_modules,
 // run the gate, point the service at the checkout and restart it, wait until
 // /api/build reports the sha. Any failure keeps (or restores) the previous sha and exits 1 with the reason.
@@ -33,6 +35,8 @@ for (const k of Object.keys(process.env)) if (/^GIT_(DIR|INDEX_FILE|WORK_TREE|PR
 
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
+const skipChecks = args.includes("--skip-checks");
+const SKIPPED_NOTE = "checks skipped by the owner";
 const refIdx = args.indexOf("--ref");
 const hasOrigin = (): boolean => run(["git", "remote", "get-url", "origin"], { cwd: REPO }).code === 0;
 const ref = refIdx >= 0 ? (args[refIdx + 1] ?? "master") : hasOrigin() ? "origin/master" : "master";
@@ -155,6 +159,7 @@ if (dryRun) {
   log(`current: ${prev ? `${prev.sha} (${prev.deployed_at})` : "none"}`);
   log(`checkout: ${CHECKOUT} (${existsSync(CHECKOUT) ? "exists" : "git worktree add --detach"}), then git checkout --detach ${target.slice(0, 7)}`);
   log("node_modules: link the repo's when bun.lock is identical, else bun install --frozen-lockfile");
+  log(`skip-checks: ${skipChecks ? "on (GitHub gate bypassed, local checks run)" : "off"}`);
   log(`gate: ${remoteRef || process.env["ORCH_DEPLOY_CHECKS_CMD"] ? "GitHub checks of the commit (pending waits, failure refuses)" : "local checks"}`);
   log(`local checks in the checkout: ${process.env["ORCH_DEPLOY_TYPECHECK_CMD"] || "bun scripts/typecheck.ts"}; ${process.env["ORCH_DEPLOY_TEST_CMD"] || "bun skills/orch/tests/run.ts"}`);
   log(`service: service.ts restart --root ${CHECKOUT}; wait for /api/build head = ${target.slice(0, 7)}`);
@@ -172,12 +177,15 @@ if (prev?.sha === target && (await healthy(target))) {
 
 // 1. gate, before the checkout moves: GitHub checks for a pushed ref. Pending waits and records nothing.
 const gate = remoteRef || process.env["ORCH_DEPLOY_CHECKS_CMD"] ? githubChecks(target) : { state: "none", detail: "" };
-if (gate.state === "pending") {
+// The owner opted out of the GitHub gate: the local checks below replace it.
+const skipped = skipChecks && (gate.state === "failure" || gate.state === "pending");
+if (skipped) log(`${SKIPPED_NOTE}: ${gate.detail}`);
+if (gate.state === "pending" && !skipped) {
   log(`waiting for GitHub checks on ${target.slice(0, 7)}: ${gate.detail}`);
   unlock();
   process.exit(0);
 }
-if (gate.state === "failure") fail(`GitHub checks failed: ${gate.detail}`, "failed");
+if (gate.state === "failure" && !skipped) fail(`GitHub checks failed: ${gate.detail}`, "failed");
 
 // 2. checkout
 if (!existsSync(join(CHECKOUT, ".git"))) {
@@ -192,7 +200,7 @@ if (!existsSync(join(CHECKOUT, ".git"))) {
 ensureModules();
 
 // 3. local checks, in the checkout (a local ref, or when asked).
-if (gate.state === "none" || process.env["ORCH_DEPLOY_LOCAL_CHECKS"] === "1") localChecks();
+if (gate.state === "none" || skipped || process.env["ORCH_DEPLOY_LOCAL_CHECKS"] === "1") localChecks();
 
 function localChecks(): void {
 const tc = sh(process.env["ORCH_DEPLOY_TYPECHECK_CMD"] || `${BUN} scripts/typecheck.ts`, CHECKOUT);
@@ -236,9 +244,9 @@ if (rs.code !== 0 || !(await healthy(target))) {
   }
   fail(`service did not report ${target.slice(0, 7)} after restart${prev ? `; rolled back to ${prev.sha.slice(0, 7)}` : ""}`, "passed");
 }
-const cur: DeployCurrent = { sha: target, ref, deployed_at: new Date().toISOString(), tests: gate.state === "success" ? "github checks green" : "passed" };
+const cur: DeployCurrent = { sha: target, ref, deployed_at: new Date().toISOString(), tests: skipped ? `passed locally; ${SKIPPED_NOTE}` : gate.state === "success" ? "github checks green" : "passed" };
 writeFileSync(join(DIR, "current.json"), JSON.stringify(cur, null, 2) + "\n");
-history({ ok: true, sha: target, tests: "passed" });
+history({ ok: true, sha: target, tests: "passed", ...(skipped ? { skipped_checks: SKIPPED_NOTE, skipped_detail: gate.detail } : {}) });
 log(`deployed ${target.slice(0, 7)} (${ref})`);
 unlock();
 process.exit(0);

@@ -177,6 +177,8 @@ export function fakeHub(delayMs = 0) {
 }
 
 export async function waitUntil(cond: () => boolean | Promise<boolean>, seconds = 60): Promise<boolean> {
+  // The unit is seconds. A milliseconds value (5000) once made a test wait 83 minutes and hit the CI file cap.
+  if (seconds > 600) throw new Error(`waitUntil takes seconds, got ${seconds}: did you pass milliseconds?`);
   const end = Date.now() + seconds * 1000;
   while (Date.now() < end) { if (await cond()) return true; await Bun.sleep(25); }
   return false;

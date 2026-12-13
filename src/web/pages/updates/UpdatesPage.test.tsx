@@ -105,7 +105,7 @@ describe("UpdatesPage states", () => {
   test("failed deploy: shows the reason and links the failing checks of the attempted sha", async () => {
     serve({
       local: json(200, build({}, { behind: 1, failed: "GitHub checks failed: check=failure" })),
-      localHistory: history([{ at: "2026-12-13T08:06:17Z", ok: false, sha: OLD_SHA, short: "ccccccc", ref: "origin/master", reason: "GitHub checks failed: check=failure", checks_url: `https://github.com/barnuri/orch-skill/commit/${OLD_SHA}/checks` }]),
+      localHistory: history([{ at: "2026-12-13T08:06:17Z", ok: false, sha: OLD_SHA, short: "ccccccc", ref: "origin/master", reason: "GitHub checks failed: check=failure", skipped_checks: null, skipped_detail: null, checks_url: `https://github.com/barnuri/orch-skill/commit/${OLD_SHA}/checks` }]),
     });
     app();
     const failed = await screen.findByTestId("deploy-failed");
@@ -217,6 +217,51 @@ describe("actions", () => {
     fireEvent.click(within(again).getByRole("button", { name: "Update now", hidden: true }));
     await waitFor(() => expect(calls.filter((c) => c.method === "POST" && c.url === "/api/build/deploy")).toHaveLength(1));
     await within(section).findByRole("button", { name: "Updating…" });
+  });
+
+  test("skip checks: the box shows only after a GitHub checks failure, a confirm names the check, deploy posts skip_checks=1", async () => {
+    serve({ local: json(200, build({}, { behind: 1, failed: "GitHub checks failed: CI=failure" })) });
+    app();
+    const section = await detail();
+    const box = (await within(section).findByLabelText("Skip GitHub checks for this update")) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    const button = within(section).getByRole("button", { name: "Update now" });
+    fireEvent.click(button);
+    const plain = await screen.findByRole("dialog", { hidden: true });
+    expect(plain.textContent).not.toContain("CI=failure");
+    fireEvent.click(within(plain).getByRole("button", { name: "Cancel", hidden: true }));
+    fireEvent.click(box);
+    fireEvent.click(button);
+    const dialog = await screen.findByRole("dialog", { hidden: true });
+    expect(dialog.textContent).toContain("CI=failure");
+    expect(dialog.textContent).toContain("still runs the local typecheck and tests");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Skip checks and update", hidden: true }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST" && c.url === "/api/build/deploy?skip_checks=1")).toHaveLength(1));
+    expect(calls.some((c) => c.method === "POST" && c.url === "/api/build/deploy")).toBe(false);
+  });
+
+  test("skip checks: no box when the last deploy failed on something else, remote hosts skip through the proxy", async () => {
+    serve({ local: json(200, build({}, { behind: 1, failed: "tests failed: x" })) });
+    const first = app();
+    const section = await detail();
+    await within(section).findByRole("button", { name: "Update now" });
+    expect(within(section).queryByLabelText("Skip GitHub checks for this update")).toBeNull();
+    first.unmount();
+    serve({ hosts: [HOST], remote: json(200, build({}, { behind: 1, failed: "GitHub checks failed: CI=failure" })) });
+    app();
+    fireEvent.click(await screen.findByRole("button", { name: "Windows PC" }));
+    const win = (await screen.findByRole("heading", { level: 2, name: "Windows PC" })).closest("section") as HTMLElement;
+    fireEvent.click(await within(win).findByLabelText("Skip GitHub checks for this update"));
+    fireEvent.click(within(win).getByRole("button", { name: "Update now" }));
+    const dialog = await screen.findByRole("dialog", { hidden: true });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Skip checks and update", hidden: true }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === "/api/remote/windows-pc/api/build/deploy?skip_checks=1")).toBe(true));
+  });
+
+  test("history shows the owner's skip note", async () => {
+    serve({ local: json(200, build({}, { behind: 0 })), localHistory: history([{ at: "2026-12-13T08:06:17Z", ok: true, sha: NEW_SHA, short: "bbbbbbb", ref: "origin/master", reason: null, skipped_checks: "checks skipped by the owner", skipped_detail: "CI=failure", checks_url: null }]) });
+    app();
+    expect((await screen.findByTestId("history-skipped")).textContent).toContain("checks skipped by the owner");
   });
 
   test("a table row updates a remote host through its proxy", async () => {

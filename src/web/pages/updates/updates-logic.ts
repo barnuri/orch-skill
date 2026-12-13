@@ -69,3 +69,17 @@ export function confirmBody(hostName: string, build: BuildInfo | null): string {
   const base = `${hostName} fetches origin/master, checks the GitHub checks of the newest commit, and deploys it. The page reloads when the new build is live.`;
   return busy === null ? base : `${base} ${busy}`;
 }
+
+const CHECKS_FAILED = "GitHub checks failed: ";
+
+/** The failing checks (for example `CI=failure`) when the last deploy failed only on the GitHub gate, else null. */
+export function failingChecks(failed: string | null | undefined): string | null {
+  if (failed == null || !failed.startsWith(CHECKS_FAILED)) return null;
+  const detail = failed.slice(CHECKS_FAILED.length).trim();
+  return detail === "" ? null : detail;
+}
+
+/** The confirm text when the owner skips the GitHub checks: names the failing check and the risk. */
+export function skipChecksConfirmBody(hostName: string, failing: string): string {
+  return `The GitHub checks failed: ${failing}. ${hostName} will deploy this commit anyway. It still runs the local typecheck and tests, but a defect that only the failing check finds will go live, and the history records "checks skipped by the owner".`;
+}

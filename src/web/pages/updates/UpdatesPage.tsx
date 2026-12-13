@@ -14,7 +14,7 @@ import { useUpdateNow } from "../../shell/use-update-now";
 import { DeployHistory } from "./DeployHistory";
 import { HostDetail } from "./HostDetail";
 import { HostsTable } from "./HostsTable";
-import { confirmBody, hostStatus } from "./updates-logic";
+import { confirmBody, failingChecks, hostStatus, skipChecksConfirmBody } from "./updates-logic";
 import { fetchHostBuild, hostBuildKey, useHostBuilds } from "./use-host-builds";
 import "../pages.css";
 import "./updates.css";
@@ -40,7 +40,8 @@ export function UpdatesPage() {
   const history = useQuery({ queryKey: ["updates", "history", selected.id], queryFn: () => api.getDeployHistory(base), refetchInterval: 60_000 });
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState<string | null>(null);
-  useEffect(() => setCheckError(null), [selected.id]);
+  const [skipChecks, setSkipChecks] = useState(false);
+  useEffect(() => { setCheckError(null); setSkipChecks(false); }, [selected.id]);
 
   const result = build.data;
   const info: BuildInfo | null = result?.kind === "ok" ? result.body : null;
@@ -61,8 +62,14 @@ export function UpdatesPage() {
     setChecking(false);
   };
   const ask = async (): Promise<void> => {
-    const ok = await confirm({ title: `Update ${selected.name}?`, body: confirmBody(selected.name, info), confirmLabel: "Update now", danger: false });
-    if (ok) await update.start();
+    const failing = skipChecks ? failingChecks(info?.deploy?.failed) : null;
+    const ok = await confirm({
+      title: failing === null ? `Update ${selected.name}?` : `Update ${selected.name} and skip the GitHub checks?`,
+      body: failing === null ? confirmBody(selected.name, info) : skipChecksConfirmBody(selected.name, failing),
+      confirmLabel: failing === null ? "Update now" : "Skip checks and update",
+      danger: false,
+    });
+    if (ok) await update.start(failing !== null);
   };
 
   return (
@@ -75,7 +82,7 @@ export function UpdatesPage() {
       ) : null}
       {info !== null ? (
         <>
-          <HostDetail hostName={selected.name} build={info} history={deployHistory} updating={update.pending} checking={checking} checkError={checkError} onCheck={() => void check()} onUpdate={() => void ask()} />
+          <HostDetail hostName={selected.name} build={info} history={deployHistory} updating={update.pending} checking={checking} checkError={checkError} onCheck={() => void check()} skipChecks={skipChecks} onSkipChecks={setSkipChecks} onUpdate={() => void ask()} />
           <DeployHistory history={deployHistory} problem={historyProblem} />
         </>
       ) : null}
