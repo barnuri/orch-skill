@@ -1,8 +1,12 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { HostRegistration } from "../../shared/types/hosts";
 import { installDom } from "../test/dom";
 
 installDom();
+
+// mock.module is process-wide: keep every other export real so later test files in this process still see them.
+const realQueries = { ...(await import("../api/queries")) };
+const realHosts = { ...(await import("../api/hosts")) };
 
 const LOCAL = { id: "local", name: "This PC" };
 let selected = LOCAL;
@@ -27,6 +31,7 @@ mock.module("../api/hosts", () => ({
 }));
 const clear = mock(() => Promise.resolve());
 mock.module("../api/queries", () => ({
+  ...realQueries,
   dropEtags: mock(() => undefined),
   queryClient: { clear },
 }));
@@ -66,6 +71,12 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
   // The reload test swaps window.location for a plain object; put the real one back so later tests in this process see it.
   if (originalLocation) Object.defineProperty(window, "location", originalLocation);
+});
+
+// Put the real modules back so later test files in this process do not see the mocks.
+afterAll(() => {
+  mock.module("../api/hosts", () => realHosts);
+  mock.module("../api/queries", () => realQueries);
 });
 
 const originalFetch = globalThis.fetch;
