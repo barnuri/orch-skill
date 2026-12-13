@@ -1,0 +1,71 @@
+import type { BuildCommit, BuildInfo } from "../../../shared/types/build-info";
+import type { ApiResult } from "../../api/result";
+
+export type HostState = "current" | "behind" | "failed" | "no-deploy" | "unreachable" | "no-access";
+
+export interface HostStatus {
+  state: HostState;
+  label: string;
+  /** What the user must know when the state is not a plain build state (unreachable, no access). */
+  message: string | null;
+}
+
+const FORBIDDEN = new Set([401, 403]);
+
+/** The state of one host from its `GET /api/build` result. A failed deploy outranks "behind", which outranks "current". */
+export function hostStatus(result: ApiResult<BuildInfo>): HostStatus {
+  if (result.kind === "ok") return buildStatus(result.body);
+  if (result.kind === "error" && FORBIDDEN.has(result.status)) {
+    return { state: "no-access", label: "No permission", message: result.body?.error ?? "This host refused the dashboard's token. Check the host registration." };
+  }
+  if (result.kind === "error") {
+    return { state: "unreachable", label: "Unreachable", message: result.body?.error ?? `The host answered HTTP ${result.status}.` };
+  }
+  if (result.kind === "invalid") {
+    return { state: "unreachable", label: "Unreachable", message: "The host answered, but not with a build state this dashboard understands. Its orch server may be too old." };
+  }
+  return { state: "unreachable", label: "Unreachable", message: "The host did not answer. Check that its orch server is running and reachable." };
+}
+
+function buildStatus(build: BuildInfo): HostStatus {
+  const deploy = build.deploy;
+  if (deploy === null) return { state: "no-deploy", label: "No deploy yet", message: null };
+  if (deploy.failed !== null) return { state: "failed", label: "Deploy failed", message: deploy.failed };
+  if ((deploy.behind ?? 0) > 0) return { state: "behind", label: "Behind", message: null };
+  return { state: "current", label: "Up to date", message: null };
+}
+
+/** The running server started on other code than the one last deployed: a restart picks up the deployed code. */
+export function restartNeeded(build: BuildInfo): boolean {
+  const deployed = build.deploy?.sha ?? null;
+  return deployed !== null && build.boot_head !== null && build.boot_head !== deployed;
+}
+
+/** The rail dot: any host that is behind master or whose last deploy failed. Unreachable hosts do not count. */
+export function needsAttention(states: readonly HostState[]): boolean {
+  return states.some((s) => s === "behind" || s === "failed");
+}
+
+export function busyWarning(build: BuildInfo): string | null {
+  const { chats_streaming: chats, runs_running: runs } = build.busy;
+  if (chats === 0 && runs === 0) return null;
+  const parts: string[] = [];
+  if (chats > 0) parts.push(`${chats} ${chats === 1 ? "chat is" : "chats are"} streaming a reply. An update restarts the server and cuts them.`);
+  if (runs > 0) parts.push(`${runs} run ${runs === 1 ? "node is" : "nodes are"} running. Agents run outside the server, so they keep going.`);
+  return parts.join(" ");
+}
+
+export function commitUrl(repoUrl: string | null, sha: string): string | null {
+  return repoUrl === null ? null : `${repoUrl}/commit/${sha}`;
+}
+
+/** Commits shown behind master: the deployed sha's missing list, newest first. */
+export function behindCommits(build: BuildInfo): BuildCommit[] {
+  return build.deploy?.missing ?? [];
+}
+
+export function confirmBody(hostName: string, build: BuildInfo | null): string {
+  const busy = build === null ? null : busyWarning(build);
+  const base = `${hostName} fetches origin/master, checks the GitHub checks of the newest commit, and deploys it. The page reloads when the new build is live.`;
+  return busy === null ? base : `${base} ${busy}`;
+}

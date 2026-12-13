@@ -52,6 +52,12 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M8 20h8M12 16v4M7 8h2M12 8h5M7 12h5" />
     </>
   ),
+  "#/updates": (
+    <>
+      <path d="M12 4v10M8 10l4 4 4-4" />
+      <path d="M5 19h14" />
+    </>
+  ),
   "#/how": (
     <>
       <circle cx="5" cy="6" r="2" />

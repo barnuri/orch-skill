@@ -16,6 +16,7 @@ import { SandboxRoute } from "./SandboxRoute";
 // Each page is its own chunk: the first load pays only for the page it opens.
 const RunPage = lazy(() => import("../runs/RunPage").then((m) => ({ default: m.RunPage })));
 const RunsPage = lazy(() => import("../runs/RunsPage").then((m) => ({ default: m.RunsPage })));
+const UpdatesPage = lazy(() => import("../pages/updates/UpdatesPage").then((m) => ({ default: m.UpdatesPage })));
 const HarnessesPage = lazy(() => import("../pages/HarnessesPage").then((m) => ({ default: m.HarnessesPage })));
 const SandboxPage = lazy(() => import("../pages/sandbox/SandboxPage").then((m) => ({ default: m.SandboxPage })));
 const HealthPage = lazy(() => import("../pages/HealthPage").then((m) => ({ default: m.HealthPage })));
@@ -64,6 +65,8 @@ function Page({ route }: { route: Route }): ReactNode {
       return <HowPage />;
     case "hosts":
       return <HostsPage />;
+    case "updates":
+      return <UpdatesPage />;
     case "list":
       return <RunsPage />;
     case "run":

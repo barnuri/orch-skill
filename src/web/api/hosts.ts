@@ -57,8 +57,13 @@ export function selectHost(host: HostRegistration | SelectedHost): void {
   notify();
 }
 
+/** The API base of one host: this server, or its proxy to a registered remote. */
+export function hostApiBase(hostId: string): string {
+  return hostId === LOCAL_HOST.id ? "/api" : `/api/remote/${encodeURIComponent(hostId)}/api`;
+}
+
 export function apiBase(): string {
-  return selectedHost.id === LOCAL_HOST.id ? "/api" : `/api/remote/${encodeURIComponent(selectedHost.id)}/api`;
+  return hostApiBase(selectedHost.id);
 }
 
 export function hostQueryKey(): string {

@@ -264,6 +264,41 @@
             ],
             "description": "Deploy state; null when never deployed."
           },
+          "repo_url": {
+            "type": "string",
+            "nullable": true,
+            "default": null,
+            "description": "GitHub web URL of the origin repository, for commit and checks links."
+          },
+          "orch_version": {
+            "type": "string",
+            "nullable": true,
+            "default": null,
+            "description": "Orch plugin version from .claude-plugin/marketplace.json of the running checkout."
+          },
+          "update": {
+            "type": "object",
+            "properties": {
+              "available": {
+                "type": "boolean",
+                "description": "True when Update now can start."
+              },
+              "reason": {
+                "type": "string",
+                "nullable": true,
+                "description": "Why it cannot, when it cannot."
+              }
+            },
+            "default": {
+              "available": true,
+              "reason": null
+            },
+            "required": [
+              "available",
+              "reason"
+            ],
+            "description": "Whether Update now can start on this host."
+          },
           "boot_at": {
             "type": "string",
             "description": "When this server process started, ISO 8601 UTC."
@@ -398,6 +433,11 @@
           "date": {
             "type": "string",
             "description": "Commit date, ISO 8601."
+          },
+          "author": {
+            "type": "string",
+            "default": "",
+            "description": "Commit author name; empty when an older server did not report it."
           }
         },
         "required": [
@@ -425,24 +465,6 @@
         ],
         "description": "A source file changed after the server started."
       },
-      "RestartAcceptedDto": {
-        "type": "object",
-        "properties": {
-          "ok": {
-            "type": "boolean",
-            "description": "Always true."
-          },
-          "restart_in_ms": {
-            "type": "integer",
-            "description": "Milliseconds until the restart starts."
-          }
-        },
-        "required": [
-          "ok",
-          "restart_in_ms"
-        ],
-        "description": "A restart was scheduled."
-      },
       "RestartRefusedDto": {
         "type": "object",
         "properties": {
@@ -460,6 +482,88 @@
           "command"
         ],
         "description": "A restart that was refused, with the command to run by hand."
+      },
+      "DeployHistoryDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeployHistoryItemDto"
+            },
+            "description": "At most 10 attempts."
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "description": "The newest deploy attempts, newest first."
+      },
+      "DeployHistoryItemDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "When, ISO 8601."
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "True when the deploy succeeded."
+          },
+          "sha": {
+            "type": "string",
+            "nullable": true,
+            "description": "Sha the deploy tried."
+          },
+          "short": {
+            "type": "string",
+            "nullable": true,
+            "description": "Short sha."
+          },
+          "ref": {
+            "type": "string",
+            "nullable": true,
+            "description": "Ref followed."
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Failure reason; null on success."
+          },
+          "checks_url": {
+            "type": "string",
+            "nullable": true,
+            "description": "GitHub checks page of the sha, for a failed deploy."
+          }
+        },
+        "required": [
+          "at",
+          "ok",
+          "sha",
+          "short",
+          "ref",
+          "reason",
+          "checks_url"
+        ],
+        "description": "One deploy attempt from deploy/history.jsonl."
+      },
+      "RestartAcceptedDto": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Always true."
+          },
+          "restart_in_ms": {
+            "type": "integer",
+            "description": "Milliseconds until the restart starts."
+          }
+        },
+        "required": [
+          "ok",
+          "restart_in_ms"
+        ],
+        "description": "A restart was scheduled."
       },
       "ServerInfoDto": {
         "type": "object",
@@ -6701,6 +6805,109 @@
         }
       }
     },
+    "/api/sandbox/repos": {
+      "get": {
+        "summary": "List sandbox repositories",
+        "description": "The dispatcher allow-list with the privacy default of each repository.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "Repositories.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "repos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "full_name": {
+                            "type": "string",
+                            "maxLength": 200,
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\/[A-Za-z0-9._-]+$"
+                          },
+                          "privacy": {
+                            "type": "string",
+                            "enum": [
+                              "no-train",
+                              "any"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "full_name",
+                          "privacy"
+                        ],
+                        "additionalProperties": {
+                          "nullable": true
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "repos"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The agent-sandbox dispatcher did not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No agent-sandbox status source or token on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sandbox/tasks": {
       "get": {
         "summary": "List sandbox tasks",
@@ -6742,8 +6949,9 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "anyOf": [
-                    {
+                  "type": "object",
+                  "properties": {
+                    "tasks": {
                       "type": "array",
                       "items": {
                         "type": "object",
@@ -6817,90 +7025,10 @@
                           "nullable": true
                         }
                       }
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "items": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string"
-                              },
-                              "repo": {
-                                "type": "string"
-                              },
-                              "issue": {
-                                "anyOf": [
-                                  {
-                                    "type": "number"
-                                  },
-                                  {
-                                    "type": "string"
-                                  },
-                                  {
-                                    "nullable": true
-                                  }
-                                ]
-                              },
-                              "issue_url": {
-                                "type": "string",
-                                "nullable": true
-                              },
-                              "state": {
-                                "type": "string",
-                                "enum": [
-                                  "queued",
-                                  "running",
-                                  "pr-open",
-                                  "done",
-                                  "failed",
-                                  "cancelled"
-                                ]
-                              },
-                              "pr_url": {
-                                "type": "string",
-                                "nullable": true
-                              },
-                              "attempts": {
-                                "type": "integer",
-                                "minimum": 0
-                              },
-                              "started": {
-                                "type": "string",
-                                "nullable": true
-                              },
-                              "updated": {
-                                "type": "string",
-                                "nullable": true
-                              },
-                              "model": {
-                                "type": "string",
-                                "nullable": true
-                              },
-                              "policy": {
-                                "type": "string",
-                                "nullable": true
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "repo",
-                              "state",
-                              "attempts"
-                            ],
-                            "additionalProperties": {
-                              "nullable": true
-                            }
-                          }
-                        }
-                      },
-                      "required": [
-                        "items"
-                      ]
                     }
+                  },
+                  "required": [
+                    "tasks"
                   ]
                 }
               }
@@ -7507,7 +7635,7 @@
                 "properties": {
                   "chat_id": {
                     "type": "string",
-                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+                    "pattern": "^[a-z0-9][a-z0-9-]{7,39}$"
                   },
                   "repo": {
                     "type": "string",
@@ -10357,6 +10485,118 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BuildInfoDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/build/check": {
+      "post": {
+        "summary": "Fetch origin and recheck what the deployed version is missing",
+        "description": "Runs `git fetch origin` in the server checkout (killed after 20 s), then refreshes the build state and answers it like GET /api/build.",
+        "tags": [
+          "build"
+        ],
+        "responses": {
+          "200": {
+            "description": "The refreshed build state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuildInfoDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The fetch failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestartRefusedDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/build/history": {
+      "get": {
+        "summary": "The last 10 deploy attempts",
+        "description": "Reads <home>/deploy/history.jsonl, newest first. A failed attempt carries its reason and the GitHub checks page of the sha.",
+        "tags": [
+          "build"
+        ],
+        "responses": {
+          "200": {
+            "description": "Deploy attempts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeployHistoryDto"
                 }
               }
             }
