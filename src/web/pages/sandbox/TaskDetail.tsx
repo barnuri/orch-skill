@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { hostQueryKey } from "../../api/hosts";
 import { ApiFailure, queryClient } from "../../api/queries";
 import { describeFailure, type NonOk } from "../../api/result";
 import { sandboxApi } from "../../api/sandbox";
-import { Button, Chip, EmptyState, PanelBox } from "../../components";
+import { Button, Chip, EmptyState } from "../../components";
 import { PageLoader } from "../../components/Skeleton";
 import { useToast } from "../../components/Toast";
 import { POLL_MS } from "../../lib/constants";
@@ -30,6 +30,12 @@ export function TaskDetail({ taskId, onClose }: { readonly taskId: string; reado
   });
   const { events, stream, error } = useTaskEvents(taskId);
 
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   const refresh = async (): Promise<void> => {
     await queryClient.invalidateQueries({ queryKey: [detailKey] });
     await queryClient.invalidateQueries({ queryKey: [`${hostQueryKey()}:${TASKS_KEY}`] });
@@ -46,14 +52,20 @@ export function TaskDetail({ taskId, onClose }: { readonly taskId: string; reado
     await refresh();
   };
 
-  if (task.isPending) return <PageLoader label="Loading task…" onRetry={() => { void task.refetch(); }} />;
+  const Shell = ({ title, children }: { readonly title: string; readonly children: React.ReactNode }) => (
+    <>
+      <div className="sbx-scrim" onClick={onClose} aria-hidden="true" />
+      <aside className="sbx-drawer" role="dialog" aria-modal="true" aria-label={title}>{children}</aside>
+    </>
+  );
+  if (task.isPending) return <Shell title="Task detail"><PageLoader label="Loading task…" onRetry={() => { void task.refetch(); }} /></Shell>;
   if (task.isError) {
     return (
-      <div className="page-error" role="alert">
+      <Shell title="Task detail"><div className="page-error" role="alert">
         <h2>Task failed to load</h2>
         <p className="muted">{task.error.message}</p>
         <Button onClick={() => { void task.refetch(); }}>Retry</Button>
-      </div>
+      </div></Shell>
     );
   }
   const data = task.data;
@@ -61,8 +73,8 @@ export function TaskDetail({ taskId, onClose }: { readonly taskId: string; reado
   const logs = events.filter((event) => event.kind === "log").slice(-30);
   const changes = events.filter((event) => event.kind !== "log");
   return (
-    <PanelBox className="sandbox-task-detail">
-      <div className="sandbox-panel-head">
+    <Shell title={`Task ${data.id}`}>
+      <div className="sbx-drawer-head">
         <h2>{data.repo} · {data.id}</h2>
         <Button onClick={onClose} aria-label="Close task detail">Close</Button>
       </div>
@@ -84,6 +96,6 @@ export function TaskDetail({ taskId, onClose }: { readonly taskId: string; reado
         <textarea className="sandbox-input" rows={3} value={text} maxLength={TASK_BODY_MAX} onChange={(event) => setText(event.target.value)} placeholder="Tell the agent what to change. It starts another attempt on the same branch." />
         <Button variant="primary" type="submit" disabled={busy || text.trim() === ""}>Send message</Button>
       </form>
-    </PanelBox>
+    </Shell>
   );
 }

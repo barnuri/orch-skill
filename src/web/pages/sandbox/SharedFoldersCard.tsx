@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { sharedFoldersApi } from "../../api/sandbox";
 import type { SharedFolderInput, SharedFolderList, SharedFolderValidation } from "../../../shared/dto/shared-folders";
-import { Button, Chip, PanelBox } from "../../components";
+import { Button, Chip } from "../../components";
+import { SetupCard } from "./SetupCard";
 
 const EMPTY = { name: "", hostPath: "", mountPath: "", purpose: "" };
 
@@ -73,15 +74,11 @@ export function SharedFoldersCard() {
   };
 
   return (
-    <PanelBox className="sandbox-check-list shared-folders-card">
-      <div className="sandbox-panel-head">
-        <h2>Shared folders</h2>
-        <span>read-only, reused by workers and chat Jobs</span>
-      </div>
+    <SetupCard title="Shared folders" hint="Read-only, reused by workers and chat Jobs." className="shared-folders-card" wide>
       {loadError === "" ? null : <p role="alert">{loadError}</p>}
       {list?.folders.length === 0 ? <p>No shared folders yet.</p> : null}
       {list?.folders.map((folder) => (
-        <div className="sandbox-check-row" key={folder.name}>
+        <div className="sbx-folder" key={folder.name}>
           <span aria-hidden="true">•</span>
           <span>
             <strong>{folder.name}</strong>
@@ -114,6 +111,6 @@ export function SharedFoldersCard() {
         </Button>
       </form>
       {result === null ? null : <Result validation={result} />}
-    </PanelBox>
+    </SetupCard>
   );
 }

@@ -34,6 +34,17 @@
 }
 .rail-nav a:hover, .rail-toggle:hover { background: var(--hover); color: var(--tx); }
 .rail-nav a[aria-current="page"], .tabbar a[aria-current="page"] { color: var(--acct); background: var(--accs); box-shadow: inset 0 0 0 1px var(--accb); font-weight: 500; }
+.rail-chevron {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--touch); min-height: var(--touch);
+  background: none; border: 0; border-radius: var(--r-md); color: var(--tx3); cursor: pointer;
+}
+.rail-chevron:hover { background: var(--hover); color: var(--tx); }
+.rail-chevron:focus-visible, .rail-sub a:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.rail-chevron svg { width: 16px; height: 16px; }
+.rail-sub { display: grid; gap: 2px; margin: 2px 0 var(--s1) var(--s5); padding-left: var(--s2); border-left: 1px solid var(--border); }
+.rail-nav .rail-sub a { min-height: 34px; padding: 0 var(--s3); }
+.rail-group[data-inside="1"] > .rail-row > a { color: var(--tx); }
+.shell[data-rail="collapsed"] .rail-sub, .shell[data-rail="collapsed"] .rail-chevron { display: none; }
 .rail-row { display: flex; align-items: stretch; gap: 2px; }
 .rail-row > a:first-child { flex: 1; min-width: 0; }
 .rail-nav a.rail-open { flex: none; justify-content: center; width: var(--touch); padding: 0; color: var(--tx3); }
