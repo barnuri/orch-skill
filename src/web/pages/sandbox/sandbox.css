@@ -69,3 +69,13 @@
 @media (max-width: 640px) {
   .install-actions .btn { flex: 1 1 100%; }
 }
+.sbx-rows li { justify-content: space-between; flex-wrap: nowrap; align-items: flex-start; }
+.sbx-rows li > div { display: grid; gap: 2px; min-width: 0; }
+.sbx-rows small { color: var(--tx2); font-size: var(--fs-meta); }
+.sbx-rows li > .chip, .sbx-rows li > span { flex: none; }
+.sbx-folder > .btn { justify-self: end; width: auto; }
+.install-card .install-body { padding: 0; }
+.install-card .install-actions { margin-top: var(--s2); }
+.install-card .install-lead { margin: 0 0 var(--s2); }
+.sbx-card-body > :is(div[data-state]) { display: grid; gap: var(--s3); }
+.sbx-card-body > .sbx-folder:first-child, .sbx-card-body > p[role="alert"] + .sbx-folder { border-top: 0; }
