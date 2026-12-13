@@ -1,2 +1,3 @@
 [test]
 preload = ["./scripts/test/isolate-env.ts"]
+pathIgnorePatterns = ["config/**", "**/node_modules/**"]

@@ -9,11 +9,11 @@ export interface CliResult {
 
 export type CliRunner = (args: readonly string[]) => Promise<CliResult>;
 
-/** Where the agent-sandbox checkout lives. `ORCH_SHARED_FOLDERS_CLI` names the script itself. */
+/** Where the agent-sandbox checkout lives: the stable clone the installer keeps, which also holds this host's deploy/shared-folders.local.json. `ORCH_SHARED_FOLDERS_CLI` names the script itself. */
 export function cliScript(env: Readonly<Record<string, string | undefined>> = process.env): string {
   const explicit = env.ORCH_SHARED_FOLDERS_CLI?.trim();
   if (explicit) return explicit;
-  const dir = env.AGENT_SANDBOX_DIR?.trim() || path.join(os.homedir(), "sandbox", "private", "agent-sandbox");
+  const dir = env.AGENT_SANDBOX_DIR?.trim() || path.join(os.homedir(), ".agent-sandbox", "repo");
   return path.join(dir, "scripts", "shared-folders.ts");
 }
 
