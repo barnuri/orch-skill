@@ -26,8 +26,8 @@ export function readCurrent(home: string): DeployCurrent | null {
 export function lastFailure(home: string): string | null {
   try {
     const lines = readFileSync(join(deployDir(home), "history.jsonl"), "utf8").split("\n").filter(Boolean);
-    const last = JSON.parse(lines[lines.length - 1] ?? "null") as { ok?: boolean; reason?: string } | null;
-    return last !== null && last.ok === false ? (last.reason ?? "unknown") : null;
+    const last = JSON.parse(lines[lines.length - 1] ?? "null") as { ok?: boolean; reason?: string; state?: string } | null;
+    return last !== null && last.ok === false && last.state !== "waiting" ? (last.reason ?? "unknown") : null;
   } catch {
     return null;
   }

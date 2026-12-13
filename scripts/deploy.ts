@@ -9,18 +9,28 @@
 // success|pending|failure) replaces the GitHub query in tests.
 // --skip-checks (the owner's opt-in): a failed or pending GitHub gate does not stop the deploy, the local typecheck and
 // tests run instead, and history.jsonl records "checks skipped by the owner" with the failing checks.
+// Per host: the gate waits only for the checks of this host's OS (macOS jobs on a Mac, Windows jobs on Windows); a name
+// with no OS word applies everywhere (scripts/lib/check-os.ts). serve.json "deploy" holds check_os_map (name -> OS for
+// odd names), flake_names (default ["usage-report"]: a failed job whose log names one with a timeout is rerun once) and
+// pending_timeout_minutes (default 60). history.jsonl records waited, ignored and failed checks and "waiting for <names>".
 // Steps: update <home>/deploy/orch-skill (git worktree, detached) to REF, link or install node_modules,
 // run the gate, point the service at the checkout and restart it, wait until
 // /api/build reports the sha. Any failure keeps (or restores) the previous sha and exits 1 with the reason.
 // Records <home>/deploy/current.json and history.jsonl. A lock stops two deploys at once.
 //
 // Env seams (tests): ORCH_DEPLOY_REPO, ORCH_DEPLOY_TYPECHECK_CMD, ORCH_DEPLOY_TEST_CMD (sh -c, run in the checkout),
-// ORCH_SERVICE_SH (service script), ORCH_DEPLOY_HEALTH_URL, ORCH_DEPLOY_HEALTH_TIMEOUT_MS.
+// ORCH_SERVICE_SH (service script), ORCH_DEPLOY_HEALTH_URL, ORCH_DEPLOY_HEALTH_TIMEOUT_MS, ORCH_DEPLOY_HOST_OS (macos|windows|linux),
+// ORCH_DEPLOY_PENDING_TIMEOUT_MS, ORCH_DEPLOY_LOG_CMD and ORCH_DEPLOY_RERUN_CMD (sh -c "<cmd> <job id>").
+// ORCH_DEPLOY_CHECKS_CMD may print a JSON array of {name,status,conclusion,id} instead of a state word.
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { deployCheckout, deployDir, readCurrent } from "../src/server/build/deploy-status.ts";
 import type { DeployCurrent } from "../src/server/build/deploy-status.ts";
+import type { CheckPlan, CheckRun } from "./lib/check-os.ts";
+import { hostOs } from "./lib/check-os.ts";
+import { DEFAULT_GATE_CONFIG, evaluateGate } from "./lib/deploy-gate.ts";
+import type { GateConfig } from "./lib/deploy-gate.ts";
 import { REPO_DIR, run, sleep } from "./lib/util.ts";
 
 const HOME = process.env["HARNESS_ORCH_HOME"] || join(homedir(), ".harness-orch");
@@ -45,7 +55,30 @@ const remoteRef = ref.startsWith("origin/");
 const log = (s: string): void => void process.stdout.write(`deploy: ${s}\n`);
 const git = (cwd: string, ...a: string[]) => run(["git", ...a], { cwd });
 let attempted: string | null = null;
-const history = (e: Record<string, unknown>): void => appendFileSync(join(DIR, "history.jsonl"), JSON.stringify({ at: new Date().toISOString(), ref, ...e }) + "\n");
+let checksInfo: Record<string, unknown> | null = null;
+const history = (e: Record<string, unknown>): void => appendFileSync(join(DIR, "history.jsonl"), JSON.stringify({ at: new Date().toISOString(), ref, ...(checksInfo ? { checks: checksInfo } : {}), ...e }) + "\n");
+const WAITING = join(DIR, "waiting.json");
+interface Waiting { sha: string; since: string; last: string; retried: string[]; timed_out: boolean }
+const readWaiting = (commit: string): Waiting => {
+  try {
+    const w = JSON.parse(readFileSync(WAITING, "utf8")) as Waiting;
+    if (w.sha === commit) return { ...w, retried: w.retried ?? [] };
+  } catch {}
+  return { sha: commit, since: new Date().toISOString(), last: "", retried: [], timed_out: false };
+};
+const writeWaiting = (w: Waiting): void => writeFileSync(WAITING, JSON.stringify(w) + "\n");
+const gateConfig = (): GateConfig => {
+  try {
+    const d = (JSON.parse(readFileSync(join(HOME, "serve.json"), "utf8")) as { deploy?: Partial<GateConfig> }).deploy ?? {};
+    return {
+      check_os_map: d.check_os_map && typeof d.check_os_map === "object" ? d.check_os_map : DEFAULT_GATE_CONFIG.check_os_map,
+      flake_names: Array.isArray(d.flake_names) ? d.flake_names : DEFAULT_GATE_CONFIG.flake_names,
+      pending_timeout_minutes: Number(d.pending_timeout_minutes) > 0 ? Number(d.pending_timeout_minutes) : DEFAULT_GATE_CONFIG.pending_timeout_minutes,
+    };
+  } catch {
+    return DEFAULT_GATE_CONFIG;
+  }
+};
 
 function fail(reason: string, tests = "not run"): never {
   mkdirSync(DIR, { recursive: true });
@@ -139,6 +172,14 @@ function readPort(): string {
   }
 }
 
+/** The checkout the installed service unit runs from (`service.ts root`), or null when it cannot say. */
+function serviceRoot(): string | null {
+  const svc = process.env["ORCH_SERVICE_SH"] || join(REPO, "scripts/service.ts");
+  const r = run([BUN, svc, "root"], { env: { HARNESS_ORCH_HOME: HOME } });
+  const line = r.out.trim().split("\n").pop() ?? "";
+  return r.code === 0 && line !== "" ? line : null;
+}
+
 function restart(): { code: number; out: string } {
   const svc = process.env["ORCH_SERVICE_SH"] || join(REPO, "scripts/service.ts");
   return run([BUN, svc, "restart", "--root", CHECKOUT], { env: { HARNESS_ORCH_HOME: HOME } });
@@ -160,9 +201,10 @@ if (dryRun) {
   log(`checkout: ${CHECKOUT} (${existsSync(CHECKOUT) ? "exists" : "git worktree add --detach"}), then git checkout --detach ${target.slice(0, 7)}`);
   log("node_modules: link the repo's when bun.lock is identical, else bun install --frozen-lockfile");
   log(`skip-checks: ${skipChecks ? "on (GitHub gate bypassed, local checks run)" : "off"}`);
+  log(`gate: only the checks of this host's OS (${process.env["ORCH_DEPLOY_HOST_OS"] || hostOs()}); the others are listed as ignored`);
   log(`gate: ${remoteRef || process.env["ORCH_DEPLOY_CHECKS_CMD"] ? "GitHub checks of the commit (pending waits, failure refuses)" : "local checks"}`);
   log(`local checks in the checkout: ${process.env["ORCH_DEPLOY_TYPECHECK_CMD"] || "bun scripts/typecheck.ts"}; ${process.env["ORCH_DEPLOY_TEST_CMD"] || "bun skills/orch/tests/run.ts"}`);
-  log(`service: service.ts restart --root ${CHECKOUT}; wait for /api/build head = ${target.slice(0, 7)}`);
+  log(`service: service.ts restart --root ${CHECKOUT}; the unit must run from that checkout; wait for /api/build head = ${target.slice(0, 7)}`);
   log(`on failure: keep ${prev ? prev.sha.slice(0, 7) : "nothing (no previous deploy)"}, roll the service back, exit 1`);
   log(`record: ${join(DIR, "current.json")}, ${join(DIR, "history.jsonl")}; lock ${LOCK}`);
   process.exit(0);
@@ -175,16 +217,18 @@ if (prev?.sha === target && (await healthy(target))) {
   process.exit(0);
 }
 
-// 1. gate, before the checkout moves: GitHub checks for a pushed ref. Pending waits and records nothing.
-const gate = remoteRef || process.env["ORCH_DEPLOY_CHECKS_CMD"] ? githubChecks(target) : { state: "none", detail: "" };
+// 1. gate, before the checkout moves: GitHub checks of this host's OS for a pushed ref.
+const waiting = readWaiting(target);
+const gate = remoteRef || process.env["ORCH_DEPLOY_CHECKS_CMD"] ? githubChecks(target, waiting.retried) : { state: "none", detail: "", plan: null, retried: [] as string[] };
+if (gate.plan) checksInfo = checksSummary(gate.plan, gate.retried.length ? gate.retried : waiting.retried);
+if (gate.retried.length) {
+  waiting.retried = [...waiting.retried, ...gate.retried];
+  writeWaiting(waiting);
+}
 // The owner opted out of the GitHub gate: the local checks below replace it.
 const skipped = skipChecks && (gate.state === "failure" || gate.state === "pending");
 if (skipped) log(`${SKIPPED_NOTE}: ${gate.detail}`);
-if (gate.state === "pending" && !skipped) {
-  log(`waiting for GitHub checks on ${target.slice(0, 7)}: ${gate.detail}`);
-  unlock();
-  process.exit(0);
-}
+if (gate.state === "pending" && !skipped) waitOrGiveUp(waiting, gate.detail, gate.plan?.pending ?? []);
 if (gate.state === "failure" && !skipped) fail(`GitHub checks failed: ${gate.detail}`, "failed");
 
 // 2. checkout
@@ -214,29 +258,93 @@ if (ts.code !== 0) {
 }
 }
 
-/** success when every check run of the commit passed, pending while any runs or none exist yet, failure otherwise. */
-function githubChecks(commit: string): { state: "success" | "pending" | "failure" | "none"; detail: string } {
+function checksSummary(plan: CheckPlan, retried: string[]): Record<string, unknown> {
+  return { host: plan.host, waited: plan.waited, ignored: plan.ignored, failed: plan.failed, pending: plan.pending, retried };
+}
+
+/** Pending checks: record "waiting for <names>" when it changed, give up after the timeout, else exit 0 (the watchdog retries). */
+function waitOrGiveUp(w: Waiting, detail: string, names: string[]): never {
+  const limitMs = process.env["ORCH_DEPLOY_PENDING_TIMEOUT_MS"] ? Number(process.env["ORCH_DEPLOY_PENDING_TIMEOUT_MS"]) : gateConfig().pending_timeout_minutes * 60_000;
+  const waited = Date.now() - Date.parse(w.since);
+  const list = names.join(", ") || detail;
+  if (waited > limitMs) {
+    if (w.timed_out) {
+      unlock();
+      process.exit(0);
+    }
+    writeWaiting({ ...w, timed_out: true });
+    fail(`gave up waiting for GitHub checks after ${Math.round(limitMs / 60_000)} minutes: still waiting for ${list}`, "not run");
+  }
+  mkdirSync(DIR, { recursive: true });
+  if (w.last !== detail) {
+    history({ ok: false, state: "waiting", sha: attempted, waiting: `waiting for ${list}`, tests: "not run" });
+    writeWaiting({ ...w, last: detail });
+  } else writeWaiting(w);
+  log(`waiting for GitHub checks on ${target.slice(0, 7)}: ${detail}`);
+  unlock();
+  process.exit(0);
+}
+
+type Gate = { state: "success" | "pending" | "failure" | "none"; detail: string; plan: CheckPlan | null; retried: string[] };
+
+function parseRuns(text: string): CheckRun[] | null {
+  if (!text.startsWith("[")) return null;
+  try {
+    return (JSON.parse(text) as CheckRun[]).map((r) => ({ name: r.name, status: r.status, conclusion: r.conclusion ?? "", ...(r.id ? { id: String(r.id) } : {}) }));
+  } catch {
+    return null;
+  }
+}
+
+/** success when every check of this host's OS passed, pending while any runs or none exist yet, failure otherwise. */
+function githubChecks(commit: string, already: string[]): Gate {
   const cmd = process.env["ORCH_DEPLOY_CHECKS_CMD"];
+  let slug: string | undefined;
+  let runs: CheckRun[] | null = null;
   if (cmd) {
     const r = sh(`${cmd} ${commit}`, REPO);
-    const word = r.out.trim().split(/\s+/)[0] ?? "";
-    return { state: word === "success" || word === "failure" ? word : "pending", detail: r.out.trim() };
+    const text = r.out.trim();
+    runs = parseRuns(text);
+    if (runs === null) {
+      const word = text.split(/\s+/)[0] ?? "";
+      return { state: word === "success" || word === "failure" ? word : "pending", detail: text, plan: null, retried: [] };
+    }
+  } else {
+    const url = git(REPO, "remote", "get-url", "origin").out.trim();
+    slug = url.replace(/\.git$/, "").match(/github\.com[:/]([^/]+\/[^/]+)$/)?.[1];
+    if (!slug) return { state: "failure", detail: `origin is not a GitHub repo: ${url}`, plan: null, retried: [] };
+    const r = run(["ghx", "api", `repos/${slug}/commits/${commit}/check-runs?per_page=100`, "--jq", '[.check_runs[] | {name, status, conclusion: (.conclusion // ""), id: (.id | tostring)}]'], { cwd: REPO });
+    if (r.code !== 0) return { state: "pending", detail: `check query failed: ${r.out.trim().slice(-200)}`, plan: null, retried: [] };
+    runs = parseRuns(r.out.trim());
+    if (runs === null) return { state: "pending", detail: "check query returned no list", plan: null, retried: [] };
   }
-  const url = git(REPO, "remote", "get-url", "origin").out.trim();
-  const slug = url.replace(/\.git$/, "").match(/github\.com[:/]([^/]+\/[^/]+)$/)?.[1];
-  if (!slug) return { state: "failure", detail: `origin is not a GitHub repo: ${url}` };
-  const r = run(["ghx", "api", `repos/${slug}/commits/${commit}/check-runs`, "--jq", '.check_runs[] | [.name, .status, (.conclusion // "")] | @tsv'], { cwd: REPO });
-  if (r.code !== 0) return { state: "pending", detail: `check query failed: ${r.out.trim().slice(-200)}` };
-  const runs = r.out.trim().split("\n").filter(Boolean).map((l) => l.split("\t"));
-  if (runs.length === 0) return { state: "pending", detail: "no check runs yet" };
-  const open = runs.filter(([, status]) => status !== "completed").map(([n]) => n);
-  if (open.length) return { state: "pending", detail: `running: ${open.join(", ")}` };
-  const bad = runs.filter(([, , c]) => !["success", "skipped", "neutral"].includes(c ?? "")).map(([n, , c]) => `${n}=${c}`);
-  return bad.length ? { state: "failure", detail: bad.join(", ") } : { state: "success", detail: `${runs.length} checks green` };
+  if (runs.length === 0) return { state: "pending", detail: "no check runs yet", plan: null, retried: [] };
+  const cfg = gateConfig();
+  const g = evaluateGate(runs, process.env["ORCH_DEPLOY_HOST_OS"] ? (process.env["ORCH_DEPLOY_HOST_OS"] as ReturnType<typeof hostOs>) : hostOs(), cfg, {
+    log: (r) => {
+      const c = process.env["ORCH_DEPLOY_LOG_CMD"];
+      if (c) return sh(`${c} ${r.id ?? ""}`, REPO).out;
+      return slug && r.id ? run(["ghx", "api", `repos/${slug}/actions/jobs/${r.id}/logs`], { cwd: REPO }).out : "";
+    },
+    rerun: (r) => {
+      const c = process.env["ORCH_DEPLOY_RERUN_CMD"];
+      if (c) return sh(`${c} ${r.id ?? ""}`, REPO).code === 0;
+      return !!slug && !!r.id && run(["ghx", "api", "-X", "POST", `repos/${slug}/actions/jobs/${r.id}/rerun`], { cwd: REPO }).code === 0;
+    },
+  }, already);
+  return { state: g.state, detail: g.detail, plan: g.plan, retried: g.retried };
 }
 
 // 4. switch the service
 const rs = restart();
+const where = rs.code === 0 ? serviceRoot() : null;
+if (where !== null && resolve(where) !== resolve(CHECKOUT)) {
+  if (prev) {
+    git(CHECKOUT, "checkout", "--detach", "-f", "-q", prev.sha);
+    restart();
+  }
+  fail(`service runs from ${where}, expected ${CHECKOUT}`, "passed");
+}
 if (rs.code !== 0 || !(await healthy(target))) {
   if (prev) {
     git(CHECKOUT, "checkout", "--detach", "-f", "-q", prev.sha);
@@ -246,6 +354,7 @@ if (rs.code !== 0 || !(await healthy(target))) {
 }
 const cur: DeployCurrent = { sha: target, ref, deployed_at: new Date().toISOString(), tests: skipped ? `passed locally; ${SKIPPED_NOTE}` : gate.state === "success" ? "github checks green" : "passed" };
 writeFileSync(join(DIR, "current.json"), JSON.stringify(cur, null, 2) + "\n");
+try { unlinkSync(WAITING); } catch {}
 history({ ok: true, sha: target, tests: "passed", ...(skipped ? { skipped_checks: SKIPPED_NOTE, skipped_detail: gate.detail } : {}) });
 log(`deployed ${target.slice(0, 7)} (${ref})`);
 unlock();

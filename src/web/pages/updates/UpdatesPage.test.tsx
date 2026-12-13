@@ -105,7 +105,7 @@ describe("UpdatesPage states", () => {
   test("failed deploy: shows the reason and links the failing checks of the attempted sha", async () => {
     serve({
       local: json(200, build({}, { behind: 1, failed: "GitHub checks failed: check=failure" })),
-      localHistory: history([{ at: "2026-12-13T08:06:17Z", ok: false, sha: OLD_SHA, short: "ccccccc", ref: "origin/master", reason: "GitHub checks failed: check=failure", skipped_checks: null, skipped_detail: null, checks_url: `https://github.com/barnuri/orch-skill/commit/${OLD_SHA}/checks` }]),
+      localHistory: history([{ at: "2026-12-13T08:06:17Z", ok: false, state: "failed", waiting: null, checks: null, sha: OLD_SHA, short: "ccccccc", ref: "origin/master", reason: "GitHub checks failed: check=failure", skipped_checks: null, skipped_detail: null, checks_url: `https://github.com/barnuri/orch-skill/commit/${OLD_SHA}/checks` }]),
     });
     app();
     const failed = await screen.findByTestId("deploy-failed");
@@ -259,9 +259,27 @@ describe("actions", () => {
   });
 
   test("history shows the owner's skip note", async () => {
-    serve({ local: json(200, build({}, { behind: 0 })), localHistory: history([{ at: "2026-12-13T08:06:17Z", ok: true, sha: NEW_SHA, short: "bbbbbbb", ref: "origin/master", reason: null, skipped_checks: "checks skipped by the owner", skipped_detail: "CI=failure", checks_url: null }]) });
+    serve({ local: json(200, build({}, { behind: 0 })), localHistory: history([{ at: "2026-12-13T08:06:17Z", ok: true, state: "deployed", waiting: null, checks: null, sha: NEW_SHA, short: "bbbbbbb", ref: "origin/master", reason: null, skipped_checks: "checks skipped by the owner", skipped_detail: "CI=failure", checks_url: null }]) });
     app();
     expect((await screen.findByTestId("history-skipped")).textContent).toContain("checks skipped by the owner");
+  });
+
+  test("history lists the checks waited for, ignored with the reason, failed, and the waiting entry", async () => {
+    const checks = { host: "macos", waited: ["check", "docker-smoke"], ignored: [{ name: "windows", reason: "windows check, this host is macos" }], failed: ["lint=failure"], pending: [], retried: ["check"] };
+    serve({
+      local: json(200, build({}, { behind: 0 })),
+      localHistory: history([
+        { at: "2026-12-13T09:00:00Z", ok: false, state: "waiting", waiting: "waiting for check", checks: null, sha: NEW_SHA, short: "bbbbbbb", ref: "origin/master", reason: null, skipped_checks: null, skipped_detail: null, checks_url: null },
+        { at: "2026-12-13T08:06:17Z", ok: false, state: "failed", waiting: null, checks, sha: OLD_SHA, short: "ccccccc", ref: "origin/master", reason: "GitHub checks failed: lint=failure", skipped_checks: null, skipped_detail: null, checks_url: null },
+      ]),
+    });
+    app();
+    const list = await screen.findByTestId("history-checks");
+    expect(list.textContent).toContain("Waited for (macos): check, docker-smoke");
+    expect(list.textContent).toContain("Ignored windows: windows check, this host is macos");
+    expect(list.textContent).toContain("Failed: lint=failure");
+    expect(list.textContent).toContain("Reran known flake: check");
+    expect(screen.getByTestId("history-waiting").textContent).toContain("waiting for check");
   });
 
   test("a table row updates a remote host through its proxy", async () => {

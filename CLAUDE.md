@@ -154,6 +154,13 @@ that never holds edits), not the working tree, so it shows only committed, teste
   restores the previous sha and exits 1. A local ref (no origin) runs the local typecheck and fast tier instead;
   `ORCH_DEPLOY_LOCAL_CHECKS=1` adds them to the GitHub gate. State: `deploy/current.json`, `deploy/history.jsonl`,
   `deploy/lock.d`. Never run `service.ts restart` on the working tree.
+- The GitHub gate is per host: macOS waits for the macOS jobs, Windows for the Windows jobs, Linux for the Linux jobs, and a job
+  name with no OS word (check, lint, docker-smoke) applies everywhere (`scripts/lib/check-os.ts`). `serve.json` `deploy` holds
+  `check_os_map` (name -> macos|windows|linux|any), `flake_names` (default `["usage-report"]`: a failed job whose log names one
+  with a timeout is rerun once) and `pending_timeout_minutes` (default 60). History records waited, ignored and failed checks
+  and `waiting for <names>`. After a restart the deploy asks `service.ts root`: a unit that runs from another checkout fails
+  the deploy with `service runs from <path>, expected <checkout>`. `service.ts` ignores `--root` and `ORCH_DISPATCH` for the
+  real service when the deploy checkout exists.
 - The watchdog checks every 2 minutes (`ORCH_DEPLOY_WATCH=0` turns it off) and starts `deploy.ts` when
   `origin/master` is past `current.json`.
 - The header shows `deployed <sha>`, `N commits behind master` and `deploy failed: <reason>` (from `/api/build` `deploy`).

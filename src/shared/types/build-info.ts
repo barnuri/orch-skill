@@ -44,9 +44,25 @@ export interface RestartRefused {
   command: string;
 }
 
+export interface DeployChecksSummary {
+  host: string;
+  waited: string[];
+  ignored: { name: string; reason: string }[];
+  failed: string[];
+  pending: string[];
+  retried: string[];
+}
+
+export type DeployHistoryState = "deployed" | "failed" | "waiting";
+
 export interface DeployHistoryItem {
   at: string;
   ok: boolean;
+  state: DeployHistoryState;
+  /** "waiting for <names>" on a waiting entry. */
+  waiting: string | null;
+  /** Which checks this host waited for, ignored (with the reason) and saw fail; null before checks were recorded. */
+  checks: DeployChecksSummary | null;
   sha: string | null;
   short: string | null;
   ref: string | null;

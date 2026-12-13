@@ -35,10 +35,10 @@
 .updates-commits li { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: var(--s3); align-items: baseline; padding: var(--s2) 0; border-bottom: 1px solid var(--border); font-size: var(--fs-meta); }
 .updates-commit-subject { overflow-wrap: anywhere; }
 .updates-meta { color: var(--tx3); font-size: var(--fs-micro); }
-.updates-history li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: var(--s3); align-items: baseline; padding: var(--s2) 0; border-bottom: 1px solid var(--border); font-size: var(--fs-meta); }
+.updates-history > li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: var(--s3); align-items: baseline; padding: var(--s2) 0; border-bottom: 1px solid var(--border); font-size: var(--fs-meta); }
 .updates-history-mark { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
-.updates-history li.is-failed .updates-history-mark { background: var(--er); }
-.updates-history li.is-failed strong { color: var(--er); }
+.updates-history > li.is-failed .updates-history-mark { background: var(--er); }
+.updates-history > li.is-failed strong { color: var(--er); }
 .updates-history time { color: var(--tx3); font-size: var(--fs-micro); white-space: nowrap; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 640px) {
@@ -48,6 +48,11 @@
   .updates-page { padding: var(--s3); }
   .updates-commits li { grid-template-columns: 70px minmax(0, 1fr); }
   .updates-commits li .updates-meta { grid-column: 2; }
-  .updates-history li { grid-template-columns: 10px minmax(0, 1fr); }
-  .updates-history li time { grid-column: 2; }
+  .updates-history > li { grid-template-columns: 10px minmax(0, 1fr); }
+  .updates-history > li time { grid-column: 2; }
 }
+.updates-history > li.is-waiting .updates-history-mark { background: var(--wa); }
+.updates-history > li.is-waiting strong { color: var(--wa); }
+.updates-checks { list-style: none; margin: var(--s1) 0 0; padding: 0; color: var(--tx2); font-size: var(--fs-micro); }
+.updates-checks li { display: block; padding: 0; border: 0; overflow-wrap: anywhere; }
+.updates-checks li[data-kind="ignored"] { color: var(--tx3); }

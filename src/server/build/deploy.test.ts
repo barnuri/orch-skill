@@ -44,7 +44,11 @@ beforeAll(() => {
   // The fake service "starts" the server at the sha of the root it is given, unless that root holds BADHEALTH.
   writeFileSync(
     fakeSvc,
-    `import { existsSync, writeFileSync } from "node:fs";
+    `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+if (process.argv[2] === "root") {
+  console.log(process.env.FAKE_ROOT_REPORT || readFileSync("${state}/roots", "utf8").trim().split("\\n").pop());
+  process.exit(0);
+}
 const root = process.argv[process.argv.indexOf("--root") + 1];
 const sha = Bun.spawnSync(["git", "-C", root, "rev-parse", "HEAD"]).stdout.toString().trim();
 writeFileSync("${state}/served", existsSync(root + "/BADHEALTH") ? "bad" : sha);
@@ -192,6 +196,94 @@ describe("deploy.ts", () => {
     expect(green.code).toBe(0);
     expect(readCurrent(home)?.sha).toBe(git(repo, "rev-parse", "HEAD"));
     expect(readCurrent(home)?.tests).toBe("github checks green");
+  });
+
+  describe("per-host checks gate", () => {
+    const runsFile = () => join(tmp("deploy-runs-"), "runs.json");
+    const gateEnv = (file: string, hostOsName: string, extra: Record<string, string> = {}) => ({ ORCH_DEPLOY_CHECKS_CMD: `cat ${file} #`, ORCH_DEPLOY_HOST_OS: hostOsName, ...extra });
+    const lastHistory = () => JSON.parse(readFileSync(join(deployDir(home), "history.jsonl"), "utf8").trim().split("\n").pop() ?? "{}");
+    const runs = (...r: [string, string, string][]) => JSON.stringify(r.map(([name, status, conclusion], i) => ({ name, status, conclusion, id: String(i + 1) })));
+
+    test("a Mac deploy ignores a failed Windows job and records what it waited for and ignored", async () => {
+      commit("m.txt", "mac gate");
+      const f = runsFile();
+      writeFileSync(f, runs(["check", "completed", "success"], ["windows", "completed", "failure"], ["docker-smoke", "completed", "success"]));
+      const r = await deploy(gateEnv(f, "macos"));
+      expect(r.err).toBe("");
+      expect(r.code).toBe(0);
+      expect(readCurrent(home)?.tests).toBe("github checks green");
+      expect(lastHistory().checks).toMatchObject({ host: "macos", waited: ["check", "docker-smoke"], failed: [] });
+      expect(lastHistory().checks.ignored).toEqual([{ name: "windows", reason: "windows check, this host is macos" }]);
+    });
+
+    test("a Windows deploy refuses on the Windows job and records the failure", async () => {
+      commit("w.txt", "win gate");
+      const f = runsFile();
+      writeFileSync(f, runs(["check", "completed", "success"], ["windows", "completed", "failure"]));
+      const r = await deploy(gateEnv(f, "windows"));
+      expect(r.code).toBe(1);
+      expect(r.err).toContain("GitHub checks failed");
+      expect(r.err).toContain("failed windows=failure");
+      expect(lastHistory().checks).toMatchObject({ host: "windows", failed: ["windows=failure"] });
+    });
+
+    test("serve.json deploy.check_os_map moves an odd name to its OS", async () => {
+      writeFileSync(join(home, "serve.json"), JSON.stringify({ deploy: { check_os_map: { "box-7": "windows" } } }));
+      const f = runsFile();
+      writeFileSync(f, runs(["check", "completed", "success"], ["box-7", "completed", "failure"]));
+      const r = await deploy(gateEnv(f, "macos"));
+      expect(r.err).toBe("");
+      expect(r.code).toBe(0);
+      expect(lastHistory().checks.ignored[0].name).toBe("box-7");
+      Bun.spawnSync(["trash", join(home, "serve.json")]);
+    });
+
+    test("pending checks are named once in history, then the wait times out with a reason", async () => {
+      commit("p.txt", "pending gate");
+      const f = runsFile();
+      writeFileSync(f, runs(["check", "in_progress", ""], ["windows", "queued", ""]));
+      const env = gateEnv(f, "macos");
+      const first = await deploy(env);
+      expect(first.code).toBe(0);
+      expect(first.out).toContain("waiting for GitHub checks");
+      expect(lastHistory()).toMatchObject({ state: "waiting", ok: false, waiting: "waiting for check" });
+      const lines = () => readFileSync(join(deployDir(home), "history.jsonl"), "utf8").trim().split("\n").length;
+      const n = lines();
+      await deploy(env);
+      expect(lines()).toBe(n);
+      const late = await deploy({ ...env, ORCH_DEPLOY_PENDING_TIMEOUT_MS: "1" });
+      expect(late.code).toBe(1);
+      expect(late.err).toContain("gave up waiting for GitHub checks after 0 minutes: still waiting for check");
+      const quiet = await deploy({ ...env, ORCH_DEPLOY_PENDING_TIMEOUT_MS: "1" });
+      expect(quiet.code).toBe(0);
+      expect(lines()).toBe(n + 1);
+    });
+
+    test("a known flake in an OS-neutral job is rerun once, then fails", async () => {
+      commit("fl.txt", "flake gate");
+      const f = runsFile();
+      const reruns = join(tmp("deploy-rerun-"), "reruns");
+      writeFileSync(f, runs(["check", "completed", "failure"]));
+      const env = gateEnv(f, "macos", { ORCH_DEPLOY_LOG_CMD: "echo 'unit/usage-report TIMEOUT 180s' #", ORCH_DEPLOY_RERUN_CMD: `echo >> ${reruns} #`.replace(" #", "") });
+      const first = await deploy(env);
+      expect(first.code).toBe(0);
+      expect(first.out).toContain("retrying known flake check");
+      expect(readFileSync(reruns, "utf8").trim().split("\n").length).toBe(1);
+      expect(lastHistory().checks.retried).toEqual(["check"]);
+      const second = await deploy(env);
+      expect(second.code).toBe(1);
+      expect(second.err).toContain("failed check=failure");
+      expect(readFileSync(reruns, "utf8").trim().split("\n").length).toBe(1);
+    });
+
+    test("a service that runs from another checkout fails with that message", async () => {
+      if (existsSync(join(repo, "FAILTEST"))) git(repo, "rm", "-q", "FAILTEST");
+      commit("sr.txt", "service root");
+      const r = await deploy({ FAKE_ROOT_REPORT: "/dev/clone" });
+      expect(r.code).toBe(1);
+      expect(r.err).toContain(`service runs from /dev/clone, expected ${join(deployDir(home), "orch-skill")}`);
+      expect(r.err).not.toContain("did not report");
+    });
   });
 });
 
