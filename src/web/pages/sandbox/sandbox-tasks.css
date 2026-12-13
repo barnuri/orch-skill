@@ -35,7 +35,7 @@
 .sandbox-task-table { border: 1px solid var(--border); border-radius: var(--r-xl); background: var(--panel); overflow: hidden; }
 .sandbox-task-head, .sandbox-task-row {
   display: grid;
-  grid-template-columns: 110px minmax(0, 1.6fr) 70px 60px 50px minmax(0, 1fr) 100px;
+  grid-template-columns: 96px minmax(0, 1.5fr) 56px 48px 44px minmax(0, 1.4fr) 92px;
   gap: var(--s3);
   align-items: center;
   padding: var(--s2) var(--s3);

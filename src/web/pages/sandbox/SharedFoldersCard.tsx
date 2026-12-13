@@ -79,7 +79,6 @@ export function SharedFoldersCard() {
       {list?.folders.length === 0 ? <p>No shared folders yet.</p> : null}
       {list?.folders.map((folder) => (
         <div className="sbx-folder" key={folder.name}>
-          <span aria-hidden="true">•</span>
           <span>
             <strong>{folder.name}</strong>
             <small>
