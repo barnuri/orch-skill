@@ -1,5 +1,6 @@
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import type { AgentEvent } from "./types";
 
@@ -112,6 +113,11 @@ function signalGroup(pid: number, sig: NodeJS.Signals | 0): boolean {
 
 /** SIGTERM the process group, then SIGKILL after a grace period. */
 export async function killGroup(pid: number): Promise<void> {
+  if (process.platform === "win32") {
+    // No process groups or signals on Windows: taskkill ends the process and its children.
+    Bun.spawnSync(["taskkill", "/PID", String(pid), "/T", "/F"], { stdout: "ignore", stderr: "ignore" });
+    return;
+  }
   signalGroup(pid, "SIGTERM");
   const deadline = Date.now() + KILL_GRACE_MS;
   while (Date.now() < deadline && signalGroup(pid, 0)) {
@@ -127,6 +133,17 @@ export async function killGroup(pid: number): Promise<void> {
 }
 
 const WRAPPER = 'out=$1; err=$2; ex=$3; in=$4; shift 4; "$@" <"$in" >>"$out" 2>>"$err"; code=$?; echo "$code" >"$ex.tmp" && mv "$ex.tmp" "$ex"';
+
+/** Where the Windows wrapper script lives (next to this file). */
+const WIN_WRAPPER = join(dirname(fileURLToPath(import.meta.url)), "turn-wrapper.ts");
+
+/** The command that runs the harness with its stdio on files: `sh` where it exists, a Bun script on Windows. */
+export function wrapperCommand(paths: TurnPaths, o: { stdin: string | null; cmd: string[] }, platform: NodeJS.Platform = process.platform): string[] {
+  if (platform === "win32") {
+    return [process.execPath, WIN_WRAPPER, paths.out, paths.err, paths.exit, o.stdin === null ? "-" : paths.input, ...o.cmd];
+  }
+  return ["/bin/sh", "-c", WRAPPER, "orch-turn", paths.out, paths.err, paths.exit, o.stdin === null ? "/dev/null" : paths.input, ...o.cmd];
+}
 
 export interface StartOptions {
   home: string;
@@ -148,7 +165,7 @@ export function startTurn(o: StartOptions): { paths: TurnPaths; meta: TurnMeta }
   if (o.stdin !== null) {
     writeFileSync(paths.input, o.stdin, { mode: 0o600 });
   }
-  const proc = Bun.spawn(["/bin/sh", "-c", WRAPPER, "orch-turn", paths.out, paths.err, paths.exit, o.stdin === null ? "/dev/null" : paths.input, ...o.cmd], {
+  const proc = Bun.spawn(wrapperCommand(paths, o), {
     cwd: o.cwd, env: o.env, stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true,
   });
   void proc.exited.catch(() => undefined); // reap the child so it never stays a zombie
