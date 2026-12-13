@@ -7,7 +7,7 @@ import { profilesIssues } from "./profiles-validator";
 import type { Issue } from "../../shared/types/issue";
 
 const TEMPLATE_PATH: string = resolve(import.meta.dir, "../../../skills/orch/templates/profiles.json");
-const HARNESSES: readonly string[] = ["claude", "cursor-agent", "opencode", "local-llm", "copilot", "pi"];
+const HARNESSES: readonly string[] = ["claude", "cursor-agent", "opencode", "local-llm", "copilot", "pi", "codex", "aider", "goose", "kilo", "cline", "antigravity"];
 
 type Mutable = Record<string, unknown>;
 

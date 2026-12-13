@@ -11,7 +11,7 @@
 .sbx-stat { padding: var(--s2) var(--s3); background: var(--inset); border: 1px solid var(--border); border-radius: var(--r-md); min-width: 0; }
 .sbx-stat dt { color: var(--tx2); font-size: var(--fs-meta); }
 .sbx-stat dd { margin: 0; font-size: var(--fs-lg); font-weight: 600; overflow-wrap: anywhere; }
-.sbx-stat[data-tone="bad"] dd { color: var(--status-error); }
+.sbx-stat[data-tone="error"] dd { color: var(--status-error); }
 .sbx-line { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); font-size: var(--fs-ctl); overflow-wrap: anywhere; }
 .sbx-key { color: var(--tx2); font-size: var(--fs-meta); font-weight: 600; }
 .sbx-muted { color: var(--tx2); }

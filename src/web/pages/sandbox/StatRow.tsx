@@ -2,7 +2,7 @@ export interface Stat {
   readonly label: string;
   readonly value: string;
   /** `bad` marks a count that needs a look, such as failed tasks. */
-  readonly tone?: "bad";
+  readonly tone?: "error";
 }
 
 /** A compact row of label and value pairs. Values stay short; long text wraps inside its own cell. */

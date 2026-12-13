@@ -80,6 +80,7 @@ export const MODEL_KEYS = [
   "speed",
   "max_complexity",
   "tags",
+  "data_policy",
 ] as const;
 export const PROFILE_KEYS = [
   "harness",
@@ -105,6 +106,10 @@ export const PROFILE_KEYS = [
   "flags",
   "env",
   "auth",
+  "data_policy",
+  "free",
+  "route",
+  "source",
 ] as const;
 export const MEMORY_KEYS = [
   "ts",
