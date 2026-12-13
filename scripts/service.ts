@@ -10,6 +10,7 @@
 //   service.ts install|restart [--root DIR]               run from DIR (default: <home>/deploy/orch-skill when it exists, else this repo)
 //   service.ts restart                                      stop + start (run this after changing the skill)
 //   service.ts status                                       supervisor state, listener probe, dashboard URL
+//   service.ts root                                         print the checkout the installed unit runs from
 //   service.ts logs [-n N]                                  tail the service log
 //
 // The service runs `bun dispatch.ts serve`, which reads bind address, port and auth policy from
@@ -23,11 +24,20 @@ import { formatHttpsLine, readTlsStatus } from "../src/server/tls/status-file.ts
 import { DISPATCH, HOME, REPO_DIR, run, sleep, trashPath, which } from "./lib/util.ts";
 import * as win from "./lib/winsw.ts";
 
-// The root the unit runs from: --root, else the deploy checkout when it exists, else this repo.
+// The root the unit runs from. The deploy checkout wins whenever it exists: a --root or ORCH_DISPATCH that names another
+// checkout (the dev clone) is ignored, so no install or restart can move the real service off the deployed code.
+// A throwaway service (ORCH_SERVICE_LABEL, _UNIT or _ID set: tests, sandbox checks) takes --root and ORCH_DISPATCH as given.
 let runRoot: string | null = null;
 const deployRoot = (): string => join(orchHome, "deploy/orch-skill");
-const activeRoot = (): string => runRoot ?? (existsSync(join(deployRoot(), "skills/orch/scripts/dispatch.ts")) ? deployRoot() : REPO_DIR);
-const dispatchFile = (): string => (process.env["ORCH_DISPATCH"] ? DISPATCH : join(activeRoot(), "skills/orch/scripts/dispatch.ts"));
+const hasDeployCheckout = (): boolean => existsSync(join(deployRoot(), "skills/orch/scripts/dispatch.ts"));
+const throwawayService = (): boolean => !!(process.env["ORCH_SERVICE_LABEL"] || process.env["ORCH_SERVICE_UNIT"] || process.env["ORCH_SERVICE_ID"]);
+const activeRoot = (): string => (hasDeployCheckout() && !(throwawayService() && runRoot) ? deployRoot() : (runRoot ?? REPO_DIR));
+const dispatchFile = (): string => (process.env["ORCH_DISPATCH"] && (throwawayService() || !hasDeployCheckout()) ? DISPATCH : join(activeRoot(), "skills/orch/scripts/dispatch.ts"));
+/** The checkout root an installed unit runs from, read from its dispatch path; null when nothing is installed. */
+const installedRoot = (): string | null => {
+  if (!existsSync(unitPath())) return null;
+  return readFileSync(unitPath(), "utf8").match(/([^\s<>"']+?)[\\/]skills[\\/]orch[\\/]scripts[\\/]dispatch\.ts/)?.[1] ?? null;
+};
 const skillDir = (): string => join(activeRoot(), "skills/orch");
 // ORCH_SERVICE_LABEL / ORCH_SERVICE_UNIT name a second, throwaway service (tests, sandbox checks); the defaults are the real one.
 const SERVICE_LABEL = process.env["ORCH_SERVICE_LABEL"] || "io.github.barnuri.orch";
@@ -528,6 +538,13 @@ function cmdLogs(args: string[]): number {
   return 0;
 }
 
+function cmdRoot(): number {
+  const r = installedRoot();
+  if (r === null) return (err("service: nothing installed\n"), 1);
+  out(`${r}\n`);
+  return 0;
+}
+
 const [sub = "", ...rest] = process.argv.slice(2);
 let code: number;
 switch (sub) {
@@ -535,6 +552,7 @@ switch (sub) {
   case "uninstall": code = await cmdUninstall(); break;
   case "restart": code = await cmdRestart(rest); break;
   case "status": code = await cmdStatus(); break;
+  case "root": code = cmdRoot(); break;
   case "logs": code = cmdLogs(rest); break;
   case "-h": case "--help": case "help": case "": usage(out); code = 0; break;
   default:

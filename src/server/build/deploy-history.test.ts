@@ -32,6 +32,16 @@ describe("readDeployHistory", () => {
     expect(readDeployHistory(home(ok(1) + "\n"), null)[0]?.skipped_checks).toBeNull();
   });
 
+  test("reads the checks summary and a waiting entry", () => {
+    const checks = { host: "macos", waited: ["check"], ignored: [{ name: "windows", reason: "windows check, this host is macos" }], failed: [], pending: ["check"], retried: [] };
+    const waiting = JSON.stringify({ at: "2026-01-01T00:00:00Z", ok: false, state: "waiting", sha: "a".repeat(40), waiting: "waiting for check", checks });
+    const [w] = readDeployHistory(home(waiting + "\n"), "https://github.com/o/r");
+    expect(w).toMatchObject({ state: "waiting", waiting: "waiting for check", reason: null, checks_url: null, checks });
+    const failed = JSON.stringify({ at: "2026-01-02T00:00:00Z", ok: false, sha: "b".repeat(40), reason: "x" });
+    expect(readDeployHistory(home(failed + "\n"), null)[0]).toMatchObject({ state: "failed", checks: null, waiting: null });
+    expect(readDeployHistory(home(ok(1) + "\n"), null)[0]?.state).toBe("deployed");
+  });
+
   test("newest first, capped at 10", () => {
     const h = home(Array.from({ length: 12 }, (_, i) => ok(i + 1)).join("\n") + "\n");
     const items = readDeployHistory(h, null);

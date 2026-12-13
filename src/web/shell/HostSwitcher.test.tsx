@@ -64,9 +64,12 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   globalThis.fetch = originalFetch;
+  // The reload test swaps window.location for a plain object; put the real one back so later tests in this process see it.
+  if (originalLocation) Object.defineProperty(window, "location", originalLocation);
 });
 
 const originalFetch = globalThis.fetch;
+const originalLocation = Object.getOwnPropertyDescriptor(window, "location");
 
 describe("HostSwitcher", () => {
   test("defaults to This PC, switches to a remote host, and shows the remote banner", async () => {

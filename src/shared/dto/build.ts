@@ -151,6 +151,27 @@ export class RestartRefusedDto extends ZodDto {
   command!: string;
 }
 
+@ZodObject({ description: "The GitHub checks one deploy looked at on its host." })
+export class DeployChecksSummaryDto extends ZodDto {
+  @ZodField(z.string(), { description: "Host OS the gate used: macos, windows or linux." })
+  host!: string;
+
+  @ZodField(z.array(z.string()), { description: "Checks the host waited for." })
+  waited!: string[];
+
+  @ZodField(z.array(z.object({ name: z.string(), reason: z.string() })), { description: "Checks that belong to another OS, with the reason." })
+  ignored!: { name: string; reason: string }[];
+
+  @ZodField(z.array(z.string()), { description: "Applicable checks that failed, as name=conclusion." })
+  failed!: string[];
+
+  @ZodField(z.array(z.string()), { description: "Applicable checks still running." })
+  pending!: string[];
+
+  @ZodField(z.array(z.string()), { description: "Known-flake jobs the deploy reran." })
+  retried!: string[];
+}
+
 @ZodObject({ description: "One deploy attempt from deploy/history.jsonl." })
 export class DeployHistoryItemDto extends ZodDto {
   @ZodField(z.string(), { description: "When, ISO 8601." })
@@ -158,6 +179,15 @@ export class DeployHistoryItemDto extends ZodDto {
 
   @ZodField(z.boolean(), { description: "True when the deploy succeeded." })
   ok!: boolean;
+
+  @ZodField(z.enum(["deployed", "failed", "waiting"]).default("failed"), { description: "deployed, failed, or waiting (the gate waits for pending checks; nothing was deployed)." })
+  state!: "deployed" | "failed" | "waiting";
+
+  @ZodField(z.string().nullable().default(null), { description: "\"waiting for <names>\" on a waiting entry." })
+  waiting!: string | null;
+
+  @ZodField(DeployChecksSummaryDto.schema.nullable().default(null), { description: "Checks the host waited for, ignored and saw fail." })
+  checks!: DeployChecksSummaryDto | null;
 
   @ZodField(z.string().nullable(), { description: "Sha the deploy tried." })
   sha!: string | null;
