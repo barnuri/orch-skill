@@ -58,7 +58,7 @@ export function selectHost(host: HostRegistration | SelectedHost): void {
 }
 
 export function apiBase(): string {
-  return selectedHost.id === LOCAL_HOST.id ? "/api" : `/api/remote/${encodeURIComponent(selectedHost.id)}`;
+  return selectedHost.id === LOCAL_HOST.id ? "/api" : `/api/remote/${encodeURIComponent(selectedHost.id)}/api`;
 }
 
 export function hostQueryKey(): string {

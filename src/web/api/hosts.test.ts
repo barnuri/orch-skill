@@ -33,7 +33,7 @@ describe("selected hosts", () => {
     expect(apiBase()).toBe("/api");
     expect(hostQueryKey()).toBe("local");
     selectHost(host);
-    expect(apiBase()).toBe("/api/remote/workstation");
+    expect(apiBase()).toBe("/api/remote/workstation/api");
     expect(hostQueryKey()).toBe("workstation");
     selectHost(LOCAL_HOST);
     expect(apiBase()).toBe("/api");
