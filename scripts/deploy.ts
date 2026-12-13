@@ -141,7 +141,7 @@ function ensureModules(): void {
     if (lock(CHECKOUT) === "") return;
   }
   if (lock(CHECKOUT) === lock(REPO) && existsSync(join(REPO, "node_modules"))) {
-    if (!existsSync(nm)) symlinkSync(join(REPO, "node_modules"), nm);
+    if (!existsSync(nm)) symlinkSync(join(REPO, "node_modules"), nm, "junction");
     return;
   }
   if (existsSync(nm) && lstatSync(nm).isSymbolicLink()) unlinkSync(nm);
