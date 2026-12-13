@@ -64,6 +64,28 @@ describe("hosts API", () => {
     expect(new HostRegistry(srv.home.path).token("remote")).toBe(TOKEN);
   });
 
+  test("proxy forwards PUT and PATCH with their body (profile usage, profile save)", async () => {
+    const seen: string[] = [];
+    const upstream = await remote(async (req) => {
+      seen.push(`${req.method} ${new URL(req.url).pathname} ${await req.text()}`);
+      return Response.json({ ok: true });
+    });
+    const srv = local();
+    addRemote(srv, upstream.url, upstream.fingerprint);
+    for (const method of ["PUT", "PATCH"]) {
+      const res = await srv.api("/api/remote/remote/api/profiles/p/usage", {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ usage: "both" }),
+      });
+      expect(res.status).toBe(200);
+    }
+    expect(seen).toEqual([
+      'PUT /api/profiles/p/usage {"usage":"both"}',
+      'PATCH /api/profiles/p/usage {"usage":"both"}',
+    ]);
+  });
+
   test("proxy strips browser credentials, adds only the remote token, and streams SSE", async () => {
     let seenAuth = "";
     let seenCookie = "";
