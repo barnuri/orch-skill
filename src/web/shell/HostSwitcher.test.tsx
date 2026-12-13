@@ -15,7 +15,7 @@ const list = mock(async () => ({ items: [] as HostRegistration[] }));
 
 mock.module("../api/hosts", () => ({
   LOCAL_HOST: LOCAL,
-  apiBase: () => (selected.id === LOCAL.id ? "/api" : `/api/remote/${encodeURIComponent(selected.id)}`),
+  apiBase: () => (selected.id === LOCAL.id ? "/api" : `/api/remote/${encodeURIComponent(selected.id)}/api`),
   hostQueryKey: () => selected.id,
   selectedHostSnapshot: () => selected,
   subscribeSelectedHost: (listener: () => void) => {
@@ -159,9 +159,9 @@ describe("HostSwitcher", () => {
     await api.getDashboardHealth();
     await listDevices();
     expect(requested).toEqual([
-      "/api/remote/remote-mac/runs",
-      "/api/remote/remote-mac/health/dashboard",
-      "/api/remote/remote-mac/push/subscriptions",
+      "/api/remote/remote-mac/api/runs",
+      "/api/remote/remote-mac/api/health/dashboard",
+      "/api/remote/remote-mac/api/push/subscriptions",
     ]);
   });
 });
