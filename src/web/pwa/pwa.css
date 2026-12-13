@@ -7,7 +7,8 @@
 }
 .pwa-bar > span { flex: 1 1 12rem; overflow-wrap: anywhere; }
 .pwa-update { border-inline-start: 3px solid var(--acc); bottom: calc(var(--s3) + 64px + env(safe-area-inset-bottom, 0px)); }
-.pwa-install { bottom: calc(var(--s3) + env(safe-area-inset-bottom, 0px)); }
+/* The install and notify offers sit in the page footer, in the flow, so they never cover content. */
+.pwa-install { position: static; max-width: none; margin: 0; border-width: 1px 0 0; border-radius: 0; box-shadow: none; animation: none; padding-bottom: calc(var(--s2) + env(safe-area-inset-bottom, 0px)); }
 .pwa-bar .btn { min-height: 44px; min-width: 44px; }
 .pwa-scrim { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgb(0 0 0 / 0.45); padding: var(--s3); }
 .pwa-dialog { position: static; width: min(520px, 100%); max-height: 90dvh; overflow: auto; padding: var(--s4); color: var(--tx); background: var(--panel); border: 1px solid var(--border-strong); border-radius: var(--r-lg); }

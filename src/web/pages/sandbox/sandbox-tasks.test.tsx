@@ -5,6 +5,7 @@ installDom();
 const { cleanup, fireEvent, render, screen, waitFor } = await import("@testing-library/react");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { ToastProvider } = await import("../../components/Toast");
+const { ConfirmProvider } = await import("../../components/ConfirmDialog");
 const { canonicalSandboxHash, parseRoute } = await import("../../router/route");
 const { parseSse } = await import("./sse");
 const { SandboxPage } = await import("./SandboxPage");
@@ -42,7 +43,7 @@ const base = {
 
 function mount(screenName: "tasks" | "chat" | "setup") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><ToastProvider><SandboxPage screen={screenName} /></ToastProvider></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><ToastProvider><ConfirmProvider><SandboxPage screen={screenName} /></ConfirmProvider></ToastProvider></QueryClientProvider>);
 }
 const posted = (suffix: string): Call | undefined => calls.find((call) => call.method === "POST" && call.path.endsWith(suffix));
 
@@ -161,6 +162,26 @@ describe("Tasks page", () => {
     fireEvent.change(screen.getByPlaceholderText(/Tell the agent what to change/), { target: { value: "also add tests" } });
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(posted("/api/sandbox/tasks/t-1/messages")?.body).toEqual({ text: "also add tests" }));
+  });
+
+  test("a failed row shows its reason and an inline Retry that asks first", async () => {
+    location.hash = "#/sandbox/tasks";
+    stub({ ...base, "/api/sandbox/tasks": () => json({ tasks: [task({ state: "failed", reason: "kubectl exited with 1", model: "provider/long-model-name" })] }), "POST /api/sandbox/tasks/t-1/retry": () => json({ state: "queued" }) });
+    mount("tasks");
+    await screen.findByText("kubectl exited with 1");
+    expect(screen.getByText("long-model-name").getAttribute("title")).toBe("provider/long-model-name");
+    fireEvent.click(screen.getByRole("button", { name: "Retry task t-1" }));
+    expect(posted("/retry")).toBeUndefined();
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(posted("/t-1/retry")).toBeDefined());
+  });
+
+  test("a running row has an inline Cancel and no Retry", async () => {
+    location.hash = "#/sandbox/tasks";
+    stub({ ...base, "/api/sandbox/tasks": () => json({ tasks: [task()] }) });
+    mount("tasks");
+    await screen.findByRole("button", { name: "Cancel task t-1" });
+    expect(screen.queryByRole("button", { name: "Retry task t-1" })).toBeNull();
   });
 
   test("Retry is enabled for a failed task", async () => {
