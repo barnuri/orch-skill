@@ -1,3 +1,5 @@
+export type SandboxScreen = "tasks" | "chat" | "setup";
+
 export type Route =
   | { kind: "list" }
   | { kind: "run"; runId: string }
@@ -5,7 +7,7 @@ export type Route =
   | { kind: "project"; projectId: string }
   | { kind: "profiles" }
   | { kind: "harnesses" }
-  | { kind: "sandbox"; screen: "overview" | "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review" | "tasks" | "chat" }
+  | { kind: "sandbox"; screen: SandboxScreen }
   | { kind: "health" }
   | { kind: "schedules" }
   | { kind: "memory" }
@@ -22,8 +24,9 @@ const RUN_HASH = /^#\/run\/(.+)$/;
 const NEW_CHAT_HASH = /^#\/chats\/new(?:\?(.*))?$/;
 const CHAT_HASH = /^#\/chats\/(.+)$/;
 const PROJECT_HASH = /^#\/projects\/(.+)$/;
-const SANDBOX_HASH = /^#\/sandbox(?:\/(cluster|models|harnesses|accounts|github|repos|review|tasks|chat))?$/;
-const LEGACY_SETUP_HASH = /^#\/setup(?<screen>\/(?:cluster|models|harnesses|accounts|github|repos|review|tasks|chat))?$/;
+const SANDBOX_HASH = /^#\/sandbox(?:\/(tasks|chat|setup))?$/;
+// Old Sandbox URLs: the removed pages (cluster, models, ...) and the `#/setup` prefix all land on a current page.
+const LEGACY_SANDBOX_HASH = /^#\/(?:sandbox|setup)(?:\/(?<screen>cluster|models|harnesses|accounts|github|repos|review|overview|tasks|chat))?$/;
 const SECTION_HASHES: Readonly<Record<string, Route>> = {
   "#/chats": { kind: "chats", chatId: null },
   "#/profiles": { kind: "profiles" },
@@ -51,12 +54,20 @@ function decodeRunId(raw: string): string | null {
   }
 }
 
+/** The current hash for an old Sandbox URL, or null when the hash is already current. */
 export function canonicalSandboxHash(hash: string): string | null {
-  const legacySetup = LEGACY_SETUP_HASH.exec(hash);
-  if (legacySetup === null) {
+  const legacy = LEGACY_SANDBOX_HASH.exec(hash);
+  if (legacy === null) {
     return null;
   }
-  return `#/sandbox${legacySetup.groups?.screen ?? ""}`;
+  const screen = legacy.groups?.screen;
+  if (screen === "tasks" || screen === "chat") {
+    return hash.startsWith("#/setup") ? `#/sandbox/${screen}` : null;
+  }
+  if (screen === undefined) {
+    return hash.startsWith("#/setup") ? "#/sandbox/setup" : null;
+  }
+  return "#/sandbox/setup";
 }
 
 export function parseRoute(hash: string): Route {
@@ -86,12 +97,7 @@ export function parseRoute(hash: string): Route {
   }
   const sandbox = SANDBOX_HASH.exec(hash);
   if (sandbox !== null) {
-    return { kind: "sandbox", screen: (sandbox[1] as "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review" | "tasks" | "chat" | undefined) ?? "overview" };
-  }
-  const legacySetup = LEGACY_SETUP_HASH.exec(hash);
-  if (legacySetup !== null) {
-    const screen = legacySetup.groups?.screen;
-    return { kind: "sandbox", screen: (screen?.slice(1) as "cluster" | "models" | "harnesses" | "accounts" | "github" | "repos" | "review" | "tasks" | "chat" | undefined) ?? "overview" };
+    return { kind: "sandbox", screen: (sandbox[1] as SandboxScreen | undefined) ?? "tasks" };
   }
   const project = PROJECT_HASH.exec(hash);
   if (project !== null) {
@@ -141,6 +147,13 @@ export const SECTION_HREF: Readonly<Record<RouteKind, string>> = {
   hosts: "#/hosts",
   updates: "#/updates",
 };
+
+/** The Sandbox sub menu, in order. `#/sandbox` opens the first entry. */
+export const SANDBOX_LINKS: readonly { href: string; label: string; screen: SandboxScreen }[] = [
+  { href: "#/sandbox/tasks", label: "Tasks", screen: "tasks" },
+  { href: "#/sandbox/chat", label: "Chat", screen: "chat" },
+  { href: "#/sandbox/setup", label: "Setup", screen: "setup" },
+];
 
 export const NAV_LINKS: readonly { href: string; label: string }[] = [
   { href: "#/", label: "Runs" },

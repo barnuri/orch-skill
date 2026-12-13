@@ -48,7 +48,7 @@ function Page({ route }: { route: Route }): ReactNode {
     case "harnesses":
       return <HarnessesPage />;
     case "sandbox":
-      return <SandboxRoute overview={route.screen === "overview"}><SandboxPage screen={route.screen} /></SandboxRoute>;
+      return <SandboxRoute setup={route.screen === "setup"}><SandboxPage screen={route.screen} /></SandboxRoute>;
     case "health":
       return <HealthPage />;
     case "schedules":
@@ -94,7 +94,7 @@ export function AppShell() {
       return !c;
     });
   };
-  const current = SECTION_HREF[route.kind];
+  const current = route.kind === "sandbox" ? `#/sandbox/${route.screen}` : SECTION_HREF[route.kind];
   useEffect(() => {
     const header = document.querySelector("header");
     if (header === null || typeof ResizeObserver === "undefined") {

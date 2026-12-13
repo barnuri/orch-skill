@@ -1,20 +1,8 @@
 import { useDashboardHealth, useStatusSources } from "../../api/queries";
 import type { HealthState } from "../../../shared/types/health";
-import type { SandboxCheckState } from "./sandbox-data";
 import { DISPATCHER_SOURCE_ID, isDispatcherSourceId } from "../../../shared/sandbox";
 
 export { DISPATCHER_SOURCE_ID };
-
-/**
- * Cluster checks the dispatcher reports. The dispatcher puts `metrics[key]` on its status source as
- * "ok", "degraded" or "error". A missing key means the dispatcher has not reported that check yet.
- */
-export const CLUSTER_CHECKS = [
-  { key: "minikube", name: "Minikube API" },
-  { key: "runtime_class_gvisor", name: "gVisor RuntimeClass" },
-  { key: "network_policy", name: "NetworkPolicy" },
-  { key: "persistent_volumes", name: "Persistent volumes" },
-] as const;
 
 export interface DispatcherStatus {
   readonly state: "loading" | "error" | "empty" | "ready";
@@ -34,119 +22,118 @@ export function useDispatcherStatus(): DispatcherStatus {
     void health.refetch();
   };
   const base = { refetch, health: null, checkedAt: null, metrics: {} } as const;
-  if (sources.isPending) {
-    return { ...base, state: "loading", message: "Reading registered status sources" };
+  if (sources.isPending) return { ...base, state: "loading", message: "Reading registered status sources" };
+  if (sources.isError) return { ...base, state: "error", message: sources.error.message };
+  if (!sources.data.items.some((item) => isDispatcherSourceId(item.id))) {
+    return { ...base, state: "empty", message: `Register a status source with id "${DISPATCHER_SOURCE_ID}" to report the dispatcher.` };
   }
-  if (sources.isError) {
-    return { ...base, state: "error", message: sources.error.message };
-  }
-  const registered = sources.data.items.some((item) => isDispatcherSourceId(item.id));
-  if (!registered) {
-    return {
-      ...base,
-      state: "empty",
-      message: `Register a status source with id "${DISPATCHER_SOURCE_ID}" to report cluster state.`,
-    };
-  }
-  if (health.isPending) {
-    return { ...base, state: "loading", message: "Reading dispatcher status" };
-  }
-  if (health.isError) {
-    return { ...base, state: "error", message: health.error.message };
-  }
+  if (health.isPending) return { ...base, state: "loading", message: "Reading dispatcher status" };
+  if (health.isError) return { ...base, state: "error", message: health.error.message };
   const probe = health.data.sources.find((item) => isDispatcherSourceId(item.id));
-  if (probe === undefined) {
-    return { ...base, state: "ready", health: "unknown", message: "Dispatcher registered, no probe result yet" };
-  }
+  if (probe === undefined) return { ...base, state: "ready", health: "unknown", message: "Dispatcher registered, no probe result yet" };
+  return { state: "ready", message: probe.message, health: probe.status, checkedAt: probe.checked_at, metrics: probe.metrics ?? {}, refetch };
+}
+
+export interface EgressInfo {
+  readonly mode: "open" | "allowlist";
+  readonly restrictedRepositories: readonly string[];
+  readonly blockedRanges: readonly string[];
+}
+
+export interface GithubInfo {
+  readonly account: string;
+  readonly repositories: readonly string[];
+  readonly warnings: readonly string[];
+}
+
+export interface DispatcherReport {
+  /** Task counts by state (queued, running, succeeded, failed, cancelled). Null when the dispatcher did not report them. */
+  readonly queue: Readonly<Record<string, number>> | null;
+  readonly workers: number | null;
+  readonly pullRequests: number | null;
+  readonly image: string | null;
+  readonly updater: string | null;
+  readonly services: Readonly<Record<string, string>>;
+  readonly alerts: readonly string[];
+  readonly volumes: readonly { readonly name: string; readonly usedPercent: number }[];
+  readonly github: GithubInfo | null;
+  readonly egress: EgressInfo | null;
+}
+
+export interface FailingCheck {
+  readonly name: string;
+  readonly detail: string;
+  readonly fix: string;
+}
+
+const VOLUME_FULL_PERCENT = 90;
+
+function record(value: unknown): Readonly<Record<string, unknown>> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Readonly<Record<string, unknown>>) : null;
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+function counts(value: unknown): Record<string, number> | null {
+  const source = record(value);
+  if (source === null) return null;
+  const result: Record<string, number> = {};
+  for (const [key, count] of Object.entries(source)) if (typeof count === "number") result[key] = count;
+  return result;
+}
+
+/** Reads the untrusted `metrics` object of the dispatcher status. A missing or malformed field reads as not reported. */
+export function readDispatcherReport(metrics: Readonly<Record<string, unknown>>): DispatcherReport {
+  const updater = record(metrics.updater);
+  const github = record(metrics.github);
+  const egress = record(metrics.egress);
+  const services: Record<string, string> = {};
+  for (const [name, value] of Object.entries(record(metrics.services) ?? {})) if (typeof value === "string") services[name] = value;
   return {
-    state: "ready",
-    message: probe.message,
-    health: probe.status,
-    checkedAt: probe.checked_at,
-    metrics: probe.metrics ?? {},
-    refetch,
+    queue: counts(metrics.queue),
+    workers: typeof metrics.workers === "number" ? metrics.workers : null,
+    pullRequests: Array.isArray(metrics.pull_requests) ? metrics.pull_requests.length : null,
+    image: typeof metrics.image === "string" && metrics.image !== "" ? metrics.image : null,
+    updater: typeof updater?.state === "string" ? updater.state : null,
+    services,
+    alerts: Array.isArray(metrics.alerts) ? metrics.alerts.flatMap((alert) => (typeof record(alert)?.message === "string" ? [String(record(alert)?.message)] : [])) : [],
+    volumes: Array.isArray(metrics.volumes)
+      ? metrics.volumes.flatMap((volume) => {
+          const item = record(volume);
+          return typeof item?.name === "string" && typeof item.usedPercent === "number" ? [{ name: item.name, usedPercent: item.usedPercent }] : [];
+        })
+      : [],
+    github: github === null ? null : { account: typeof github.account === "string" ? github.account : "", repositories: strings(github.repositories), warnings: strings(github.warnings) },
+    egress:
+      egress === null || (egress.mode !== "open" && egress.mode !== "allowlist")
+        ? null
+        : { mode: egress.mode, restrictedRepositories: strings(egress.restrictedRepositories), blockedRanges: strings(egress.blockedRanges) },
   };
 }
 
-/** One row for the sandbox overview and the review checklist: the cluster state from the dispatcher. */
-export function clusterRowState(status: DispatcherStatus): { state: SandboxCheckState; detail: string } {
-  if (status.state === "loading") {
-    return { state: "pending", detail: "Reading dispatcher status" };
-  }
+/** The checks that really fail, each with its name and the fix. A passing or unreported check is not listed. */
+export function failingChecks(status: DispatcherStatus): readonly FailingCheck[] {
   if (status.state === "error") {
-    return { state: "attention", detail: `Dispatcher status unavailable: ${status.message}` };
+    return [{ name: "Dispatcher status", detail: status.message, fix: "Check that the dispatcher pod runs and that AGENT_SANDBOX_STATUS_TOKEN is set on the orch server." }];
   }
   if (status.state === "empty") {
-    return { state: "attention", detail: "No dispatcher registered yet" };
+    return [{ name: "Dispatcher registered", detail: status.message, fix: "Register the dispatcher status source, or run the install above." }];
   }
-  if (status.health === "ok") {
-    return { state: "done", detail: "Dispatcher reports ok" };
-  }
+  if (status.state !== "ready") return [];
+  const report = readDispatcherReport(status.metrics);
+  const checks: FailingCheck[] = [];
   if (status.health === "error") {
-    return { state: "blocked", detail: `Dispatcher reports error: ${status.message}` };
+    checks.push({ name: "Dispatcher health", detail: status.message, fix: "Open the dispatcher logs: kubectl -n agent-system logs deploy/agent-sandbox-dispatcher." });
   }
-  return {
-    state: "attention",
-    detail: status.health === "degraded" ? `Dispatcher degraded: ${status.message}` : "No probe result yet",
-  };
-}
-
-export function dispatcherMetrics(
-  status: DispatcherStatus,
-): readonly { readonly label: string; readonly value: string }[] {
-  const queue = recordMetric(status.metrics.queue);
-  const updater = recordMetric(status.metrics.updater);
-  const services = recordMetric(status.metrics.services);
-  const pullRequests = Array.isArray(status.metrics.pull_requests) ? status.metrics.pull_requests.length : 0;
-  const alerts = Array.isArray(status.metrics.alerts) ? status.metrics.alerts.length : 0;
-  return [
-    {
-      label: "Queue",
-      value:
-        queue === null
-          ? "not reported"
-          : Object.entries(queue)
-              .map(([key, value]) => `${key} ${String(value)}`)
-              .join(" · "),
-    },
-    { label: "Workers", value: String(status.metrics.workers ?? "not reported") },
-    { label: "Pull requests", value: String(pullRequests) },
-    { label: "Image", value: typeof status.metrics.image === "string" ? status.metrics.image : "not reported" },
-    { label: "Updater", value: updater === null ? "not reported" : String(updater.state ?? "unknown") },
-    { label: "Alerts", value: String(alerts) },
-    {
-      label: "PAT",
-      value:
-        status.metrics.pat_valid === true ? "valid" : status.metrics.pat_valid === false ? "invalid" : "not reported",
-    },
-    {
-      label: "Services",
-      value:
-        services === null
-          ? "not reported"
-          : Object.entries(services)
-              .map(([key, value]) => `${key}: ${String(value)}`)
-              .join(" · "),
-    },
-  ];
-}
-
-function recordMetric(value: unknown): Readonly<Record<string, unknown>> | null {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Readonly<Record<string, unknown>>)
-    : null;
-}
-
-/** Maps one dispatcher metric value onto the check state. A missing value is `pending`. */
-export function checkState(value: unknown): SandboxCheckState {
-  if (value === "ok") {
-    return "done";
+  for (const [name, value] of Object.entries(report.services)) {
+    if (value !== "ok") checks.push({ name: `Service ${name}`, detail: `reports ${value}`, fix: "Open the dispatcher logs for this service and fix its configuration." });
   }
-  if (value === "degraded") {
-    return "attention";
+  for (const message of report.alerts) checks.push({ name: "Dispatcher alert", detail: message, fix: "Act on the alert text, then re-check." });
+  if (report.updater === "failed") checks.push({ name: "Updater", detail: "the last update run failed", fix: "Read the updater job log and run the update again." });
+  for (const volume of report.volumes) {
+    if (volume.usedPercent >= VOLUME_FULL_PERCENT) checks.push({ name: `Volume ${volume.name}`, detail: `${volume.usedPercent}% full`, fix: "Free space on the volume or grow the claim." });
   }
-  if (value === "error") {
-    return "blocked";
-  }
-  return "pending";
+  return checks;
 }

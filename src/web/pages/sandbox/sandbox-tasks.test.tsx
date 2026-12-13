@@ -40,7 +40,7 @@ const base = {
   "/api/sandbox/repos": () => json(REPOS),
 };
 
-function mount(screenName: "tasks" | "chat" | "overview") {
+function mount(screenName: "tasks" | "chat" | "setup") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={client}><ToastProvider><SandboxPage screen={screenName} /></ToastProvider></QueryClientProvider>);
 }
@@ -61,22 +61,23 @@ describe("routes and hidden state", () => {
       location.hash = `#/sandbox/${name}`;
       stub({ "/api/health/sources": () => json({ items: [] }) });
       const view = mount(name);
-      await waitFor(() => expect(location.hash).toBe("#/sandbox"));
+      await waitFor(() => expect(location.hash).toBe("#/sandbox/setup"));
       expect(screen.queryByText("New task")).toBeNull();
       view.unmount();
     }
   });
 
-  test("the setup overview hides the Tasks and Chat tabs until the dispatcher is registered", async () => {
-    stub({ ...base, "/api/health/sources": () => json({ items: [] }), "/api/health/dashboard": () => json({}) });
-    const view = mount("overview");
-    await screen.findByText("Dispatcher status");
-    expect(screen.queryByRole("link", { name: "Tasks" })).toBeNull();
-    view.unmount();
+  test("legacy sandbox URLs land on the right page", () => {
+    expect(parseRoute("#/sandbox")).toEqual({ kind: "sandbox", screen: "tasks" });
+    for (const old of ["cluster", "models", "harnesses", "accounts", "github", "repos", "review", "overview"]) expect(canonicalSandboxHash(`#/sandbox/${old}`)).toBe("#/sandbox/setup");
+  });
+
+  test("the setup page shows the real cards and no demo data", async () => {
     stub({ ...base, "/api/health/dashboard": () => json({}) });
-    mount("overview");
-    expect((await screen.findByRole("link", { name: "Tasks" })).getAttribute("href")).toBe("#/sandbox/tasks");
-    expect(screen.getByRole("link", { name: "Chat" }).getAttribute("href")).toBe("#/sandbox/chat");
+    mount("setup");
+    await screen.findByText("Dispatcher");
+    expect(screen.getByText("Shared folders")).toBeTruthy();
+    expect(screen.queryByText("Demo data")).toBeNull();
   });
 });
 

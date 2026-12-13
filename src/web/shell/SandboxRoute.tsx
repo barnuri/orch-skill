@@ -5,11 +5,11 @@ import { PageLoader } from "../components/Skeleton";
 
 /**
  * Shows its children only when the server says the Sandbox section is visible. The owner of a host
- * without agent-sandbox may open the overview (`overview`) to reach the Install card. Otherwise `#/sandbox/*` goes to the home page.
+ * without agent-sandbox may open Setup (`setup`) to reach the Install card. Otherwise `#/sandbox/*` goes to the home page.
  */
-export function SandboxRoute({ children, overview = false }: { readonly children: ReactNode; readonly overview?: boolean }) {
+export function SandboxRoute({ children, setup = false }: { readonly children: ReactNode; readonly setup?: boolean }) {
   const { visible, install, settled } = useSandboxVisible();
-  const allowed = visible || (overview && install);
+  const allowed = visible || (setup && install);
   useEffect(() => {
     if (settled && !allowed) location.replace("#/");
   }, [settled, allowed]);
