@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { sharedFoldersApi } from "../../api/sandbox";
 import type { SharedFolderInput, SharedFolderList, SharedFolderValidation } from "../../../shared/dto/shared-folders";
-import { Button, Chip, PanelBox } from "../../components";
+import { Button, Chip } from "../../components";
+import { SetupCard } from "./SetupCard";
 
 const EMPTY = { name: "", hostPath: "", mountPath: "", purpose: "" };
 
-function Result({ validation }: { readonly validation: SharedFolderValidation }) {
+function Result({ validation, hideValid = false }: { readonly validation: SharedFolderValidation; readonly hideValid?: boolean }) {
+  if (hideValid && validation.ok && validation.reasons.length === 0 && (validation.warnings ?? []).length === 0) return null;
   return (
     <div className="shared-folder-result" role="status">
-      <Chip status={validation.ok ? "done" : "error"}>{validation.ok ? "Valid" : "Rejected"}</Chip>
+      {hideValid && validation.ok ? null : <Chip status={validation.ok ? "done" : "error"}>{validation.ok ? "Valid" : "Rejected"}</Chip>}
       <ul>
         {validation.reasons.map((reason) => (
           <li key={`${reason.code}-${reason.message}`}>{reason.message}</li>
@@ -73,28 +75,29 @@ export function SharedFoldersCard() {
   };
 
   return (
-    <PanelBox className="sandbox-check-list shared-folders-card">
-      <div className="sandbox-panel-head">
-        <h2>Shared folders</h2>
-        <span>read-only, reused by workers and chat Jobs</span>
-      </div>
+    <SetupCard title="Shared folders" hint="Read-only, reused by workers and chat Jobs." className="shared-folders-card" wide>
       {loadError === "" ? null : <p role="alert">{loadError}</p>}
       {list?.folders.length === 0 ? <p>No shared folders yet.</p> : null}
-      {list?.folders.map((folder) => (
-        <div className="sandbox-check-row" key={folder.name}>
-          <span aria-hidden="true">•</span>
-          <span>
-            <strong>{folder.name}</strong>
-            <small>
-              {folder.hostPath} → {folder.mountPath} · {folder.purpose}
-            </small>
-            {folder.validation === undefined ? null : <Result validation={folder.validation} />}
-          </span>
-          <Button onClick={() => void remove(folder.name)} aria-label={`Remove ${folder.name}`}>
-            Remove
-          </Button>
+      {list === null || list.folders.length === 0 ? null : (
+        <div className="sbx-folders" role="list" aria-label="Shared folders">
+          {list.folders.map((folder) => (
+            <div className="sbx-folder" role="listitem" key={folder.name}>
+              <div className="sbx-folder-main">
+                <div className="sbx-folder-title">
+                  <strong>{folder.name}</strong>
+                  <Chip status={folder.validation === undefined || folder.validation.ok ? "done" : "error"}>{folder.validation === undefined || folder.validation.ok ? "Valid" : "Rejected"}</Chip>
+                </div>
+                <small className="mono">{folder.hostPath === folder.mountPath ? folder.mountPath : `${folder.hostPath} → ${folder.mountPath}`}</small>
+                {folder.purpose === "" ? null : <small>{folder.purpose}</small>}
+                {folder.validation === undefined ? null : <Result validation={folder.validation} hideValid />}
+              </div>
+              <Button onClick={() => void remove(folder.name)} aria-label={`Remove ${folder.name}`}>
+                Remove
+              </Button>
+            </div>
+          ))}
         </div>
-      ))}
+      )}
       <form
         className="shared-folder-form"
         onSubmit={(event) => {
@@ -102,18 +105,20 @@ export function SharedFoldersCard() {
           void submit(true);
         }}
       >
-        <input aria-label="Folder name" placeholder="name (skills)" value={form.name} onChange={set("name")} />
-        <input aria-label="Host path" placeholder="/Users/you/sandbox/private/skills" value={form.hostPath} onChange={set("hostPath")} />
-        <input aria-label="Mount path" placeholder="mount path (defaults to the host path)" value={form.mountPath} onChange={set("mountPath")} />
-        <input aria-label="Purpose" placeholder="purpose" value={form.purpose} onChange={set("purpose")} />
-        <Button disabled={busy} onClick={() => void submit(false)}>
-          Validate
-        </Button>
-        <Button variant="primary" type="submit" disabled={busy}>
-          Add
-        </Button>
+        <label>Folder name<input placeholder="skills" value={form.name} onChange={set("name")} /></label>
+        <label>Host path<input placeholder="/Users/you/sandbox/private/skills" value={form.hostPath} onChange={set("hostPath")} /></label>
+        <label>Mount path<input placeholder="defaults to the host path" value={form.mountPath} onChange={set("mountPath")} /></label>
+        <label>Purpose<input placeholder="what workers use it for" value={form.purpose} onChange={set("purpose")} /></label>
+        <div className="shared-folder-actions">
+          <Button disabled={busy} onClick={() => void submit(false)}>
+            Validate
+          </Button>
+          <Button variant="primary" type="submit" disabled={busy}>
+            Add
+          </Button>
+        </div>
       </form>
       {result === null ? null : <Result validation={result} />}
-    </PanelBox>
+    </SetupCard>
   );
 }

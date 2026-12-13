@@ -1,0 +1,1 @@
+{"ok":false,"reasons":[{"code":"denied-path","message":"hostPath is denied: directory \".ssh\" holds secrets or credentials"}],"warnings":[],"bytes":null,"files":null}

@@ -89,6 +89,10 @@ describe("SharedFoldersService", () => {
     expect((await service.list()).status).toBe(502);
   });
 
+  test("the script path defaults to the stable clone", () => {
+    expect(cliScript({})).toBe(path.join(os.homedir(), ".agent-sandbox", "repo", "scripts", "shared-folders.ts"));
+  });
+
   test("the script path honours the overrides", () => {
     expect(cliScript({ ORCH_SHARED_FOLDERS_CLI: "/x/cli.ts" })).toBe("/x/cli.ts");
     expect(cliScript({ AGENT_SANDBOX_DIR: "/a" })).toBe(path.join("/a", "scripts", "shared-folders.ts"));

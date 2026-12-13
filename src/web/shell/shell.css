@@ -34,6 +34,17 @@
 }
 .rail-nav a:hover, .rail-toggle:hover { background: var(--hover); color: var(--tx); }
 .rail-nav a[aria-current="page"], .tabbar a[aria-current="page"] { color: var(--acct); background: var(--accs); box-shadow: inset 0 0 0 1px var(--accb); font-weight: 500; }
+.rail-chevron {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--touch); min-height: var(--touch);
+  background: none; border: 0; border-radius: var(--r-md); color: var(--tx3); cursor: pointer;
+}
+.rail-chevron:hover { background: var(--hover); color: var(--tx); }
+.rail-chevron:focus-visible, .rail-sub a:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.rail-chevron svg { width: 16px; height: 16px; }
+.rail-sub { display: grid; gap: 2px; margin: 2px 0 var(--s1) var(--s5); padding-left: var(--s2); border-left: 1px solid var(--border); }
+.rail-nav .rail-sub a { min-height: 34px; padding: 0 var(--s3); }
+.rail-group[data-inside="1"] > .rail-row > a { color: var(--tx); }
+.shell[data-rail="collapsed"] .rail-sub, .shell[data-rail="collapsed"] .rail-chevron { display: none; }
 .rail-row { display: flex; align-items: stretch; gap: 2px; }
 .rail-row > a:first-child { flex: 1; min-width: 0; }
 .rail-nav a.rail-open { flex: none; justify-content: center; width: var(--touch); padding: 0; color: var(--tx3); }
@@ -100,6 +111,10 @@
   .build-pill .build-pill-words { display: none; }
   /* The base header rule wraps under 900px; the topbar has a fixed height, so a wrapped row spilled over the page. */
   .topbar { flex-wrap: nowrap; gap: var(--s2); }
+  /* The page title is in the nav, and the deploy badge fits on wider screens only: together they pushed the icon buttons off a 375 px screen. */
+  .topbar .topbar-title, .topbar .deploy-badge-wrap { display: none; }
+  /* On a phone the page title is in the nav and the deploy details live in the pill's popover on wider screens. */
+  .topbar-title, .deploy-badge-wrap { display: none; }
 }
 
 /* The orch herdr instance chip: green ok, amber degraded, red down. Steady dot: it is a state, not activity. */
@@ -132,3 +147,7 @@
 .page-error { padding: 1.25rem; max-width: 40rem; }
 .page-error h2 { margin: 0 0 0.4rem; }
 .page-error-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
+.rail-nav a, .tabbar a { position: relative; }
+.rail-dot { width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: var(--wa); flex: none; }
+.tabbar .rail-dot { position: absolute; top: 6px; right: calc(50% - 16px); margin: 0; }
+.shell[data-rail="collapsed"] .rail-nav .rail-dot { position: absolute; top: 8px; right: 10px; margin: 0; }

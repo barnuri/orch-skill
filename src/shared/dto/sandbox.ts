@@ -50,6 +50,7 @@ export const SandboxTaskSchema = z.looseObject({
   updated: z.string().nullable().optional(),
   model: z.string().nullable().optional(),
   policy: z.string().nullable().optional(),
+  reason: z.string().nullable().optional(),
 });
 
 /** `GET /tasks` on the dispatcher: `{ tasks }`. Contract fixtures: src/server/sandbox/contract/. */

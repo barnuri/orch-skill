@@ -15,7 +15,7 @@ const list = mock(async () => ({ items: [] as HostRegistration[] }));
 
 mock.module("../api/hosts", () => ({
   LOCAL_HOST: LOCAL,
-  apiBase: () => (selected.id === LOCAL.id ? "/api" : `/api/remote/${encodeURIComponent(selected.id)}`),
+  apiBase: () => (selected.id === LOCAL.id ? "/api" : `/api/remote/${encodeURIComponent(selected.id)}/api`),
   hostQueryKey: () => selected.id,
   selectedHostSnapshot: () => selected,
   subscribeSelectedHost: (listener: () => void) => {
@@ -82,7 +82,10 @@ describe("HostSwitcher", () => {
     expect(switcher).toBeTruthy();
     fireEvent.click(switcher);
     expect(await screen.findByText("Remote Mac", {}, { timeout: UI_WAIT_TIMEOUT })).toBeTruthy();
+    const reload = mock(() => undefined);
+    Object.defineProperty(window, "location", { configurable: true, value: { ...window.location, reload } });
     fireEvent.click(screen.getByRole("menuitemradio", { name: /Remote Mac/ }));
+    expect(reload).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/Viewing/).textContent).toContain("Viewing Remote Mac");
     expect(select).toHaveBeenCalledWith(REMOTE);
     expect(clear).toHaveBeenCalledTimes(1);
@@ -159,9 +162,9 @@ describe("HostSwitcher", () => {
     await api.getDashboardHealth();
     await listDevices();
     expect(requested).toEqual([
-      "/api/remote/remote-mac/runs",
-      "/api/remote/remote-mac/health/dashboard",
-      "/api/remote/remote-mac/push/subscriptions",
+      "/api/remote/remote-mac/api/runs",
+      "/api/remote/remote-mac/api/health/dashboard",
+      "/api/remote/remote-mac/api/push/subscriptions",
     ]);
   });
 });

@@ -1,14 +1,20 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
 import { Controller, Get, Post, Response as ResponseSchema } from "@barnuri/hono-decorators";
 
-import { BuildInfoDto, RestartAcceptedDto, RestartRefusedDto } from "../../../shared/dto/build";
+import { BuildInfoDto, DeployHistoryDto, RestartAcceptedDto, RestartRefusedDto } from "../../../shared/dto/build";
 import type { BuildInfo } from "../../../shared/types/build-info";
 import { BuildService } from "../../build/build-service";
+import { readDeployHistory } from "../../build/deploy-history";
 import { Deployer } from "../../build/deployer";
+import { deployDir } from "../../build/deploy-status";
 import { MANUAL_COMMAND, REPO_ROOT, RESTART_DELAY_MS, Restarter, SERVICE_COMMAND } from "../../build/restart";
 import { chatServiceFor } from "../../chats/service";
 import { jsonResponse } from "../../http/responses";
 import { listRuns } from "../../runs/runs-reader";
 import type { ServerContext } from "../../types/server-context";
+import type { ApiContext } from "../pipeline";
 
 const BUSY_TTL_MS = 3000;
 
@@ -46,23 +52,58 @@ export class BuildController {
     return this.busyCache.value;
   }
 
+  /** Whether Update now can start: needs a deploy record to follow, and no deploy running. */
+  private update(): BuildInfo["update"] {
+    if (!existsSync(join(deployDir(this.ctx.paths.home), "current.json"))) {
+      return { available: false, reason: "This host has no deploy yet. Run `bun scripts/deploy.ts` on it once." };
+    }
+    if (existsSync(join(deployDir(this.ctx.paths.home), "lock.d"))) {
+      return { available: false, reason: "A deploy is running now." };
+    }
+    return { available: true, reason: null };
+  }
+
   @Get("/build", {
     summary: "Does the running server include the latest code?",
     description: "Compares the git HEAD and source files at server start with now. Answers the last result of a background check that runs 60 s after boot and then every 15 minutes (git at nice 19, killed after 20 s, one at a time), so the request never runs git; before the first check it answers the boot HEAD; a failed check keeps the last result, or answers stale false with `error` when there is none. Also reports what a restart would interrupt.",
   })
   @ResponseSchema(BuildInfoDto.schema, { description: "The build state." })
   async getBuild(): Promise<Response> {
-    return jsonResponse(200, { ...this.build.current(), busy: this.busy() });
+    return jsonResponse(200, { ...this.build.current(), update: this.update(), busy: this.busy() });
+  }
+
+  @Post("/build/check", {
+    summary: "Fetch origin and recheck what the deployed version is missing",
+    description: "Runs `git fetch origin` in the server checkout (killed after 20 s), then refreshes the build state and answers it like GET /api/build.",
+  })
+  @ResponseSchema(BuildInfoDto.schema, { description: "The refreshed build state." })
+  @ResponseSchema(RestartRefusedDto.schema, { status: 502, description: "The fetch failed." })
+  async check(): Promise<Response> {
+    try {
+      const core = await this.build.check();
+      return jsonResponse(200, { ...core, update: this.update(), busy: this.busy() });
+    } catch (err) {
+      return jsonResponse(502, { error: `git fetch failed: ${err instanceof Error ? err.message : String(err)}`, command: "git fetch origin" });
+    }
+  }
+
+  @Get("/build/history", {
+    summary: "The last 10 deploy attempts",
+    description: "Reads <home>/deploy/history.jsonl, newest first. A failed attempt carries its reason and the GitHub checks page of the sha.",
+  })
+  @ResponseSchema(DeployHistoryDto.schema, { description: "Deploy attempts." })
+  async history(): Promise<Response> {
+    return jsonResponse(200, { items: readDeployHistory(this.ctx.paths.home, this.build.current().repo_url) });
   }
 
   @Post("/build/deploy", {
     summary: "Deploy the latest eligible origin/master commit",
-    description: "Starts scripts/deploy.ts detached. It fetches origin, waits for GitHub checks by returning before any pending deploy, and preserves the current deploy on failure.",
+    description: "Starts scripts/deploy.ts detached. `?skip_checks=1` is the owner's opt-in to bypass the GitHub checks gate (local checks still run; history records it). It fetches origin, waits for GitHub checks by returning before any pending deploy, and preserves the current deploy on failure.",
   })
   @ResponseSchema(RestartAcceptedDto.schema, { status: 202, description: "The deploy started." })
   @ResponseSchema(RestartRefusedDto.schema, { status: 409, description: "No existing deploy, or a deploy is already running." })
-  async deploy(): Promise<Response> {
-    const outcome = this.deployer.request();
+  async deploy(c: ApiContext): Promise<Response> {
+    const outcome = this.deployer.request(c.req.query("skip_checks") === "1");
     if (outcome.kind === "accepted") {
       return jsonResponse(202, { ok: true, restart_in_ms: 0 });
     }

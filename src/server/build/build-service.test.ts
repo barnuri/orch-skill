@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BuildService, isTracked, readHeadSha } from "./build-service";
+import { BuildService, githubWebUrl, isTracked, parseCommits, readHeadSha, readOrchVersion } from "./build-service";
 
 setDefaultTimeout(60_000);
 const dirs: string[] = [];
@@ -151,8 +151,8 @@ describe("BuildService", () => {
     const svc = new BuildService({ root: dir, gitBin: slow });
     const [a, b] = await Promise.all([svc.refresh(), svc.refresh()]);
     expect(a.branch).not.toBeNull();
-    // One refresh runs branch + status (HEAD is read from the files); the skipped one spawns nothing.
-    expect(readFileSync(log, "utf8").trim().split("\n")).toHaveLength(2);
+    // One refresh runs branch + status + remote url (HEAD is read from the files); the skipped one spawns nothing.
+    expect(readFileSync(log, "utf8").trim().split("\n")).toHaveLength(3);
     expect(b.head).toBe(svc.bootHead);
   });
 
@@ -230,5 +230,79 @@ describe("BuildService", () => {
     expect(isTracked("src/x/a.ts")).toBe(true);
     expect(isTracked("src/x/a.test.tsx")).toBe(false);
     expect(isTracked("src/node_modules/a.ts")).toBe(false);
+  });
+});
+
+describe("commit author and repo link", () => {
+  test("parseCommits keeps the author and tolerates an older line without one", () => {
+    const F = "\u001f";
+    expect(parseCommits(`a${F}s1${F}2026-01-01T00:00:00Z${F}Ann\nb${F}s2${F}2026-01-02T00:00:00Z`)).toEqual([
+      { sha: "a", subject: "s1", date: "2026-01-01T00:00:00Z", author: "Ann" },
+      { sha: "b", subject: "s2", date: "2026-01-02T00:00:00Z", author: "" },
+    ]);
+  });
+
+  test("readOrchVersion reads the plugin version, null without a manifest", () => {
+    const dir = repo();
+    expect(readOrchVersion(dir)).toBeNull();
+    mkdirSync(join(dir, ".claude-plugin"));
+    writeFileSync(join(dir, ".claude-plugin/marketplace.json"), JSON.stringify({ plugins: [{ name: "orch", version: "2.3.4" }] }));
+    expect(readOrchVersion(dir)).toBe("2.3.4");
+  });
+
+  test("githubWebUrl reads https and ssh origins and rejects other hosts", () => {
+    expect(githubWebUrl("https://github.com/barnuri/orch-skill.git")).toBe("https://github.com/barnuri/orch-skill");
+    expect(githubWebUrl("git@github.com:barnuri/orch-skill.git")).toBe("https://github.com/barnuri/orch-skill");
+    expect(githubWebUrl("https://tok@github.com/o/r")).toBe("https://github.com/o/r");
+    expect(githubWebUrl("https://example.com/o/r.git")).toBeNull();
+    expect(githubWebUrl("")).toBeNull();
+  });
+
+  test("missing commits of the deployed sha carry the author", async () => {
+    const dir = repo();
+    const home = mkdtempSync(join(tmpdir(), "orch-home-"));
+    dirs.push(home);
+    mkdirSync(join(home, "deploy"));
+    const head = git(dir, "rev-parse", "HEAD");
+    writeFileSync(join(home, "deploy/current.json"), JSON.stringify({ sha: head, ref: "master", deployed_at: "2026-01-01T00:00:00Z", tests: "ok" }));
+    writeFileSync(join(dir, "later"), "x");
+    git(dir, "add", "later");
+    git(dir, "commit", "-q", "-m", "later work");
+    const r = await new BuildService({ root: dir, home }).refresh();
+    expect(r.deploy?.missing[0]).toMatchObject({ subject: "later work", author: "t" });
+  });
+});
+
+describe("BuildService.check", () => {
+  test("fetches origin so a commit pushed elsewhere shows as missing", async () => {
+    const origin = mkdtempSync(join(tmpdir(), "orch-origin-"));
+    dirs.push(origin);
+    git(origin, "init", "-q", "--bare", "-b", "master");
+    const dir = repo();
+    git(dir, "branch", "-M", "master");
+    git(dir, "remote", "add", "origin", origin);
+    git(dir, "push", "-q", "origin", "master");
+    git(dir, "fetch", "-q", "origin");
+    const home = mkdtempSync(join(tmpdir(), "orch-home-"));
+    dirs.push(home);
+    mkdirSync(join(home, "deploy"));
+    writeFileSync(join(home, "deploy/current.json"), JSON.stringify({ sha: git(dir, "rev-parse", "HEAD"), ref: "origin/master", deployed_at: "2026-01-01T00:00:00Z", tests: "ok" }));
+    const other = mkdtempSync(join(tmpdir(), "orch-other-"));
+    dirs.push(other);
+    git(other, "clone", "-q", origin, ".");
+    writeFileSync(join(other, "n"), "n");
+    git(other, "add", "n");
+    git(other, "commit", "-q", "-m", "pushed elsewhere");
+    git(other, "push", "-q", "origin", "HEAD:master");
+    const svc = new BuildService({ root: dir, home });
+    expect((await svc.refresh()).deploy?.behind).toBe(0);
+    const after = await svc.check();
+    expect(after.deploy?.behind).toBe(1);
+    expect(after.deploy?.missing[0]?.subject).toBe("pushed elsewhere");
+  });
+
+  test("rejects when origin cannot be fetched", async () => {
+    const svc = new BuildService({ root: repo() });
+    await expect(svc.check()).rejects.toThrow(/git fetch failed/);
   });
 });

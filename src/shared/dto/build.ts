@@ -11,6 +11,9 @@ export class BuildCommitDto extends ZodDto {
 
   @ZodField(z.string(), { description: "Commit date, ISO 8601." })
   date!: string;
+
+  @ZodField(z.string().default(""), { description: "Commit author name; empty when an older server did not report it." })
+  author!: string;
 }
 
 @ZodObject({ description: "A source file changed after the server started." })
@@ -70,10 +73,28 @@ export class DeployInfoDto extends ZodDto {
   missing!: BuildCommitDto[];
 }
 
+@ZodObject({ description: "Whether this host can start an update now." })
+export class UpdateAvailabilityDto extends ZodDto {
+  @ZodField(z.boolean(), { description: "True when Update now can start." })
+  available!: boolean;
+
+  @ZodField(z.string().nullable(), { description: "Why it cannot, when it cannot." })
+  reason!: string | null;
+}
+
 @ZodObject({ description: "Whether the running server includes the code on disk." })
 export class BuildInfoDto extends ZodDto {
   @ZodField(DeployInfoDto.schema.nullable(), { description: "Deploy state; null when never deployed." })
   deploy!: DeployInfoDto | null;
+
+  @ZodField(z.string().nullable().default(null), { description: "GitHub web URL of the origin repository, for commit and checks links." })
+  repo_url!: string | null;
+
+  @ZodField(z.string().nullable().default(null), { description: "Orch plugin version from .claude-plugin/marketplace.json of the running checkout." })
+  orch_version!: string | null;
+
+  @ZodField(UpdateAvailabilityDto.schema.default({ available: true, reason: null }), { description: "Whether Update now can start on this host." })
+  update!: UpdateAvailabilityDto;
 
   @ZodField(z.string(), { description: "When this server process started, ISO 8601 UTC." })
   boot_at!: string;
@@ -128,4 +149,40 @@ export class RestartRefusedDto extends ZodDto {
 
   @ZodField(z.string(), { description: "What to run instead." })
   command!: string;
+}
+
+@ZodObject({ description: "One deploy attempt from deploy/history.jsonl." })
+export class DeployHistoryItemDto extends ZodDto {
+  @ZodField(z.string(), { description: "When, ISO 8601." })
+  at!: string;
+
+  @ZodField(z.boolean(), { description: "True when the deploy succeeded." })
+  ok!: boolean;
+
+  @ZodField(z.string().nullable(), { description: "Sha the deploy tried." })
+  sha!: string | null;
+
+  @ZodField(z.string().nullable(), { description: "Short sha." })
+  short!: string | null;
+
+  @ZodField(z.string().nullable(), { description: "Ref followed." })
+  ref!: string | null;
+
+  @ZodField(z.string().nullable(), { description: "Failure reason; null on success." })
+  reason!: string | null;
+
+  @ZodField(z.string().nullable().default(null), { description: "\"checks skipped by the owner\" when the owner bypassed the GitHub checks for this deploy." })
+  skipped_checks!: string | null;
+
+  @ZodField(z.string().nullable().default(null), { description: "The GitHub check state that was skipped." })
+  skipped_detail!: string | null;
+
+  @ZodField(z.string().nullable(), { description: "GitHub checks page of the sha, for a failed deploy." })
+  checks_url!: string | null;
+}
+
+@ZodObject({ description: "The newest deploy attempts, newest first." })
+export class DeployHistoryDto extends ZodDto {
+  @ZodField([DeployHistoryItemDto], { description: "At most 10 attempts." })
+  items!: DeployHistoryItemDto[];
 }

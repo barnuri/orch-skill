@@ -24,8 +24,8 @@ import type { GitHubTokenValidation } from "../../shared/types/github-token";
 import type { IntakeInput, IntakeResult } from "../../shared/types/intake";
 import { z } from "zod";
 import { ActiveEnvelopeDto } from "../../shared/dto/active";
-import { BuildInfoDto, RestartAcceptedDto } from "../../shared/dto/build";
-import type { BuildInfo } from "../../shared/types/build-info";
+import { BuildInfoDto, DeployHistoryDto, RestartAcceptedDto } from "../../shared/dto/build";
+import type { BuildInfo, DeployHistory } from "../../shared/types/build-info";
 import { OkDto } from "../../shared/dto/common";
 import { LoginStatusDto } from "../../shared/dto/logins";
 import { HarnessesEnvelopeDto, RunVerifyEnvelopeDto } from "../../shared/dto/runs";
@@ -90,6 +90,7 @@ function typed<T>(schema: unknown): z.ZodType<T> {
 
 const activeSchema = typed<ActiveEnvelope>(ActiveEnvelopeDto.schema);
 const buildSchema = typed<BuildInfo>(BuildInfoDto.schema);
+const deployHistorySchema = typed<DeployHistory>(DeployHistoryDto.schema);
 const capabilitiesSchema = typed<CapabilitiesDto>(CapabilitiesDto.schema);
 const serverInfoSchema = typed<ServerInfoDto>(ServerInfoDto.schema);
 const restartSchema = typed<RestartAcceptedDto>(RestartAcceptedDto.schema);
@@ -171,8 +172,18 @@ export class ApiClient {
     return this.request("GET", `${apiBase()}/active`, activeSchema, { etag, quiet: true });
   }
 
-  getBuild(): Promise<ApiResult<BuildInfo>> {
-    return this.request("GET", `${apiBase()}/build`, buildSchema, { quiet: true });
+  /** `base` is a host's API base (hostApiBase); omitted, the selected host. */
+  getBuild(base: string = apiBase()): Promise<ApiResult<BuildInfo>> {
+    return this.request("GET", `${base}/build`, buildSchema, { quiet: true });
+  }
+
+  /** Fetches origin on the host, then answers its refreshed build state. */
+  checkBuild(base: string = apiBase()): Promise<ApiResult<BuildInfo>> {
+    return this.request("POST", `${base}/build/check`, buildSchema);
+  }
+
+  getDeployHistory(base: string = apiBase()): Promise<ApiResult<DeployHistory>> {
+    return this.request("GET", `${base}/build/history`, deployHistorySchema, { quiet: true });
   }
 
   getCapabilities(): Promise<ApiResult<CapabilitiesDto>> {
@@ -256,8 +267,8 @@ export class ApiClient {
     return this.request("POST", `${apiBase()}/build/restart`, restartSchema);
   }
 
-  requestDeploy(): Promise<ApiResult<RestartAcceptedDto>> {
-    return this.request("POST", `${apiBase()}/build/deploy`, restartSchema);
+  requestDeploy(base: string = apiBase(), skipChecks = false): Promise<ApiResult<RestartAcceptedDto>> {
+    return this.request("POST", `${base}/build/deploy${skipChecks ? "?skip_checks=1" : ""}`, restartSchema);
   }
 
   getRuns(etag: string | null, bypassCache = false) {

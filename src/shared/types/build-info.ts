@@ -2,6 +2,7 @@ export interface BuildCommit {
   sha: string;
   subject: string;
   date: string;
+  author: string;
 }
 
 export interface DeployInfo {
@@ -14,8 +15,16 @@ export interface DeployInfo {
   missing: BuildCommit[];
 }
 
+export interface UpdateAvailability {
+  available: boolean;
+  reason: string | null;
+}
+
 export interface BuildInfo {
   deploy: DeployInfo | null;
+  repo_url: string | null;
+  orch_version: string | null;
+  update: UpdateAvailability;
   boot_at: string;
   boot_head: string | null;
   head: string | null;
@@ -33,4 +42,20 @@ export interface BuildInfo {
 export interface RestartRefused {
   error: string;
   command: string;
+}
+
+export interface DeployHistoryItem {
+  at: string;
+  ok: boolean;
+  sha: string | null;
+  short: string | null;
+  ref: string | null;
+  reason: string | null;
+  skipped_checks: string | null;
+  skipped_detail: string | null;
+  checks_url: string | null;
+}
+
+export interface DeployHistory {
+  items: DeployHistoryItem[];
 }

@@ -1,5 +1,6 @@
 import type { InstallPlanRow, InstallStatus } from "../../../shared/dto/sandbox-install";
-import { Button, Chip, PanelBox } from "../../components";
+import { Button, Chip } from "../../components";
+import { SetupCard } from "./SetupCard";
 import { useInstaller } from "./use-installer";
 
 const ROW_CHIP: Record<InstallPlanRow["status"], { readonly status: "done" | "waiting" | "default"; readonly label: string }> = {
@@ -49,22 +50,17 @@ export function InstallCard() {
   const { status, lines, busy, error, check, apply } = useInstaller();
   if (status === null) {
     return (
-      <PanelBox className="install-card">
-        <div className="sandbox-panel-head"><h2>Install agent-sandbox</h2><span>{error === "" ? "loading…" : ""}</span></div>
+      <SetupCard title="Install" className="install-card" wide aside={error === "" ? <span className="sbx-muted">loading…</span> : undefined}>
         {error === "" ? null : <div className="install-body"><p className="install-banner is-failed" role="alert">{error}</p></div>}
-      </PanelBox>
+      </SetupCard>
     );
   }
   const working = status.state === "running" || status.state === "checking" || busy;
   const canApply = status.plan !== null && !status.plan.upToDate && !working && status.state !== "done" && status.state !== "idle";
   const applyLabel = status.state === "resume" || status.state === "failed" ? "Apply plan again" : "Apply plan";
   return (
-    <PanelBox className="install-card">
+    <SetupCard title="Install" className="install-card" wide aside={<Chip status={status.state === "failed" ? "error" : status.state === "done" ? "done" : status.state === "idle" ? "default" : "waiting"}>{STATE_LABEL[status.state]}</Chip>}>
     <div data-state={status.state}>
-      <div className="sandbox-panel-head">
-        <h2>Install agent-sandbox</h2>
-        <Chip status={status.state === "failed" ? "error" : status.state === "done" ? "done" : status.state === "idle" ? "default" : "waiting"}>{STATE_LABEL[status.state]}</Chip>
-      </div>
       <div className="install-body">
       <p className="install-lead">
         {status.state === "idle"
@@ -81,12 +77,12 @@ export function InstallCard() {
         <pre className="install-log" aria-label="Installer output" tabIndex={0}>{lines.join("\n")}</pre>
       )}
       <div className="install-actions">
-        <Button variant="primary" disabled={!canApply} onClick={apply}>{working && status.state === "running" ? "Installing…" : applyLabel}</Button>
-        <Button disabled={working} onClick={check}>{status.state === "idle" ? "Check this host" : "Check again"}</Button>
-        <small>Installer: <code>{status.installerDir}</code></small>
+        <Button variant={canApply ? undefined : "primary"} disabled={working} onClick={check}>{status.state === "idle" ? "Check this host" : "Check again"}</Button>
+        <Button variant={canApply ? "primary" : undefined} disabled={!canApply} onClick={apply}>{working && status.state === "running" ? "Installing…" : applyLabel}</Button>
+        <small className="install-path"><span className="sbx-key">Installer</span> <code>{status.installerDir}</code></small>
       </div>
       </div>
     </div>
-    </PanelBox>
+    </SetupCard>
   );
 }

@@ -1,12 +1,13 @@
+import { sandboxErrorText } from "./sandbox-error";
 import { useState } from "react";
 import { Button, EmptyState, PageHead } from "../../components";
 import { PageLoader } from "../../components/Skeleton";
 import { SandboxInstalledGate } from "./sandbox-installed";
-import { SandboxTabs } from "./SandboxTabs";
 import { TaskDetail } from "./TaskDetail";
 import { TaskForm } from "./TaskForm";
 import { TaskTable } from "./TaskTable";
 import { useSandboxTasks } from "./use-sandbox-tasks";
+import "./sandbox.css";
 import "./sandbox-tasks.css";
 
 function Queue({ selectedId, onSelect }: { readonly selectedId: string | null; readonly onSelect: (id: string) => void }) {
@@ -16,7 +17,7 @@ function Queue({ selectedId, onSelect }: { readonly selectedId: string | null; r
     return (
       <div className="page-error" role="alert">
         <h2>Tasks failed to load</h2>
-        <p className="muted">{tasks.error.message}</p>
+        <p className="muted">{sandboxErrorText(tasks.error.message)}</p>
         <Button onClick={() => { void tasks.refetch(); }}>Retry</Button>
       </div>
     );
@@ -32,15 +33,12 @@ export function TasksPage() {
 function TasksContent() {
   const [selected, setSelected] = useState<string | null>(null);
   return (
-    <div className="sandbox-page sandbox-tasks">
-      <PageHead title="Tasks" subtitle="Queue work for the sandbox agent and follow each task to its pull request." toolbar={<SandboxTabs current="tasks" />} />
+    <div className="sbx-page sandbox-tasks">
       <div className="sandbox-tasks-grid">
-        <div className="sandbox-tasks-main">
-          <Queue selectedId={selected} onSelect={setSelected} />
-          {selected === null ? null : <TaskDetail key={selected} taskId={selected} onClose={() => setSelected(null)} />}
-        </div>
         <TaskForm onCreated={setSelected} />
+        <div className="sandbox-tasks-main"><Queue selectedId={selected} onSelect={setSelected} /></div>
       </div>
+      {selected === null ? null : <TaskDetail key={selected} taskId={selected} onClose={() => setSelected(null)} />}
     </div>
   );
 }
