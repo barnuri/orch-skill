@@ -3,8 +3,9 @@
 // whenever you want it without starting anything by hand. Entirely opt-in: `orch ui` works fine
 // without it, starting the same server on demand.
 //
-//   service.ts install [--host H] [--port P] [--home DIR] [--require-token] [--allow-remote]
-//                                                           register + start (macOS launchd / Linux systemd --user)
+//   service.ts install [--host H] [--port P] [--home DIR] [--require-token] [--allow-remote] [--system] [--elevate]
+//                                                           register + start (macOS launchd / Linux systemd --user / Windows WinSW service;
+//                                                           --system and --elevate are Windows only: LocalSystem account, UAC prompt)
 //   service.ts uninstall                                    stop + deregister
 //   service.ts install|restart [--root DIR]               run from DIR (default: <home>/deploy/orch-skill when it exists, else this repo)
 //   service.ts restart                                      stop + start (run this after changing the skill)
@@ -20,6 +21,7 @@ import { hostname as osHostname } from "node:os";
 import { readTlsConfig } from "../src/server/tls/config.ts";
 import { formatHttpsLine, readTlsStatus } from "../src/server/tls/status-file.ts";
 import { DISPATCH, HOME, REPO_DIR, run, sleep, trashPath, which } from "./lib/util.ts";
+import * as win from "./lib/winsw.ts";
 
 // The root the unit runs from: --root, else the deploy checkout when it exists, else this repo.
 let runRoot: string | null = null;
@@ -30,6 +32,7 @@ const skillDir = (): string => join(activeRoot(), "skills/orch");
 // ORCH_SERVICE_LABEL / ORCH_SERVICE_UNIT name a second, throwaway service (tests, sandbox checks); the defaults are the real one.
 const SERVICE_LABEL = process.env["ORCH_SERVICE_LABEL"] || "io.github.barnuri.orch";
 const SYSTEMD_UNIT_NAME = process.env["ORCH_SERVICE_UNIT"] || "orch-dashboard.service";
+const WIN_SERVICE_ID = process.env["ORCH_SERVICE_ID"] || "orch";
 const DEFAULT_HOST = "0.0.0.0";
 const DEFAULT_PORT = "6724";
 const THROTTLE_SECS = 10;
@@ -41,6 +44,8 @@ let port = DEFAULT_PORT;
 let requireToken = false;
 let allowRemote = false;
 let configSetArgs: string[] = [];
+let winSystem = false;
+let winElevate = false;
 
 const out = (s: string): void => void process.stdout.write(s);
 const err = (s: string): void => void process.stderr.write(s);
@@ -50,8 +55,9 @@ function usage(to: (s: string) => void): void {
   to(src.slice(1, src.findIndex((l) => l.startsWith("import "))).map((l) => l.replace(/^\/\/ ?/, "")).join("\n") + "\n");
 }
 
-function platform(): "launchd" | "systemd" | null {
+function platform(): "launchd" | "systemd" | "winsw" | null {
   if (process.platform === "darwin") return "launchd";
+  if (process.platform === "win32") return "winsw";
   if (process.platform === "linux") {
     if (!which("systemctl")) {
       err("service: systemctl not found — this script supports macOS launchd and Linux systemd --user\n");
@@ -89,6 +95,10 @@ function parseInstallOpts(args: string[]): number {
     } else if (a === "--allow-remote") {
       allowRemote = true;
       configSetArgs.push("--allow-remote");
+    } else if (a === "--system" || a === "--elevate") {
+      if (process.platform !== "win32") return (err(`service: ${a} is for Windows only\n`), 2);
+      if (a === "--system") winSystem = true;
+      else winElevate = true;
     } else {
       err(`service: unknown argument ${a}\n\n`);
       usage(err);
@@ -135,7 +145,9 @@ function persistServeConfig(): boolean {
 }
 
 const unitPath = (): string =>
-  process.platform === "darwin"
+  process.platform === "win32"
+    ? join(win.serviceDirectory(WIN_SERVICE_ID), `${WIN_SERVICE_ID}.xml`)
+    : process.platform === "darwin"
     ? join(HOME, "Library/LaunchAgents", `${SERVICE_LABEL}.plist`)
     : join(process.env["XDG_CONFIG_HOME"] || join(HOME, ".config"), "systemd/user", SYSTEMD_UNIT_NAME);
 
@@ -144,6 +156,7 @@ function unitInstalledForCheckout(): boolean {
   if (!existsSync(p)) return false;
   const t = readFileSync(p, "utf8");
   if (!t.includes(dispatchFile()) || !t.includes(orchHome)) return false;
+  if (process.platform === "win32") return win.isInstalled(WIN_SERVICE_ID);
   // A unit written before restarts spared job processes is out of date and gets rewritten.
   if (!/AbandonProcessGroup|KillMode=process/.test(t)) return false;
   // So is one whose PATH lacks ~/.opencode/bin, where the opencode installer puts the binary.
@@ -356,6 +369,36 @@ function systemdSupervisorState(): void {
   if (ac) out(`  active: ${ac}\n`);
 }
 
+// ---- Windows service (WinSW) ----
+
+/** Admin rights are needed to touch the service manager. Returns an exit code when the caller must stop, else null. */
+function winswElevationGate(): number | null {
+  if (win.isElevated()) return null;
+  if (winElevate) return win.relaunchElevated(import.meta.path, process.argv.slice(2));
+  err("service: administrator rights are needed. Run from an elevated shell, or add --elevate for a UAC prompt\n");
+  return 1;
+}
+
+async function winswInstall(): Promise<number> {
+  const bun = bunPath();
+  if (!bun) return 127;
+  const r = await win.installService(
+    { id: WIN_SERVICE_ID, bun, dispatch: dispatchFile(), workingDirectory: skillDir(), env: win.buildServiceEnv(process.env, orchHome, bun) },
+    winSystem,
+  );
+  if (r.out) (r.code ? err : out)(`${r.out}\n`);
+  if (r.code) return 1;
+  out(`installed Windows service ${WIN_SERVICE_ID}\n  service dir: ${win.serviceDirectory(WIN_SERVICE_ID)}\n`);
+  return 0;
+}
+
+function winswAction(command: "stop" | "restart"): number {
+  if (!win.isInstalled(WIN_SERVICE_ID)) return (err(`service: nothing installed — run \`${SELF} install\` first\n`), 1);
+  const r = win.winsw(win.exePath(WIN_SERVICE_ID), command);
+  if (r.out) out(`${r.out}\n`);
+  return r.status;
+}
+
 // ---- subcommands ----
 
 function authSummary(): void {
@@ -376,6 +419,10 @@ async function cmdInstall(args: string[]): Promise<number> {
   if (bad) return bad;
   const backend = platform();
   if (!backend) return 1;
+  if (backend === "winsw") {
+    const stop = winswElevationGate();
+    if (stop !== null) return stop;
+  }
   const pre = preflight();
   if (pre) return pre;
   if (!persistServeConfig()) return 1;
@@ -387,7 +434,7 @@ async function cmdInstall(args: string[]): Promise<number> {
     out(`\nDashboard: ${dashboardUrl()}\n`);
     return 0;
   }
-  const rc = backend === "launchd" ? await launchdInstall() : systemdInstall();
+  const rc = backend === "launchd" ? await launchdInstall() : backend === "winsw" ? await winswInstall() : systemdInstall();
   if (rc) return 1;
   printConfigBlock();
   if (host === "0.0.0.0" && !allowRemote) out("  note: bound to 0.0.0.0 — reachable from your LAN with the token\n");
@@ -400,12 +447,25 @@ async function cmdInstall(args: string[]): Promise<number> {
 async function cmdUninstall(): Promise<number> {
   const backend = platform();
   if (!backend) return 1;
+  if (backend === "winsw") {
+    const stop = winswElevationGate();
+    if (stop !== null) return stop;
+    const r = win.uninstallService(WIN_SERVICE_ID);
+    out(`${r.out}\n`);
+    return r.code;
+  }
   return backend === "launchd" ? await launchdUninstall() : systemdUninstall();
 }
 
 async function cmdRestart(args: string[]): Promise<number> {
   const backend = platform();
   if (!backend) return 1;
+  if (backend === "winsw") {
+    winElevate = args.includes("--elevate");
+    const stop = winswElevationGate();
+    if (stop !== null) return stop;
+    return winswAction("restart");
+  }
   if (args[0] === "--root") {
     runRoot = args[1] ?? "";
     if (!runRoot) return (err("service: --root expects a directory\n"), 2);
@@ -445,6 +505,7 @@ async function cmdStatus(): Promise<number> {
   if (!existsSync(unitPath())) return (out(`service: not installed — run \`${SELF} install\`\n`), 1);
   out("supervisor:\n");
   if (backend === "launchd") launchdSupervisorState();
+  else if (backend === "winsw") out(`  ${win.serviceStatus(WIN_SERVICE_ID)}\n`);
   else systemdSupervisorState();
   out(`listener on 127.0.0.1:${port}: `);
   out((await listening()) ? "answering\n" : `no answer — see ${logFile()}\n`);
