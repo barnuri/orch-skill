@@ -44,7 +44,8 @@ describe("task group contract", () => {
     expect(SandboxGroupListSchema.parse(fixture("task-groups-list", { groups: [group] })).groups[0]?.id).toBeTruthy();
   });
   test("POST /tasks group reply, a failing repo keeps its error", () => {
-    const parsed = SandboxGroupCreatedSchema.parse(fixture("task-group-created", created));
+    SandboxGroupCreatedSchema.parse(fixture("task-group-created", created));
+    const parsed = SandboxGroupCreatedSchema.parse(created);
     expect(parsed.children.some((child) => child.error !== null && child.id === null)).toBe(true);
   });
   test("a child without a task is queued or failed with a null id", () => {
