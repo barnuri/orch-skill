@@ -2,7 +2,7 @@ import type { BuildInfo, DeployHistory } from "../../../shared/types/build-info"
 import { Button } from "../../components/Button";
 import { Checkbox } from "../../components/Checkbox";
 import { commitWord, when } from "./format";
-import { behindCommits, busyWarning, commitUrl, failingChecks, restartNeeded } from "./updates-logic";
+import { behindCommits, busyWarning, canSetUp, commitUrl, failingChecks, manualCommand, restartNeeded, updateLabel } from "./updates-logic";
 
 interface Props {
   hostName: string;
@@ -27,7 +27,8 @@ function Sha({ sha, repoUrl }: { sha: string; repoUrl: string | null }) {
 
 /** Why Update now is off, or null. */
 function block(build: BuildInfo): string | null {
-  if (build.deploy === null) return "This host has no deploy checkout, so it cannot update from the dashboard.";
+  if (build.deploy === null && canSetUp(build)) return null;
+  if (build.deploy === null) return "This host has no deploy checkout, and its server cannot create one. Update it by hand.";
   if (!build.update.available) return build.update.reason ?? "Update is not available on this host.";
   const deploy = build.deploy;
   if (deploy !== null && deploy.failed === null && (deploy.behind ?? 0) === 0) return "Already up to date with master.";
@@ -54,9 +55,11 @@ export function HostDetail({ hostName, build, history, updating, checking, onUpd
               <Checkbox label="Skip GitHub checks for this update" checked={skipChecks} disabled={updating} onChange={onSkipChecks} />
             </span>
           )}
-          <Button variant="primary" disabled={reason !== null || updating} title={reason ?? undefined} onClick={onUpdate}>{updating ? "Updating…" : "Update now"}</Button>
+          <Button variant="primary" disabled={reason !== null || updating} title={reason ?? undefined} onClick={onUpdate}>{updating ? "Updating…" : updateLabel(build, "Update now")}</Button>
         </span>
       </div>
+      {canSetUp(build) && !updating ? <p className="hint" data-testid="setup-hint">{build.update.reason}</p> : null}
+      {manualCommand(build) === null ? null : <p className="hint" data-testid="manual-command">Run this on the host: <code>{manualCommand(build)}</code></p>}
       {reason !== null && !updating ? <p className="hint" data-testid="update-reason">{reason}</p> : null}
       {checkError === null ? null : <p className="updates-error" role="alert">{checkError}</p>}
       {busy === null ? null : <p className="updates-busy" role="status"><strong>Busy.</strong> {busy}</p>}
@@ -85,7 +88,7 @@ export function HostDetail({ hostName, build, history, updating, checking, onUpd
       ) : null}
 
       <h3 className="updates-sub">{behind > 0 ? `Not in this version (${behind})` : "Behind master"}</h3>
-      {deploy === null ? <p className="hint">This host has no deploy record, so there is nothing to compare.</p> : null}
+      {deploy === null ? <p className="hint">This host has no deploy record, so there is nothing to compare until it is set up.</p> : null}
       {deploy !== null && behind === 0 ? <p className="hint">Up to date with master.</p> : null}
       {commits.length > 0 ? (
         <ul className="updates-commits">

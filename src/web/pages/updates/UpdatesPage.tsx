@@ -14,7 +14,7 @@ import { useUpdateNow } from "../../shell/use-update-now";
 import { DeployHistory } from "./DeployHistory";
 import { HostDetail } from "./HostDetail";
 import { HostsTable } from "./HostsTable";
-import { confirmBody, failingChecks, hostStatus, skipChecksConfirmBody } from "./updates-logic";
+import { canSetUp, confirmBody, failingChecks, hostStatus, skipChecksConfirmBody, updateLabel } from "./updates-logic";
 import { fetchHostBuild, hostBuildKey, useHostBuilds } from "./use-host-builds";
 import "../pages.css";
 import "./updates.css";
@@ -45,7 +45,7 @@ export function UpdatesPage() {
 
   const result = build.data;
   const info: BuildInfo | null = result?.kind === "ok" ? result.body : null;
-  const update = useUpdateNow({ base, head: info?.head ?? null, refetch: build.refetch, reloadWhenDone: selected.id === "local" });
+  const update = useUpdateNow({ base, head: info?.head ?? null, deployed: info?.deploy != null, refetch: build.refetch, reloadWhenDone: selected.id === "local" });
   const deployHistory: History | null = history.data?.kind === "ok" ? history.data.body : null;
   const historyProblem = history.data === undefined || history.data.kind === "ok" ? null : HISTORY_UNAVAILABLE;
 
@@ -64,9 +64,9 @@ export function UpdatesPage() {
   const ask = async (): Promise<void> => {
     const failing = skipChecks ? failingChecks(info?.deploy?.failed) : null;
     const ok = await confirm({
-      title: failing === null ? `Update ${selected.name}?` : `Update ${selected.name} and skip the GitHub checks?`,
+      title: info !== null && canSetUp(info) ? `Set up updates on ${selected.name}?` : failing === null ? `Update ${selected.name}?` : `Update ${selected.name} and skip the GitHub checks?`,
       body: failing === null ? confirmBody(selected.name, info) : skipChecksConfirmBody(selected.name, failing),
-      confirmLabel: failing === null ? "Update now" : "Skip checks and update",
+      confirmLabel: failing === null ? updateLabel(info, "Update now") : "Skip checks and update",
       danger: false,
     });
     if (ok) await update.start(failing !== null);

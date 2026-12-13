@@ -25,6 +25,7 @@
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { safeDirectoryArgs } from "../src/server/build/git-safe.ts";
 import { deployCheckout, deployDir, readCurrent } from "../src/server/build/deploy-status.ts";
 import type { DeployCurrent } from "../src/server/build/deploy-status.ts";
 import type { CheckPlan, CheckRun } from "./lib/check-os.ts";
@@ -48,12 +49,12 @@ const dryRun = args.includes("--dry-run");
 const skipChecks = args.includes("--skip-checks");
 const SKIPPED_NOTE = "checks skipped by the owner";
 const refIdx = args.indexOf("--ref");
-const hasOrigin = (): boolean => run(["git", "remote", "get-url", "origin"], { cwd: REPO }).code === 0;
+const hasOrigin = (): boolean => run(["git", ...safeDirectoryArgs(REPO), "remote", "get-url", "origin"], { cwd: REPO }).code === 0;
 const ref = refIdx >= 0 ? (args[refIdx + 1] ?? "master") : hasOrigin() ? "origin/master" : "master";
 const remoteRef = ref.startsWith("origin/");
 
 const log = (s: string): void => void process.stdout.write(`deploy: ${s}\n`);
-const git = (cwd: string, ...a: string[]) => run(["git", ...a], { cwd });
+const git = (cwd: string, ...a: string[]) => run(["git", ...safeDirectoryArgs(cwd), ...a], { cwd });
 let attempted: string | null = null;
 let checksInfo: Record<string, unknown> | null = null;
 const history = (e: Record<string, unknown>): void => appendFileSync(join(DIR, "history.jsonl"), JSON.stringify({ at: new Date().toISOString(), ref, ...(checksInfo ? { checks: checksInfo } : {}), ...e }) + "\n");

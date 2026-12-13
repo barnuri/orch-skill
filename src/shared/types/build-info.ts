@@ -18,6 +18,10 @@ export interface DeployInfo {
 export interface UpdateAvailability {
   available: boolean;
   reason: string | null;
+  /** True when the host has no deploy checkout yet and Update now runs the one-time setup (the first deploy). */
+  setup?: boolean;
+  /** The exact command to run on the host by hand when the dashboard cannot do it. */
+  command?: string | null;
 }
 
 export interface BuildInfo {

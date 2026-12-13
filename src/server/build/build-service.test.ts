@@ -103,6 +103,26 @@ describe("BuildService", () => {
     expect(r.error).not.toBeNull();
   });
 
+  test("a checkout owned by another user: git runs with safe.directory for the root, so the build is read", async () => {
+    const dir = repo();
+    const fakeGit = join(dir, "picky-git");
+    writeFileSync(fakeGit, `#!/bin/sh\ncase "$*" in *"safe.directory=${dir.replaceAll("\\", "/")}"*) exec git "$@";; esac\necho "fatal: detected dubious ownership in repository at '${dir}'" >&2\nexit 128\n`);
+    chmodSync(fakeGit, 0o755);
+    const r = await new BuildService({ root: dir, gitBin: fakeGit }).refresh();
+    expect(r.error).toBeNull();
+    expect(r.branch).not.toBeNull();
+  });
+
+  test("git still refuses the folder: the error carries the exact fix command", async () => {
+    const dir = repo();
+    const refuse = join(dir, "refuse-git");
+    writeFileSync(refuse, `#!/bin/sh\necho "fatal: detected dubious ownership in repository at '${dir}'" >&2\nexit 128\n`);
+    chmodSync(refuse, 0o755);
+    const r = await new BuildService({ root: dir, gitBin: refuse }).refresh();
+    expect(r.error).toContain("dubious ownership");
+    expect(r.error).toContain(`git config --global --add safe.directory "${dir.replaceAll("\\", "/")}"`);
+  });
+
   test("timeout: stale false with a timeout error", async () => {
     const dir = repo();
     const slow = join(dir, "slow-git");

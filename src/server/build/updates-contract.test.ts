@@ -48,18 +48,18 @@ describe("Updates page client against the real server", () => {
     const result = await new ApiClient().getBuild("/api");
     expect(result.kind).toBe("ok");
     if (result.kind !== "ok") return;
-    expect(result.body.update).toEqual({ available: true, reason: null });
+    expect(result.body.update).toEqual({ available: true, reason: null, setup: false, command: null });
     expect(result.body.deploy?.sha).toBe("a".repeat(40));
     expect(result.body.busy).toEqual({ chats_streaming: 0, runs_running: 0 });
     expect(result.body.orch_version).toMatch(/^\d+\.\d+/);
   });
 
-  test("getBuild without a deploy: update unavailable with a reason", async () => {
+  test("getBuild without a deploy: the host offers the one-time setup with the exact command", async () => {
     const result = await new ApiClient().getBuild("/api");
     expect(result.kind).toBe("ok");
     if (result.kind !== "ok") return;
     expect(result.body.deploy).toBeNull();
-    expect(result.body.update.available).toBe(false);
+    expect(result.body.update).toMatchObject({ available: true, setup: true, command: "bun scripts/deploy.ts" });
     expect(result.body.update.reason).toContain("no deploy");
   });
 
@@ -83,9 +83,16 @@ describe("Updates page client against the real server", () => {
     }
   });
 
-  test("requestDeploy without a deploy is a typed 409", async () => {
-    const result = await new ApiClient().requestDeploy("/api");
-    expect(result).toMatchObject({ kind: "error", status: 409 });
+  test("requestDeploy without a deploy runs the setup (a stub script here), and a second request is a typed 409 while it runs", async () => {
+    const script = join(srv.home.path, "stub-deploy.ts");
+    writeFileSync(script, "await Bun.sleep(1500);\n");
+    process.env["ORCH_DEPLOY_SCRIPT"] = script;
+    try {
+      expect(await new ApiClient().requestDeploy("/api")).toMatchObject({ kind: "ok" });
+      expect(await new ApiClient().requestDeploy("/api")).toMatchObject({ kind: "error", status: 409 });
+    } finally {
+      delete process.env["ORCH_DEPLOY_SCRIPT"];
+    }
   });
 
   test("an old or foreign build body without the new fields still parses with defaults", async () => {
@@ -97,7 +104,7 @@ describe("Updates page client against the real server", () => {
     const result = await new ApiClient().getBuild("/api/remote/old/api");
     expect(result.kind).toBe("ok");
     if (result.kind === "ok") {
-      expect(result.body.update).toEqual({ available: true, reason: null });
+      expect(result.body.update).toEqual({ available: true, reason: null, setup: false, command: null });
       expect(result.body.repo_url).toBeNull();
       expect(result.body.missing_commits[0]?.author).toBe("");
     }
