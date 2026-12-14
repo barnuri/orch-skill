@@ -1,5 +1,6 @@
 import { InstallerRunner } from "./installer-runner";
 import { installerCommands } from "./installer-commands";
+import { probeStack, spawnStackCommand } from "./stack-probe";
 import { resolveInstallerConfig, type InstallerConfig } from "./installer-config";
 
 const runners = new Map<string, InstallerRunner>();
@@ -15,7 +16,9 @@ export function sharedInstaller(home: string): InstallerRunner {
   const known = runners.get(home);
   if (known !== undefined) return known;
   const config = resolveInstallerConfig(home);
-  const runner = new InstallerRunner({ home, config, commands: installerCommands(process.platform, config.dir), clone: cloneCommand });
+  const runner = new InstallerRunner({ home, config, commands: installerCommands(process.platform, config.dir), clone: cloneCommand,
+    probe: () => probeStack(spawnStackCommand, "agent-sandbox", "agent-system"),
+  });
   runners.set(home, runner);
   return runner;
 }
