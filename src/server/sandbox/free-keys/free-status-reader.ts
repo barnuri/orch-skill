@@ -12,6 +12,7 @@ interface HubRow {
   readonly cooled_until_ms?: unknown;
   readonly enabled?: unknown;
   readonly keys?: unknown;
+  readonly cooldown_reason?: unknown;
 }
 
 export interface HubKey {
@@ -20,20 +21,24 @@ export interface HubKey {
   readonly coolingSeconds: number | null;
 }
 
-export type HubStatusRow = Pick<FreeKeyRow, "dataPolicy" | "state" | "models" | "coolingSeconds"> & { readonly enabled: boolean; readonly keys: HubKey[] };
+export type HubStatusRow = Pick<FreeKeyRow, "dataPolicy" | "state" | "models" | "coolingSeconds" | "cooldownReason" | "cooledUntilMs"> & { readonly enabled: boolean; readonly keys: HubKey[] };
 
 export interface HubRows {
   readonly hub: "ready" | "down";
   readonly rows: Map<string, HubStatusRow>;
+  /** Hub preset names in the saved order, empty when none is saved. */
+  readonly order: string[];
 }
 
 /** Reads GET /api/free/status of the in-cluster llm-hub on the loopback forward. Never throws. */
 export async function readFreeStatus(baseUrl: string, request: typeof fetch = fetch, now: () => number = Date.now): Promise<HubRows> {
   const rows: HubRows["rows"] = new Map();
+  const order: string[] = [];
   try {
     const res = await request(`${baseUrl}/api/free/status`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-    if (!res.ok) return { hub: "down", rows };
-    const body = (await res.json()) as { providers?: HubRow[] };
+    if (!res.ok) return { hub: "down", rows, order };
+    const body = (await res.json()) as { providers?: HubRow[]; order?: unknown };
+    if (Array.isArray(body.order)) order.push(...body.order.filter((name): name is string => typeof name === "string"));
     for (const row of body.providers ?? []) {
       if (typeof row.provider !== "string") continue;
       const models = Array.isArray(row.models) ? row.models.length : null;
@@ -43,13 +48,15 @@ export async function readFreeStatus(baseUrl: string, request: typeof fetch = fe
         state: typeof row.state === "string" && STATES.has(row.state) ? (row.state as FreeKeyRow["state"]) : "unknown",
         models,
         coolingSeconds: until,
+        cooldownReason: typeof row.cooldown_reason === "string" ? row.cooldown_reason.slice(0, 200) : "",
+        cooledUntilMs: typeof row.cooled_until_ms === "number" && row.cooled_until_ms > 1e12 ? row.cooled_until_ms : null,
         enabled: row.enabled === true,
         keys: hubKeys(row.keys),
       });
     }
-    return { hub: "ready", rows };
+    return { hub: "ready", rows, order };
   } catch {
-    return { hub: "down", rows };
+    return { hub: "down", rows, order };
   }
 }
 

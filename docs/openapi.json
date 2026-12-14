@@ -12929,6 +12929,14 @@
                           },
                           "note": {
                             "type": "string"
+                          },
+                          "cooldownReason": {
+                            "type": "string"
+                          },
+                          "cooledUntilMs": {
+                            "type": "number",
+                            "nullable": true,
+                            "minimum": 0
                           }
                         },
                         "required": [
@@ -12942,14 +12950,36 @@
                           "keys",
                           "models",
                           "coolingSeconds",
-                          "note"
+                          "note",
+                          "cooldownReason",
+                          "cooledUntilMs"
+                        ]
+                      }
+                    },
+                    "order": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "groq",
+                          "gemini",
+                          "cloudflare",
+                          "zen",
+                          "cerebras",
+                          "mistral",
+                          "openrouter",
+                          "kilo",
+                          "zai",
+                          "nvidia",
+                          "cohere"
                         ]
                       }
                     }
                   },
                   "required": [
                     "hub",
-                    "rows"
+                    "rows",
+                    "order"
                   ]
                 }
               }
@@ -12957,6 +12987,662 @@
           },
           "400": {
             "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/free-keys/import": {
+      "post": {
+        "summary": "Import many free model keys",
+        "description": "Adds the keys of one pasted block with one Secret update and one llm-hub restart. The result lists each line by provider and status. A key is never echoed.",
+        "tags": [
+          "sandbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string",
+                          "minLength": 8,
+                          "maxLength": 512,
+                          "pattern": "^[\\x21-\\x7e]+$"
+                        },
+                        "accountId": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9]{1,64}$"
+                        },
+                        "provider": {
+                          "type": "string",
+                          "enum": [
+                            "groq",
+                            "gemini",
+                            "cloudflare",
+                            "zen",
+                            "cerebras",
+                            "mistral",
+                            "openrouter",
+                            "kilo",
+                            "zai",
+                            "nvidia",
+                            "cohere"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "provider"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 30
+                  }
+                },
+                "required": [
+                  "items"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Each step's result plus one status per line.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "secret": {
+                      "type": "boolean"
+                    },
+                    "restarted": {
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "keys": {
+                      "type": "object",
+                      "properties": {
+                        "hub": {
+                          "type": "string",
+                          "enum": [
+                            "ready",
+                            "down"
+                          ]
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "provider": {
+                                "type": "string",
+                                "enum": [
+                                  "groq",
+                                  "gemini",
+                                  "cloudflare",
+                                  "zen",
+                                  "cerebras",
+                                  "mistral",
+                                  "openrouter",
+                                  "kilo",
+                                  "zai",
+                                  "nvidia",
+                                  "cohere"
+                                ]
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "dataPolicy": {
+                                "type": "string",
+                                "enum": [
+                                  "no-train",
+                                  "may-train"
+                                ]
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "no_key",
+                                  "ready",
+                                  "cooling",
+                                  "exhausted",
+                                  "unhealthy",
+                                  "unknown"
+                                ]
+                              },
+                              "needsKey": {
+                                "type": "boolean"
+                              },
+                              "needsAccountId": {
+                                "type": "boolean"
+                              },
+                              "keySaved": {
+                                "type": "boolean"
+                              },
+                              "keys": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "last4": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 4
+                                    },
+                                    "enabled": {
+                                      "type": "boolean"
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "ready",
+                                        "cooling",
+                                        "invalid",
+                                        "disabled",
+                                        "unknown"
+                                      ]
+                                    },
+                                    "coolingSeconds": {
+                                      "type": "integer",
+                                      "nullable": true,
+                                      "minimum": 0
+                                    }
+                                  },
+                                  "required": [
+                                    "last4",
+                                    "enabled",
+                                    "state",
+                                    "coolingSeconds"
+                                  ]
+                                }
+                              },
+                              "models": {
+                                "type": "integer",
+                                "nullable": true,
+                                "minimum": 0
+                              },
+                              "coolingSeconds": {
+                                "type": "integer",
+                                "nullable": true,
+                                "minimum": 0
+                              },
+                              "note": {
+                                "type": "string"
+                              },
+                              "cooldownReason": {
+                                "type": "string"
+                              },
+                              "cooledUntilMs": {
+                                "type": "number",
+                                "nullable": true,
+                                "minimum": 0
+                              }
+                            },
+                            "required": [
+                              "provider",
+                              "name",
+                              "dataPolicy",
+                              "state",
+                              "needsKey",
+                              "needsAccountId",
+                              "keySaved",
+                              "keys",
+                              "models",
+                              "coolingSeconds",
+                              "note",
+                              "cooldownReason",
+                              "cooledUntilMs"
+                            ]
+                          }
+                        },
+                        "order": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "groq",
+                              "gemini",
+                              "cloudflare",
+                              "zen",
+                              "cerebras",
+                              "mistral",
+                              "openrouter",
+                              "kilo",
+                              "zai",
+                              "nvidia",
+                              "cohere"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "hub",
+                        "rows",
+                        "order"
+                      ]
+                    },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "provider": {
+                            "type": "string",
+                            "enum": [
+                              "groq",
+                              "gemini",
+                              "cloudflare",
+                              "zen",
+                              "cerebras",
+                              "mistral",
+                              "openrouter",
+                              "kilo",
+                              "zai",
+                              "nvidia",
+                              "cohere"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "saved",
+                              "duplicate",
+                              "limit",
+                              "needs_account_id",
+                              "no_key_needed"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "provider",
+                          "status"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "file",
+                    "secret",
+                    "restarted",
+                    "error",
+                    "keys",
+                    "results"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/free-keys-order": {
+      "put": {
+        "summary": "Set the order of the free providers",
+        "description": "Saves the order the free groups try providers in, in the llm-hub config.",
+        "tags": [
+          "sandbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "order": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "groq",
+                        "gemini",
+                        "cloudflare",
+                        "zen",
+                        "cerebras",
+                        "mistral",
+                        "openrouter",
+                        "kilo",
+                        "zai",
+                        "nvidia",
+                        "cohere"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 11
+                  }
+                },
+                "required": [
+                  "order"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The states read after the save.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "hub": {
+                      "type": "string",
+                      "enum": [
+                        "ready",
+                        "down"
+                      ]
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "provider": {
+                            "type": "string",
+                            "enum": [
+                              "groq",
+                              "gemini",
+                              "cloudflare",
+                              "zen",
+                              "cerebras",
+                              "mistral",
+                              "openrouter",
+                              "kilo",
+                              "zai",
+                              "nvidia",
+                              "cohere"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "dataPolicy": {
+                            "type": "string",
+                            "enum": [
+                              "no-train",
+                              "may-train"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "no_key",
+                              "ready",
+                              "cooling",
+                              "exhausted",
+                              "unhealthy",
+                              "unknown"
+                            ]
+                          },
+                          "needsKey": {
+                            "type": "boolean"
+                          },
+                          "needsAccountId": {
+                            "type": "boolean"
+                          },
+                          "keySaved": {
+                            "type": "boolean"
+                          },
+                          "keys": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "last4": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 4
+                                },
+                                "enabled": {
+                                  "type": "boolean"
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "ready",
+                                    "cooling",
+                                    "invalid",
+                                    "disabled",
+                                    "unknown"
+                                  ]
+                                },
+                                "coolingSeconds": {
+                                  "type": "integer",
+                                  "nullable": true,
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "last4",
+                                "enabled",
+                                "state",
+                                "coolingSeconds"
+                              ]
+                            }
+                          },
+                          "models": {
+                            "type": "integer",
+                            "nullable": true,
+                            "minimum": 0
+                          },
+                          "coolingSeconds": {
+                            "type": "integer",
+                            "nullable": true,
+                            "minimum": 0
+                          },
+                          "note": {
+                            "type": "string"
+                          },
+                          "cooldownReason": {
+                            "type": "string"
+                          },
+                          "cooledUntilMs": {
+                            "type": "number",
+                            "nullable": true,
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "provider",
+                          "name",
+                          "dataPolicy",
+                          "state",
+                          "needsKey",
+                          "needsAccountId",
+                          "keySaved",
+                          "keys",
+                          "models",
+                          "coolingSeconds",
+                          "note",
+                          "cooldownReason",
+                          "cooledUntilMs"
+                        ]
+                      }
+                    },
+                    "order": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "groq",
+                          "gemini",
+                          "cloudflare",
+                          "zen",
+                          "cerebras",
+                          "mistral",
+                          "openrouter",
+                          "kilo",
+                          "zai",
+                          "nvidia",
+                          "cohere"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "hub",
+                    "rows",
+                    "order"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The llm-hub refused or does not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/free-keys/:provider/test": {
+      "post": {
+        "summary": "Test a free provider",
+        "description": "Sends one tiny request through the llm-hub and returns whether it was answered.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "provider",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Always 200: a failure is `ok: false` with the fix in `message`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "latencyMs": {
+                      "type": "number",
+                      "nullable": true,
+                      "minimum": 0
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "latencyMs",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown provider.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13162,6 +13848,14 @@
                               },
                               "note": {
                                 "type": "string"
+                              },
+                              "cooldownReason": {
+                                "type": "string"
+                              },
+                              "cooledUntilMs": {
+                                "type": "number",
+                                "nullable": true,
+                                "minimum": 0
                               }
                             },
                             "required": [
@@ -13175,14 +13869,36 @@
                               "keys",
                               "models",
                               "coolingSeconds",
-                              "note"
+                              "note",
+                              "cooldownReason",
+                              "cooledUntilMs"
+                            ]
+                          }
+                        },
+                        "order": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "groq",
+                              "gemini",
+                              "cloudflare",
+                              "zen",
+                              "cerebras",
+                              "mistral",
+                              "openrouter",
+                              "kilo",
+                              "zai",
+                              "nvidia",
+                              "cohere"
                             ]
                           }
                         }
                       },
                       "required": [
                         "hub",
-                        "rows"
+                        "rows",
+                        "order"
                       ]
                     }
                   },
@@ -13390,6 +14106,14 @@
                               },
                               "note": {
                                 "type": "string"
+                              },
+                              "cooldownReason": {
+                                "type": "string"
+                              },
+                              "cooledUntilMs": {
+                                "type": "number",
+                                "nullable": true,
+                                "minimum": 0
                               }
                             },
                             "required": [
@@ -13403,14 +14127,36 @@
                               "keys",
                               "models",
                               "coolingSeconds",
-                              "note"
+                              "note",
+                              "cooldownReason",
+                              "cooledUntilMs"
+                            ]
+                          }
+                        },
+                        "order": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "groq",
+                              "gemini",
+                              "cloudflare",
+                              "zen",
+                              "cerebras",
+                              "mistral",
+                              "openrouter",
+                              "kilo",
+                              "zai",
+                              "nvidia",
+                              "cohere"
                             ]
                           }
                         }
                       },
                       "required": [
                         "hub",
-                        "rows"
+                        "rows",
+                        "order"
                       ]
                     }
                   },
@@ -13633,6 +14379,14 @@
                               },
                               "note": {
                                 "type": "string"
+                              },
+                              "cooldownReason": {
+                                "type": "string"
+                              },
+                              "cooledUntilMs": {
+                                "type": "number",
+                                "nullable": true,
+                                "minimum": 0
                               }
                             },
                             "required": [
@@ -13646,14 +14400,36 @@
                               "keys",
                               "models",
                               "coolingSeconds",
-                              "note"
+                              "note",
+                              "cooldownReason",
+                              "cooledUntilMs"
+                            ]
+                          }
+                        },
+                        "order": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "groq",
+                              "gemini",
+                              "cloudflare",
+                              "zen",
+                              "cerebras",
+                              "mistral",
+                              "openrouter",
+                              "kilo",
+                              "zai",
+                              "nvidia",
+                              "cohere"
                             ]
                           }
                         }
                       },
                       "required": [
                         "hub",
-                        "rows"
+                        "rows",
+                        "order"
                       ]
                     }
                   },

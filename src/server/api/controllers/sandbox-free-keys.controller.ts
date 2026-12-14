@@ -1,19 +1,19 @@
-import { Body, Controller, Delete, Get, Param, Patch, Put, Response as ResponseSchema } from "@barnuri/hono-decorators";
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Response as ResponseSchema } from "@barnuri/hono-decorators";
 import { z } from "zod";
 
 import { ErrorDto } from "../../../shared/dto/common";
-import { FreeKeyInputSchema, FreeKeysSchema, FreeKeySavedSchema, type FreeKeyInput } from "../../../shared/dto/sandbox-free-keys";
+import { FreeKeyImportInputSchema, FreeKeyImportedSchema, FreeKeyInputSchema, FreeKeyOrderInputSchema, FreeKeysSchema, FreeKeySavedSchema, FreeKeyTestSchema, type FreeKeyImportInput, type FreeKeyInput, type FreeKeyOrderInput } from "../../../shared/dto/sandbox-free-keys";
 import { isFreeKeyProviderId } from "../../../shared/free-key-providers";
 import { jsonResponse } from "../../http/responses";
 import { DuplicateKeyError, KeyLimitError, UnknownKeyError } from "../../sandbox/free-keys/provider-key-store";
-import { MissingAccountIdError, NoKeyNeededError, type FreeKeysService } from "../../sandbox/free-keys/free-keys-service";
+import { MissingAccountIdError, NoKeyNeededError, OrderSaveError, type FreeKeysService } from "../../sandbox/free-keys/free-keys-service";
 import type { ApiContext } from "../pipeline";
 import { valid } from "./support";
 
 const PROVIDER_PARAMS = z.object({ provider: z.string() });
 const KEY_PARAMS = z.object({ provider: z.string(), last4: z.string().min(1).max(4) });
 const ENABLED_BODY = z.object({ enabled: z.boolean() });
-const CLIENT_ERRORS = [NoKeyNeededError, MissingAccountIdError, DuplicateKeyError, KeyLimitError, UnknownKeyError];
+const CLIENT_ERRORS = [OrderSaveError, NoKeyNeededError, MissingAccountIdError, DuplicateKeyError, KeyLimitError, UnknownKeyError];
 
 /**
  * Free model keys of this host. Only the owner reaches it (`sandboxGuard` owner mode), everyone else gets the
@@ -27,6 +27,35 @@ export class SandboxFreeKeysController {
   @ResponseSchema(FreeKeysSchema, { description: "Provider rows. Always 200 for the owner: an unreachable hub is `hub: down` with `unknown` states." })
   async rows(): Promise<Response> {
     return jsonResponse(200, await this.service.list());
+  }
+
+  @Post("/free-keys/import", { summary: "Import many free model keys", description: "Adds the keys of one pasted block with one Secret update and one llm-hub restart. The result lists each line by provider and status. A key is never echoed." })
+  @Body(FreeKeyImportInputSchema)
+  @ResponseSchema(FreeKeyImportedSchema, { description: "Each step's result plus one status per line." })
+  async importKeys(c: ApiContext): Promise<Response> {
+    return jsonResponse(200, await this.service.importKeys(valid<FreeKeyImportInput>(c, "json")));
+  }
+
+  @Put("/free-keys-order", { summary: "Set the order of the free providers", description: "Saves the order the free groups try providers in, in the llm-hub config." })
+  @Body(FreeKeyOrderInputSchema)
+  @ResponseSchema(FreeKeysSchema, { description: "The states read after the save." })
+  @ResponseSchema(ErrorDto.schema, { status: 400, description: "The llm-hub refused or does not answer." })
+  async setOrder(c: ApiContext): Promise<Response> {
+    try {
+      return jsonResponse(200, await this.service.setOrder(valid<FreeKeyOrderInput>(c, "json").order));
+    } catch (error: unknown) {
+      return clientError(error);
+    }
+  }
+
+  @Post("/free-keys/:provider/test", { summary: "Test a free provider", description: "Sends one tiny request through the llm-hub and returns whether it was answered." })
+  @Param(PROVIDER_PARAMS)
+  @ResponseSchema(FreeKeyTestSchema, { description: "Always 200: a failure is `ok: false` with the fix in `message`." })
+  @ResponseSchema(ErrorDto.schema, { status: 400, description: "Unknown provider." })
+  async test(c: ApiContext): Promise<Response> {
+    const { provider } = valid<{ provider: string }>(c, "param");
+    if (!isFreeKeyProviderId(provider)) return jsonResponse(400, { error: "unknown provider" });
+    return jsonResponse(200, await this.service.test(provider));
   }
 
   @Put("/free-keys/:provider", { summary: "Add a free model key", description: "Adds one key to the provider list (up to 5, rotated by llm-hub): writes `<provider>-api-key`, `-2` and so on (mode 600) into the secrets directory, updates the Secret llm-hub-provider-keys, starts a restart of only the in-cluster llm-hub and returns the states read right after. Poll GET until the new pod answers. The key is never echoed." })

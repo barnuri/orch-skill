@@ -131,3 +131,27 @@
 .sbx-section[data-single] > .sbx-grid > .sbx-card { grid-column: 1 / -1; }
 .sbx-card .page-error, .sbx-card .page-loader { padding: 0; max-width: none; }
 .sbx-card .page-error h2 { font-size: var(--fs-read); }
+
+/* Free model keys: toolbar, filter chips, chain, import, test results */
+.sbx-fk-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin: var(--s3) 0; }
+.sbx-fk-filters { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.sbx-fk-filter { min-height: 36px; padding: 0 var(--s3); border: 1px solid var(--border); border-radius: 999px; background: var(--panel); color: var(--tx); font: inherit; font-size: var(--fs-ctl); cursor: pointer; }
+.sbx-fk-filter[aria-pressed="true"] { border-color: var(--acc); background: var(--accs); font-weight: 600; }
+.sbx-fk-filter:focus-visible, .sbx-chain-item:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.sbx-fk-count { color: var(--tx3); font-variant-numeric: tabular-nums; }
+.sbx-fk-quota { margin: 0; font-size: var(--fs-meta); }
+.sbx-fk-test.ok { color: var(--status-done); }
+.sbx-fk-test.error { color: var(--status-error); }
+.sbx-chain { display: grid; gap: var(--s2); margin-bottom: var(--s3); }
+.sbx-chain-title { margin: 0; font-size: var(--fs-ctl); }
+.sbx-chain-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); }
+.sbx-chain-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-height: 44px; padding: var(--s1) var(--s2); border: 1px solid var(--border); border-radius: var(--r-md); cursor: grab; }
+.sbx-chain-item[data-serving="true"] { border-color: var(--status-done); }
+.sbx-chain-rank { width: 1.5em; text-align: center; color: var(--tx3); font-variant-numeric: tabular-nums; }
+.sbx-chain-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.sbx-chain-move { display: flex; gap: var(--s1); margin-left: auto; }
+.sbx-import { display: grid; gap: var(--s2); }
+.sbx-import-text { width: 100%; box-sizing: border-box; font-family: var(--font-mono); }
+.sbx-import-list { margin: 0; padding-left: var(--s4); }
+@media (prefers-reduced-motion: reduce) { .sbx-fk-filter, .sbx-chain-item { transition: none; } }
+@media (max-width: 640px) { .sbx-chain-move { margin-left: 0; } }
