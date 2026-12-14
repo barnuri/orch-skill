@@ -1,7 +1,7 @@
 import type { FreeKeyProviderId } from "./free-key-providers";
 
 /** The public throwaway repository the task tests run in. Its pull requests are never merged. */
-export const TASK_TEST_REPO = "barnuri/agent-sandbox-public-scratch";
+export const TASK_TEST_REPO = "barnuri/agent-sandbox-scratch";
 
 /** The one model each provider's task test pins (hub model id, no fallback). A provider without a row has no test. */
 export const TASK_TEST_MODELS: Partial<Record<FreeKeyProviderId, string>> = {
