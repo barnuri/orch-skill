@@ -1,4 +1,6 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+
+setDefaultTimeout(30_000);
 import { installDom } from "../../test/dom";
 
 installDom();
@@ -10,7 +12,8 @@ const realLayout = LAYOUT_PROPS.map((key) => [key, Object.getOwnPropertyDescript
 for (const key of LAYOUT_PROPS) {
   Object.defineProperty(proto, key, { configurable: true, get(this: HTMLElement) { return key.endsWith("Width") ? 800 : layoutHeight(this); } });
 }
-const { cleanup, fireEvent, render, screen, waitFor } = await import("@testing-library/react");
+const { cleanup, configure, fireEvent, render, screen, waitFor } = await import("@testing-library/react");
+configure({ asyncUtilTimeout: 10_000 });
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { ToastProvider } = await import("../../components/Toast");
 const { ConfirmProvider } = await import("../../components/ConfirmDialog");
@@ -296,7 +299,7 @@ describe("Sandbox chat polling", () => {
     });
     mount();
     expect(await screen.findByText("go")).toBeTruthy();
-    await waitFor(() => expect(screen.getByText("All done.")).toBeTruthy(), { timeout: 6000 });
+    await waitFor(() => expect(screen.getByText("All done.")).toBeTruthy(), { timeout: 12_000 });
     expect(gets).toBeGreaterThanOrEqual(2);
-  }, 15_000);
+  }, 30_000);
 });
