@@ -41,6 +41,7 @@ export const SETTINGS_KEYS = [
   "planner_profile",
   "learning",
   "disabled_harnesses",
+  "free_only",
   "harness_usage",
   "herdr",
   "herdr_space",

@@ -31,20 +31,32 @@ function deepMerge(a: Obj, b: Obj): Obj {
   return r;
 }
 
-// The profiles template with the overlay merged over it. Without an overlay it is the template bytes.
-export function profilesTemplateMerged(env: NodeJS.ProcessEnv = process.env): { text: string; doc: Obj } {
-  const raw = readText(join(TEMPLATES_DIR, "profiles.json"));
-  const tpl = JSON.parse(raw);
-  const ov = overlayFile(env);
-  if (!existsSync(ov)) return { text: raw, doc: tpl };
-  const o = readJsonSync(ov);
-  const doc = {
+// ORCH_PROFILES_SANDBOX=1 (set only in the sandbox orch image) applies templates/profiles.sandbox.json last.
+export const sandboxOverlayFile = (env: NodeJS.ProcessEnv = process.env): string | null =>
+  env.ORCH_PROFILES_SANDBOX === "1" ? join(TEMPLATES_DIR, "profiles.sandbox.json") : null;
+
+function mergeOverlay(tpl: Obj, o: Obj): Obj {
+  const profiles: Obj = { ...(tpl.profiles ?? {}) };
+  for (const [name, p] of Object.entries<Obj>(o.profiles ?? {})) {
+    // A patch without `harness` changes the template profile of that name; a full profile replaces it.
+    profiles[name] = p.harness === undefined && profiles[name] ? deepMerge(profiles[name], p) : p;
+  }
+  return {
     ...tpl,
     defaults: deepMerge(tpl.defaults ?? {}, o.defaults ?? {}),
     settings: deepMerge(tpl.settings ?? {}, o.settings ?? {}),
     models: { ...(tpl.models ?? {}), ...(o.models ?? {}) },
-    profiles: { ...(tpl.profiles ?? {}), ...(o.profiles ?? {}) },
+    profiles,
   };
+}
+
+// The profiles template with the overlay (and the sandbox overlay) merged over it. Without either it is the template bytes.
+export function profilesTemplateMerged(env: NodeJS.ProcessEnv = process.env): { text: string; doc: Obj } {
+  const raw = readText(join(TEMPLATES_DIR, "profiles.json"));
+  let doc: Obj = JSON.parse(raw);
+  const files = [overlayFile(env), sandboxOverlayFile(env)].filter((f): f is string => f !== null && existsSync(f));
+  if (files.length === 0) return { text: raw, doc };
+  for (const f of files) doc = mergeOverlay(doc, readJsonSync(f));
   return { text: JSON.stringify(doc, null, 2) + "\n", doc };
 }
 

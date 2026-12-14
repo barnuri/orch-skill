@@ -159,10 +159,19 @@ export interface ProfilePickOptions {
   dataPolicy?: string;
 }
 
+// settings.free_only: routing never picks a profile that is not free, whatever --policy says.
+export function freeOnly(cat: Catalog): boolean {
+  return cat.settings?.free_only === true;
+}
+
+export function profileIsFree(p: any): boolean {
+  return p?.free === true || p?.cost === "free";
+}
+
 export function profileEligible(p: any, options: ProfilePickOptions = {}): boolean {
   if (p.harness === "freebuff") return false;
   if (p.harness === "antigravity" && p.route === "hub") return false;
-  if (options.policy === "free-only" && p.free !== true && p.cost !== "free") return false;
+  if (options.policy === "free-only" && !profileIsFree(p)) return false;
   if (options.dataPolicy !== "no-train") return true;
   return p.route === "hub" || p.source !== "native" || p.data_policy === "no-train";
 }
@@ -212,6 +221,7 @@ export function profilePick(
   options: ProfilePickOptions = {},
 ): { name: string; modelId: string | null; reason: string } | null {
   const disabled = list(cat.settings?.disabled_harnesses);
+  options = freeOnly(cat) ? { ...options, policy: "free-only" } : options;
   const scored = Object.entries(cat.profiles ?? {})
     .filter(
       ([name, p]) =>
