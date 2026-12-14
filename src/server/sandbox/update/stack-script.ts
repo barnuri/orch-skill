@@ -1,9 +1,11 @@
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 
 import type { StackPlan } from "../../../shared/dto/sandbox-update";
 import { StackPlanSchema } from "../../../shared/dto/sandbox-update";
-import { readGithubToken, type InstallerConfig } from "../installer/installer-config";
+import { WindowsMinikubeKey } from "./windows-minikube-key";
+import { INSTALLER_DIR_ENV, INSTALLER_DIR_FILE, readGithubToken, type InstallerConfig } from "../installer/installer-config";
 
 /** The raw result line of `scripts/update-stack.ts apply`. */
 export interface ScriptResult {
@@ -38,6 +40,8 @@ export interface StackScriptOptions {
   readonly orchSkillDir: string;
   readonly llmHubDir: string | null;
   readonly bun?: string;
+  /** Test seam: the check of the minikube key. */
+  readonly minikubeKey?: WindowsMinikubeKey;
 }
 
 async function run(argv: readonly string[], cwd: string, env: Record<string, string | undefined>, timeoutMs?: number): Promise<{ code: number; stdout: string; stderr: string }> {
@@ -70,12 +74,16 @@ export class BunStackScript implements StackScript {
   }
 
   private async scriptPath(): Promise<string> {
+    const blocked = (this.options.minikubeKey ?? new WindowsMinikubeKey(homedir())).problem();
+    if (blocked !== null) throw new Error(blocked);
     await this.refreshCheckout();
-    const path = join(this.options.config.dir, SCRIPT);
-    if (!existsSync(path)) {
-      throw new Error(`The agent-sandbox checkout ${this.options.config.dir} has no ${SCRIPT}. Run: git -C ${this.options.config.dir} pull --ff-only origin master`);
+    const dir = this.options.config.dir;
+    const path = join(dir, SCRIPT);
+    if (existsSync(path)) return path;
+    if (!existsSync(dir)) {
+      throw new Error(`There is no agent-sandbox checkout at ${dir}. Clone barnuri/agent-sandbox there, or write the path of the checkout into ${INSTALLER_DIR_FILE} in the orch home (or set ${INSTALLER_DIR_ENV}).`);
     }
-    return path;
+    throw new Error(`The agent-sandbox checkout ${dir} has no ${SCRIPT}. Run: git -C ${dir} pull --ff-only origin master`);
   }
 
   async plan(): Promise<StackPlan> {

@@ -125,7 +125,7 @@ export function sandboxUpdateBlock(hostId: string): string | null {
 
 /** Why the sandbox Update button is off, or null when it can start. `status` is the host's update status, `unsupported` is true when the remote answered 404. */
 export function sandboxPressBlock(status: UpdateStatus | null, unsupported: boolean, hostName: string): string | null {
-  if (unsupported) return `The orch server on ${hostName} is older than this feature. Update that orch first (bun scripts/deploy.ts on it), then reload this page.`;
+  if (unsupported) return `The orch server on ${hostName} is older than this feature. Update the orch of its host first with Update orch below, then reload this page.`;
   if (status === null) return "Waiting for the host.";
   if (status.state === "running") return "An update is already running.";
   if (status.plan === null) return status.planError ?? "The update plan could not be read.";
