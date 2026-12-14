@@ -1,5 +1,5 @@
 /** The free model providers the Sandbox Setup page can take a key for. Order is the order of the rows. */
-export const FREE_KEY_PROVIDER_IDS = ["groq", "cloudflare", "zen", "cerebras", "mistral", "openrouter", "kilo"] as const;
+export const FREE_KEY_PROVIDER_IDS = ["groq", "gemini", "cloudflare", "zen", "cerebras", "mistral", "openrouter", "kilo"] as const;
 
 export type FreeKeyProviderId = (typeof FREE_KEY_PROVIDER_IDS)[number];
 export type FreeKeyPolicy = "no-train" | "may-train";
@@ -19,6 +19,7 @@ export interface FreeKeyProvider {
 
 export const FREE_KEY_PROVIDERS: readonly FreeKeyProvider[] = [
   { id: "groq", hub: "groq", name: "Groq", defaultPolicy: "no-train", needsKey: true, needsAccountId: false },
+  { id: "gemini", hub: "gemini", name: "Google Gemini (AI Studio)", defaultPolicy: "may-train", needsKey: true, needsAccountId: false },
   { id: "cloudflare", hub: "cloudflare", name: "Cloudflare Workers AI", defaultPolicy: "no-train", needsKey: true, needsAccountId: true },
   { id: "zen", hub: "zen", name: "OpenCode Zen", defaultPolicy: "no-train", needsKey: true, needsAccountId: false },
   { id: "cerebras", hub: "cerebras", name: "Cerebras", defaultPolicy: "no-train", needsKey: true, needsAccountId: false },

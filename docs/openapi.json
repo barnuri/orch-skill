@@ -12838,6 +12838,7 @@
                             "type": "string",
                             "enum": [
                               "groq",
+                              "gemini",
                               "cloudflare",
                               "zen",
                               "cerebras",
@@ -12876,6 +12877,43 @@
                           "keySaved": {
                             "type": "boolean"
                           },
+                          "keys": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "last4": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 4
+                                },
+                                "enabled": {
+                                  "type": "boolean"
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "ready",
+                                    "cooling",
+                                    "invalid",
+                                    "disabled",
+                                    "unknown"
+                                  ]
+                                },
+                                "coolingSeconds": {
+                                  "type": "integer",
+                                  "nullable": true,
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "last4",
+                                "enabled",
+                                "state",
+                                "coolingSeconds"
+                              ]
+                            }
+                          },
                           "models": {
                             "type": "integer",
                             "nullable": true,
@@ -12898,6 +12936,7 @@
                           "needsKey",
                           "needsAccountId",
                           "keySaved",
+                          "keys",
                           "models",
                           "coolingSeconds",
                           "note"
@@ -12946,10 +12985,10 @@
         }
       }
     },
-    "/api/sandbox/free-keys/{provider}": {
+    "/api/sandbox/free-keys/:provider": {
       "put": {
-        "summary": "Save a free model key",
-        "description": "Writes `<provider>-api-key` (mode 600) into the secrets directory, updates the Secret llm-hub-provider-keys, starts a restart of only the in-cluster llm-hub and returns the states read right after. Poll GET until the new pod answers. The key is never echoed.",
+        "summary": "Add a free model key",
+        "description": "Adds one key to the provider list (up to 5, rotated by llm-hub): writes `<provider>-api-key`, `-2` and so on (mode 600) into the secrets directory, updates the Secret llm-hub-provider-keys, starts a restart of only the in-cluster llm-hub and returns the states read right after. Poll GET until the new pod answers. The key is never echoed.",
         "tags": [
           "sandbox"
         ],
@@ -13029,6 +13068,7 @@
                                 "type": "string",
                                 "enum": [
                                   "groq",
+                                  "gemini",
                                   "cloudflare",
                                   "zen",
                                   "cerebras",
@@ -13067,6 +13107,43 @@
                               "keySaved": {
                                 "type": "boolean"
                               },
+                              "keys": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "last4": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 4
+                                    },
+                                    "enabled": {
+                                      "type": "boolean"
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "ready",
+                                        "cooling",
+                                        "invalid",
+                                        "disabled",
+                                        "unknown"
+                                      ]
+                                    },
+                                    "coolingSeconds": {
+                                      "type": "integer",
+                                      "nullable": true,
+                                      "minimum": 0
+                                    }
+                                  },
+                                  "required": [
+                                    "last4",
+                                    "enabled",
+                                    "state",
+                                    "coolingSeconds"
+                                  ]
+                                }
+                              },
                               "models": {
                                 "type": "integer",
                                 "nullable": true,
@@ -13089,6 +13166,7 @@
                               "needsKey",
                               "needsAccountId",
                               "keySaved",
+                              "keys",
                               "models",
                               "coolingSeconds",
                               "note"
@@ -13115,6 +13193,471 @@
           },
           "400": {
             "description": "Unknown provider, a provider that needs no key, or a missing account id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/free-keys/:provider/:last4": {
+      "delete": {
+        "summary": "Remove a free model key",
+        "description": "Deletes the saved key that ends with `last4`, updates the Secret and restarts only the in-cluster llm-hub.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "provider",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4
+            },
+            "required": true,
+            "name": "last4",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Each step's result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "secret": {
+                      "type": "boolean"
+                    },
+                    "restarted": {
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "keys": {
+                      "type": "object",
+                      "properties": {
+                        "hub": {
+                          "type": "string",
+                          "enum": [
+                            "ready",
+                            "down"
+                          ]
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "provider": {
+                                "type": "string",
+                                "enum": [
+                                  "groq",
+                                  "gemini",
+                                  "cloudflare",
+                                  "zen",
+                                  "cerebras",
+                                  "mistral",
+                                  "openrouter",
+                                  "kilo"
+                                ]
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "dataPolicy": {
+                                "type": "string",
+                                "enum": [
+                                  "no-train",
+                                  "may-train"
+                                ]
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "no_key",
+                                  "ready",
+                                  "cooling",
+                                  "exhausted",
+                                  "unhealthy",
+                                  "unknown"
+                                ]
+                              },
+                              "needsKey": {
+                                "type": "boolean"
+                              },
+                              "needsAccountId": {
+                                "type": "boolean"
+                              },
+                              "keySaved": {
+                                "type": "boolean"
+                              },
+                              "keys": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "last4": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 4
+                                    },
+                                    "enabled": {
+                                      "type": "boolean"
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "ready",
+                                        "cooling",
+                                        "invalid",
+                                        "disabled",
+                                        "unknown"
+                                      ]
+                                    },
+                                    "coolingSeconds": {
+                                      "type": "integer",
+                                      "nullable": true,
+                                      "minimum": 0
+                                    }
+                                  },
+                                  "required": [
+                                    "last4",
+                                    "enabled",
+                                    "state",
+                                    "coolingSeconds"
+                                  ]
+                                }
+                              },
+                              "models": {
+                                "type": "integer",
+                                "nullable": true,
+                                "minimum": 0
+                              },
+                              "coolingSeconds": {
+                                "type": "integer",
+                                "nullable": true,
+                                "minimum": 0
+                              },
+                              "note": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "provider",
+                              "name",
+                              "dataPolicy",
+                              "state",
+                              "needsKey",
+                              "needsAccountId",
+                              "keySaved",
+                              "keys",
+                              "models",
+                              "coolingSeconds",
+                              "note"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "hub",
+                        "rows"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "file",
+                    "secret",
+                    "restarted",
+                    "error",
+                    "keys"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown provider or no saved key with these last 4 characters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Turn a free model key on or off",
+        "description": "A disabled key stays on this host and leaves the Secret, so llm-hub stops using it.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "provider",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4
+            },
+            "required": true,
+            "name": "last4",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Each step's result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "secret": {
+                      "type": "boolean"
+                    },
+                    "restarted": {
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "keys": {
+                      "type": "object",
+                      "properties": {
+                        "hub": {
+                          "type": "string",
+                          "enum": [
+                            "ready",
+                            "down"
+                          ]
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "provider": {
+                                "type": "string",
+                                "enum": [
+                                  "groq",
+                                  "gemini",
+                                  "cloudflare",
+                                  "zen",
+                                  "cerebras",
+                                  "mistral",
+                                  "openrouter",
+                                  "kilo"
+                                ]
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "dataPolicy": {
+                                "type": "string",
+                                "enum": [
+                                  "no-train",
+                                  "may-train"
+                                ]
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "no_key",
+                                  "ready",
+                                  "cooling",
+                                  "exhausted",
+                                  "unhealthy",
+                                  "unknown"
+                                ]
+                              },
+                              "needsKey": {
+                                "type": "boolean"
+                              },
+                              "needsAccountId": {
+                                "type": "boolean"
+                              },
+                              "keySaved": {
+                                "type": "boolean"
+                              },
+                              "keys": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "last4": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 4
+                                    },
+                                    "enabled": {
+                                      "type": "boolean"
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "ready",
+                                        "cooling",
+                                        "invalid",
+                                        "disabled",
+                                        "unknown"
+                                      ]
+                                    },
+                                    "coolingSeconds": {
+                                      "type": "integer",
+                                      "nullable": true,
+                                      "minimum": 0
+                                    }
+                                  },
+                                  "required": [
+                                    "last4",
+                                    "enabled",
+                                    "state",
+                                    "coolingSeconds"
+                                  ]
+                                }
+                              },
+                              "models": {
+                                "type": "integer",
+                                "nullable": true,
+                                "minimum": 0
+                              },
+                              "coolingSeconds": {
+                                "type": "integer",
+                                "nullable": true,
+                                "minimum": 0
+                              },
+                              "note": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "provider",
+                              "name",
+                              "dataPolicy",
+                              "state",
+                              "needsKey",
+                              "needsAccountId",
+                              "keySaved",
+                              "keys",
+                              "models",
+                              "coolingSeconds",
+                              "note"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "hub",
+                        "rows"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "file",
+                    "secret",
+                    "restarted",
+                    "error",
+                    "keys"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown provider or no saved key with these last 4 characters.",
             "content": {
               "application/json": {
                 "schema": {
