@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { FreeKeyInput, FreeKeys, FreeKeySaved } from "../../../shared/dto/sandbox-free-keys";
+import type { FreeKeyImportInput, FreeKeyImported, FreeKeyInput, FreeKeys, FreeKeySaved, FreeKeyTest } from "../../../shared/dto/sandbox-free-keys";
 import { useSelectedHost } from "../../api/host-store";
 import { useSandboxVisible } from "../../api/queries";
 import { freeKeysApi } from "../../api/sandbox";
@@ -20,6 +20,12 @@ export interface FreeKeysView {
   readonly remove: (provider: string, last4: string) => Promise<FreeKeySaved | string>;
   /** Turns the saved key that ends with `last4` on or off. */
   readonly setEnabled: (provider: string, last4: string, enabled: boolean) => Promise<FreeKeySaved | string>;
+  /** One real tiny request to the provider through the hub. */
+  readonly test: (provider: string) => Promise<FreeKeyTest>;
+  /** Saves the order the free groups try providers in. Returns an error sentence or null. */
+  readonly setOrder: (order: readonly string[]) => Promise<string | null>;
+  /** Adds many keys with one hub restart. */
+  readonly importKeys: (input: FreeKeyImportInput) => Promise<FreeKeyImported | string>;
 }
 
 export function useFreeKeys(): FreeKeysView {
@@ -47,12 +53,31 @@ export function useFreeKeys(): FreeKeysView {
       return result.body;
     },
   });
+  const test = async (provider: string): Promise<FreeKeyTest> => {
+    const result = await freeKeysApi.test(host.id, provider);
+    return result.kind === "ok" ? result.body : { ok: false, latencyMs: null, message: "The orch server did not answer. Reload the page, then test again." };
+  };
+  const setOrder = async (order: readonly string[]): Promise<string | null> => {
+    const result = await freeKeysApi.setOrder(host.id, order);
+    if (result.kind !== "ok") return "The order was not saved. Update the llm-hub image (it needs /api/free/order), then try again.";
+    client.setQueryData(queryKey, result.body);
+    return null;
+  };
+  const importKeys = async (input: FreeKeyImportInput): Promise<FreeKeyImported | string> => {
+    const result = await freeKeysApi.importKeys(host.id, input);
+    if (result.kind !== "ok") return "The import failed. Nothing was confirmed.";
+    client.setQueryData(queryKey, result.body.keys);
+    return result.body;
+  };
   const refresh = async (): Promise<FreeKeys | null> => (await query.refetch()).data ?? null;
   return {
     enabled,
     keys: query.data ?? null,
     loading: enabled && query.isPending,
     refresh,
+    test,
+    setOrder,
+    importKeys,
     save: (provider, input) => mutation.mutateAsync(() => freeKeysApi.save(host.id, provider, input)),
     remove: (provider, last4) => mutation.mutateAsync(() => freeKeysApi.remove(host.id, provider, last4)),
     setEnabled: (provider, last4, on) => mutation.mutateAsync(() => freeKeysApi.setEnabled(host.id, provider, last4, on)),

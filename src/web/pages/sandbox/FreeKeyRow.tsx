@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Button, Chip, Disclosure, SecretField } from "../../components";
 import type { FreeKeyItem, FreeKeyRow as Row, FreeKeys, FreeKeySaved } from "../../../shared/dto/sandbox-free-keys";
+import { fmtTime } from "../../lib/format";
 import { FREE_KEY_GUIDES } from "./free-keys-catalog";
+import type { TestState } from "./free-keys-test-state";
 
 const STATE_CHIP: Record<Row["state"], { readonly status: string; readonly label: string }> = {
   ready: { status: "done", label: "Ready" },
@@ -29,6 +31,8 @@ interface Props {
   readonly remove: (provider: string, last4: string) => Promise<FreeKeySaved | string>;
   readonly setEnabled: (provider: string, last4: string, enabled: boolean) => Promise<FreeKeySaved | string>;
   readonly refresh: () => Promise<FreeKeys | null>;
+  readonly testState?: TestState;
+  readonly onTest: (provider: string) => void;
 }
 
 /** The sentence under a row after a save. It names the step that failed and never holds the key. */
@@ -38,7 +42,7 @@ function outcome(result: FreeKeySaved): string {
 }
 
 /** One provider: logo, name, policy, state, how to get a key and a paste box that never shows the key again. */
-export function FreeKeyRow({ row, save, remove, setEnabled, refresh }: Props) {
+export function FreeKeyRow({ row, save, remove, setEnabled, refresh, testState, onTest }: Props) {
   const guide = FREE_KEY_GUIDES[row.provider];
   const [key, setKey] = useState("");
   const [accountId, setAccountId] = useState("");
@@ -85,6 +89,9 @@ export function FreeKeyRow({ row, save, remove, setEnabled, refresh }: Props) {
     setMessage("The llm-hub did not report this provider yet. Check again in a minute.");
   };
 
+  const testable = !row.needsKey || row.keys.length > 0;
+  const limit = row.state === "cooling" && row.cooledUntilMs !== null ? `Last limit: cooling until ${fmtTime(new Date(row.cooledUntilMs).toISOString())}${row.cooldownReason === "" ? "" : ` (${row.cooldownReason})`}.` : "";
+
   return (
     <li className="sbx-fk-row" data-provider={row.provider}>
       <div className="sbx-fk-head">
@@ -95,12 +102,15 @@ export function FreeKeyRow({ row, save, remove, setEnabled, refresh }: Props) {
           <Chip status={chip.status}>{row.state === "cooling" && row.coolingSeconds !== null ? `Cooling ${row.coolingSeconds}s` : chip.label}</Chip>
           {row.keySaved ? <Chip status="skipped">key file saved</Chip> : null}
         </span>
+        {testable ? <Button disabled={testState === "running"} aria-label={`Test ${row.name}`} onClick={() => onTest(row.provider)}>{testState === "running" ? "Testing…" : "Test"}</Button> : null}
         <a className="sbx-fk-get" href={guide.keyUrl} target="_blank" rel="noopener noreferrer">{row.needsKey ? "Get a key" : "Open site"}</a>
       </div>
       {row.note === "" ? null : <p className="sbx-muted sbx-fk-note">{row.note}</p>}
+      <p className="sbx-muted sbx-fk-quota" data-testid={`fk-quota-${row.provider}`}>Quota: {guide.limits}{limit === "" ? "" : ` ${limit}`}</p>
+      {testState === undefined || testState === "running" ? null : <p className={`sbx-line sbx-fk-test ${testState.ok ? "ok" : "error"}`} role="status" data-testid={`fk-test-${row.provider}`}>{testState.ok ? `Answered${testState.latencyMs === null ? "" : ` in ${Math.round(testState.latencyMs)} ms`}. ${testState.message === "Answered." ? "" : testState.message}`.trim() : testState.message}</p>}
       <Disclosure label={row.needsKey ? "How to get a key" : "Why no key is needed"}>
         <ol className="sbx-steps">{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
-        <p className="sbx-muted">Card: {guide.card}. Phone: {guide.phone}. {guide.limits}</p>
+        <p className="sbx-muted">Card: {guide.card}. Phone: {guide.phone}.</p>
       </Disclosure>
       {row.keys.length === 0 ? null : (
         <ul className="sbx-fk-keys" aria-label={`${row.name} keys`}>

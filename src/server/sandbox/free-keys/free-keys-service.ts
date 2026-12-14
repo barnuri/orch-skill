@@ -4,10 +4,10 @@ import {
   type FreeKeyProvider,
   type FreeKeyProviderId,
 } from "../../../shared/free-key-providers";
-import type { FreeKeyInput, FreeKeyItem, FreeKeyRow, FreeKeys, FreeKeySaved } from "../../../shared/dto/sandbox-free-keys";
+import type { FreeKeyImportInput, FreeKeyImported, FreeKeyInput, FreeKeyItem, FreeKeyRow, FreeKeys, FreeKeySaved, FreeKeyTest } from "../../../shared/dto/sandbox-free-keys";
 import { ClusterKeys, ClusterStepError } from "./cluster-keys";
 import { defaultPolicyOf, readFreeStatus, type HubStatusRow } from "./free-status-reader";
-import { ProviderKeyStore } from "./provider-key-store";
+import { DuplicateKeyError, KeyLimitError, ProviderKeyStore } from "./provider-key-store";
 import type { SecretsDirectory } from "./secrets-directory";
 
 const NOTES: Partial<Record<FreeKeyProviderId, string>> = {
@@ -16,6 +16,16 @@ const NOTES: Partial<Record<FreeKeyProviderId, string>> = {
 
 export class MissingAccountIdError extends Error {}
 export class NoKeyNeededError extends Error {}
+export class OrderSaveError extends Error {}
+
+/** The saved hub order first (names mapped to ids), then every other provider in the catalog order, Gemini first. */
+function effectiveOrder(saved: readonly string[]): FreeKeyProviderId[] {
+  const byHub = new Map(FREE_KEY_PROVIDERS.map((provider) => [provider.hub, provider.id] as const));
+  const named = saved.flatMap((name) => byHub.get(name) ?? []);
+  const rest = FREE_KEY_PROVIDERS.map((provider) => provider.id).filter((id) => !named.includes(id));
+  const gemini = named.length === 0 && rest.includes("gemini") ? ["gemini" as const] : [];
+  return [...named, ...gemini, ...rest.filter((id) => !gemini.includes(id as "gemini"))];
+}
 
 export interface FreeKeysServiceOptions {
   readonly secrets: SecretsDirectory;
@@ -36,7 +46,77 @@ export class FreeKeysService {
   async list(): Promise<FreeKeys> {
     const status = await readFreeStatus(this.options.hubUrl(), this.options.request);
     const rows = FREE_KEY_PROVIDERS.map((provider) => this.row(provider, status.rows.get(provider.hub)));
-    return { hub: status.hub, rows };
+    return { hub: status.hub, rows, order: effectiveOrder(status.order) };
+  }
+
+  /** One real tiny request to the provider through the hub. Never throws and never holds a key. */
+  async test(id: FreeKeyProviderId): Promise<FreeKeyTest> {
+    const provider = FREE_KEY_PROVIDERS.find((candidate) => candidate.id === id);
+    if (provider === undefined) return { ok: false, latencyMs: null, message: "Unknown provider." };
+    if (provider.needsKey && this.store.list(id).length === 0) return { ok: false, latencyMs: null, message: `No key saved. Paste a ${provider.name} key above, then test again.` };
+    try {
+      const res = await (this.options.request ?? fetch)(`${this.options.hubUrl()}/api/profiles/${encodeURIComponent(provider.hub)}/test`, { method: "POST", signal: AbortSignal.timeout(20_000) });
+      if (res.status === 404) return { ok: false, latencyMs: null, message: "The llm-hub has no such provider yet. Save a key and wait about 20 seconds for it to restart." };
+      if (!res.ok) return { ok: false, latencyMs: null, message: `The llm-hub answered ${res.status}. Check the key, then test again.` };
+      const body = (await res.json()) as { ok?: unknown; latency_ms?: unknown; message?: unknown };
+      const message = typeof body.message === "string" ? body.message.slice(0, 200) : "";
+      return { ok: body.ok === true, latencyMs: typeof body.latency_ms === "number" ? body.latency_ms : null, message: body.ok === true ? message || "Answered." : message || "The provider refused the request. Check the key." };
+    } catch {
+      return { ok: false, latencyMs: null, message: "The llm-hub does not answer. Check that the sandbox is running, then test again." };
+    }
+  }
+
+  /** Saves the order the free groups try providers in, in the hub. */
+  async setOrder(order: readonly FreeKeyProviderId[]): Promise<FreeKeys> {
+    const names = order.map((id) => FREE_KEY_PROVIDERS.find((candidate) => candidate.id === id)?.hub ?? id);
+    try {
+      const res = await (this.options.request ?? fetch)(`${this.options.hubUrl()}/api/free/order`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ order: names }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) throw new OrderSaveError(`The llm-hub refused the order (${res.status}). Update the llm-hub image, then try again.`);
+    } catch (error: unknown) {
+      if (error instanceof OrderSaveError) throw error;
+      throw new OrderSaveError("The llm-hub does not answer, so the order was not saved. Try again when it is reachable.");
+    }
+    return this.list();
+  }
+
+  /** Adds many keys with one Secret update and one hub restart. Duplicates and over-limit lines are reported, not fatal. */
+  async importKeys(input: FreeKeyImportInput): Promise<FreeKeyImported> {
+    const results: FreeKeyImported["results"] = [];
+    const touched = new Set<FreeKeyProviderId>();
+    let extra: Record<string, string> = {};
+    for (const item of input.items) {
+      const provider = FREE_KEY_PROVIDERS.find((candidate) => candidate.id === item.provider);
+      if (provider === undefined || !provider.needsKey) {
+        results.push({ provider: item.provider, status: "no_key_needed" });
+        continue;
+      }
+      if (provider.needsAccountId && item.accountId === undefined) {
+        results.push({ provider: item.provider, status: "needs_account_id" });
+        continue;
+      }
+      try {
+        this.store.add(item.provider, item.key);
+      } catch (error: unknown) {
+        if (error instanceof DuplicateKeyError) results.push({ provider: item.provider, status: "duplicate" });
+        else if (error instanceof KeyLimitError) results.push({ provider: item.provider, status: "limit" });
+        else throw error;
+        continue;
+      }
+      if (provider.needsAccountId && item.accountId !== undefined) {
+        this.options.secrets.write(ACCOUNT_ID_FILE, item.accountId);
+        extra = { ...extra, [ACCOUNT_ID_FILE]: item.accountId };
+      }
+      touched.add(item.provider);
+      results.push({ provider: item.provider, status: "saved" });
+    }
+    if (touched.size === 0) return { file: true, secret: false, restarted: false, error: "", keys: await this.list(), results };
+    const entries = [...touched].reduce<Record<string, string | null>>((all, id) => ({ ...all, ...this.store.secretEntries(id) }), { ...extra });
+    return { ...(await this.publishEntries(entries)), results };
   }
 
   /** Adds a key to the provider's list. The file is written first and stays when a later step fails. */
@@ -63,11 +143,15 @@ export class FreeKeysService {
   }
 
   private async publish(id: FreeKeyProviderId, extra: Record<string, string>): Promise<FreeKeySaved> {
+    return this.publishEntries({ ...extra, ...this.store.secretEntries(id) });
+  }
+
+  private async publishEntries(entries: Record<string, string | null>): Promise<FreeKeySaved> {
     let secret = false;
     let restarted = false;
     let error = "";
     try {
-      await this.options.cluster.store({ ...extra, ...this.store.secretEntries(id) });
+      await this.options.cluster.store(entries);
       secret = true;
       await this.options.cluster.restartHub();
       restarted = true;
@@ -101,6 +185,8 @@ export class FreeKeysService {
       models: hub?.models ?? null,
       coolingSeconds: state === "cooling" ? (hub?.coolingSeconds ?? null) : null,
       note: NOTES[provider.id] ?? "",
+      cooldownReason: state === "cooling" ? (hub?.cooldownReason ?? "") : "",
+      cooledUntilMs: state === "cooling" ? (hub?.cooledUntilMs ?? null) : null,
     };
   }
 }

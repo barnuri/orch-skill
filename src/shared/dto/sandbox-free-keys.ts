@@ -34,12 +34,18 @@ export const FreeKeyRowSchema = z.object({
   coolingSeconds: z.number().int().nonnegative().nullable(),
   /** One sentence the owner needs, or an empty string. */
   note: z.string(),
+  /** Why the hub cools this provider (for example a 429), or an empty string. */
+  cooldownReason: z.string(),
+  /** When the cooldown ends (epoch ms), or null. */
+  cooledUntilMs: z.number().nonnegative().nullable(),
 });
 
 export const FreeKeysSchema = z.object({
   /** `down` when /api/free/status of the in-cluster llm-hub did not answer: rows then show `unknown`. */
   hub: z.enum(["ready", "down"]),
   rows: z.array(FreeKeyRowSchema),
+  /** Provider ids in the order the free groups try them. Saved in the hub; the built-in order when the hub has none. */
+  order: z.array(z.enum(FREE_KEY_PROVIDER_IDS)),
 });
 
 export const FreeKeyInputSchema = z.object({
@@ -58,6 +64,31 @@ export const FreeKeySavedSchema = z.object({
   keys: FreeKeysSchema,
 });
 
+/** One real tiny request to a provider through the hub. */
+export const FreeKeyTestSchema = z.object({
+  ok: z.boolean(),
+  latencyMs: z.number().nonnegative().nullable(),
+  /** What the hub said, or the exact fix. Never a key. */
+  message: z.string(),
+});
+
+export const FreeKeyOrderInputSchema = z.object({ order: z.array(z.enum(FREE_KEY_PROVIDER_IDS)).min(1).max(FREE_KEY_PROVIDER_IDS.length) });
+
+export const FreeKeyImportInputSchema = z.object({
+  items: z.array(FreeKeyInputSchema.extend({ provider: z.enum(FREE_KEY_PROVIDER_IDS) })).min(1).max(30),
+});
+
+export const IMPORT_STATUSES = ["saved", "duplicate", "limit", "needs_account_id", "no_key_needed"] as const;
+
+/** The result of a bulk import: what happened to each line, by provider and never by key. */
+export const FreeKeyImportedSchema = FreeKeySavedSchema.extend({
+  results: z.array(z.object({ provider: z.enum(FREE_KEY_PROVIDER_IDS), status: z.enum(IMPORT_STATUSES) })),
+});
+
+export type FreeKeyImported = z.infer<typeof FreeKeyImportedSchema>;
+export type FreeKeyTest = z.infer<typeof FreeKeyTestSchema>;
+export type FreeKeyOrderInput = z.infer<typeof FreeKeyOrderInputSchema>;
+export type FreeKeyImportInput = z.infer<typeof FreeKeyImportInputSchema>;
 export type FreeKeyItem = z.infer<typeof FreeKeyItemSchema>;
 export type FreeKeyRow = z.infer<typeof FreeKeyRowSchema>;
 export type FreeKeys = z.infer<typeof FreeKeysSchema>;
