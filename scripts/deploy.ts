@@ -133,6 +133,12 @@ function sh(cmd: string, cwd: string, env?: Record<string, string | undefined>):
   return { code: r.code, out: `${r.out}${r.err}` };
 }
 
+/** Runs a program with its arguments directly, no shell: quoting a path with spaces through cmd.exe breaks on Windows. */
+function exec(argv: string[], cwd: string, env?: Record<string, string | undefined>): { code: number; out: string } {
+  const r = run(argv, { cwd, env });
+  return { code: r.code, out: `${r.out}${r.err}` };
+}
+
 /** The last lines of a check's output, for the failure reason (a single empty last line told nothing). */
 function tailLines(out: string, n = 3): string {
   return out.split("\n").map((l) => l.trim()).filter(Boolean).slice(-n).join(" | ");
@@ -253,10 +259,13 @@ ensureModules();
 if (gate.state === "none" || skipped || process.env["ORCH_DEPLOY_LOCAL_CHECKS"] === "1") localChecks();
 
 function localChecks(): void {
-const tc = sh(process.env["ORCH_DEPLOY_TYPECHECK_CMD"] || `"${BUN}" scripts/typecheck.ts`, CHECKOUT);
+const typecheckOverride = process.env["ORCH_DEPLOY_TYPECHECK_CMD"];
+const tc = typecheckOverride ? sh(typecheckOverride, CHECKOUT) : exec([BUN, "scripts/typecheck.ts"], CHECKOUT);
 if (tc.code !== 0) restoreAndFail(`typecheck failed: ${tailLines(tc.out)}`, "typecheck failed");
 // Deploy checks correctness, not speed: a loaded machine must not block a deploy on the fast tier's time cap.
-const ts = sh(process.env["ORCH_DEPLOY_TEST_CMD"] || `"${BUN}" skills/orch/tests/run.ts`, CHECKOUT, { ORCH_TEST_FILE_CAP: process.env["ORCH_TEST_FILE_CAP"] ?? "180" });
+const testOverride = process.env["ORCH_DEPLOY_TEST_CMD"];
+const testEnv = { ORCH_TEST_FILE_CAP: process.env["ORCH_TEST_FILE_CAP"] ?? "180" };
+const ts = testOverride ? sh(testOverride, CHECKOUT, testEnv) : exec([BUN, "skills/orch/tests/run.ts"], CHECKOUT, testEnv);
 if (ts.code !== 0) {
   // Name the files that failed or timed out: the last summary line alone can read "0 failed" when a file hit its time cap.
   const bad = ts.out.split("\n").filter((l) => /^=== .* (TIMEOUT|FAILED|LEAK)/.test(l)).map((l) => l.replace(/^=== | ===$/g, ""));
