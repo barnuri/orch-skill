@@ -84,6 +84,16 @@ export function TaskDetail({ taskId, onClose }: { readonly taskId: string; reado
         <Button disabled={busy || !RETRY_STATES.includes(data.state)} onClick={() => { void act("Retry", () => sandboxApi.retryTask(taskId)); }}>Retry</Button>
         <Button variant="danger" disabled={busy || !ACTIVE_STATES.includes(data.state)} onClick={() => { void act("Cancel", () => sandboxApi.cancelTask(taskId)); }}>Cancel</Button>
       </div>
+      {(data.sources ?? []).length === 0 ? null : (
+        <>
+          <h3>Sources used</h3>
+          <ol className="sandbox-events" aria-label="Sources used">
+            {(data.sources ?? []).map((step, index) => (
+              <li key={index}>{step.kind === "switch" ? `Switched away from ${step.source ?? "a source"}: ${step.reason ?? "quota"}` : step.kind === "selected" ? `Used ${step.source ?? "a source"}${step.model ? ` (${step.model})` : ""}` : `Waiting for quota${step.reason ? `: ${step.reason}` : ""}`}</li>
+            ))}
+          </ol>
+        </>
+      )}
       <h3>Live events <Chip status={stream === "live" ? "done" : "waiting"}>{stream}</Chip></h3>
       {error === "" ? null : <p className="sandbox-error" role="alert">{error}</p>}
       {changes.length === 0 ? <EmptyState title="No events yet">State changes appear here while the task runs.</EmptyState> : <ol className="sandbox-events" aria-label="Task events">{changes.map((event, index) => <li key={index}>{event.text}</li>)}</ol>}

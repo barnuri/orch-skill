@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { ErrorDto } from "../../../shared/dto/common";
 import {
+  BudgetViewSchema,
   SandboxAcceptedSchema,
   SandboxChatInputSchema,
   SandboxChatTaskInputSchema,
@@ -56,6 +57,14 @@ export class SandboxController {
   overview(c: ApiContext): Promise<Response> {
     const { offset } = valid<{ offset?: number }>(c, "query");
     return this.forward(c, "GET", `/overview${offset === undefined ? "" : `?offset=${offset}`}`);
+  }
+
+  @Get("/budget", { summary: "Sandbox budget", description: "Every model source with its used and limit per window, its state and the selection chain." })
+  @ResponseSchema(BudgetViewSchema, { description: "The budget view." })
+  @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
+  @ResponseSchema(ErrorDto.schema, { status: 502, description: UNREACHABLE })
+  budget(c: ApiContext): Promise<Response> {
+    return this.forward(c, "GET", "/budget");
   }
 
   @Get("/tasks", { summary: "List sandbox tasks", description: "Lists agent-sandbox tasks, optionally by state and repository." })

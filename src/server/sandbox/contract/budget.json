@@ -1,0 +1,211 @@
+{
+  "now": 1797249600000,
+  "sources": [
+    {
+      "id": "worker:slot",
+      "kind": "worker-slot",
+      "label": "Worker slot",
+      "group": "worker",
+      "policy": "no-train",
+      "state": "ready",
+      "until": null,
+      "reason": null,
+      "confidence": "unknown",
+      "citation": null,
+      "windows": [],
+      "consecutive_failures": 0,
+      "totals": {
+        "requests": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "passed": 0,
+        "failed": 0
+      },
+      "serving_now": false
+    },
+    {
+      "id": "native:big-pickle",
+      "kind": "native-model",
+      "label": "opencode native big-pickle",
+      "group": "opencode",
+      "policy": "may-train",
+      "state": "ready",
+      "until": null,
+      "reason": null,
+      "confidence": "unknown",
+      "citation": "opencode.ai/zen free models: no published limit (2026-12-14)",
+      "windows": [],
+      "consecutive_failures": 0,
+      "totals": {
+        "requests": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "passed": 0,
+        "failed": 0
+      },
+      "serving_now": false
+    },
+    {
+      "id": "hub:auto",
+      "kind": "provider-key",
+      "label": "llm-hub free/auto",
+      "group": "hub",
+      "policy": "may-train",
+      "state": "ready",
+      "until": null,
+      "reason": null,
+      "confidence": "unknown",
+      "citation": null,
+      "windows": [],
+      "consecutive_failures": 0,
+      "totals": {
+        "requests": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "passed": 0,
+        "failed": 0
+      },
+      "serving_now": false
+    },
+    {
+      "id": "hub:private",
+      "kind": "provider-key",
+      "label": "llm-hub free/private",
+      "group": "hub",
+      "policy": "no-train",
+      "state": "ready",
+      "until": null,
+      "reason": null,
+      "confidence": "unknown",
+      "citation": null,
+      "windows": [],
+      "consecutive_failures": 0,
+      "totals": {
+        "requests": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "passed": 0,
+        "failed": 0
+      },
+      "serving_now": false
+    },
+    {
+      "id": "key:groq:1",
+      "kind": "provider-key",
+      "label": "groq key 1",
+      "group": "groq",
+      "policy": "no-train",
+      "state": "cooling",
+      "until": 1797249660000,
+      "reason": "429 from groq",
+      "confidence": "estimated",
+      "citation": "observed 413/429 at 8000 TPM (out/fix-free-routing/handoff.md); RPM from https://console.groq.com/docs/rate-limits, not re-read (2026-12-14)",
+      "windows": [
+        {
+          "window": "minute",
+          "metric": "tokens",
+          "used": 0,
+          "limit": 8000,
+          "resets_at": null,
+          "exact": false
+        },
+        {
+          "window": "minute",
+          "metric": "requests",
+          "used": 0,
+          "limit": 30,
+          "resets_at": null,
+          "exact": false
+        }
+      ],
+      "consecutive_failures": 0,
+      "totals": {
+        "requests": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "passed": 0,
+        "failed": 0
+      },
+      "serving_now": false
+    },
+    {
+      "id": "key:mistral:1",
+      "kind": "provider-key",
+      "label": "mistral key 1",
+      "group": "mistral",
+      "policy": "may-train",
+      "state": "needs-key",
+      "until": null,
+      "reason": null,
+      "confidence": "unknown",
+      "citation": "free Experiment tier, no number published on the page we read (2026-12-14)",
+      "windows": [],
+      "consecutive_failures": 0,
+      "totals": {
+        "requests": 0,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "passed": 0,
+        "failed": 0
+      },
+      "serving_now": false
+    }
+  ],
+  "chain": [
+    {
+      "position": 1,
+      "id": "hub:groq",
+      "label": "groq",
+      "model": "deepseek-v3-2",
+      "policy": "no-train",
+      "quality": 7.5,
+      "usable": false,
+      "reason": "cooling: 429 from groq",
+      "eta": 1797249660000,
+      "serving_now": false
+    },
+    {
+      "position": 2,
+      "id": "hub:auto",
+      "label": "llm-hub free/auto",
+      "model": "free/auto",
+      "policy": "may-train",
+      "quality": null,
+      "usable": true,
+      "reason": "has budget",
+      "eta": null,
+      "serving_now": false
+    },
+    {
+      "position": 3,
+      "id": "hub:private",
+      "label": "llm-hub free/private",
+      "model": "free/private",
+      "policy": "no-train",
+      "quality": null,
+      "usable": true,
+      "reason": "has budget",
+      "eta": null,
+      "serving_now": false
+    },
+    {
+      "position": 4,
+      "id": "native:big-pickle",
+      "label": "opencode native big-pickle",
+      "model": "big-pickle",
+      "policy": "may-train",
+      "quality": null,
+      "usable": true,
+      "reason": "has budget",
+      "eta": null,
+      "serving_now": false
+    }
+  ],
+  "waiting": [
+    {
+      "task_id": "11111111-1111-4111-8111-111111111111",
+      "reason": "all cooling",
+      "eta": 1797249660000
+    }
+  ]
+}

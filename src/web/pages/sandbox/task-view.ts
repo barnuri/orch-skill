@@ -3,6 +3,7 @@ import type { SandboxTaskState } from "../../../shared/dto/sandbox";
 /** The shared status palette key that colours each task state. The state word stays visible text. */
 export const STATE_PALETTE: Readonly<Record<SandboxTaskState, string>> = {
   queued: "skipped",
+  "waiting-quota": "skipped",
   running: "waiting",
   "pr-open": "blocked-user",
   done: "done",
@@ -10,7 +11,7 @@ export const STATE_PALETTE: Readonly<Record<SandboxTaskState, string>> = {
   cancelled: "skipped",
 };
 
-export const ACTIVE_STATES: readonly SandboxTaskState[] = ["queued", "running"];
+export const ACTIVE_STATES: readonly SandboxTaskState[] = ["queued", "waiting-quota", "running"];
 export const RETRY_STATES: readonly SandboxTaskState[] = ["failed", "cancelled"];
 
 export function issueLabel(task: { readonly issue?: number | string | null | undefined }): string {

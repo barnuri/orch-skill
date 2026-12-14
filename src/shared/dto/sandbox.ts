@@ -5,7 +5,7 @@ const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/);
 
 /** Same pattern as the dispatcher ui-api (agent-sandbox src/ui-api/schemas.ts CHAT_ID_PATTERN). */
 export const CHAT_ID_PATTERN = /^[a-z0-9][a-z0-9-]{7,39}$/;
-export const TASK_STATES = ["queued", "running", "pr-open", "done", "failed", "cancelled"] as const;
+export const TASK_STATES = ["queued", "waiting-quota", "running", "pr-open", "done", "failed", "cancelled"] as const;
 export const TASK_TITLE_MAX = 200;
 export const TASK_BODY_MAX = 20_000;
 
@@ -51,6 +51,7 @@ export const SandboxTaskSchema = z.looseObject({
   model: z.string().nullable().optional(),
   policy: z.string().nullable().optional(),
   reason: z.string().nullable().optional(),
+  sources: z.array(z.looseObject({ kind: z.string(), source: z.string().nullable().optional(), model: z.string().nullable().optional(), reason: z.string().nullable().optional(), until: z.number().nullable().optional(), at: z.string().optional() })).optional(),
 });
 
 /** `GET /tasks` on the dispatcher: `{ tasks }`. Contract fixtures: src/server/sandbox/contract/. */
@@ -89,7 +90,7 @@ export type SandboxRepoAccessPage = z.infer<typeof SandboxRepoAccessPageSchema>;
 export const SandboxTaskCreatedSchema = z.looseObject({ id: z.string(), issue_url: z.string().nullable().optional() });
 export const SandboxAcceptedSchema = z.looseObject({});
 
-const overviewState = z.enum(["queued", "running", "pr-open", "done", "failed", "cancelled"]);
+const overviewState = z.enum(["queued", "waiting-quota", "running", "pr-open", "done", "failed", "cancelled"]);
 const count = z.number().int().nonnegative();
 
 /** `GET /overview` on the dispatcher: everything the Sandbox Overview page shows, aggregated in one call. */
@@ -193,3 +194,46 @@ export type SandboxGroupChild = z.infer<typeof SandboxGroupChildSchema>;
 export type SandboxGroup = z.infer<typeof SandboxGroupSchema>;
 export type SandboxGroupTaskInput = z.infer<typeof SandboxGroupTaskInputSchema>;
 export type SandboxGroupCreated = z.infer<typeof SandboxGroupCreatedSchema>;
+
+const budgetWindow = z.object({
+  window: z.enum(["minute", "hour", "day", "month"]),
+  metric: z.enum(["requests", "tokens"]),
+  used: z.number(),
+  limit: z.number().nullable(),
+  resets_at: z.number().nullable(),
+  exact: z.boolean(),
+});
+
+export const BudgetSourceSchema = z.looseObject({
+  id: z.string(),
+  kind: z.enum(["provider-key", "native-model", "harness-login", "worker-slot"]),
+  label: z.string(),
+  group: z.string(),
+  policy: z.enum(["no-train", "may-train"]),
+  state: z.enum(["ready", "cooling", "quarantined", "needs-key", "needs-login"]),
+  until: z.number().nullable(),
+  reason: z.string().nullable(),
+  confidence: z.enum(["known", "estimated", "unknown"]),
+  windows: z.array(budgetWindow),
+  serving_now: z.boolean(),
+});
+
+export const BudgetChainEntrySchema = z.looseObject({
+  position: z.number(),
+  id: z.string(),
+  label: z.string(),
+  model: z.string(),
+  usable: z.boolean(),
+  reason: z.string(),
+  eta: z.number().nullable(),
+  serving_now: z.boolean(),
+});
+
+/** `GET /budget` on the dispatcher: every source with its limits, plus the selection chain. */
+export const BudgetViewSchema = z.object({
+  now: z.number(),
+  sources: z.array(BudgetSourceSchema),
+  chain: z.array(BudgetChainEntrySchema),
+  waiting: z.array(z.object({ task_id: z.string(), reason: z.string(), eta: z.number().nullable() })),
+});
+export type BudgetView = z.infer<typeof BudgetViewSchema>;

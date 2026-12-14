@@ -11,7 +11,8 @@
       "updated": "2026-12-12T10:00:00.000Z",
       "model": null,
       "policy": "no-train",
-      "reason": null
+      "reason": null,
+      "sources": []
     }
   ]
 }

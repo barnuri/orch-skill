@@ -1,0 +1,69 @@
+import { Chip } from "../../components";
+import { resetsIn, SOURCE_PALETTE, stateText, usedFraction, type BudgetSource } from "./budget-view";
+import { SetupCard } from "./SetupCard";
+import { useBudget } from "./use-budget";
+
+function Bars({ source, now }: { readonly source: BudgetSource; readonly now: number }) {
+  if (source.windows.length === 0) return <span className="sbx-muted">limits unknown</span>;
+  return (
+    <ul className="bud-bars">
+      {source.windows.map((w) => {
+        const fraction = usedFraction(w);
+        const label = `${w.window} ${w.metric}: ${w.used}${w.limit === null ? "" : ` of ${w.limit}`}`;
+        return (
+          <li key={`${w.window}/${w.metric}`}>
+            <span className="sbx-key">{w.window} {w.metric}</span>
+            <span className="bud-bar" role="img" aria-label={label}>
+              <span style={{ width: `${Math.round((fraction ?? 0) * 100)}%` }} />
+            </span>
+            <span className="bud-num">{w.used}{w.limit === null ? "" : ` / ${w.limit}`}</span>
+            <span className="sbx-muted">resets {resetsIn(w.resets_at, now)}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** One row per source: policy, used and limit per window, state and who serves now. Then the selection chain. */
+export function BudgetCard() {
+  const { enabled, budget, loading } = useBudget();
+  if (!enabled) return null;
+  return (
+    <SetupCard title="Budget" hint="Every model source with its used and limit per window. The dispatcher picks the best source that still has quota." wide>
+      {budget === null ? (
+        <p className="sbx-muted">{loading ? "Reading the budget…" : "The dispatcher did not answer."}</p>
+      ) : (
+        <>
+          <div className="bud-table" role="table" aria-label="Sources">
+            {budget.sources.map((source) => (
+              <div className="bud-row" role="row" key={source.id} data-serving={source.serving_now ? "" : undefined}>
+                <div className="bud-name" role="cell">
+                  <strong>{source.label}</strong>
+                  <code>{source.id}</code>
+                </div>
+                <div role="cell"><Chip status={source.policy === "no-train" ? "done" : "partial"}>{source.policy}</Chip></div>
+                <div role="cell"><Bars source={source} now={budget.now} /></div>
+                <div role="cell">
+                  <Chip status={SOURCE_PALETTE[source.state]}>{stateText(source, budget.now)}</Chip>
+                  {source.serving_now ? <Chip status="waiting">serving now</Chip> : null}
+                </div>
+              </div>
+            ))}
+          </div>
+          <h3 className="bud-h">Chain order</h3>
+          <ol className="bud-chain">
+            {budget.chain.map((entry) => (
+              <li key={`${entry.position}/${entry.id}`} data-serving={entry.serving_now ? "" : undefined}>
+                <strong>{entry.position}. {entry.model}</strong> <span className="sbx-muted">{entry.label} · {entry.usable ? "usable" : entry.reason}{entry.serving_now ? " · serving now" : ""}</span>
+              </li>
+            ))}
+          </ol>
+          {budget.waiting.length === 0 ? null : (
+            <p className="sbx-line"><span className="sbx-key">Waiting for quota</span> {budget.waiting.map((w) => `${w.task_id.slice(0, 8)} (${resetsIn(w.eta, budget.now)})`).join(", ")}</p>
+          )}
+        </>
+      )}
+    </SetupCard>
+  );
+}
