@@ -41,7 +41,7 @@ describe("token status", () => {
 
 describe("TokenCard", () => {
   test("shows the creation steps, the cluster token and pat_valid", async () => {
-    globalThis.fetch = (async () => json([])) as typeof fetch;
+    globalThis.fetch = (async (_input: RequestInfo | URL) => json([])) as unknown as typeof fetch;
     renderCard(METRICS);
     expect(screen.getByText("pat_valid true")).toBeTruthy();
     expect(screen.getByText(TOKEN_URL)).toBeTruthy();
@@ -58,7 +58,7 @@ describe("TokenCard", () => {
         return json({ valid: false, account: "barnuri", repositories: [], permissions: [{ name: "Contents", access: "none" }], extra_permissions: [], warnings: ["The token cannot see every selected repository."], checked_at: "2026-12-14T00:00:00Z" });
       }
       return json([]);
-    }) as typeof fetch;
+    }) as unknown as typeof fetch;
     renderCard({});
     fireEvent.change(screen.getByLabelText("Fine-grained token"), { target: { value: "github_pat_x" } });
     fireEvent.click(screen.getByRole("button", { name: "Test" }));
