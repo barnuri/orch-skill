@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Button, Chip, Disclosure, SecretField } from "../../components";
 import type { FreeKeyItem, FreeKeyRow as Row, FreeKeys, FreeKeySaved } from "../../../shared/dto/sandbox-free-keys";
 import { fmtTime } from "../../lib/format";
+import type { FreeKeyProviderId } from "../../../shared/free-key-providers";
+import { TASK_TEST_MODELS } from "../../../shared/task-test";
 import { FREE_KEY_GUIDES } from "./free-keys-catalog";
 import type { TestState } from "./free-keys-test-state";
 
@@ -33,6 +35,10 @@ interface Props {
   readonly refresh: () => Promise<FreeKeys | null>;
   readonly testState?: TestState;
   readonly onTest: (provider: string) => void;
+  /** Starts a task test. Returns an error sentence or null. */
+  readonly onTaskTest: (provider: string) => Promise<string | null>;
+  /** Some provider's task test is running: one at a time. */
+  readonly taskTestBusy: boolean;
 }
 
 /** The sentence under a row after a save. It names the step that failed and never holds the key. */
@@ -42,7 +48,7 @@ function outcome(result: FreeKeySaved): string {
 }
 
 /** One provider: logo, name, policy, state, how to get a key and a paste box that never shows the key again. */
-export function FreeKeyRow({ row, save, remove, setEnabled, refresh, testState, onTest }: Props) {
+export function FreeKeyRow({ row, save, remove, setEnabled, refresh, testState, onTest, onTaskTest, taskTestBusy }: Props) {
   const guide = FREE_KEY_GUIDES[row.provider];
   const [key, setKey] = useState("");
   const [accountId, setAccountId] = useState("");
@@ -89,6 +95,12 @@ export function FreeKeyRow({ row, save, remove, setEnabled, refresh, testState, 
     setMessage("The llm-hub did not report this provider yet. Check again in a minute.");
   };
 
+  const modelled = TASK_TEST_MODELS[row.provider as FreeKeyProviderId] !== undefined;
+  const runTaskTest = async (): Promise<void> => {
+    const error = await onTaskTest(row.provider);
+    if (error !== null) setMessage(error);
+  };
+  const task = row.taskTest;
   const testable = !row.needsKey || row.keys.length > 0;
   const limit = row.state === "cooling" && row.cooledUntilMs !== null ? `Last limit: cooling until ${fmtTime(new Date(row.cooledUntilMs).toISOString())}${row.cooldownReason === "" ? "" : ` (${row.cooldownReason})`}.` : "";
 
@@ -108,6 +120,10 @@ export function FreeKeyRow({ row, save, remove, setEnabled, refresh, testState, 
       {row.note === "" ? null : <p className="sbx-muted sbx-fk-note">{row.note}</p>}
       <p className="sbx-muted sbx-fk-quota" data-testid={`fk-quota-${row.provider}`}>Quota: {guide.limits}{limit === "" ? "" : ` ${limit}`}</p>
       {testState === undefined || testState === "running" ? null : <p className={`sbx-line sbx-fk-test ${testState.ok ? "ok" : "error"}`} role="status" data-testid={`fk-test-${row.provider}`}>{testState.ok ? `Answered${testState.latencyMs === null ? "" : ` in ${Math.round(testState.latencyMs)} ms`}. ${testState.message === "Answered." ? "" : testState.message}`.trim() : testState.message}</p>}
+      <p className="sbx-muted sbx-fk-task" data-testid={`fk-task-${row.provider}`}>
+        Task test: {task === null || task === undefined ? "not run" : task.status === "running" ? `running on ${task.model}…` : task.status === "pr_opened" ? <>PR opened on {task.model} in {task.seconds ?? "?"} s, {fmtTime(task.at)} (<a href={task.prUrl ?? "#"} target="_blank" rel="noopener noreferrer">PR</a>)</> : `failed on ${task.model}, ${fmtTime(task.at)}: ${task.message}`}{" "}
+        {modelled && testable ? <Button disabled={taskTestBusy} aria-label={`Run task test for ${row.name}`} onClick={() => void runTaskTest()}>Run task test</Button> : null}
+      </p>
       <Disclosure label={row.needsKey ? "How to get a key" : "Why no key is needed"}>
         <ol className="sbx-steps">{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
         <p className="sbx-muted">Card: {guide.card}. Phone: {guide.phone}.</p>

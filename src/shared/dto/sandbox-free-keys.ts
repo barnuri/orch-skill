@@ -17,6 +17,21 @@ export const FreeKeyItemSchema = z.object({
 });
 
 /** One provider row. It never carries a key: only whether a key file exists on the host. */
+export const TASK_TEST_STATUSES = ["running", "pr_opened", "failed"] as const;
+
+/** The last task test of a provider: one real task on a pinned model in the public test repository. */
+export const TaskTestSchema = z.object({
+  provider: z.enum(FREE_KEY_PROVIDER_IDS),
+  model: z.string(),
+  status: z.enum(TASK_TEST_STATUSES),
+  /** When the test started (ISO). */
+  at: z.string(),
+  seconds: z.number().nonnegative().nullable(),
+  prUrl: z.string().nullable(),
+  /** Why it failed, or an empty string. */
+  message: z.string(),
+});
+
 export const FreeKeyRowSchema = z.object({
   provider: z.enum(FREE_KEY_PROVIDER_IDS),
   name: z.string(),
@@ -38,6 +53,8 @@ export const FreeKeyRowSchema = z.object({
   cooldownReason: z.string(),
   /** When the cooldown ends (epoch ms), or null. */
   cooledUntilMs: z.number().nonnegative().nullable(),
+  /** The last task test of this provider, or null. */
+  taskTest: TaskTestSchema.nullable().optional(),
 });
 
 export const FreeKeysSchema = z.object({
@@ -85,6 +102,7 @@ export const FreeKeyImportedSchema = FreeKeySavedSchema.extend({
   results: z.array(z.object({ provider: z.enum(FREE_KEY_PROVIDER_IDS), status: z.enum(IMPORT_STATUSES) })),
 });
 
+export type TaskTest = z.infer<typeof TaskTestSchema>;
 export type FreeKeyImported = z.infer<typeof FreeKeyImportedSchema>;
 export type FreeKeyTest = z.infer<typeof FreeKeyTestSchema>;
 export type FreeKeyOrderInput = z.infer<typeof FreeKeyOrderInputSchema>;

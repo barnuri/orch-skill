@@ -22,6 +22,8 @@ export interface FreeKeysView {
   readonly setEnabled: (provider: string, last4: string, enabled: boolean) => Promise<FreeKeySaved | string>;
   /** One real tiny request to the provider through the hub. */
   readonly test: (provider: string) => Promise<FreeKeyTest>;
+  /** Starts one task test in the public test repository. Returns an error sentence or null. */
+  readonly taskTest: (provider: string) => Promise<string | null>;
   /** Saves the order the free groups try providers in. Returns an error sentence or null. */
   readonly setOrder: (order: readonly string[]) => Promise<string | null>;
   /** Adds many keys with one hub restart. */
@@ -38,7 +40,7 @@ export function useFreeKeys(): FreeKeysView {
     queryKey,
     enabled,
     staleTime: REFRESH_MS,
-    refetchInterval: REFRESH_MS,
+    refetchInterval: (state) => (state.state.data?.rows.some((row) => row.taskTest?.status === "running") ? 5_000 : REFRESH_MS),
     retry: false,
     queryFn: async (): Promise<FreeKeys | null> => {
       const result = await freeKeysApi.list(host.id);
@@ -56,6 +58,12 @@ export function useFreeKeys(): FreeKeysView {
   const test = async (provider: string): Promise<FreeKeyTest> => {
     const result = await freeKeysApi.test(host.id, provider);
     return result.kind === "ok" ? result.body : { ok: false, latencyMs: null, message: "The orch server did not answer. Reload the page, then test again." };
+  };
+  const taskTest = async (provider: string): Promise<string | null> => {
+    const result = await freeKeysApi.taskTest(host.id, provider);
+    if (result.kind !== "ok") return "The task test did not start. Another test may be running.";
+    await query.refetch();
+    return null;
   };
   const setOrder = async (order: readonly string[]): Promise<string | null> => {
     const result = await freeKeysApi.setOrder(host.id, order);
@@ -76,6 +84,7 @@ export function useFreeKeys(): FreeKeysView {
     loading: enabled && query.isPending,
     refresh,
     test,
+    taskTest,
     setOrder,
     importKeys,
     save: (provider, input) => mutation.mutateAsync(() => freeKeysApi.save(host.id, provider, input)),

@@ -2,18 +2,19 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Response as Res
 import { z } from "zod";
 
 import { ErrorDto } from "../../../shared/dto/common";
-import { FreeKeyImportInputSchema, FreeKeyImportedSchema, FreeKeyInputSchema, FreeKeyOrderInputSchema, FreeKeysSchema, FreeKeySavedSchema, FreeKeyTestSchema, type FreeKeyImportInput, type FreeKeyInput, type FreeKeyOrderInput } from "../../../shared/dto/sandbox-free-keys";
+import { FreeKeyImportInputSchema, FreeKeyImportedSchema, FreeKeyInputSchema, FreeKeyOrderInputSchema, FreeKeysSchema, FreeKeySavedSchema, FreeKeyTestSchema, TaskTestSchema, type FreeKeyImportInput, type FreeKeyInput, type FreeKeyOrderInput } from "../../../shared/dto/sandbox-free-keys";
 import { isFreeKeyProviderId } from "../../../shared/free-key-providers";
 import { jsonResponse } from "../../http/responses";
 import { DuplicateKeyError, KeyLimitError, UnknownKeyError } from "../../sandbox/free-keys/provider-key-store";
 import { MissingAccountIdError, NoKeyNeededError, OrderSaveError, type FreeKeysService } from "../../sandbox/free-keys/free-keys-service";
+import { NoTaskTestError, TaskTestBusyError } from "../../sandbox/free-keys/task-tests";
 import type { ApiContext } from "../pipeline";
 import { valid } from "./support";
 
 const PROVIDER_PARAMS = z.object({ provider: z.string() });
 const KEY_PARAMS = z.object({ provider: z.string(), last4: z.string().min(1).max(4) });
 const ENABLED_BODY = z.object({ enabled: z.boolean() });
-const CLIENT_ERRORS = [OrderSaveError, NoKeyNeededError, MissingAccountIdError, DuplicateKeyError, KeyLimitError, UnknownKeyError];
+const CLIENT_ERRORS = [NoTaskTestError, OrderSaveError, NoKeyNeededError, MissingAccountIdError, DuplicateKeyError, KeyLimitError, UnknownKeyError];
 
 /**
  * Free model keys of this host. Only the owner reaches it (`sandboxGuard` owner mode), everyone else gets the
@@ -56,6 +57,22 @@ export class SandboxFreeKeysController {
     const { provider } = valid<{ provider: string }>(c, "param");
     if (!isFreeKeyProviderId(provider)) return jsonResponse(400, { error: "unknown provider" });
     return jsonResponse(200, await this.service.test(provider));
+  }
+
+  @Post("/free-keys/:provider/task-test", { summary: "Run a task test", description: "Opens one issue in the public test repository (barnuri/agent-sandbox-public-scratch) with the model of this provider pinned, and records whether a pull request opened. One test runs at a time. The PR is never merged. Returns at once with status `running`: poll GET /free-keys for `taskTest`." })
+  @Param(PROVIDER_PARAMS)
+  @ResponseSchema(TaskTestSchema, { status: 202, description: "The test started." })
+  @ResponseSchema(ErrorDto.schema, { status: 400, description: "Unknown provider or a provider without a test model." })
+  @ResponseSchema(ErrorDto.schema, { status: 409, description: "Another task test is running." })
+  async taskTest(c: ApiContext): Promise<Response> {
+    const { provider } = valid<{ provider: string }>(c, "param");
+    if (!isFreeKeyProviderId(provider)) return jsonResponse(400, { error: "unknown provider" });
+    try {
+      return jsonResponse(202, this.service.startTaskTest(provider));
+    } catch (error: unknown) {
+      if (error instanceof TaskTestBusyError) return jsonResponse(409, { error: error.message });
+      return clientError(error);
+    }
   }
 
   @Put("/free-keys/:provider", { summary: "Add a free model key", description: "Adds one key to the provider list (up to 5, rotated by llm-hub): writes `<provider>-api-key`, `-2` and so on (mode 600) into the secrets directory, updates the Secret llm-hub-provider-keys, starts a restart of only the in-cluster llm-hub and returns the states read right after. Poll GET until the new pod answers. The key is never echoed." })

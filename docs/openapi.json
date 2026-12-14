@@ -12937,6 +12937,63 @@
                             "type": "number",
                             "nullable": true,
                             "minimum": 0
+                          },
+                          "taskTest": {
+                            "type": "object",
+                            "nullable": true,
+                            "properties": {
+                              "provider": {
+                                "type": "string",
+                                "enum": [
+                                  "groq",
+                                  "gemini",
+                                  "cloudflare",
+                                  "zen",
+                                  "cerebras",
+                                  "mistral",
+                                  "openrouter",
+                                  "kilo",
+                                  "zai",
+                                  "nvidia",
+                                  "cohere"
+                                ]
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "running",
+                                  "pr_opened",
+                                  "failed"
+                                ]
+                              },
+                              "at": {
+                                "type": "string"
+                              },
+                              "seconds": {
+                                "type": "number",
+                                "nullable": true,
+                                "minimum": 0
+                              },
+                              "prUrl": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "provider",
+                              "model",
+                              "status",
+                              "at",
+                              "seconds",
+                              "prUrl",
+                              "message"
+                            ]
                           }
                         },
                         "required": [
@@ -13220,6 +13277,63 @@
                                 "type": "number",
                                 "nullable": true,
                                 "minimum": 0
+                              },
+                              "taskTest": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "provider": {
+                                    "type": "string",
+                                    "enum": [
+                                      "groq",
+                                      "gemini",
+                                      "cloudflare",
+                                      "zen",
+                                      "cerebras",
+                                      "mistral",
+                                      "openrouter",
+                                      "kilo",
+                                      "zai",
+                                      "nvidia",
+                                      "cohere"
+                                    ]
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "running",
+                                      "pr_opened",
+                                      "failed"
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string"
+                                  },
+                                  "seconds": {
+                                    "type": "number",
+                                    "nullable": true,
+                                    "minimum": 0
+                                  },
+                                  "prUrl": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "provider",
+                                  "model",
+                                  "status",
+                                  "at",
+                                  "seconds",
+                                  "prUrl",
+                                  "message"
+                                ]
                               }
                             },
                             "required": [
@@ -13514,6 +13628,63 @@
                             "type": "number",
                             "nullable": true,
                             "minimum": 0
+                          },
+                          "taskTest": {
+                            "type": "object",
+                            "nullable": true,
+                            "properties": {
+                              "provider": {
+                                "type": "string",
+                                "enum": [
+                                  "groq",
+                                  "gemini",
+                                  "cloudflare",
+                                  "zen",
+                                  "cerebras",
+                                  "mistral",
+                                  "openrouter",
+                                  "kilo",
+                                  "zai",
+                                  "nvidia",
+                                  "cohere"
+                                ]
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "running",
+                                  "pr_opened",
+                                  "failed"
+                                ]
+                              },
+                              "at": {
+                                "type": "string"
+                              },
+                              "seconds": {
+                                "type": "number",
+                                "nullable": true,
+                                "minimum": 0
+                              },
+                              "prUrl": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "provider",
+                              "model",
+                              "status",
+                              "at",
+                              "seconds",
+                              "prUrl",
+                              "message"
+                            ]
                           }
                         },
                         "required": [
@@ -13653,6 +13824,130 @@
           },
           "401": {
             "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/free-keys/:provider/task-test": {
+      "post": {
+        "summary": "Run a task test",
+        "description": "Opens one issue in the public test repository (barnuri/agent-sandbox-public-scratch) with the model of this provider pinned, and records whether a pull request opened. One test runs at a time. The PR is never merged. Returns at once with status `running`: poll GET /free-keys for `taskTest`.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "provider",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The test started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "provider": {
+                      "type": "string",
+                      "enum": [
+                        "groq",
+                        "gemini",
+                        "cloudflare",
+                        "zen",
+                        "cerebras",
+                        "mistral",
+                        "openrouter",
+                        "kilo",
+                        "zai",
+                        "nvidia",
+                        "cohere"
+                      ]
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "running",
+                        "pr_opened",
+                        "failed"
+                      ]
+                    },
+                    "at": {
+                      "type": "string"
+                    },
+                    "seconds": {
+                      "type": "number",
+                      "nullable": true,
+                      "minimum": 0
+                    },
+                    "prUrl": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "provider",
+                    "model",
+                    "status",
+                    "at",
+                    "seconds",
+                    "prUrl",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown provider or a provider without a test model.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another task test is running.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13856,6 +14151,63 @@
                                 "type": "number",
                                 "nullable": true,
                                 "minimum": 0
+                              },
+                              "taskTest": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "provider": {
+                                    "type": "string",
+                                    "enum": [
+                                      "groq",
+                                      "gemini",
+                                      "cloudflare",
+                                      "zen",
+                                      "cerebras",
+                                      "mistral",
+                                      "openrouter",
+                                      "kilo",
+                                      "zai",
+                                      "nvidia",
+                                      "cohere"
+                                    ]
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "running",
+                                      "pr_opened",
+                                      "failed"
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string"
+                                  },
+                                  "seconds": {
+                                    "type": "number",
+                                    "nullable": true,
+                                    "minimum": 0
+                                  },
+                                  "prUrl": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "provider",
+                                  "model",
+                                  "status",
+                                  "at",
+                                  "seconds",
+                                  "prUrl",
+                                  "message"
+                                ]
                               }
                             },
                             "required": [
@@ -14114,6 +14466,63 @@
                                 "type": "number",
                                 "nullable": true,
                                 "minimum": 0
+                              },
+                              "taskTest": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "provider": {
+                                    "type": "string",
+                                    "enum": [
+                                      "groq",
+                                      "gemini",
+                                      "cloudflare",
+                                      "zen",
+                                      "cerebras",
+                                      "mistral",
+                                      "openrouter",
+                                      "kilo",
+                                      "zai",
+                                      "nvidia",
+                                      "cohere"
+                                    ]
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "running",
+                                      "pr_opened",
+                                      "failed"
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string"
+                                  },
+                                  "seconds": {
+                                    "type": "number",
+                                    "nullable": true,
+                                    "minimum": 0
+                                  },
+                                  "prUrl": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "provider",
+                                  "model",
+                                  "status",
+                                  "at",
+                                  "seconds",
+                                  "prUrl",
+                                  "message"
+                                ]
                               }
                             },
                             "required": [
@@ -14387,6 +14796,63 @@
                                 "type": "number",
                                 "nullable": true,
                                 "minimum": 0
+                              },
+                              "taskTest": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "provider": {
+                                    "type": "string",
+                                    "enum": [
+                                      "groq",
+                                      "gemini",
+                                      "cloudflare",
+                                      "zen",
+                                      "cerebras",
+                                      "mistral",
+                                      "openrouter",
+                                      "kilo",
+                                      "zai",
+                                      "nvidia",
+                                      "cohere"
+                                    ]
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "running",
+                                      "pr_opened",
+                                      "failed"
+                                    ]
+                                  },
+                                  "at": {
+                                    "type": "string"
+                                  },
+                                  "seconds": {
+                                    "type": "number",
+                                    "nullable": true,
+                                    "minimum": 0
+                                  },
+                                  "prUrl": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "provider",
+                                  "model",
+                                  "status",
+                                  "at",
+                                  "seconds",
+                                  "prUrl",
+                                  "message"
+                                ]
                               }
                             },
                             "required": [

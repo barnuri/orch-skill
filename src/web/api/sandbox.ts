@@ -29,7 +29,7 @@ import {
 import type { SharedFolderInput, SharedFolderList, SharedFolderValidation } from "../../shared/dto/shared-folders";
 import { SandboxLlmHubSchema, type SandboxLlmHub } from "../../shared/dto/sandbox-llm-hub";
 import { InstallStatusSchema, type InstallStatus } from "../../shared/dto/sandbox-install";
-import { FreeKeyImportedSchema, FreeKeysSchema, FreeKeySavedSchema, FreeKeyTestSchema, type FreeKeyImportInput, type FreeKeyImported, type FreeKeyInput, type FreeKeys, type FreeKeySaved, type FreeKeyTest } from "../../shared/dto/sandbox-free-keys";
+import { FreeKeyImportedSchema, FreeKeysSchema, FreeKeySavedSchema, FreeKeyTestSchema, TaskTestSchema, type TaskTest, type FreeKeyImportInput, type FreeKeyImported, type FreeKeyInput, type FreeKeys, type FreeKeySaved, type FreeKeyTest } from "../../shared/dto/sandbox-free-keys";
 import { UpdateStatusSchema, type UpdateInput, type UpdateStatus } from "../../shared/dto/sandbox-update";
 import { api } from "./client";
 import { hostApiBase, LOCAL_HOST, sandboxApiBase, selectedHostSnapshot } from "./hosts";
@@ -259,9 +259,11 @@ const freeKeysSchema = typed<FreeKeys>(FreeKeysSchema);
 const freeKeySavedSchema = typed<FreeKeySaved>(FreeKeySavedSchema);
 const freeKeyImportedSchema = typed<FreeKeyImported>(FreeKeyImportedSchema);
 const freeKeyTestSchema = typed<FreeKeyTest>(FreeKeyTestSchema);
+const taskTestSchema = typed<TaskTest>(TaskTestSchema);
 
 /** The typed client of `/api/sandbox/free-keys`, on the orch of the machine that owns the sandbox (the same hop rule as the update panel). Only the owner reaches it. */
 export const freeKeysApi = {
+  taskTest: (hostId: string, provider: string): Promise<ApiResult<TaskTest>> => api.request("POST", `${updateBase(hostId)}/sandbox/free-keys/${encodeURIComponent(provider)}/task-test`, taskTestSchema, { quiet: true }),
   test: (hostId: string, provider: string): Promise<ApiResult<FreeKeyTest>> => api.request("POST", `${updateBase(hostId)}/sandbox/free-keys/${encodeURIComponent(provider)}/test`, freeKeyTestSchema, { quiet: true }),
   setOrder: (hostId: string, order: readonly string[]): Promise<ApiResult<FreeKeys>> => api.request("PUT", `${updateBase(hostId)}/sandbox/free-keys-order`, freeKeysSchema, { body: { order } }),
   importKeys: (hostId: string, input: FreeKeyImportInput): Promise<ApiResult<FreeKeyImported>> => api.request("POST", `${updateBase(hostId)}/sandbox/free-keys/import`, freeKeyImportedSchema, { body: input }),
