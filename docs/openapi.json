@@ -12946,7 +12946,7 @@
         }
       }
     },
-    "/api/sandbox/free-keys/:provider": {
+    "/api/sandbox/free-keys/{provider}": {
       "put": {
         "summary": "Save a free model key",
         "description": "Writes `<provider>-api-key` (mode 600) into the secrets directory, updates the Secret llm-hub-provider-keys, starts a restart of only the in-cluster llm-hub and returns the states read right after. Poll GET until the new pod answers. The key is never echoed.",

@@ -25,7 +25,7 @@ export class SandboxFreeKeysController {
     return jsonResponse(200, await this.service.list());
   }
 
-  @Put("/free-keys/:provider", { summary: "Save a free model key", description: "Writes `<provider>-api-key` (mode 600) into the secrets directory, updates the Secret llm-hub-provider-keys, starts a restart of only the in-cluster llm-hub and returns the states read right after. Poll GET until the new pod answers. The key is never echoed." })
+  @Put("/free-keys/{provider}", { summary: "Save a free model key", description: "Writes `<provider>-api-key` (mode 600) into the secrets directory, updates the Secret llm-hub-provider-keys, starts a restart of only the in-cluster llm-hub and returns the states read right after. Poll GET until the new pod answers. The key is never echoed." })
   @Param(PROVIDER_PARAMS)
   @Body(FreeKeyInputSchema)
   @ResponseSchema(FreeKeySavedSchema, { description: "Each step's result. A failed cluster step names the cause in `error`; the key file stays." })
