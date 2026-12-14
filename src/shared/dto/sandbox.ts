@@ -59,6 +59,33 @@ export const SandboxTaskListSchema = z.object({ tasks: z.array(SandboxTaskSchema
 /** `GET /repos` on the dispatcher: the allow-list with the privacy default of each repo. */
 export const SandboxRepoSchema = z.looseObject({ full_name: repoName, privacy: z.enum(["no-train", "any"]) });
 export const SandboxRepoListSchema = z.object({ repos: z.array(SandboxRepoSchema) });
+/** `GET /repos/accessible` on the dispatcher: every repository the dispatcher's token reaches, one page, with its policy and whether tasks and chats may use it. */
+export const SandboxRepoAccessSchema = z.looseObject({
+  full_name: repoName,
+  visibility: z.enum(["public", "private", "internal", "unknown"]),
+  private: z.boolean(),
+  privacy: z.enum(["no-train", "any"]),
+  policy_source: z.enum(["override", "visibility"]),
+  allowed: z.boolean(),
+  source: z.enum(["configured", "added"]).nullable(),
+  accessible: z.boolean(),
+});
+export const SandboxRepoAccessPageSchema = z.object({
+  repos: z.array(SandboxRepoAccessSchema),
+  page: z.number().int().positive(),
+  per_page: z.number().int().positive(),
+  total: z.number().int().nonnegative(),
+  has_more: z.boolean(),
+});
+export const SandboxRepoAccessQuerySchema = z.object({
+  q: z.string().max(100).optional(),
+  page: z.coerce.number().int().min(1).max(1000).optional(),
+  per_page: z.coerce.number().int().min(1).max(100).optional(),
+  allowed: z.enum(["1", "0"]).optional(),
+});
+export const SandboxRepoAllowInputSchema = z.object({ repo: repoName });
+export type SandboxRepoAccess = z.infer<typeof SandboxRepoAccessSchema>;
+export type SandboxRepoAccessPage = z.infer<typeof SandboxRepoAccessPageSchema>;
 export const SandboxTaskCreatedSchema = z.looseObject({ id: z.string(), issue_url: z.string().nullable().optional() });
 export const SandboxAcceptedSchema = z.looseObject({});
 

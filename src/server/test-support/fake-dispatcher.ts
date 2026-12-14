@@ -34,6 +34,8 @@ export function startFakeDispatcher(token: string): { readonly url: string; read
       if (req.headers.get("authorization") !== `Bearer ${token}`) {
         return Response.json({ error: "unauthorized" }, { status: 401 });
       }
+      if (url.pathname === "/repos/accessible") return Response.json({ repos: [{ full_name: "barnuri/demo", visibility: "private", private: true, privacy: "no-train", policy_source: "visibility", allowed: true, source: "configured", accessible: true }], page: 1, per_page: 50, total: 1, has_more: false });
+      if (url.pathname === "/repos/allowed" || url.pathname === "/repos/allowed/remove") return Response.json({ full_name: "barnuri/demo", visibility: "private", private: true, privacy: "no-train", policy_source: "visibility", allowed: url.pathname === "/repos/allowed", source: null, accessible: true });
       if (url.pathname === "/tasks" && req.method === "GET") return Response.json([TASK]);
       if (url.pathname === "/tasks" && req.method === "POST" && !text.includes('"repos"')) return Response.json({ id: "t-2", issue_url: "https://github.com/barnuri/demo/issues/8" }, { status: 201 });
       if (url.pathname === "/task-groups" && req.method === "GET") return Response.json({ groups: [GROUP] });

@@ -10261,6 +10261,475 @@
         }
       }
     },
+    "/api/sandbox/repos/accessible": {
+      "get": {
+        "summary": "Repositories the token reaches",
+        "description": "One page of every repository the dispatcher's GitHub token can access, with its data policy and whether tasks and chats may use it. Searchable by name.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "required": false,
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "required": false,
+            "name": "page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "required": false,
+            "name": "per_page",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1"
+              ]
+            },
+            "required": false,
+            "name": "allowed",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "repos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "full_name": {
+                            "type": "string",
+                            "maxLength": 200,
+                            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\/[A-Za-z0-9._-]+$"
+                          },
+                          "visibility": {
+                            "type": "string",
+                            "enum": [
+                              "public",
+                              "private",
+                              "internal",
+                              "unknown"
+                            ]
+                          },
+                          "private": {
+                            "type": "boolean"
+                          },
+                          "privacy": {
+                            "type": "string",
+                            "enum": [
+                              "no-train",
+                              "any"
+                            ]
+                          },
+                          "policy_source": {
+                            "type": "string",
+                            "enum": [
+                              "override",
+                              "visibility"
+                            ]
+                          },
+                          "allowed": {
+                            "type": "boolean"
+                          },
+                          "source": {
+                            "type": "string",
+                            "nullable": true,
+                            "enum": [
+                              "configured",
+                              "added",
+                              null
+                            ]
+                          },
+                          "accessible": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "full_name",
+                          "visibility",
+                          "private",
+                          "privacy",
+                          "policy_source",
+                          "allowed",
+                          "source",
+                          "accessible"
+                        ],
+                        "additionalProperties": {
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "exclusiveMinimum": true
+                    },
+                    "per_page": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "exclusiveMinimum": true
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "has_more": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "repos",
+                    "page",
+                    "per_page",
+                    "total",
+                    "has_more"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No agent-sandbox status source or token on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/repos/allowed": {
+      "post": {
+        "summary": "Allow a repository",
+        "description": "Lets tasks and chats use a repository the token can reach. Kept on the dispatcher volume, no Helm command needed.",
+        "tags": [
+          "sandbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "repo": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\/[A-Za-z0-9._-]+$"
+                  }
+                },
+                "required": [
+                  "repo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The repository after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "full_name": {
+                      "type": "string",
+                      "maxLength": 200,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\/[A-Za-z0-9._-]+$"
+                    },
+                    "visibility": {
+                      "type": "string",
+                      "enum": [
+                        "public",
+                        "private",
+                        "internal",
+                        "unknown"
+                      ]
+                    },
+                    "private": {
+                      "type": "boolean"
+                    },
+                    "privacy": {
+                      "type": "string",
+                      "enum": [
+                        "no-train",
+                        "any"
+                      ]
+                    },
+                    "policy_source": {
+                      "type": "string",
+                      "enum": [
+                        "override",
+                        "visibility"
+                      ]
+                    },
+                    "allowed": {
+                      "type": "boolean"
+                    },
+                    "source": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        "configured",
+                        "added",
+                        null
+                      ]
+                    },
+                    "accessible": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "full_name",
+                    "visibility",
+                    "private",
+                    "privacy",
+                    "policy_source",
+                    "allowed",
+                    "source",
+                    "accessible"
+                  ],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The token cannot reach the repository.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/repos/allowed/remove": {
+      "post": {
+        "summary": "Stop allowing a repository",
+        "description": "Tasks and chats can no longer use the repository. Running work is not stopped.",
+        "tags": [
+          "sandbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "repo": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\/[A-Za-z0-9._-]+$"
+                  }
+                },
+                "required": [
+                  "repo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The repository after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "full_name": {
+                      "type": "string",
+                      "maxLength": 200,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\/[A-Za-z0-9._-]+$"
+                    },
+                    "visibility": {
+                      "type": "string",
+                      "enum": [
+                        "public",
+                        "private",
+                        "internal",
+                        "unknown"
+                      ]
+                    },
+                    "private": {
+                      "type": "boolean"
+                    },
+                    "privacy": {
+                      "type": "string",
+                      "enum": [
+                        "no-train",
+                        "any"
+                      ]
+                    },
+                    "policy_source": {
+                      "type": "string",
+                      "enum": [
+                        "override",
+                        "visibility"
+                      ]
+                    },
+                    "allowed": {
+                      "type": "boolean"
+                    },
+                    "source": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        "configured",
+                        "added",
+                        null
+                      ]
+                    },
+                    "accessible": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "full_name",
+                    "visibility",
+                    "private",
+                    "privacy",
+                    "policy_source",
+                    "allowed",
+                    "source",
+                    "accessible"
+                  ],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sandbox/shared-folders": {
       "get": {
         "summary": "List shared folders",

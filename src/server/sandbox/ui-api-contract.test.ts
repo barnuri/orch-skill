@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { streamChat } from "../../web/api/sandbox";
 import { newChatId } from "../../web/pages/sandbox/chat-id";
-import { CHAT_ID_PATTERN, SandboxOverviewSchema, SandboxRepoListSchema, SandboxTaskCreatedSchema, SandboxTaskListSchema, taskItems } from "../../shared/dto/sandbox";
+import { CHAT_ID_PATTERN, SandboxOverviewSchema, SandboxRepoAccessPageSchema, SandboxRepoAccessSchema, SandboxRepoListSchema, SandboxTaskCreatedSchema, SandboxTaskListSchema, taskItems } from "../../shared/dto/sandbox";
 
 /**
  * Contract: the files in ./contract are the output of the real agent-sandbox ui-api handler
@@ -22,6 +22,13 @@ describe("ui-api contract: orch client schemas accept the real handler output", 
   });
   test("GET /repos", () => {
     expect(SandboxRepoListSchema.parse(fixture("repos")).repos[0]?.privacy).toBe("no-train");
+  });
+  test("GET /repos/accessible, POST /repos/allowed and /repos/allowed/remove", () => {
+    const page = SandboxRepoAccessPageSchema.parse(fixture("repos-accessible"));
+    expect(page.total).toBe(3);
+    expect(page.repos[0]?.privacy).toBe("no-train");
+    expect(SandboxRepoAccessSchema.parse(fixture("repo-allowed")).allowed).toBe(true);
+    expect(SandboxRepoAccessSchema.parse(fixture("repo-removed")).allowed).toBe(false);
   });
   test("GET /overview", () => {
     const overview = SandboxOverviewSchema.parse(fixture("overview"));

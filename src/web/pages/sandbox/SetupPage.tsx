@@ -1,3 +1,4 @@
+import { Children, type ReactNode } from "react";
 import { useSandboxVisible } from "../../api/queries";
 import { selectedHostSnapshot } from "../../api/hosts";
 import { PageHead } from "../../components";
@@ -22,17 +23,41 @@ export function SetupPage() {
   return (
     <div className="sbx-page">
       <PageHead title="Sandbox setup" subtitle={`Install, health and limits of the agent sandbox on ${host.name}.`} />
-      <div className="sbx-grid">
-        {install ? <InstallCard /> : null}
+      {install ? (
+        <Section id="install" title="Install" hint="Put the sandbox on this host and keep it current.">
+          <InstallCard />
+        </Section>
+      ) : null}
+      <Section id="dispatcher" title="Dispatcher" hint="The service that runs tasks and chats.">
         <DispatcherCard status={status} />
+      </Section>
+      <Section id="github" title="GitHub token and repositories" hint="What the token reaches and what tasks may use.">
         <TokenCard status={status} />
         <ReposCard github={report.github} />
+      </Section>
+      <Section id="models" title="Models" hint="Which models each repository may use, free provider keys and the in-cluster hub.">
         <ModelPolicyCard />
         <FreeKeysCard />
         <LlmHubCard />
+      </Section>
+      <Section id="folders" title="Shared folders" hint="Host folders the sandbox may read or write.">
         <SharedFoldersCard />
+      </Section>
+      <Section id="egress" title="Egress" hint="Where the sandbox may connect.">
         <EgressCard egress={report.egress} ready={status.state === "ready"} />
-      </div>
+      </Section>
     </div>
+  );
+}
+
+function Section({ id, title, hint, children }: { readonly id: string; readonly title: string; readonly hint: string; readonly children: ReactNode }) {
+  return (
+    <section className="sbx-section" aria-labelledby={`sbx-sec-${id}`} data-section={id} data-single={Children.count(children) === 1 ? "" : undefined}>
+      <header className="sbx-section-head">
+        <h2 id={`sbx-sec-${id}`}>{title}</h2>
+        <p>{hint}</p>
+      </header>
+      <div className="sbx-grid">{children}</div>
+    </section>
   );
 }

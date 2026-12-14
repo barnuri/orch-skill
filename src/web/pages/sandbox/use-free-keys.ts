@@ -1,15 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FreeKeyInput, FreeKeys, FreeKeySaved } from "../../../shared/dto/sandbox-free-keys";
-import { isSandboxHostId } from "../../../shared/sandbox-host";
 import { useSelectedHost } from "../../api/host-store";
-import { LOCAL_HOST } from "../../api/hosts";
 import { useSandboxVisible } from "../../api/queries";
 import { freeKeysApi } from "../../api/sandbox";
 
 const REFRESH_MS = 20_000;
 
 export interface FreeKeysView {
-  /** The owner on This PC or on a sandbox host. Any other host has no free-key card. */
+  /** The owner of a host with a sandbox: This PC, a remote host or its sandbox entry. The server reads the parent host. */
   readonly enabled: boolean;
   readonly keys: FreeKeys | null;
   readonly loading: boolean;
@@ -23,7 +21,7 @@ export function useFreeKeys(): FreeKeysView {
   const host = useSelectedHost();
   const { install } = useSandboxVisible();
   const client = useQueryClient();
-  const enabled = install && (host.id === LOCAL_HOST.id || isSandboxHostId(host.id));
+  const enabled = install;
   const queryKey = ["free-keys", host.id];
   const query = useQuery({
     queryKey,
