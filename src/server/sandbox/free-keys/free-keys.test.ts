@@ -118,7 +118,7 @@ describe("state mapping", () => {
     const { hub: reach, rows } = await service().list();
     const by = Object.fromEntries(rows.map((entry) => [entry.provider, entry]));
     expect(reach).toBe("ready");
-    expect(rows.map((entry) => entry.provider)).toEqual(["groq", "gemini", "cloudflare", "zen", "cerebras", "mistral", "openrouter", "kilo"]);
+    expect(rows.map((entry) => entry.provider)).toEqual(["groq", "gemini", "cloudflare", "zen", "cerebras", "mistral", "openrouter", "kilo", "zai", "nvidia", "cohere"]);
     expect(by.groq).toMatchObject({ state: "ready", dataPolicy: "no-train", keySaved: true, models: 1 });
     expect(by.zen?.state).toBe("cooling");
     expect(by.zen?.coolingSeconds).toBeGreaterThan(20);
@@ -285,10 +285,71 @@ describe("routes", () => {
     try {
       const res = await server.api("/api/sandbox/free-keys");
       expect(res.status).toBe(200);
-      expect(((await res.json()) as { rows: unknown[] }).rows).toHaveLength(8);
+      expect(((await res.json()) as { rows: unknown[] }).rows).toHaveLength(11);
     } finally {
       server.stop();
     }
+  });
+});
+
+describe("test, order and import", () => {
+  test("test sends one request through the hub and maps the answer", async () => {
+    await service().save("groq", { key: KEY });
+    hubBody = () => Response.json({ ok: true, latency_ms: 321, message: "" });
+    expect(await service().test("groq")).toEqual({ ok: true, latencyMs: 321, message: "Answered." });
+    hubBody = () => Response.json({ ok: false, message: "401 invalid key" });
+    expect(await service().test("groq")).toEqual({ ok: false, latencyMs: null, message: "401 invalid key" });
+  });
+
+  test("test of a provider with no key names the fix and sends nothing", async () => {
+    const result = await service().test("zai");
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain("Paste a Z.ai (GLM Flash) key");
+  });
+
+  test("order puts the saved hub order first and every other provider after", async () => {
+    hubBody = () => Response.json({ providers: [], order: ["zai", "groq"] });
+    const order = (await service().list()).order;
+    expect(order.slice(0, 2)).toEqual(["zai", "groq"]);
+    expect(order).toHaveLength(11);
+  });
+
+  test("without a saved order Gemini comes first", async () => {
+    hubBody = () => Response.json({ providers: [], order: [] });
+    expect((await service().list()).order[0]).toBe("gemini");
+  });
+
+  test("setOrder maps provider ids to hub names and a hub that refuses is a client error", async () => {
+    let seen = "";
+    const spy = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: async (req) => { if (req.method === "PUT") seen = req.method + " " + new URL(req.url).pathname + " " + (await req.text()); return Response.json({ providers: [], order: [] }); } });
+    const secrets = new SecretsDirectory(dir);
+    const svc = new FreeKeysService({ secrets, cluster: new ClusterKeys(secrets, runner), hubUrl: () => `http://127.0.0.1:${spy.port}` });
+    await svc.setOrder(["openrouter", "groq"]);
+    expect(seen).toBe('PUT /api/free/order {"order":["openrouter-free","groq"]}');
+    spy.stop(true);
+    hubBody = () => new Response("no", { status: 404 });
+    await expect(service().setOrder(["groq"])).rejects.toThrow("refused the order");
+  });
+
+  test("import saves many keys with one Secret update and one restart and reports each line", async () => {
+    await service().save("groq", { key: KEY });
+    commands = [];
+    const result = await service().importKeys({ items: [
+      { provider: "groq", key: KEY },
+      { provider: "zai", key: "zai_secret_1234567890" },
+      { provider: "cloudflare", key: "cf_secret_1234567890" },
+      { provider: "kilo", key: "kilo_secret_1234567890" },
+    ] });
+    expect(result.results).toEqual([
+      { provider: "groq", status: "duplicate" },
+      { provider: "zai", status: "saved" },
+      { provider: "cloudflare", status: "needs_account_id" },
+      { provider: "kilo", status: "no_key_needed" },
+    ]);
+    expect(commands.filter((c) => c.includes("patch")).length).toBe(1);
+    expect(commands.filter((c) => c.includes("restart")).length).toBe(1);
+    expect(readFileSync(join(dir, "zai-api-key"), "utf8")).toBe("zai_secret_1234567890");
+    expect(JSON.stringify(result)).not.toContain("zai_secret_1234567890");
   });
 });
 

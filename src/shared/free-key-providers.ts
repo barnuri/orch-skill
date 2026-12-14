@@ -26,6 +26,9 @@ export const FREE_KEY_PROVIDERS: readonly FreeKeyProvider[] = [
   { id: "mistral", hub: "mistral", name: "Mistral", defaultPolicy: "may-train", needsKey: true, needsAccountId: false },
   { id: "openrouter", hub: "openrouter-free", name: "OpenRouter (:free)", defaultPolicy: "may-train", needsKey: true, needsAccountId: false },
   { id: "kilo", hub: "kilo", name: "Kilo", defaultPolicy: "may-train", needsKey: false, needsAccountId: false },
+  { id: "zai", hub: "zai", name: "Z.ai (GLM Flash)", defaultPolicy: "no-train", needsKey: true, needsAccountId: false },
+  { id: "nvidia", hub: "nvidia", name: "NVIDIA NIM", defaultPolicy: "may-train", needsKey: true, needsAccountId: false },
+  { id: "cohere", hub: "cohere", name: "Cohere (trial)", defaultPolicy: "may-train", needsKey: true, needsAccountId: false },
 ];
 
 /** The file name in the agent-sandbox secrets directory, and the key in the Secret llm-hub-provider-keys. */
