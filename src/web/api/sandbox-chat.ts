@@ -10,7 +10,7 @@ import {
 } from "../../shared/dto/sandbox-chat";
 import { parseSessionEvents, type SessionEvent } from "../pages/sandbox/chat-session-events";
 import { api } from "./client";
-import { apiBase } from "./hosts";
+import { sandboxApiBase, selectedHostSnapshot } from "./hosts";
 import type { ApiResult } from "./result";
 import { getToken } from "./token";
 
@@ -23,7 +23,7 @@ const sessionSchema = typed<SandboxSession>(SandboxSessionSchema);
 const detailSchema = typed<SandboxSessionDetail>(SandboxSessionDetailSchema);
 const taskReplySchema = typed<SandboxSessionTaskReply>(SandboxSessionTaskReplySchema);
 
-const base = (): string => `${apiBase()}/sandbox/chat/sessions`;
+const base = (): string => `${sandboxApiBase(selectedHostSnapshot().id)}/sandbox/chat/sessions`;
 const one = (id: string): string => `${base()}/${encodeURIComponent(id)}`;
 
 /** The typed client of `/api/sandbox/chat/sessions`. */

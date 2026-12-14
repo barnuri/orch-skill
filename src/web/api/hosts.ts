@@ -1,3 +1,4 @@
+import { sandboxParentId } from "../../shared/sandbox-host";
 import type { HostInput, HostRegistration, HostTestResult, HostsEnvelope } from "../../shared/types/hosts";
 
 const SELECTED_HOST_KEY = "orch-selected-host";
@@ -60,6 +61,14 @@ export function selectHost(host: HostRegistration | SelectedHost): void {
 /** The API base of one host: this server, or its proxy to a registered remote. */
 export function hostApiBase(hostId: string): string {
   return hostId === LOCAL_HOST.id ? "/api" : `/api/remote/${encodeURIComponent(hostId)}/api`;
+}
+
+/**
+ * The API base the Sandbox pages read. A sandbox host (`agent-sandbox`, `<remote>--agent-sandbox`) is the in-cluster orch, which has
+ * no dispatcher endpoints, so the pages read its parent: the local orch, or the remote the id names.
+ */
+export function sandboxApiBase(hostId: string): string {
+  return hostApiBase(sandboxParentId(hostId) ?? hostId);
 }
 
 export function apiBase(): string {

@@ -53,7 +53,7 @@ import {
   runsSchema,
 } from "../runs/schemas";
 import type { ScheduleEdit, ScheduleInput, SchedulesEnvelope } from "../../shared/types/schedule";
-import { apiBase } from "./hosts";
+import { apiBase, sandboxApiBase, selectedHostSnapshot } from "./hosts";
 import type { ApiResult } from "./result";
 import {
   errorSchema,
@@ -165,6 +165,9 @@ const UNAUTHORIZED = 401;
 /** A GET that takes longer than this fails as a network error. */
 export const GET_TIMEOUT_MS = 30_000;
 
+/** The orch the Sandbox pages read: the selected host, or its parent for a sandbox host. */
+const sandboxBase = (): string => sandboxApiBase(selectedHostSnapshot().id);
+
 export class ApiClient {
   constructor(private readonly status: StatusStore = connection) {}
 
@@ -187,19 +190,20 @@ export class ApiClient {
   }
 
   getCapabilities(): Promise<ApiResult<CapabilitiesDto>> {
-    return this.request("GET", `${apiBase()}/capabilities`, capabilitiesSchema, { quiet: true });
+    return this.request("GET", `${sandboxBase()}/capabilities`, capabilitiesSchema, { quiet: true });
   }
 
   getServerInfo(): Promise<ApiResult<ServerInfoDto>> {
     return this.request("GET", `${apiBase()}/server-info`, serverInfoSchema, { quiet: true });
   }
 
-  getDashboardHealth(): Promise<ApiResult<DashboardHealthSummary>> {
-    return this.request("GET", `${apiBase()}/health/dashboard`, dashboardHealthSchema, { quiet: true });
+  /** `sandbox` reads the orch that owns the sandbox (sandboxApiBase) instead of the selected host's own orch. */
+  getDashboardHealth(sandbox = false): Promise<ApiResult<DashboardHealthSummary>> {
+    return this.request("GET", `${sandbox ? sandboxBase() : apiBase()}/health/dashboard`, dashboardHealthSchema, { quiet: true });
   }
 
   getStatusSources(): Promise<ApiResult<StatusSourcesEnvelope>> {
-    return this.request("GET", `${apiBase()}/health/sources`, statusSourcesSchema, { quiet: true });
+    return this.request("GET", `${sandboxBase()}/health/sources`, statusSourcesSchema, { quiet: true });
   }
 
   createIntake(input: IntakeInput): Promise<ApiResult<IntakeResult>> {
@@ -207,41 +211,41 @@ export class ApiClient {
   }
 
   validateGitHubToken(token: string, repositories: string[]): Promise<ApiResult<GitHubTokenValidation>> {
-    return this.request("POST", `${apiBase()}/github/token/validate`, githubTokenValidationSchema, {
+    return this.request("POST", `${sandboxBase()}/github/token/validate`, githubTokenValidationSchema, {
       body: { token, repositories },
     });
   }
 
   getGitHubApp(): Promise<ApiResult<GitHubAppStatus>> {
-    return this.request("GET", `${apiBase()}/github/app`, githubAppSchema, { quiet: true });
+    return this.request("GET", `${sandboxBase()}/github/app`, githubAppSchema, { quiet: true });
   }
 
   startGitHubManifest(owner: string): Promise<ApiResult<GitHubManifestStart>> {
-    return this.request("POST", `${apiBase()}/github/app/manifest`, githubManifestSchema, { body: { owner } });
+    return this.request("POST", `${sandboxBase()}/github/app/manifest`, githubManifestSchema, { body: { owner } });
   }
 
   completeGitHubManifest(code: string): Promise<ApiResult<GitHubAppStatus>> {
-    return this.request("POST", `${apiBase()}/github/app/callback`, githubAppSchema, { body: { code } });
+    return this.request("POST", `${sandboxBase()}/github/app/callback`, githubAppSchema, { body: { code } });
   }
 
   startGitHubUserAuthorization(): Promise<ApiResult<GitHubDeviceFlowStart>> {
-    return this.request("POST", `${apiBase()}/github/app/device`, githubDeviceFlowSchema);
+    return this.request("POST", `${sandboxBase()}/github/app/device`, githubDeviceFlowSchema);
   }
 
   completeGitHubUserAuthorization(authorizationId: string): Promise<ApiResult<GitHubAppStatus>> {
-    return this.request("POST", `${apiBase()}/github/app/device/complete`, githubAppSchema, {
+    return this.request("POST", `${sandboxBase()}/github/app/device/complete`, githubAppSchema, {
       body: { authorization_id: authorizationId },
     });
   }
 
   getGitHubInstallations(): Promise<ApiResult<{ items: GitHubInstallation[] }>> {
-    return this.request("GET", `${apiBase()}/github/installations`, githubInstallationsSchema, { quiet: true });
+    return this.request("GET", `${sandboxBase()}/github/installations`, githubInstallationsSchema, { quiet: true });
   }
 
   getGitHubRepositories(installationId: number): Promise<ApiResult<GitHubRepositoriesEnvelope>> {
     return this.request(
       "GET",
-      `${apiBase()}/github/installations/${installationId}/repositories`,
+      `${sandboxBase()}/github/installations/${installationId}/repositories`,
       githubRepositoriesSchema,
       { quiet: true },
     );
@@ -250,7 +254,7 @@ export class ApiClient {
   changeGitHubRepository(installationId: number, repositoryId: number, selected: boolean): Promise<ApiResult<OkDto>> {
     return this.request(
       selected ? "PUT" : "DELETE",
-      `${apiBase()}/github/installations/${installationId}/repositories/${repositoryId}`,
+      `${sandboxBase()}/github/installations/${installationId}/repositories/${repositoryId}`,
       okSchema,
     );
   }
@@ -260,7 +264,7 @@ export class ApiClient {
     repo: string;
     default_branch: string;
   }): Promise<ApiResult<GitHubRulesetPlanResult>> {
-    return this.request("POST", `${apiBase()}/github/rulesets/plan`, githubRulesetPlanSchema, { body: input });
+    return this.request("POST", `${sandboxBase()}/github/rulesets/plan`, githubRulesetPlanSchema, { body: input });
   }
 
   requestRestart(): Promise<ApiResult<RestartAcceptedDto>> {

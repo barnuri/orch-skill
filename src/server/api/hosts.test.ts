@@ -127,6 +127,16 @@ describe("hosts API", () => {
     expect(await response.text()).toBe(payload);
   });
 
+  test("proxy passes a 304 not-modified answer through instead of treating it as a redirect", async () => {
+    const upstream = await remote((req) => (req.headers.get("if-none-match") === '"v1"' ? new Response(null, { status: 304, headers: { ETag: '"v1"' } }) : Response.json({ ok: true })));
+    const srv = local();
+    addRemote(srv, upstream.url, upstream.fingerprint);
+
+    const response = await srv.api("/api/remote/remote/api/profiles", { headers: { "If-None-Match": '"v1"' } });
+    expect(response.status).toBe(304);
+    expect(response.headers.get("etag")).toBe('"v1"');
+  });
+
   test("blocks redirects, SSRF targets, and oversized responses", async () => {
     const srv = local();
     const redirect = await remote(() => Response.redirect("https://example.com", 302));

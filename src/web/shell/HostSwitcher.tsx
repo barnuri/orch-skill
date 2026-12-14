@@ -12,6 +12,9 @@ export function HostSwitcher() {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const hosts = useQuery({ queryKey: ["hosts"], queryFn: hostsApi.list, staleTime: 30_000 });
+  useEffect(() => {
+    if (open) void hosts.refetch();
+  }, [open]);
   const slow = useSlowLoad(open && hosts.isPending);
   useEffect(() => {
     const close = (event: PointerEvent): void => {

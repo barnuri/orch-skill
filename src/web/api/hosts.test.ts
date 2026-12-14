@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { HostRegistration } from "../../shared/types/hosts";
-import { apiBase, hostQueryKey, hostsApi, LOCAL_HOST, selectHost } from "./hosts";
+import { apiBase, hostQueryKey, hostsApi, LOCAL_HOST, sandboxApiBase, selectHost } from "./hosts";
 
 const realFetch = globalThis.fetch;
 const stored = new Map<string, string>();
@@ -58,3 +58,25 @@ describe("selected hosts", () => {
     expect(requested).toBe("/api/hosts");
   });
 });
+
+describe("sandboxApiBase", () => {
+  test("a normal host keeps its own base", () => {
+    expect(sandboxApiBase("local")).toBe("/api");
+    expect(sandboxApiBase("workstation")).toBe("/api/remote/workstation/api");
+  });
+  test("the built-in sandbox host reads the local orch, never the in-cluster one", () => {
+    expect(sandboxApiBase("agent-sandbox")).toBe("/api");
+  });
+  test("a remote's sandbox host reads the remote's own orch", () => {
+    expect(sandboxApiBase("windows-pc--agent-sandbox")).toBe("/api/remote/windows-pc/api");
+  });
+  test("the selected sandbox host keeps apiBase on the in-cluster orch", () => {
+    selectHost({ id: "windows-pc--agent-sandbox", name: "Windows PC - Agent Sandbox" });
+    expect(apiBase()).toBe("/api/remote/windows-pc--agent-sandbox/api");
+    expect(sandboxApiBase(selectedId())).toBe("/api/remote/windows-pc/api");
+  });
+});
+
+function selectedId(): string {
+  return hostQueryKey();
+}

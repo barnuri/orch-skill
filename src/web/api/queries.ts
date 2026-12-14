@@ -181,11 +181,12 @@ export function useGitHubRepositories(installationId: number | null) {
   });
 }
 
-export function useDashboardHealth() {
+/** `sandbox` reads the orch that owns the sandbox: the Sandbox pages, not the Health page. */
+export function useDashboardHealth(sandbox = false) {
   return useQuery({
-    queryKey: [scopedKey(keys.dashboardHealth)],
+    queryKey: [scopedKey(sandbox ? `sandbox-${keys.dashboardHealth}` : keys.dashboardHealth)],
     queryFn: async () => {
-      const result = await api.getDashboardHealth();
+      const result = await api.getDashboardHealth(sandbox);
       if (result.kind !== "ok") {
         throw new ApiFailure(result as NonOk);
       }

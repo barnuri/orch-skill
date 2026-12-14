@@ -18,6 +18,7 @@ const select = mock((host: { id: string; name: string }) => {
 const list = mock(async () => ({ items: [] as HostRegistration[] }));
 
 mock.module("../api/hosts", () => ({
+  ...realHosts,
   LOCAL_HOST: LOCAL,
   apiBase: () => (selected.id === LOCAL.id ? "/api" : `/api/remote/${encodeURIComponent(selected.id)}/api`),
   hostQueryKey: () => selected.id,
@@ -83,6 +84,17 @@ const originalFetch = globalThis.fetch;
 const originalLocation = Object.getOwnPropertyDescriptor(window, "location");
 
 describe("HostSwitcher", () => {
+  test("refetches the host list every time the menu opens, so a host added after page load appears", async () => {
+    render(wrap(<HostSwitcher />));
+    const switcher = await screen.findByRole("button", { name: "This PC" }, { timeout: UI_WAIT_TIMEOUT });
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1), { timeout: UI_WAIT_TIMEOUT });
+    const added: HostRegistration = { ...REMOTE, id: "windows-pc--agent-sandbox", name: "Windows PC - Agent Sandbox" };
+    list.mockImplementation(async () => ({ items: [REMOTE, added] }));
+    fireEvent.click(switcher);
+    expect(await screen.findByText("Windows PC - Agent Sandbox", {}, { timeout: UI_WAIT_TIMEOUT })).toBeTruthy();
+    expect(list.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
   test("defaults to This PC, switches to a remote host, and shows the remote banner", async () => {
     render(
       wrap(
@@ -149,14 +161,16 @@ describe("HostSwitcher", () => {
   });
 
   test("shows a host-list error with retry", async () => {
-    list.mockImplementationOnce(async () => {
+    // The list loads once on mount and once more when the menu opens: both fail, the retry succeeds.
+    const offline = async (): Promise<{ items: HostRegistration[] }> => {
       throw new Error("offline");
-    });
+    };
+    list.mockImplementationOnce(offline).mockImplementationOnce(offline);
     render(wrap(<HostSwitcher />));
     fireEvent.click(await screen.findByRole("button", { name: "This PC" }, { timeout: UI_WAIT_TIMEOUT }));
     expect(await screen.findByText("Hosts could not be loaded.", {}, { timeout: UI_WAIT_TIMEOUT })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(2), { timeout: UI_WAIT_TIMEOUT });
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(3), { timeout: UI_WAIT_TIMEOUT });
     expect(await screen.findByText("Remote Mac", {}, { timeout: UI_WAIT_TIMEOUT })).toBeTruthy();
   });
 
