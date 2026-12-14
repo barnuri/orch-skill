@@ -109,6 +109,8 @@
 .sbx-fk-paste { display: grid; gap: var(--s2); }
 .sbx-fk-paste input { min-width: 0; }
 .sbx-fk-actions { display: flex; gap: var(--s2); }
+.sbx-fk-keys { list-style: none; margin: var(--s2) 0; padding: 0; display: grid; gap: var(--s1); }
+.sbx-fk-key { display: flex; align-items: center; gap: var(--s2); }
 @media (max-width: 640px) { .sbx-fk-get { margin-left: 0; } }
 
 /* Setup sections and the repository list */

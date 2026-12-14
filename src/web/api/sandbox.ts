@@ -262,4 +262,6 @@ const freeKeySavedSchema = typed<FreeKeySaved>(FreeKeySavedSchema);
 export const freeKeysApi = {
   list: (hostId: string): Promise<ApiResult<FreeKeys>> => api.request("GET", `${updateBase(hostId)}/sandbox/free-keys`, freeKeysSchema, { quiet: true }),
   save: (hostId: string, provider: string, input: FreeKeyInput): Promise<ApiResult<FreeKeySaved>> => api.request("PUT", `${updateBase(hostId)}/sandbox/free-keys/${encodeURIComponent(provider)}`, freeKeySavedSchema, { body: input }),
+  remove: (hostId: string, provider: string, last4: string): Promise<ApiResult<FreeKeySaved>> => api.request("DELETE", `${updateBase(hostId)}/sandbox/free-keys/${encodeURIComponent(provider)}/${encodeURIComponent(last4)}`, freeKeySavedSchema),
+  setEnabled: (hostId: string, provider: string, last4: string, enabled: boolean): Promise<ApiResult<FreeKeySaved>> => api.request("PATCH", `${updateBase(hostId)}/sandbox/free-keys/${encodeURIComponent(provider)}/${encodeURIComponent(last4)}`, freeKeySavedSchema, { body: { enabled } }),
 };

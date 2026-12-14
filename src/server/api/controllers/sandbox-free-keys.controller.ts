@@ -1,15 +1,19 @@
-import { Body, Controller, Get, Param, Put, Response as ResponseSchema } from "@barnuri/hono-decorators";
+import { Body, Controller, Delete, Get, Param, Patch, Put, Response as ResponseSchema } from "@barnuri/hono-decorators";
 import { z } from "zod";
 
 import { ErrorDto } from "../../../shared/dto/common";
 import { FreeKeyInputSchema, FreeKeysSchema, FreeKeySavedSchema, type FreeKeyInput } from "../../../shared/dto/sandbox-free-keys";
 import { isFreeKeyProviderId } from "../../../shared/free-key-providers";
 import { jsonResponse } from "../../http/responses";
+import { DuplicateKeyError, KeyLimitError, UnknownKeyError } from "../../sandbox/free-keys/provider-key-store";
 import { MissingAccountIdError, NoKeyNeededError, type FreeKeysService } from "../../sandbox/free-keys/free-keys-service";
 import type { ApiContext } from "../pipeline";
 import { valid } from "./support";
 
 const PROVIDER_PARAMS = z.object({ provider: z.string() });
+const KEY_PARAMS = z.object({ provider: z.string(), last4: z.string().min(1).max(4) });
+const ENABLED_BODY = z.object({ enabled: z.boolean() });
+const CLIENT_ERRORS = [NoKeyNeededError, MissingAccountIdError, DuplicateKeyError, KeyLimitError, UnknownKeyError];
 
 /**
  * Free model keys of this host. Only the owner reaches it (`sandboxGuard` owner mode), everyone else gets the
@@ -25,7 +29,7 @@ export class SandboxFreeKeysController {
     return jsonResponse(200, await this.service.list());
   }
 
-  @Put("/free-keys/{provider}", { summary: "Save a free model key", description: "Writes `<provider>-api-key` (mode 600) into the secrets directory, updates the Secret llm-hub-provider-keys, starts a restart of only the in-cluster llm-hub and returns the states read right after. Poll GET until the new pod answers. The key is never echoed." })
+  @Put("/free-keys/:provider", { summary: "Add a free model key", description: "Adds one key to the provider list (up to 5, rotated by llm-hub): writes `<provider>-api-key`, `-2` and so on (mode 600) into the secrets directory, updates the Secret llm-hub-provider-keys, starts a restart of only the in-cluster llm-hub and returns the states read right after. Poll GET until the new pod answers. The key is never echoed." })
   @Param(PROVIDER_PARAMS)
   @Body(FreeKeyInputSchema)
   @ResponseSchema(FreeKeySavedSchema, { description: "Each step's result. A failed cluster step names the cause in `error`; the key file stays." })
@@ -36,8 +40,41 @@ export class SandboxFreeKeysController {
     try {
       return jsonResponse(200, await this.service.save(provider, valid<FreeKeyInput>(c, "json")));
     } catch (error: unknown) {
-      if (error instanceof NoKeyNeededError || error instanceof MissingAccountIdError) return jsonResponse(400, { error: error.message });
-      throw error;
+      return clientError(error);
     }
   }
+
+  @Delete("/free-keys/:provider/:last4", { summary: "Remove a free model key", description: "Deletes the saved key that ends with `last4`, updates the Secret and restarts only the in-cluster llm-hub." })
+  @Param(KEY_PARAMS)
+  @ResponseSchema(FreeKeySavedSchema, { description: "Each step's result." })
+  @ResponseSchema(ErrorDto.schema, { status: 400, description: "Unknown provider or no saved key with these last 4 characters." })
+  async remove(c: ApiContext): Promise<Response> {
+    const { provider, last4 } = valid<{ provider: string; last4: string }>(c, "param");
+    if (!isFreeKeyProviderId(provider)) return jsonResponse(400, { error: "unknown provider" });
+    try {
+      return jsonResponse(200, await this.service.remove(provider, last4));
+    } catch (error: unknown) {
+      return clientError(error);
+    }
+  }
+
+  @Patch("/free-keys/:provider/:last4", { summary: "Turn a free model key on or off", description: "A disabled key stays on this host and leaves the Secret, so llm-hub stops using it." })
+  @Param(KEY_PARAMS)
+  @Body(ENABLED_BODY)
+  @ResponseSchema(FreeKeySavedSchema, { description: "Each step's result." })
+  @ResponseSchema(ErrorDto.schema, { status: 400, description: "Unknown provider or no saved key with these last 4 characters." })
+  async toggle(c: ApiContext): Promise<Response> {
+    const { provider, last4 } = valid<{ provider: string; last4: string }>(c, "param");
+    if (!isFreeKeyProviderId(provider)) return jsonResponse(400, { error: "unknown provider" });
+    try {
+      return jsonResponse(200, await this.service.setEnabled(provider, last4, valid<{ enabled: boolean }>(c, "json").enabled));
+    } catch (error: unknown) {
+      return clientError(error);
+    }
+  }
+}
+
+function clientError(error: unknown): Response {
+  if (error instanceof Error && CLIENT_ERRORS.some((type) => error instanceof type)) return jsonResponse(400, { error: error.message });
+  throw error;
 }

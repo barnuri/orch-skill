@@ -21,7 +21,7 @@ function row(provider: string, over: Record<string, unknown> = {}): Record<strin
   return {
     provider, name: meta?.name ?? provider, dataPolicy: provider === "mistral" ? "may-train" : "no-train",
     state: provider === "kilo" ? "ready" : "no_key", needsKey: provider !== "kilo", needsAccountId: provider === "cloudflare",
-    keySaved: false, models: null, coolingSeconds: null, note: "", ...over,
+    keySaved: false, keys: [], models: null, coolingSeconds: null, note: "", ...over,
   };
 }
 
@@ -84,6 +84,29 @@ describe("FreeKeysCard", () => {
     await waitFor(() => expect(screen.getByTestId("fk-message-groq").textContent).toContain("Key saved"));
     expect((document.querySelector("#fk-key-groq") as HTMLInputElement).value).toBe("");
     expect(document.body.innerHTML.includes(SECRET)).toBe(false);
+  });
+
+  test("lists each key by last 4 with its state and sends PATCH and DELETE", async () => {
+    const items = [{ last4: "1111", enabled: true, state: "cooling", coolingSeconds: 42 }, { last4: "2222", enabled: true, state: "invalid", coolingSeconds: null }, { last4: "3333", enabled: false, state: "disabled", coolingSeconds: null }];
+    const withKeys = keys({ groq: { keySaved: true, state: "ready", keys: items } });
+    const calls = serve((method, url) => {
+      if (url.endsWith("/capabilities")) return { sandbox: true, sandboxInstall: true };
+      if (method === "PATCH" || method === "DELETE") return { file: true, secret: true, restarted: true, error: "", keys: withKeys };
+      return withKeys;
+    });
+    renderCard();
+    await waitFor(() => screen.getByText("Groq"));
+    const rows = [...document.querySelectorAll('[data-provider="groq"] .sbx-fk-key')];
+    expect(rows.map((r) => r.getAttribute("data-last4"))).toEqual(["1111", "2222", "3333"]);
+    expect(rows[0]?.textContent).toContain("Cooling 42s");
+    expect(rows[1]?.textContent).toContain("Invalid");
+    expect(rows[2]?.textContent).toContain("Disabled");
+    expect(document.querySelector(".sbx-fk-keys")?.innerHTML).not.toContain("gsk_");
+    const button = (row: Element | undefined, label: string) => [...(row?.querySelectorAll("button") ?? [])].find((b) => b.textContent === label) as HTMLButtonElement;
+    fireEvent.click(button(rows[0], "Disable"));
+    await waitFor(() => expect(calls.some((c) => c.startsWith("PATCH") && c.endsWith("/free-keys/groq/1111"))).toBe(true));
+    fireEvent.click(button(rows[2], "Remove"));
+    await waitFor(() => expect(calls.some((c) => c.startsWith("DELETE") && c.endsWith("/free-keys/groq/3333"))).toBe(true));
   });
 
   test("shows on a remote host that has a sandbox and reads through that host", async () => {
