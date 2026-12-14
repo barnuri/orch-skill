@@ -6323,12 +6323,11 @@
                           "url": {
                             "type": "string",
                             "format": "uri",
-                            "description": "Remote orch HTTPS base URL."
+                            "description": "Remote orch base URL: https, except the built-in Agent Sandbox host on loopback."
                           },
                           "token_file": {
                             "type": "string",
-                            "minLength": 1,
-                            "description": "Server-side token file path. The file content is never returned."
+                            "description": "Server-side token file path, empty for a built-in host. The file content is never returned."
                           },
                           "added_at": {
                             "type": "string",
@@ -6343,6 +6342,18 @@
                             "type": "string",
                             "pattern": "^(?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$",
                             "description": "Pinned SHA-256 server certificate fingerprint."
+                          },
+                          "builtin": {
+                            "type": "boolean",
+                            "description": "True for a host the server adds itself. It cannot be removed."
+                          },
+                          "label": {
+                            "type": "string",
+                            "description": "Where the host runs, for example inside the sandbox cluster."
+                          },
+                          "via": {
+                            "type": "string",
+                            "description": "The id of the registered host this one is reached through."
                           }
                         },
                         "required": [
@@ -6468,12 +6479,11 @@
                     "url": {
                       "type": "string",
                       "format": "uri",
-                      "description": "Remote orch HTTPS base URL."
+                      "description": "Remote orch base URL: https, except the built-in Agent Sandbox host on loopback."
                     },
                     "token_file": {
                       "type": "string",
-                      "minLength": 1,
-                      "description": "Server-side token file path. The file content is never returned."
+                      "description": "Server-side token file path, empty for a built-in host. The file content is never returned."
                     },
                     "added_at": {
                       "type": "string",
@@ -6488,6 +6498,18 @@
                       "type": "string",
                       "pattern": "^(?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$",
                       "description": "Pinned SHA-256 server certificate fingerprint."
+                    },
+                    "builtin": {
+                      "type": "boolean",
+                      "description": "True for a host the server adds itself. It cannot be removed."
+                    },
+                    "label": {
+                      "type": "string",
+                      "description": "Where the host runs, for example inside the sandbox cluster."
+                    },
+                    "via": {
+                      "type": "string",
+                      "description": "The id of the registered host this one is reached through."
                     }
                   },
                   "required": [
@@ -11564,6 +11586,737 @@
           },
           "401": {
             "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/update/status": {
+      "get": {
+        "summary": "Read the sandbox update state",
+        "description": "What each image runs, the commits of master it lacks, the running tasks, the progress of a running update and the update history. Refreshes the plan in the background when it is older than 30 s.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "Update state and plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "supported": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "checking",
+                        "running",
+                        "blocked",
+                        "done",
+                        "failed"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "stage": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        "plan",
+                        "guard",
+                        "source",
+                        "build",
+                        "load",
+                        "upgrade",
+                        "rollout",
+                        "rollback",
+                        "script",
+                        null
+                      ]
+                    },
+                    "fix": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "rolledBack": {
+                      "type": "boolean"
+                    },
+                    "plan": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "checkedAt": {
+                          "type": "string"
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "enum": [
+                                  "orch",
+                                  "llm-hub",
+                                  "dispatcher",
+                                  "worker"
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "repo": {
+                                "type": "string"
+                              },
+                              "runningRef": {
+                                "type": "string"
+                              },
+                              "runningSha": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "masterSha": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "current",
+                                  "behind",
+                                  "unknown"
+                                ]
+                              },
+                              "missing": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "sha": {
+                                      "type": "string"
+                                    },
+                                    "subject": {
+                                      "type": "string"
+                                    },
+                                    "author": {
+                                      "type": "string"
+                                    },
+                                    "date": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "sha",
+                                    "subject",
+                                    "author",
+                                    "date",
+                                    "url"
+                                  ]
+                                }
+                              },
+                              "missingTotal": {
+                                "type": "integer"
+                              },
+                              "note": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "label",
+                              "repo",
+                              "runningRef",
+                              "runningSha",
+                              "masterSha",
+                              "state",
+                              "missing",
+                              "missingTotal",
+                              "note"
+                            ]
+                          }
+                        },
+                        "toBuild": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "orch",
+                              "llm-hub",
+                              "dispatcher",
+                              "worker"
+                            ]
+                          }
+                        },
+                        "runningTasks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string"
+                              },
+                              "startedAt": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "kind",
+                              "startedAt"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "checkedAt",
+                        "rows",
+                        "toBuild",
+                        "runningTasks"
+                      ]
+                    },
+                    "planError": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "startedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "finishedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "lineCount": {
+                      "type": "integer"
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "type": "string"
+                          },
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "stage": {
+                            "type": "string",
+                            "nullable": true,
+                            "enum": [
+                              "plan",
+                              "guard",
+                              "source",
+                              "build",
+                              "load",
+                              "upgrade",
+                              "rollout",
+                              "rollback",
+                              "script",
+                              null
+                            ]
+                          },
+                          "fix": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "rolledBack": {
+                            "type": "boolean"
+                          },
+                          "applied": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "enum": [
+                                    "orch",
+                                    "llm-hub",
+                                    "dispatcher",
+                                    "worker"
+                                  ]
+                                },
+                                "tag": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "tag"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "ok",
+                          "message",
+                          "stage",
+                          "fix",
+                          "rolledBack",
+                          "applied"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "supported",
+                    "state",
+                    "message",
+                    "stage",
+                    "fix",
+                    "rolledBack",
+                    "plan",
+                    "planError",
+                    "startedAt",
+                    "finishedAt",
+                    "lineCount",
+                    "lines",
+                    "history"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/update": {
+      "post": {
+        "summary": "Update the sandbox stack",
+        "description": "Rebuilds the images that are behind origin/master, runs helm upgrade and waits for the rollout. Rolls back on a failed rollout. Refuses while tasks run unless `confirmRunningTasks` is true.",
+        "tags": [
+          "sandbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "confirmRunningTasks": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "images": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "orch",
+                        "llm-hub",
+                        "dispatcher",
+                        "worker"
+                      ]
+                    },
+                    "maxItems": 4
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Update started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "supported": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "checking",
+                        "running",
+                        "blocked",
+                        "done",
+                        "failed"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "stage": {
+                      "type": "string",
+                      "nullable": true,
+                      "enum": [
+                        "plan",
+                        "guard",
+                        "source",
+                        "build",
+                        "load",
+                        "upgrade",
+                        "rollout",
+                        "rollback",
+                        "script",
+                        null
+                      ]
+                    },
+                    "fix": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "rolledBack": {
+                      "type": "boolean"
+                    },
+                    "plan": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "checkedAt": {
+                          "type": "string"
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "enum": [
+                                  "orch",
+                                  "llm-hub",
+                                  "dispatcher",
+                                  "worker"
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "repo": {
+                                "type": "string"
+                              },
+                              "runningRef": {
+                                "type": "string"
+                              },
+                              "runningSha": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "masterSha": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "current",
+                                  "behind",
+                                  "unknown"
+                                ]
+                              },
+                              "missing": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "sha": {
+                                      "type": "string"
+                                    },
+                                    "subject": {
+                                      "type": "string"
+                                    },
+                                    "author": {
+                                      "type": "string"
+                                    },
+                                    "date": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "sha",
+                                    "subject",
+                                    "author",
+                                    "date",
+                                    "url"
+                                  ]
+                                }
+                              },
+                              "missingTotal": {
+                                "type": "integer"
+                              },
+                              "note": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "label",
+                              "repo",
+                              "runningRef",
+                              "runningSha",
+                              "masterSha",
+                              "state",
+                              "missing",
+                              "missingTotal",
+                              "note"
+                            ]
+                          }
+                        },
+                        "toBuild": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "orch",
+                              "llm-hub",
+                              "dispatcher",
+                              "worker"
+                            ]
+                          }
+                        },
+                        "runningTasks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string"
+                              },
+                              "startedAt": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "kind",
+                              "startedAt"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "checkedAt",
+                        "rows",
+                        "toBuild",
+                        "runningTasks"
+                      ]
+                    },
+                    "planError": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "startedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "finishedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "lineCount": {
+                      "type": "integer"
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "type": "string"
+                          },
+                          "ok": {
+                            "type": "boolean"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "stage": {
+                            "type": "string",
+                            "nullable": true,
+                            "enum": [
+                              "plan",
+                              "guard",
+                              "source",
+                              "build",
+                              "load",
+                              "upgrade",
+                              "rollout",
+                              "rollback",
+                              "script",
+                              null
+                            ]
+                          },
+                          "fix": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "rolledBack": {
+                            "type": "boolean"
+                          },
+                          "applied": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "enum": [
+                                    "orch",
+                                    "llm-hub",
+                                    "dispatcher",
+                                    "worker"
+                                  ]
+                                },
+                                "tag": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "tag"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "ok",
+                          "message",
+                          "stage",
+                          "fix",
+                          "rolledBack",
+                          "applied"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "supported",
+                    "state",
+                    "message",
+                    "stage",
+                    "fix",
+                    "rolledBack",
+                    "plan",
+                    "planError",
+                    "startedAt",
+                    "finishedAt",
+                    "lineCount",
+                    "lines",
+                    "history"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An update is already running.",
             "content": {
               "application/json": {
                 "schema": {

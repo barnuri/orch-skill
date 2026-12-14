@@ -43,6 +43,7 @@ function contextOf(options: ServerOptions): ServerContext {
     sandboxAccess: options.sandboxAccess ?? new SandboxAccess({ home: options.home }),
     ...(options.llmHubProbe === undefined ? {} : { llmHubProbe: options.llmHubProbe }),
     ...(options.sandboxInstaller === undefined ? {} : { sandboxInstaller: options.sandboxInstaller }),
+    ...(options.sandboxUpdater === undefined ? {} : { sandboxUpdater: options.sandboxUpdater }),
     ...(options.tls === undefined ? {} : { tls: options.tls }),
     ...(options.httpsPort === undefined ? {} : { httpsPort: options.httpsPort }),
     ...(options.secureLinkHint === undefined ? {} : { secureLinkHint: options.secureLinkHint }),

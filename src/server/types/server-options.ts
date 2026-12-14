@@ -1,6 +1,7 @@
 import type { LlmHubProbe } from "../sandbox/llm-hub-probe";
 import type { LoginRunner } from "../logins/login-runner";
 import type { InstallerRunner } from "../sandbox/installer/installer-runner";
+import type { StackUpdateRunner } from "../sandbox/update/stack-update-runner";
 import type { SandboxVisibility } from "../sandbox/sandbox-access";
 import type { TlsRuntime } from "../tls/manager";
 
@@ -24,6 +25,7 @@ export interface ServerOptions {
   /** Test seam for the owner-only Sandbox decision. */
   sandboxAccess?: SandboxVisibility;
   sandboxInstaller?: InstallerRunner;
+  sandboxUpdater?: StackUpdateRunner;
   /** Test seam for the llm-hub reachability probe. */
   llmHubProbe?: LlmHubProbe;
   /** Present only when the opt-in HTTPS listener is configured. */

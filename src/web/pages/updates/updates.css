@@ -56,3 +56,7 @@
 .updates-checks { list-style: none; margin: var(--s1) 0 0; padding: 0; color: var(--tx2); font-size: var(--fs-micro); }
 .updates-checks li { display: block; padding: 0; border: 0; overflow-wrap: anywhere; }
 .updates-checks li[data-kind="ignored"] { color: var(--tx3); }
+
+.sandbox-image { margin: 0 0 var(--space-3, 12px); }
+.sandbox-image p { margin: 0 0 4px; }
+.sandbox-update-log { max-height: 280px; overflow: auto; padding: 10px 12px; border: 1px solid var(--border, #8884); border-radius: 6px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }

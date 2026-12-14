@@ -239,3 +239,7 @@ dispatch.ts prune [--older-than <N>d|<N>h|<N>] [--dry-run]
 
 Exit codes: `0` ok · `1` environment/request failure · `2` bad arguments or unknown id ·
 `124` `wait` timed out · `127` required binary missing.
+
+## Sandbox update routes
+
+`GET /api/sandbox/update/status` returns the plan (per image: running sha, master sha, missing commits), the running tasks, progress lines and the last 10 updates. `POST /api/sandbox/update` with `{confirmRunningTasks, images?}` starts an update (202, 409 when one runs). Both are owner only (404 for everyone else). A remote's sandbox host calls that remote's own orch through `/api/remote/<id>/api/sandbox/update*`; a 404 there means the remote is older.

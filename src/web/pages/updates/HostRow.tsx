@@ -18,8 +18,6 @@ interface Props {
 /** Why the row's Update button is off, or null when it can start. */
 function updateBlock(host: HostBuild): string | null {
   const result = host.result;
-  const sandbox = sandboxUpdateBlock(host.id);
-  if (sandbox !== null) return sandbox;
   if (result === undefined) return "Waiting for the host.";
   if (result.kind !== "ok") return "The host does not answer, so it cannot be updated from here.";
   if (result.body.deploy === null && canSetUp(result.body)) return null;
@@ -59,8 +57,8 @@ export function HostRow({ host, viewing, onView }: Props) {
         {status !== null && status.message !== null ? <p className="updates-row-note" role={status.state === "unreachable" ? "alert" : undefined}>{status.message}</p> : null}
       </td>
       <td className="updates-row-action">
-        <Button variant="primary" disabled={block !== null || update.pending} title={block ?? undefined} onClick={() => void ask()}>{update.pending ? "Updating…" : updateLabel(build, "Update")}</Button>
-        {block !== null && build !== null && (sandboxUpdateBlock(host.id) !== null || build.deploy === null || !build.update.available) ? <p className="updates-row-note">{block}</p> : null}
+        {sandboxUpdateBlock(host.id) !== null ? <Button variant="primary" onClick={onView}>Update…</Button> : <Button variant="primary" disabled={block !== null || update.pending} title={block ?? undefined} onClick={() => void ask()}>{update.pending ? "Updating…" : updateLabel(build, "Update")}</Button>}
+        {block !== null && build !== null && sandboxUpdateBlock(host.id) === null && (build.deploy === null || !build.update.available) ? <p className="updates-row-note">{block}</p> : null}
         {behind !== null && behind > 0 ? <span className="visually-hidden">{commitWord(behind)} behind</span> : null}
       </td>
     </tr>

@@ -1,3 +1,4 @@
+import type { StackPlan, UpdateStatus } from "../../../shared/dto/sandbox-update";
 import type { BuildCommit, BuildInfo } from "../../../shared/types/build-info";
 import { isSandboxHostId, SANDBOX_HOST_LABEL, SANDBOX_UPDATE_REASON } from "../../../shared/sandbox-host";
 import type { ApiResult } from "../../api/result";
@@ -120,4 +121,22 @@ export function skipChecksConfirmBody(hostName: string, failing: string): string
 /** Why Update is off for an Agent Sandbox host (it updates with the sandbox image, not by deploy), or null for every other host. */
 export function sandboxUpdateBlock(hostId: string): string | null {
   return isSandboxHostId(hostId) ? `This host runs ${SANDBOX_HOST_LABEL}. ${SANDBOX_UPDATE_REASON}` : null;
+}
+
+/** Why the sandbox Update button is off, or null when it can start. `status` is the host's update status, `unsupported` is true when the remote answered 404. */
+export function sandboxPressBlock(status: UpdateStatus | null, unsupported: boolean, hostName: string): string | null {
+  if (unsupported) return `The orch server on ${hostName} is older than this feature. Update that orch first (bun scripts/deploy.ts on it), then reload this page.`;
+  if (status === null) return "Waiting for the host.";
+  if (status.state === "running") return "An update is already running.";
+  if (status.plan === null) return status.planError ?? "The update plan could not be read.";
+  if (status.plan.toBuild.length === 0) return "Every image already runs master.";
+  return null;
+}
+
+/** The confirm text: what is rebuilt and the running tasks it will cut. */
+export function sandboxConfirmBody(plan: StackPlan): string {
+  const names = plan.rows.filter((r) => plan.toBuild.includes(r.id)).map((r) => r.label).join(", ");
+  const base = `This rebuilds ${names} from origin/master, loads them into minikube, runs helm upgrade and waits for the rollout. A failed rollout is rolled back.`;
+  if (plan.runningTasks.length === 0) return base;
+  return `${base} ${plan.runningTasks.length} ${plan.runningTasks.length === 1 ? "task is" : "tasks are"} running and will be cut: ${plan.runningTasks.map((t) => t.name).join(", ")}.`;
 }

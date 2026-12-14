@@ -25,6 +25,8 @@ import {
 import type { SharedFolderInput, SharedFolderList, SharedFolderValidation } from "../../shared/dto/shared-folders";
 import { SandboxLlmHubSchema, type SandboxLlmHub } from "../../shared/dto/sandbox-llm-hub";
 import { InstallStatusSchema, type InstallStatus } from "../../shared/dto/sandbox-install";
+import { UpdateStatusSchema, type UpdateInput, type UpdateStatus } from "../../shared/dto/sandbox-update";
+import { SANDBOX_HOST_ID, SANDBOX_HOST_SUFFIX } from "../../shared/sandbox-host";
 import { api } from "./client";
 import { apiBase, hostApiBase, LOCAL_HOST } from "./hosts";
 import type { ApiResult } from "./result";
@@ -224,3 +226,17 @@ export async function streamInstallEvents(from: number, onText: (chunk: string) 
   const res = await fetch(`${installerBase()}/events?from=${from}`, { headers: authHeaders(false), cache: "no-store", signal });
   await readStream(res, onText);
 }
+
+const updateStatusSchema = typed<UpdateStatus>(UpdateStatusSchema);
+
+/** The API base of the orch that runs the update: this server for the built-in sandbox host, the remote's own orch for `<remote>--agent-sandbox`. */
+export function updateBase(hostId: string): string {
+  if (hostId === SANDBOX_HOST_ID) return "/api";
+  return hostId.endsWith(SANDBOX_HOST_SUFFIX) ? `/api/remote/${encodeURIComponent(hostId.slice(0, -SANDBOX_HOST_SUFFIX.length))}/api` : "/api";
+}
+
+/** The typed client of `/api/sandbox/update`. Only the owner reaches it; an older remote answers 404. */
+export const updateApi = {
+  status: (hostId: string): Promise<ApiResult<UpdateStatus>> => api.request("GET", `${updateBase(hostId)}/sandbox/update/status`, updateStatusSchema, { quiet: true }),
+  start: (hostId: string, input: UpdateInput): Promise<ApiResult<UpdateStatus>> => api.request("POST", `${updateBase(hostId)}/sandbox/update`, updateStatusSchema, { body: input }),
+};

@@ -1,6 +1,7 @@
 import type { TlsRuntime } from "../tls/manager";
 import type { SandboxVisibility } from "../sandbox/sandbox-access";
 import type { InstallerRunner } from "../sandbox/installer/installer-runner";
+import type { StackUpdateRunner } from "../sandbox/update/stack-update-runner";
 import type { LlmHubProbe } from "../sandbox/llm-hub-probe";
 import type { OrchPaths } from "./orch-paths";
 
@@ -24,4 +25,6 @@ export interface ServerContext {
   llmHubProbe?: LlmHubProbe;
   /** Runs the agent-sandbox installer for the owner. Tests inject a runner with a fake installer. */
   sandboxInstaller?: InstallerRunner;
+  /** Runs the sandbox stack update for the owner. Tests inject a runner with a fake script. */
+  sandboxUpdater?: StackUpdateRunner;
 }
