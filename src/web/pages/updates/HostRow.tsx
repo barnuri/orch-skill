@@ -57,7 +57,7 @@ export function HostRow({ host, viewing, onView }: Props) {
         {status !== null && status.message !== null ? <p className="updates-row-note" role={status.state === "unreachable" ? "alert" : undefined}>{status.message}</p> : null}
       </td>
       <td className="updates-row-action">
-        {sandboxUpdateBlock(host.id) !== null ? <Button variant="primary" onClick={onView}>Update…</Button> : <Button variant="primary" disabled={block !== null || update.pending} title={block ?? undefined} onClick={() => void ask()}>{update.pending ? "Updating…" : updateLabel(build, "Update")}</Button>}
+        {sandboxUpdateBlock(host.id) !== null ? <Button variant="primary" onClick={() => { onView(); setTimeout(() => document.getElementById("updates-detail-title")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50); }}>Review and update</Button> : <Button variant="primary" disabled={block !== null || update.pending} title={block ?? undefined} onClick={() => void ask()}>{update.pending ? "Updating…" : updateLabel(build, "Update")}</Button>}
         {block !== null && build !== null && sandboxUpdateBlock(host.id) === null && (build.deploy === null || !build.update.available) ? <p className="updates-row-note">{block}</p> : null}
         {behind !== null && behind > 0 ? <span className="visually-hidden">{commitWord(behind)} behind</span> : null}
       </td>
