@@ -1,12 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { InstallPlan, InstallState, InstallStatus } from "../../../shared/dto/sandbox-install";
+import type { InstallPlan, InstallPlanRow, InstallState, InstallStatus } from "../../../shared/dto/sandbox-install";
 import { InstallerLock } from "./installer-lock";
 import type { InstallerConfig } from "./installer-config";
 import { readGithubToken } from "./installer-config";
 import type { InstallerCommand, InstallerCommands } from "./installer-commands";
 import { needsResume, parsePlan } from "./plan-parser";
+import { stackPlan } from "./stack-probe";
 
 // eslint-disable-next-line no-control-regex -- strips terminal colour and cursor codes from installer output
 const ANSI = /\u001B\[[0-9;?]*[ -/]*[@-~]/g;
@@ -31,6 +32,8 @@ export interface InstallerRunnerOptions {
   /** The command that fetches a missing installer repo with the local GitHub login. */
   readonly clone?: (config: InstallerConfig) => InstallerCommand;
   readonly now?: () => Date;
+  /** Reads the installed stack (cluster, helm release, images). Not used on Windows. */
+  readonly probe?: () => Promise<readonly InstallPlanRow[]>;
 }
 
 interface Saved {
@@ -102,6 +105,11 @@ export class InstallerRunner {
       this.begin("checking", "Checking this host. Nothing is installed.");
       const output: string[] = [];
       const secret = readGithubToken(this.options.config.tokenFile);
+      const installed = this.platform === "win32" || this.options.probe === undefined ? [] : await this.options.probe();
+      if (installed.length > 0 && installed.every((row) => row.status === "present")) {
+        this.saved.plan = stackPlan(installed);
+        return this.end("ready", "The stack is installed and running. Nothing to install.", 0);
+      }
       if (!existsSync(this.options.config.dir)) {
         const planned = `The installer repo is missing. Apply plan fetches ${this.options.config.repo} into ${this.options.config.dir} with the local GitHub login, then installs.`;
         this.saved.plan = { id: "fetch-installer", rows: [{ name: "installer repo", status: "missing", detail: this.options.config.repo, action: "gh repo clone" }], nextStep: planned, upToDate: false };

@@ -151,3 +151,34 @@ describe("InstallerRunner", () => {
     expect(done.lines[0]).toBe("cloned");
   });
 });
+
+describe("InstallerRunner stack probe", () => {
+  test("check reads an installed stack from the cluster instead of listing install steps as missing", async () => {
+    const home = mkdtempSync(join(tmpdir(), "orch-installer-"));
+    roots.push(home);
+    const runner = new InstallerRunner({
+      home,
+      config: { dir: join(home, "no-repo"), tokenFile: join(home, "token"), repo: "barnuri/agent-sandbox" },
+      commands: fakeCommands(home),
+      platform: "darwin",
+      probe: async () => [{ name: "Helm release agent-sandbox", status: "present", detail: "deployed, revision 34", action: "none" }],
+    });
+    const status = await runner.check();
+    expect(status.state).toBe("ready");
+    expect(status.plan?.upToDate).toBe(true);
+    expect(status.plan?.rows.map((row) => row.status)).toEqual(["present"]);
+  });
+
+  test("a stack that is not fully present falls back to the installer plan", async () => {
+    const home = mkdtempSync(join(tmpdir(), "orch-installer-"));
+    roots.push(home);
+    const runner = new InstallerRunner({
+      home,
+      config: { dir: join(home, "no-repo"), tokenFile: join(home, "token"), repo: "barnuri/agent-sandbox" },
+      commands: fakeCommands(home),
+      platform: "darwin",
+      probe: async () => [{ name: "Cluster", status: "outdated", detail: "0/1 nodes ready", action: "none" }],
+    });
+    expect((await runner.check()).plan?.id).toBe("fetch-installer");
+  });
+});
