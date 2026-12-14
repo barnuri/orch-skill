@@ -11,7 +11,7 @@ import { useFreeKeys } from "./use-free-keys";
 
 /** The free model keys of this host: filter, test, import, the chain order, and one row per free provider. */
 export function FreeKeysCard() {
-  const { enabled, keys, loading, refresh, save, remove, setEnabled, test, setOrder, importKeys } = useFreeKeys();
+  const { enabled, keys, loading, refresh, save, remove, setEnabled, test, taskTest, setOrder, importKeys } = useFreeKeys();
   const [filter, setFilter] = useState<FreeKeyFilter>("all");
   const [query, setQuery] = useState("");
   const [tests, setTests] = useState<Readonly<Record<string, TestState>>>({});
@@ -66,7 +66,7 @@ export function FreeKeysCard() {
             </EmptyState>
           ) : (
             <ul className="sbx-fk-list" aria-label="Free model providers">
-              {visible.map((row) => <FreeKeyRow key={row.provider} row={row} save={save} remove={remove} setEnabled={setEnabled} refresh={refresh} testState={tests[row.provider]} onTest={(provider) => void runTest(provider)} />)}
+              {visible.map((row) => <FreeKeyRow key={row.provider} row={row} save={save} remove={remove} setEnabled={setEnabled} refresh={refresh} testState={tests[row.provider]} onTest={(provider) => void runTest(provider)} onTaskTest={taskTest} taskTestBusy={keys.rows.some((other) => other.taskTest?.status === "running")} />)}
             </ul>
           )}
         </>

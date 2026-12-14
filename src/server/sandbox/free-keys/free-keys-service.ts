@@ -5,10 +5,13 @@ import {
   type FreeKeyProviderId,
 } from "../../../shared/free-key-providers";
 import type { FreeKeyImportInput, FreeKeyImported, FreeKeyInput, FreeKeyItem, FreeKeyRow, FreeKeys, FreeKeySaved, FreeKeyTest } from "../../../shared/dto/sandbox-free-keys";
+import type { TaskTest } from "../../../shared/dto/sandbox-free-keys";
+import { NoTaskTestError } from "./task-tests";
 import { ClusterKeys, ClusterStepError } from "./cluster-keys";
 import { defaultPolicyOf, readFreeStatus, type HubStatusRow } from "./free-status-reader";
 import { DuplicateKeyError, KeyLimitError, ProviderKeyStore } from "./provider-key-store";
 import type { SecretsDirectory } from "./secrets-directory";
+import type { TaskTests } from "./task-tests";
 
 const NOTES: Partial<Record<FreeKeyProviderId, string>> = {
   openrouter: "The chart keeps OpenRouter off until llm-hub lists only the :free models, so a saved key stays unused for now.",
@@ -33,6 +36,8 @@ export interface FreeKeysServiceOptions {
   /** Base URL of the in-cluster llm-hub on the loopback forward. */
   readonly hubUrl: () => string;
   readonly request?: typeof fetch;
+  /** Last task test per provider and the runner. Without it rows carry no task test. */
+  readonly taskTests?: TaskTests;
 }
 
 /** Saves free model keys for this host and reports the state llm-hub gives each provider. */
@@ -119,6 +124,12 @@ export class FreeKeysService {
     return { ...(await this.publishEntries(entries)), results };
   }
 
+  /** Starts one task test in the public test repository. Throws TaskTestBusyError or NoTaskTestError. */
+  startTaskTest(id: FreeKeyProviderId): TaskTest {
+    if (this.options.taskTests === undefined) throw new NoTaskTestError("task tests are not available");
+    return this.options.taskTests.start(id);
+  }
+
   /** Adds a key to the provider's list. The file is written first and stays when a later step fails. */
   async save(id: FreeKeyProviderId, input: FreeKeyInput): Promise<FreeKeySaved> {
     const provider = FREE_KEY_PROVIDERS.find((candidate) => candidate.id === id);
@@ -185,6 +196,7 @@ export class FreeKeysService {
       models: hub?.models ?? null,
       coolingSeconds: state === "cooling" ? (hub?.coolingSeconds ?? null) : null,
       note: NOTES[provider.id] ?? "",
+      taskTest: this.options.taskTests?.get(provider.id) ?? null,
       cooldownReason: state === "cooling" ? (hub?.cooldownReason ?? "") : "",
       cooledUntilMs: state === "cooling" ? (hub?.cooledUntilMs ?? null) : null,
     };
