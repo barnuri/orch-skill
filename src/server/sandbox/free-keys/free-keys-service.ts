@@ -130,6 +130,17 @@ export class FreeKeysService {
     return this.options.taskTests.start(id);
   }
 
+  /** Starts a task test of a harness or native source (budget source id). */
+  startSourceTest(sourceId: string): TaskTest {
+    if (this.options.taskTests === undefined) throw new NoTaskTestError("task tests are not available");
+    return this.options.taskTests.start(sourceId);
+  }
+
+  /** The last task test per budget source id. */
+  sourceTests(): Readonly<Record<string, TaskTest>> {
+    return this.options.taskTests?.all() ?? {};
+  }
+
   /** Adds a key to the provider's list. The file is written first and stays when a later step fails. */
   async save(id: FreeKeyProviderId, input: FreeKeyInput): Promise<FreeKeySaved> {
     const provider = FREE_KEY_PROVIDERS.find((candidate) => candidate.id === id);

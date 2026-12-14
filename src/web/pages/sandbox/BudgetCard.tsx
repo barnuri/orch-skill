@@ -1,7 +1,10 @@
-import { Chip } from "../../components";
+import type { TaskTest } from "../../../shared/dto/sandbox-free-keys";
+import { Button, Chip } from "../../components";
+import { sourceTaskTest } from "../../../shared/task-test";
 import { resetsIn, SOURCE_PALETTE, stateText, usedFraction, type BudgetSource } from "./budget-view";
 import { SetupCard } from "./SetupCard";
 import { useBudget } from "./use-budget";
+import { useSourceTests } from "./use-source-tests";
 
 function Bars({ source, now }: { readonly source: BudgetSource; readonly now: number }) {
   if (source.windows.length === 0) return <span className="sbx-muted">limits unknown</span>;
@@ -25,9 +28,22 @@ function Bars({ source, now }: { readonly source: BudgetSource; readonly now: nu
   );
 }
 
+function SourceTest({ source, test, busy, start }: { readonly source: BudgetSource; readonly test: TaskTest | undefined; readonly busy: boolean; readonly start: (id: string) => Promise<string | null> }) {
+  if (sourceTaskTest(source.id) === null) return null;
+  const needsLogin = source.state === "needs-login";
+  return (
+    <p className="sbx-muted" data-testid={`src-test-${source.id}`}>
+      {needsLogin ? "Needs the opt-in login (data may be used to train). " : null}
+      Task test: {test === undefined ? "not run" : test.status === "running" ? "running…" : test.status === "pr_opened" ? <>PR opened in {test.seconds ?? "?"} s (<a href={test.prUrl ?? "#"} target="_blank" rel="noopener noreferrer">PR</a>)</> : `failed: ${test.message}`}{" "}
+      <Button disabled={busy || needsLogin} aria-label={`Run task test for ${source.label}`} onClick={() => void start(source.id)}>Run task test</Button>
+    </p>
+  );
+}
+
 /** One row per source: policy, used and limit per window, state and who serves now. Then the selection chain. */
 export function BudgetCard() {
   const { enabled, budget, loading } = useBudget();
+  const { tests, start, busy } = useSourceTests(enabled);
   if (!enabled) return null;
   return (
     <SetupCard title="Budget" hint="Every model source with its used and limit per window. The dispatcher picks the best source that still has quota." wide>
@@ -47,6 +63,7 @@ export function BudgetCard() {
                 <div role="cell">
                   <Chip status={SOURCE_PALETTE[source.state]}>{stateText(source, budget.now)}</Chip>
                   {source.serving_now ? <Chip status="waiting">serving now</Chip> : null}
+                  {source.kind === "harness-login" || source.kind === "native-model" ? <SourceTest source={source} test={tests[source.id]} busy={busy} start={start} /> : null}
                 </div>
               </div>
             ))}
