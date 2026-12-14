@@ -135,9 +135,16 @@ export class GitHubClient {
     );
   }
 
-  async probe(token: string, method: "GET" | "HEAD", path: string): Promise<Response> {
+  async probe(token: string, method: "GET" | "HEAD" | "POST" | "PUT", path: string): Promise<Response> {
+    const write = method === "POST" || method === "PUT";
     try {
-      return await this.request(method, `${this.endpoints.apiBaseUrl}${path}`, token);
+      return await this.request(
+        method,
+        `${this.endpoints.apiBaseUrl}${path}`,
+        token,
+        write ? { "content-type": "application/json" } : {},
+        write ? "{}" : undefined,
+      );
     } catch (error) {
       if (!(error instanceof GitHubRequestError) || error.status === 0) {
         throw error;
