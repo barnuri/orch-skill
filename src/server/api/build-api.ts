@@ -48,6 +48,8 @@ import { WatchdogController } from "./controllers/watchdog.controller";
 import { DOCS_HTML } from "./docs-page";
 import { DOCS_PATH, OPENAPI_PATH } from "./openapi-path";
 import { augmentDocument, registerDtoSchemas } from "./openapi-doc";
+import { SandboxFreeKeysController } from "./controllers/sandbox-free-keys.controller";
+import { defaultFreeKeys } from "../sandbox/free-keys/default-free-keys";
 import { type ApiEnv, guard, sandboxGuard, installFallbacks, validationHook } from "./pipeline";
 
 registerDtoSchemas();
@@ -74,6 +76,7 @@ export function buildApi(ctx: ServerContext, loginRunner?: LoginRunner): OpenAPI
   registerController(api, new SharedFoldersController(), { middleware: [gate, sandboxGuard(ctx, "owner") as unknown as MiddlewareHandler] });
   registerController(api, new SandboxInstallerController(ctx), { middleware: [gate, sandboxGuard(ctx, "owner") as unknown as MiddlewareHandler] });
   registerController(api, new SandboxUpdateController(ctx), { middleware: [gate, sandboxGuard(ctx, "owner") as unknown as MiddlewareHandler] });
+  registerController(api, new SandboxFreeKeysController(ctx.freeKeys ?? defaultFreeKeys(ctx)), { middleware: [gate, sandboxGuard(ctx, "owner") as unknown as MiddlewareHandler] });
   registerController(api, new GitHubController(ctx), options);
   registerController(api, new ActiveController(ctx), options);
   registerController(api, new BuildController(ctx), options);

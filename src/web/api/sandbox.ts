@@ -25,6 +25,7 @@ import {
 import type { SharedFolderInput, SharedFolderList, SharedFolderValidation } from "../../shared/dto/shared-folders";
 import { SandboxLlmHubSchema, type SandboxLlmHub } from "../../shared/dto/sandbox-llm-hub";
 import { InstallStatusSchema, type InstallStatus } from "../../shared/dto/sandbox-install";
+import { FreeKeysSchema, FreeKeySavedSchema, type FreeKeyInput, type FreeKeys, type FreeKeySaved } from "../../shared/dto/sandbox-free-keys";
 import { UpdateStatusSchema, type UpdateInput, type UpdateStatus } from "../../shared/dto/sandbox-update";
 import { SANDBOX_HOST_ID, SANDBOX_HOST_SUFFIX } from "../../shared/sandbox-host";
 import { api } from "./client";
@@ -239,4 +240,13 @@ export function updateBase(hostId: string): string {
 export const updateApi = {
   status: (hostId: string): Promise<ApiResult<UpdateStatus>> => api.request("GET", `${updateBase(hostId)}/sandbox/update/status`, updateStatusSchema, { quiet: true }),
   start: (hostId: string, input: UpdateInput): Promise<ApiResult<UpdateStatus>> => api.request("POST", `${updateBase(hostId)}/sandbox/update`, updateStatusSchema, { body: input }),
+};
+
+const freeKeysSchema = typed<FreeKeys>(FreeKeysSchema);
+const freeKeySavedSchema = typed<FreeKeySaved>(FreeKeySavedSchema);
+
+/** The typed client of `/api/sandbox/free-keys`, on the orch of the machine that owns the sandbox (the same hop rule as the update panel). Only the owner reaches it. */
+export const freeKeysApi = {
+  list: (hostId: string): Promise<ApiResult<FreeKeys>> => api.request("GET", `${updateBase(hostId)}/sandbox/free-keys`, freeKeysSchema, { quiet: true }),
+  save: (hostId: string, provider: string, input: FreeKeyInput): Promise<ApiResult<FreeKeySaved>> => api.request("PUT", `${updateBase(hostId)}/sandbox/free-keys/${encodeURIComponent(provider)}`, freeKeySavedSchema, { body: input }),
 };

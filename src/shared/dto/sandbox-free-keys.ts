@@ -1,0 +1,50 @@
+import { z } from "zod";
+
+import { FREE_KEY_PROVIDER_IDS } from "../free-key-providers";
+
+export const FREE_KEY_STATES = ["no_key", "ready", "cooling", "exhausted", "unhealthy", "unknown"] as const;
+
+/** One provider row. It never carries a key: only whether a key file exists on the host. */
+export const FreeKeyRowSchema = z.object({
+  provider: z.enum(FREE_KEY_PROVIDER_IDS),
+  name: z.string(),
+  dataPolicy: z.enum(["no-train", "may-train"]),
+  /** The state llm-hub reports, or `unknown` when the hub does not answer. */
+  state: z.enum(FREE_KEY_STATES),
+  needsKey: z.boolean(),
+  needsAccountId: z.boolean(),
+  /** A key file for this provider exists in the secrets directory of this host. */
+  keySaved: z.boolean(),
+  models: z.number().int().nonnegative().nullable(),
+  /** Seconds until a cooling provider is tried again, or null. */
+  coolingSeconds: z.number().int().nonnegative().nullable(),
+  /** One sentence the owner needs, or an empty string. */
+  note: z.string(),
+});
+
+export const FreeKeysSchema = z.object({
+  /** `down` when /api/free/status of the in-cluster llm-hub did not answer: rows then show `unknown`. */
+  hub: z.enum(["ready", "down"]),
+  rows: z.array(FreeKeyRowSchema),
+});
+
+export const FreeKeyInputSchema = z.object({
+  key: z.string().trim().min(8).max(512).regex(/^[\x21-\x7e]+$/, "must be one token without spaces"),
+  /** Cloudflare only: letters and digits. */
+  accountId: z.string().trim().regex(/^[A-Za-z0-9]{1,64}$/, "letters and digits only").optional(),
+});
+
+/** What happened to a saved key, step by step. A step that failed names the cause and never the key. */
+export const FreeKeySavedSchema = z.object({
+  file: z.literal(true),
+  secret: z.boolean(),
+  /** The rolling restart of the in-cluster llm-hub was started. The new pod needs about 20 s, so `keys` may still show the old state. */
+  restarted: z.boolean(),
+  error: z.string(),
+  keys: FreeKeysSchema,
+});
+
+export type FreeKeyRow = z.infer<typeof FreeKeyRowSchema>;
+export type FreeKeys = z.infer<typeof FreeKeysSchema>;
+export type FreeKeyInput = z.infer<typeof FreeKeyInputSchema>;
+export type FreeKeySaved = z.infer<typeof FreeKeySavedSchema>;
