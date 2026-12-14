@@ -7,6 +7,9 @@ import kilo from "./free-logos/kilo.png";
 import mistral from "./free-logos/mistral.png";
 import openrouter from "./free-logos/openrouter.png";
 import zen from "./free-logos/zen.svg";
+import zai from "./free-logos/zai.svg";
+import nvidia from "./free-logos/nvidia.svg";
+import cohere from "./free-logos/cohere.svg";
 
 export interface FreeKeyGuide {
   readonly logo: string;
@@ -89,5 +92,29 @@ export const FREE_KEY_GUIDES: Readonly<Record<FreeKeyProviderId, FreeKeyGuide>> 
     phone: "no",
     limits: "Free models only, with shared limits (check on the site).",
     steps: ["Nothing to do: the free models work without a key.", "A Kilo account is only needed for its paid models, which this sandbox never uses."],
+  },
+  zai: {
+    logo: zai,
+    keyUrl: "https://z.ai/manage-apikey/apikey-list",
+    card: "no",
+    phone: "check on the site",
+    limits: "glm-4.7-flash and glm-4.5-flash are free, with a low concurrency limit (check on the site). Data policy: check on the site.",
+    steps: ["Sign up at z.ai.", "Open API Keys and create a key.", "Paste the key here. Only the Flash models are free."],
+  },
+  nvidia: {
+    logo: nvidia,
+    keyUrl: "https://build.nvidia.com/settings/api-keys",
+    card: "no",
+    phone: "yes",
+    limits: "About 40 requests a minute on hosted models (check on the site). NVIDIA may use prompts to improve its models.",
+    steps: ["Sign in at build.nvidia.com with an NVIDIA developer account.", "Verify your phone number when it asks.", "Open Settings, API Keys, Generate Key (it starts with nvapi-).", "Paste the key here."],
+  },
+  cohere: {
+    logo: cohere,
+    keyUrl: "https://dashboard.cohere.com/api-keys",
+    card: "no",
+    phone: "no",
+    limits: "Trial key: about 1,000 calls a month and 20 requests a minute (check on the site). Last in the chain. May train on prompts.",
+    steps: ["Sign up at dashboard.cohere.com.", "Open API Keys and copy the Trial key.", "Paste the key here."],
   },
 };
