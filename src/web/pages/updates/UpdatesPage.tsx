@@ -14,7 +14,7 @@ import { useUpdateNow } from "../../shell/use-update-now";
 import { DeployHistory } from "./DeployHistory";
 import { HostDetail } from "./HostDetail";
 import { HostsTable } from "./HostsTable";
-import { canSetUp, confirmBody, failingChecks, hostStatus, skipChecksConfirmBody, updateLabel } from "./updates-logic";
+import { canSetUp, confirmBody, failingChecks, hostStatus, sandboxUpdateBlock, skipChecksConfirmBody, updateLabel } from "./updates-logic";
 import { fetchHostBuild, hostBuildKey, useHostBuilds } from "./use-host-builds";
 import "../pages.css";
 import "./updates.css";
@@ -78,11 +78,11 @@ export function UpdatesPage() {
       <HostsTable hosts={hosts} />
       {result === undefined ? <PageLoader label={`Loading ${selected.name}…`} onRetry={() => void build.refetch()} /> : null}
       {result !== undefined && info === null ? (
-        <Unreachable name={selected.name} message={hostStatus(result).message ?? "The host did not answer."} onRetry={() => void build.refetch()} />
+        <Unreachable name={selected.name} message={hostStatus(result, selected.id).message ?? "The host did not answer."} onRetry={() => void build.refetch()} />
       ) : null}
       {info !== null ? (
         <>
-          <HostDetail hostName={selected.name} build={info} history={deployHistory} updating={update.pending} checking={checking} checkError={checkError} onCheck={() => void check()} skipChecks={skipChecks} onSkipChecks={setSkipChecks} onUpdate={() => void ask()} />
+          <HostDetail hostName={selected.name} build={info} history={deployHistory} updating={update.pending} checking={checking} checkError={checkError} sandboxBlock={sandboxUpdateBlock(selected.id)} onCheck={() => void check()} skipChecks={skipChecks} onSkipChecks={setSkipChecks} onUpdate={() => void ask()} />
           <DeployHistory history={deployHistory} problem={historyProblem} />
         </>
       ) : null}

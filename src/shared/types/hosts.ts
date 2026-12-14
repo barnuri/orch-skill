@@ -6,6 +6,12 @@ export interface HostRegistration {
   added_at: string;
   allow_lan: boolean;
   tls_fingerprint?: string;
+  /** Built in by the server: cannot be edited or removed, no token file. Never read from disk. */
+  builtin?: boolean;
+  /** Where the host runs, for example "inside the sandbox cluster". */
+  label?: string;
+  /** For a host reached through another host: the id of that first hop. */
+  via?: string;
 }
 
 export interface HostInput {

@@ -34,4 +34,25 @@ describe("host target policy", () => {
     await expect(validateHostTarget(host("https://desk.example.ts.net", true), new URL("https://desk.example.ts.net"), async () => [{ address: "192.168.1.5", family: 4 }])).resolves.toBeInstanceOf(URL);
     await expect(validateHostTarget(host("https://localhost", true))).rejects.toThrow("loopback");
   });
+
+  test("allows plain http only for the built-in sandbox host on 127.0.0.1:6743", async () => {
+    const builtin = { ...host("http://127.0.0.1:6743"), id: "agent-sandbox", builtin: true };
+    await expect(validateHostTarget(builtin)).resolves.toBeInstanceOf(URL);
+    await expect(validateHostTarget(builtin, new URL("http://127.0.0.1:6743/api/profiles?x=1"))).resolves.toBeInstanceOf(URL);
+  });
+
+  test("denies http loopback for a user-added host, with or without allow_lan", async () => {
+    await expect(validateHostTarget(host("http://127.0.0.1:6743"))).rejects.toThrow("https");
+    await expect(validateHostTarget({ ...host("http://127.0.0.1:6743", true), id: "agent-sandbox" })).rejects.toThrow("https");
+    await expect(validateHostTarget(host("https://127.0.0.1:6743", true))).rejects.toThrow("loopback");
+  });
+
+  test("denies the built-in host on any other port, address, scheme, id or credentials", async () => {
+    const builtin = { ...host("http://127.0.0.1:6743"), id: "agent-sandbox", builtin: true };
+    for (const url of ["http://127.0.0.1:6742", "http://127.0.0.1:80", "http://127.0.0.2:6743", "http://localhost:6743", "https://127.0.0.1:6743", "http://user:pw@127.0.0.1:6743", "http://10.0.0.5:6743"]) {
+      await expect(validateHostTarget(builtin, new URL(url))).rejects.toThrow("built-in");
+    }
+    await expect(validateHostTarget({ ...builtin, url: "http://127.0.0.1:6742" })).rejects.toThrow("built-in");
+    await expect(validateHostTarget({ ...builtin, id: "other" })).rejects.toThrow("built-in");
+  });
 });

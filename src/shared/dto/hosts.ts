@@ -9,11 +9,14 @@ const httpsUrl = z.url().refine((value) => value.startsWith("https://"), "URL mu
 export class HostDto extends ZodDto {
   @ZodField(hostId, { description: "Stable host id." }) id!: string;
   @ZodField(z.string().trim().min(1).max(200), { description: "Display name." }) name!: string;
-  @ZodField(httpsUrl, { description: "Remote orch HTTPS base URL." }) url!: string;
-  @ZodField(z.string().min(1), { description: "Server-side token file path. The file content is never returned." }) token_file!: string;
+  @ZodField(z.url(), { description: "Remote orch base URL: https, except the built-in Agent Sandbox host on loopback." }) url!: string;
+  @ZodField(z.string(), { description: "Server-side token file path, empty for a built-in host. The file content is never returned." }) token_file!: string;
   @ZodField(z.iso.datetime(), { description: "Registration time in UTC." }) added_at!: string;
   @ZodField(z.boolean(), { description: "True permits a registered private LAN target." }) allow_lan!: boolean;
   @ZodField(fingerprint.optional(), { description: "Pinned SHA-256 server certificate fingerprint." }) tls_fingerprint?: string;
+  @ZodField(z.boolean().optional(), { description: "True for a host the server adds itself. It cannot be removed." }) builtin?: boolean;
+  @ZodField(z.string().optional(), { description: "Where the host runs, for example inside the sandbox cluster." }) label?: string;
+  @ZodField(z.string().optional(), { description: "The id of the registered host this one is reached through." }) via?: string;
 }
 
 export class HostInputDto extends ZodDto {

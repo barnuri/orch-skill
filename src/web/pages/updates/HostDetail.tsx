@@ -17,6 +17,8 @@ interface Props {
   onSkipChecks: (value: boolean) => void;
   /** Set when the check could not fetch origin: the shown state is the last one the host had. */
   checkError: string | null;
+  /** Set for an Agent Sandbox host: Update stays off for this reason and the deploy hints do not apply. */
+  sandboxBlock: string | null;
 }
 
 function Sha({ sha, repoUrl }: { sha: string; repoUrl: string | null }) {
@@ -35,14 +37,14 @@ function block(build: BuildInfo): string | null {
   return null;
 }
 
-export function HostDetail({ hostName, build, history, updating, checking, onUpdate, onCheck, checkError, skipChecks, onSkipChecks }: Props) {
+export function HostDetail({ hostName, build, history, updating, checking, onUpdate, onCheck, checkError, skipChecks, onSkipChecks, sandboxBlock }: Props) {
   const deploy = build.deploy;
   const commits = behindCommits(build);
   const behind = deploy?.behind ?? 0;
   const busy = busyWarning(build);
   const needRestart = restartNeeded(build);
   const failure = history?.items.find((i) => !i.ok) ?? null;
-  const reason = block(build);
+  const reason = sandboxBlock ?? block(build);
   const checksFailing = failingChecks(deploy?.failed);
   return (
     <section aria-labelledby="updates-detail-title" className="updates-section">
@@ -58,10 +60,10 @@ export function HostDetail({ hostName, build, history, updating, checking, onUpd
           <Button variant="primary" disabled={reason !== null || updating} title={reason ?? undefined} onClick={onUpdate}>{updating ? "Updating…" : updateLabel(build, "Update now")}</Button>
         </span>
       </div>
-      {canSetUp(build) && !updating ? <p className="hint" data-testid="setup-hint">{build.update.reason}</p> : null}
-      {manualCommand(build) === null ? null : <p className="hint" data-testid="manual-command">Run this on the host: <code>{manualCommand(build)}</code></p>}
+      {sandboxBlock === null && canSetUp(build) && !updating ? <p className="hint" data-testid="setup-hint">{build.update.reason}</p> : null}
+      {sandboxBlock !== null || manualCommand(build) === null ? null : <p className="hint" data-testid="manual-command">Run this on the host: <code>{manualCommand(build)}</code></p>}
       {reason !== null && !updating ? <p className="hint" data-testid="update-reason">{reason}</p> : null}
-      {gitRefusalFix(build.error) === null ? null : (
+      {sandboxBlock !== null || gitRefusalFix(build.error) === null ? null : (
         <p className="updates-error" role="alert" data-testid="git-refused">Git on this host refuses to read the orch folder because another user owns it. Run this on the host, then press Check now: <code>{gitRefusalFix(build.error)}</code></p>
       )}
       {checkError === null ? null : <p className="updates-error" role="alert">{checkError}</p>}

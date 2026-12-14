@@ -58,3 +58,5 @@
   .remote-host-banner { padding-left: var(--s4); padding-right: var(--s4); }
   .field input { min-height: 44px; }
 }
+.host-builtin { font-size: var(--fs-sm, 12px); color: var(--mute); margin-right: 8px; }
+.updates-host-label { display: block; font-size: var(--fs-sm, 12px); color: var(--mute); }
