@@ -487,7 +487,8 @@ h1 { font-size: 20px; font-weight: 600; letter-spacing: -.015em; margin: 0 0 4px
   background: var(--panel); border: 1px solid var(--acc); border-radius: var(--r-sm); color: var(--tx);
 }
 .skip-link:focus { top: var(--s2); }
-header {
+/* The page bar only. A bare `header` rule also hit every card or section <header> and squeezed it to 52px. */
+body > header, .topbar {
   position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: var(--s4);
   height: 52px; padding: 0 var(--s5); background: var(--bg); border-bottom: 1px solid var(--border);
 }
@@ -604,7 +605,7 @@ h1 { font-size: var(--fs-xl); font-weight: 600; letter-spacing: -.015em; margin:
 .empty-action { margin-top: var(--s3); }
 
 @media (max-width: 900px) {
-  header { flex-wrap: wrap; height: auto; padding: var(--s2) var(--s4); gap: var(--s2) var(--s3); }
+  body > header, .topbar { flex-wrap: wrap; height: auto; padding: var(--s2) var(--s4); gap: var(--s2) var(--s3); }
   .nav { order: 3; width: 100%; overflow-x: auto; }
   main { padding: var(--s4); }
   .run-row { grid-template-columns: minmax(0, 1fr) auto; }

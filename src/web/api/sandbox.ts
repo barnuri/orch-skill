@@ -6,6 +6,8 @@ import {
   SandboxGroupCreatedSchema,
   SandboxGroupListSchema,
   SandboxGroupSchema,
+  SandboxRepoAccessPageSchema,
+  SandboxRepoAccessSchema,
   SandboxRepoListSchema,
   SandboxTaskCreatedSchema,
   SandboxTaskListSchema,
@@ -17,6 +19,8 @@ import {
   type SandboxGroupCreated,
   type SandboxGroupTaskInput,
   type SandboxRepo,
+  type SandboxRepoAccess,
+  type SandboxRepoAccessPage,
   type SandboxTask,
   type SandboxTaskCreated,
   type SandboxTaskInput,
@@ -39,6 +43,8 @@ function typed<T>(schema: unknown): z.ZodType<T> {
 const taskSchema = typed<SandboxTask>(SandboxTaskSchema);
 const listSchema = typed<z.infer<typeof SandboxTaskListSchema>>(SandboxTaskListSchema);
 const repoListSchema = typed<z.infer<typeof SandboxRepoListSchema>>(SandboxRepoListSchema);
+const repoAccessPageSchema = typed<SandboxRepoAccessPage>(SandboxRepoAccessPageSchema);
+const repoAccessSchema = typed<SandboxRepoAccess>(SandboxRepoAccessSchema);
 const createdSchema = typed<SandboxTaskCreated>(SandboxTaskCreatedSchema);
 const overviewSchema = typed<SandboxOverview>(SandboxOverviewSchema);
 const acceptedSchema = typed<Record<string, unknown>>(SandboxAcceptedSchema);
@@ -73,8 +79,17 @@ export const sandboxApi = {
     const result = await api.request("GET", `${base()}/repos`, repoListSchema, { quiet: true });
     return result.kind === "ok" ? { ...result, body: result.body.repos } : result;
   },
+  /** One page of every repository the dispatcher token reaches, with policy and allowed state. */
+  listAccessibleRepos(query: { readonly q: string; readonly page: number; readonly allowedOnly: boolean }): Promise<ApiResult<SandboxRepoAccessPage>> {
+    const params = new URLSearchParams({ page: String(query.page), per_page: "25" });
+    if (query.q.trim() !== "") params.set("q", query.q.trim());
+    if (query.allowedOnly) params.set("allowed", "1");
+    return api.request("GET", `${base()}/repos/accessible?${params.toString()}`, repoAccessPageSchema, { quiet: true });
+  },
+  allowRepo: (repo: string): Promise<ApiResult<SandboxRepoAccess>> => api.request("POST", `${base()}/repos/allowed`, repoAccessSchema, { body: { repo } }),
+  disallowRepo: (repo: string): Promise<ApiResult<SandboxRepoAccess>> => api.request("POST", `${base()}/repos/allowed/remove`, repoAccessSchema, { body: { repo } }),
   /** Whether the in-cluster llm-hub UI answers on this host's loopback forward. Always asks this server, never a remote host. */
-  llmHub: (): Promise<ApiResult<SandboxLlmHub>> => api.request("GET", `${hostApiBase(LOCAL_HOST.id)}/sandbox/llm-hub`, llmHubSchema, { quiet: true }),
+  llmHub: (): Promise<ApiResult<SandboxLlmHub>> => api.request("GET", `${base()}/llm-hub`, llmHubSchema, { quiet: true }),
   /** The aggregate behind the Overview page. `offset` is the viewer's minutes ahead of UTC. */
   overview: (offset: number): Promise<ApiResult<SandboxOverview>> => api.request("GET", `${base()}/overview?offset=${offset}`, overviewSchema, { quiet: true }),
   getTask: (id: string): Promise<ApiResult<SandboxTask>> => api.request("GET", taskPath(id), taskSchema, { quiet: true }),

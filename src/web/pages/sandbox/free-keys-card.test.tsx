@@ -85,4 +85,15 @@ describe("FreeKeysCard", () => {
     expect((document.querySelector("#fk-key-groq") as HTMLInputElement).value).toBe("");
     expect(document.body.innerHTML.includes(SECRET)).toBe(false);
   });
+
+  test("shows on a remote host that has a sandbox and reads through that host", async () => {
+    const { selectHost, LOCAL_HOST } = await import("../../api/hosts");
+    selectHost({ id: "windows-pc", name: "Windows PC" });
+    const urls: string[] = [];
+    serve((_m, url) => { urls.push(url); return base(_m, url, ""); });
+    renderCard();
+    await waitFor(() => expect(screen.getByText("Groq")).toBeTruthy());
+    expect(urls.some((u) => u.includes("/api/remote/windows-pc/api/sandbox/free-keys"))).toBe(true);
+    selectHost(LOCAL_HOST);
+  });
 });

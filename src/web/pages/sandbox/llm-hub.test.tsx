@@ -68,12 +68,13 @@ describe("LlmHubCard", () => {
     expect(await screen.findByText(/serves no web UI/)).toBeTruthy();
   });
 
-  test("another host selected: the card renders nothing and makes no probe call", async () => {
+  test("remote host with a sandbox: the card probes through that host and shows the URL as text", async () => {
     selectHost({ id: "r1", name: "Remote" });
-    const { container } = app(<LlmHubCard />);
-    await new Promise((r) => setTimeout(r, 50));
-    expect(container.textContent).toBe("");
-    expect(hubCalls).toBe(0);
+    app(<LlmHubCard />);
+    expect(await screen.findByText("7")).toBeTruthy();
+    expect(hubCalls).toBe(1);
+    expect(screen.queryByRole("link", { name: /Open the llm-hub UI/ })).toBeNull();
+    expect(screen.getByText(/forward runs on that host/)).toBeTruthy();
   });
 });
 
@@ -87,7 +88,7 @@ describe("Rail LLM Hub item", () => {
     expect(labels).toEqual(["Overview", "Tasks", "Chat", "Setup", "LLM Hub"]);
   });
 
-  test("hidden when another host is selected", async () => {
+  test("remote host: no LLM Hub link, the forward is on that host", async () => {
     selectHost({ id: "r1", name: "Remote" });
     app(<Rail current="#/sandbox/setup" collapsed={false} onToggle={() => {}} />);
     await screen.findByRole("link", { name: "Setup" });

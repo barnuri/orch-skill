@@ -48,6 +48,7 @@ import { WatchdogController } from "./controllers/watchdog.controller";
 import { DOCS_HTML } from "./docs-page";
 import { DOCS_PATH, OPENAPI_PATH } from "./openapi-path";
 import { augmentDocument, registerDtoSchemas } from "./openapi-doc";
+import { SandboxRepoAccessController } from "./controllers/sandbox-repo-access.controller";
 import { SandboxFreeKeysController } from "./controllers/sandbox-free-keys.controller";
 import { defaultFreeKeys } from "../sandbox/free-keys/default-free-keys";
 import { type ApiEnv, guard, sandboxGuard, installFallbacks, validationHook } from "./pipeline";
@@ -73,6 +74,7 @@ export function buildApi(ctx: ServerContext, loginRunner?: LoginRunner): OpenAPI
   registerController(api, new SandboxChatController(ctx), { middleware: [gate, sandboxGuard(ctx) as unknown as MiddlewareHandler] });
   registerController(api, new SandboxController(ctx), { middleware: [gate, sandboxGuard(ctx) as unknown as MiddlewareHandler] });
   registerController(api, new SandboxLlmHubController(ctx, ctx.llmHubProbe ?? new LlmHubProbe()), { middleware: [gate, sandboxGuard(ctx) as unknown as MiddlewareHandler] });
+  registerController(api, new SandboxRepoAccessController(ctx), { middleware: [gate, sandboxGuard(ctx, "owner") as unknown as MiddlewareHandler] });
   registerController(api, new SharedFoldersController(), { middleware: [gate, sandboxGuard(ctx, "owner") as unknown as MiddlewareHandler] });
   registerController(api, new SandboxInstallerController(ctx), { middleware: [gate, sandboxGuard(ctx, "owner") as unknown as MiddlewareHandler] });
   registerController(api, new SandboxUpdateController(ctx), { middleware: [gate, sandboxGuard(ctx, "owner") as unknown as MiddlewareHandler] });

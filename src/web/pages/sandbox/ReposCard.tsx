@@ -1,12 +1,34 @@
 import { Button, Chip, EmptyState } from "../../components";
 import { PageLoader } from "../../components/Skeleton";
+import type { SandboxRepoAccess } from "../../../shared/dto/sandbox";
 import type { DispatcherReport } from "./dispatcher-status";
 import { SetupCard } from "./SetupCard";
-import { defaultPrivacy, useSandboxRepos } from "./use-sandbox-repos";
+import { useRepoAccess } from "./use-repo-access";
 
-/** The dispatcher allow-list: the only repositories tasks and chats may use, each with its privacy default and the reason. */
+const SOURCE_LABEL = { configured: "set by Helm", added: "added here" } as const;
+
+function RepoRow({ repo, pending, onChange }: { readonly repo: SandboxRepoAccess; readonly pending: boolean; readonly onChange: (allowed: boolean) => void }) {
+  const detail = repo.policy_source === "override" ? "policy override" : repo.visibility === "unknown" ? "visibility unknown" : `${repo.visibility} repository`;
+  return (
+    <li className="sbx-repo-row" data-repo={repo.full_name}>
+      <div className="sbx-repo-main">
+        <strong>{repo.full_name}</strong>
+        <small>{detail}{repo.allowed && repo.source !== null ? ` · ${SOURCE_LABEL[repo.source]}` : ""}</small>
+      </div>
+      <div className="sbx-repo-chips">
+        <Chip status={repo.privacy === "no-train" ? "done" : "skipped"}>{repo.privacy === "no-train" ? "no-train" : "may-train"}</Chip>
+        <Chip status={repo.allowed ? "done" : "skipped"}>{repo.allowed ? "Allowed" : "Not allowed"}</Chip>
+      </div>
+      <Button disabled={pending} onClick={() => onChange(!repo.allowed)} aria-label={`${repo.allowed ? "Remove" : "Allow"} ${repo.full_name}`}>
+        {pending ? "Saving…" : repo.allowed ? "Remove" : "Allow"}
+      </Button>
+    </li>
+  );
+}
+
+/** Every repository the sandbox token reaches. The owner allows or removes one for tasks and chats, and the change is kept on the dispatcher. */
 export function ReposCard({ github }: { readonly github: DispatcherReport["github"] }) {
-  const repos = useSandboxRepos();
+  const repos = useRepoAccess();
   let body;
   if (repos.state === "loading") body = <PageLoader label="Loading repositories…" onRetry={repos.refetch} />;
   else if (repos.state === "error") {
@@ -17,25 +39,29 @@ export function ReposCard({ github }: { readonly github: DispatcherReport["githu
         <Button onClick={repos.refetch}>Retry</Button>
       </div>
     );
-  } else if (repos.state === "empty") body = <EmptyState title="No repositories allowed">{repos.message}</EmptyState>;
-  else {
+  } else if (repos.repos.length === 0) {
+    body = <EmptyState title="No repositories">{repos.search !== "" || repos.allowedOnly ? "Nothing matches the filter." : "The token reaches no repository."}</EmptyState>;
+  } else {
     body = (
-      <ul className="sbx-rows" aria-label="Allowed repositories">
-        {repos.repos.map((repo) => {
-          const policy = defaultPrivacy(repo);
-          return (
-            <li key={repo.full_name}>
-              <div><strong>{repo.full_name}</strong><small>{policy.reason}</small></div>
-              <Chip status={policy.value === "no-train" ? "done" : "skipped"}>{policy.value === "no-train" ? "no-train" : "any model"}</Chip>
-            </li>
-          );
-        })}
+      <ul className="sbx-rows sbx-repo-list" aria-label="Repositories">
+        {repos.repos.map((repo) => <RepoRow key={repo.full_name} repo={repo} pending={repos.pending === repo.full_name} onChange={(allowed) => repos.setAllowed(repo.full_name, allowed)} />)}
       </ul>
     );
   }
   return (
-    <SetupCard title="Repositories" hint="Only these repositories accept tasks and chats. Pull requests open as the token account.">
+    <SetupCard
+      title="Repositories"
+      wide
+      hint="Every repository the token reaches. Only allowed ones accept tasks and chats. Pull requests open as the token account."
+      aside={repos.state === "ready" ? <Chip status="skipped">{`${repos.total} found`}</Chip> : undefined}
+    >
+      <div className="sbx-repo-tools">
+        <input className="sbx-repo-search" type="search" aria-label="Search repositories" placeholder="Search owner/name" value={repos.search} onChange={(event) => repos.setSearch(event.target.value)} />
+        <label className="sbx-repo-only"><input type="checkbox" checked={repos.allowedOnly} onChange={(event) => repos.setAllowedOnly(event.target.checked)} /> Allowed only</label>
+      </div>
+      {repos.changeError === "" ? null : <p className="sbx-line" role="alert">{repos.changeError}</p>}
       {body}
+      {repos.hasMore ? <Button disabled={repos.loadingMore} onClick={repos.loadMore}>{repos.loadingMore ? "Loading…" : "Load more"}</Button> : null}
       {github === null || github.account === "" ? null : <p className="sbx-line"><span className="sbx-key">GitHub account</span> {github.account}</p>}
     </SetupCard>
   );

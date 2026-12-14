@@ -78,8 +78,10 @@ describe("routes and hidden state", () => {
   test("the setup page shows the real cards and no demo data", async () => {
     stub({ ...base, "/api/health/dashboard": () => json({}) });
     mount("setup");
-    await screen.findByText("Dispatcher");
-    expect(screen.getByText("Shared folders")).toBeTruthy();
+    await screen.findAllByText("Dispatcher");
+    for (const section of ["Dispatcher", "GitHub token and repositories", "Models", "Shared folders", "Egress"]) {
+      expect(screen.getAllByText(section).length).toBeGreaterThan(0);
+    }
     expect(screen.queryByText("Demo data")).toBeNull();
   });
 });

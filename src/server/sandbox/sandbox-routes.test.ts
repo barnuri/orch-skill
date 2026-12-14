@@ -42,6 +42,20 @@ describe("/api/sandbox", () => {
     expect(last().path).toBe("/tasks?state=running&repo=barnuri%2Fdemo");
   });
 
+  test("repository access: pages with the query, allows and removes, validates", async () => {
+    const page = await srv.api("/api/sandbox/repos/accessible?q=demo&page=2&per_page=25&allowed=1");
+    expect(page.status).toBe(200);
+    expect(last().path).toBe("/repos/accessible?q=demo&page=2&per_page=25&allowed=1");
+    expect((await page.json()).total).toBe(1);
+    expect((await srv.api("/api/sandbox/repos/accessible?per_page=500")).status).toBe(400);
+    const allowed = await post("/api/sandbox/repos/allowed", { repo: "barnuri/demo" });
+    expect(allowed.status).toBe(200);
+    expect(last().body).toEqual({ repo: "barnuri/demo" });
+    expect((await post("/api/sandbox/repos/allowed/remove", { repo: "barnuri/demo" })).status).toBe(200);
+    expect(last().path).toBe("/repos/allowed/remove");
+    expect((await post("/api/sandbox/repos/allowed", { repo: "nope" })).status).toBe(400);
+  });
+
   test("creates a task and validates the input", async () => {
     const ok = await post("/api/sandbox/tasks", { repo: "barnuri/demo", title: "Fix it", body: "details", privacy: "no-train" });
     expect(ok.status).toBe(201);

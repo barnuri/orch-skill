@@ -110,3 +110,22 @@
 .sbx-fk-paste input { min-width: 0; }
 .sbx-fk-actions { display: flex; gap: var(--s2); }
 @media (max-width: 640px) { .sbx-fk-get { margin-left: 0; } }
+
+/* Setup sections and the repository list */
+.sbx-section { display: grid; gap: var(--s3); min-width: 0; }
+.sbx-section-head { display: grid; gap: 2px; }
+.sbx-section-head h2 { margin: 0; font-size: var(--fs-lg); }
+.sbx-section-head p { margin: 0; color: var(--tx2); font-size: var(--fs-meta); }
+.sbx-repo-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.sbx-repo-search { flex: 1 1 200px; min-width: 0; font: inherit; color: var(--tx); min-height: var(--touch); padding: 0 var(--s3); background: var(--inset); border: 1px solid var(--border); border-radius: var(--r-md); }
+.sbx-repo-search:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sbx-repo-only { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-ctl); }
+.sbx-rows li.sbx-repo-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--s3); }
+.sbx-repo-main { display: grid; gap: 2px; min-width: 0; }
+.sbx-repo-chips { display: flex; flex-wrap: wrap; gap: var(--s1); justify-content: flex-end; }
+@media (max-width: 640px) { .sbx-rows li.sbx-repo-row { grid-template-columns: minmax(0, 1fr); } .sbx-repo-chips { justify-content: flex-start; } }
+/* A section with one card shows the card title only: the section heading stays for screen readers. */
+.sbx-section[data-single] > .sbx-section-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sbx-section[data-single] > .sbx-grid > .sbx-card { grid-column: 1 / -1; }
+.sbx-card .page-error, .sbx-card .page-loader { padding: 0; max-width: none; }
+.sbx-card .page-error h2 { font-size: var(--fs-read); }
