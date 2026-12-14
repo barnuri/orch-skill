@@ -59,6 +59,7 @@ test("job panes, node tabs, retries, caps, lost panes", async () => {
   expect((t.calls().match(/tab create/g) ?? []).length).toBe(1);
   // The retry succeeded, so its tab closed with the result. Only the failed first job keeps its tab.
   expect(readText(join(t.home, "jobs", rj, "herdr_tab")).trim()).not.toBe(readText(join(t.home, "jobs", nj, "herdr_tab")).trim());
+  await waitUntil(() => t.fakeState().tabs.length === 1, 20);
   expect(t.fakeState().tabs.length).toBe(1);
 
   for (const tb of t.fakeState().tabs.map((x: any) => x.tab_id)) Bun.spawnSync(["env", "-i", `PATH=${t.env.PATH}`, `HOME=${join(t.home, "herdr/home")}`, "herdr", "tab", "close", tb]);

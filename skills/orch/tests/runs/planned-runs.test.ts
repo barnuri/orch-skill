@@ -16,7 +16,7 @@ test("profile pick, flags, plan apply and advance, msg", async () => {
   addLocalFast(home);
   editJson(pf, (p) => {
     p.settings.disabled_harnesses = ["claude", "opencode", "cursor-agent"]; p.profiles["local-llm-fast"].enabled = true;
-    p.settings.default_profile = "local-llm-fast"; p.settings.planner_profile = "local-llm-fast"; p.defaults.max_parallel = 2; p.settings.max_nodes = 5;
+    p.settings.default_profile = "local-llm-fast"; p.settings.planner_profile = "local-llm-fast"; p.defaults.max_parallel = 2; p.settings.max_nodes = 5; p.settings.max_load = 100000;
   });
   const st = () => runState(home, "plan-1");
   o("run", "start", "Planned", "--id", "plan-1");
