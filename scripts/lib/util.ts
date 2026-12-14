@@ -64,3 +64,8 @@ export function ensureDir(p: string): void {
 export function tmpDir(): string {
   return (process.env["TMPDIR"] ?? tmpdir()).replace(/[\/]+$/, "");
 }
+
+/** A shell command line as an argv: `sh -c` where it exists, `cmd.exe /c` on Windows. */
+export function shellCommand(cmd: string, platform: NodeJS.Platform = process.platform): string[] {
+  return platform === "win32" ? ["cmd.exe", "/d", "/s", "/c", cmd] : ["sh", "-c", cmd];
+}
