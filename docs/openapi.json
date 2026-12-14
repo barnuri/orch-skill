@@ -13848,7 +13848,7 @@
     "/api/sandbox/free-keys/:provider/task-test": {
       "post": {
         "summary": "Run a task test",
-        "description": "Opens one issue in the public test repository (barnuri/agent-sandbox-public-scratch) with the model of this provider pinned, and records whether a pull request opened. One test runs at a time. The PR is never merged. Returns at once with status `running`: poll GET /free-keys for `taskTest`.",
+        "description": "Opens one issue in the public test repository (barnuri/agent-sandbox-scratch) with the model of this provider pinned, and records whether a pull request opened. One test runs at a time. The PR is never merged. Returns at once with status `running`: poll GET /free-keys for `taskTest`.",
         "tags": [
           "sandbox"
         ],

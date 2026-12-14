@@ -59,7 +59,7 @@ export class SandboxFreeKeysController {
     return jsonResponse(200, await this.service.test(provider));
   }
 
-  @Post("/free-keys/:provider/task-test", { summary: "Run a task test", description: "Opens one issue in the public test repository (barnuri/agent-sandbox-public-scratch) with the model of this provider pinned, and records whether a pull request opened. One test runs at a time. The PR is never merged. Returns at once with status `running`: poll GET /free-keys for `taskTest`." })
+  @Post("/free-keys/:provider/task-test", { summary: "Run a task test", description: "Opens one issue in the public test repository (barnuri/agent-sandbox-scratch) with the model of this provider pinned, and records whether a pull request opened. One test runs at a time. The PR is never merged. Returns at once with status `running`: poll GET /free-keys for `taskTest`." })
   @Param(PROVIDER_PARAMS)
   @ResponseSchema(TaskTestSchema, { status: 202, description: "The test started." })
   @ResponseSchema(ErrorDto.schema, { status: 400, description: "Unknown provider or a provider without a test model." })
