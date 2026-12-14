@@ -31,7 +31,7 @@ import {
 import type { SharedFolderInput, SharedFolderList, SharedFolderValidation } from "../../shared/dto/shared-folders";
 import { SandboxLlmHubSchema, type SandboxLlmHub } from "../../shared/dto/sandbox-llm-hub";
 import { InstallStatusSchema, type InstallStatus } from "../../shared/dto/sandbox-install";
-import { FreeKeyImportedSchema, FreeKeysSchema, FreeKeySavedSchema, FreeKeyTestSchema, TaskTestSchema, type TaskTest, type FreeKeyImportInput, type FreeKeyImported, type FreeKeyInput, type FreeKeys, type FreeKeySaved, type FreeKeyTest } from "../../shared/dto/sandbox-free-keys";
+import { FreeKeyImportedSchema, FreeKeysSchema, FreeKeySavedSchema, SourceTestsSchema, type SourceTests, FreeKeyTestSchema, TaskTestSchema, type TaskTest, type FreeKeyImportInput, type FreeKeyImported, type FreeKeyInput, type FreeKeys, type FreeKeySaved, type FreeKeyTest } from "../../shared/dto/sandbox-free-keys";
 import { UpdateStatusSchema, type UpdateInput, type UpdateStatus } from "../../shared/dto/sandbox-update";
 import { api } from "./client";
 import { hostApiBase, LOCAL_HOST, sandboxApiBase, selectedHostSnapshot } from "./hosts";
@@ -264,6 +264,13 @@ const freeKeySavedSchema = typed<FreeKeySaved>(FreeKeySavedSchema);
 const freeKeyImportedSchema = typed<FreeKeyImported>(FreeKeyImportedSchema);
 const freeKeyTestSchema = typed<FreeKeyTest>(FreeKeyTestSchema);
 const taskTestSchema = typed<TaskTest>(TaskTestSchema);
+const sourceTestsSchema = typed<SourceTests>(SourceTestsSchema);
+
+/** Task tests of harness and native sources (Setup > Models > Budget). Owner only. */
+export const sourceTestsApi = {
+  list: (hostId: string): Promise<ApiResult<SourceTests>> => api.request("GET", `${updateBase(hostId)}/sandbox/source-tests`, sourceTestsSchema, { quiet: true }),
+  start: (hostId: string, source: string): Promise<ApiResult<TaskTest>> => api.request("POST", `${updateBase(hostId)}/sandbox/source-tests/${encodeURIComponent(source)}`, taskTestSchema, { quiet: true }),
+};
 
 /** The typed client of `/api/sandbox/free-keys`, on the orch of the machine that owns the sandbox (the same hop rule as the update panel). Only the owner reaches it. */
 export const freeKeysApi = {

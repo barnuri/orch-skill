@@ -65,6 +65,29 @@ describe("task test", () => {
     await tests.idle();
   });
 
+  test("a kilo source test pins the harness and is listed by source id", async () => {
+    const calls: Array<{ body?: { body: string } }> = [];
+    const tests = make(async (method, _path, body) => {
+      calls.push({ body: body as { body: string } });
+      return method === "POST" ? created() : Response.json({ state: "pr-open", pr_url: "https://github.com/x/y/pull/2", reason: null });
+    });
+    tests.start("login:kilo");
+    await tests.idle();
+    expect(calls[0]?.body?.body).toContain("sandbox-harness: kilo");
+    expect(tests.all()["login:kilo"]).toMatchObject({ status: "pr_opened", model: "kilo/kilo-auto/free" });
+  });
+
+  test("a native source test pins the opencode free model", async () => {
+    const calls: Array<{ body?: { body: string } }> = [];
+    const tests = make(async (method, _path, body) => {
+      calls.push({ body: body as { body: string } });
+      return method === "POST" ? created() : Response.json({ state: "failed", pr_url: null, reason: "x" });
+    });
+    tests.start("native:big-pickle");
+    await tests.idle();
+    expect(calls[0]?.body?.body).toContain("sandbox-model: native:big-pickle");
+  });
+
   test("a provider without a model has no test", () => {
     expect(() => make(async () => created()).start("kilo")).toThrow(NoTaskTestError);
   });
