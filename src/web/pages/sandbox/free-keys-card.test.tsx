@@ -19,7 +19,7 @@ const SECRET = "gsk_test_secret_value_123456";
 function row(provider: string, over: Record<string, unknown> = {}): Record<string, unknown> {
   const meta = FREE_KEY_PROVIDERS.find((p) => p.id === provider);
   return {
-    provider, name: meta?.name ?? provider, dataPolicy: provider === "mistral" ? "may-train" : "no-train",
+    provider, name: meta?.name ?? provider, dataPolicy: provider === "mistral" || provider === "gemini" ? "may-train" : "no-train",
     state: provider === "kilo" ? "ready" : "no_key", needsKey: provider !== "kilo", needsAccountId: provider === "cloudflare",
     keySaved: false, keys: [], models: null, coolingSeconds: null, note: "", ...over,
   };
@@ -62,7 +62,17 @@ describe("FreeKeysCard", () => {
     expect(document.querySelectorAll(".sbx-fk-row").length).toBe(FREE_KEY_PROVIDERS.length);
     expect(document.querySelectorAll(".sbx-fk-logo img").length).toBe(FREE_KEY_PROVIDERS.length);
     expect(screen.getAllByText("No key").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("may-train").length).toBe(1);
+    expect(screen.getAllByText("may-train").length).toBe(2);
+  });
+
+  test("gemini row links to AI Studio, shows may-train and takes a key", async () => {
+    serve(base);
+    renderCard();
+    await waitFor(() => screen.getByText("Groq"));
+    const gemini = document.querySelector('[data-provider="gemini"]') as HTMLElement;
+    expect(gemini.textContent).toContain("may-train");
+    expect(document.querySelector("#fk-key-gemini")).not.toBeNull();
+    expect(gemini.innerHTML).toContain("aistudio.google.com/apikey");
   });
 
   test("kilo has no paste box and cloudflare asks for the account id", async () => {

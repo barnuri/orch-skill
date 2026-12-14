@@ -1,6 +1,7 @@
 import type { FreeKeyProviderId } from "../../../shared/free-key-providers";
 import cerebras from "./free-logos/cerebras.png";
 import cloudflare from "./free-logos/cloudflare.png";
+import gemini from "./free-logos/gemini.svg";
 import groq from "./free-logos/groq.png";
 import kilo from "./free-logos/kilo.png";
 import mistral from "./free-logos/mistral.png";
@@ -27,6 +28,14 @@ export const FREE_KEY_GUIDES: Readonly<Record<FreeKeyProviderId, FreeKeyGuide>> 
     phone: "no",
     limits: "Free plan with per-model limits, for example about 30 requests a minute (check on the site).",
     steps: ["Sign up at console.groq.com with Google, GitHub or email.", "Open API Keys and choose Create API Key.", "Copy the key (it starts with gsk_) and paste it here."],
+  },
+  gemini: {
+    logo: gemini,
+    keyUrl: "https://aistudio.google.com/apikey",
+    card: "no",
+    phone: "check on the site",
+    limits: "Free tier with per-model limits per minute and per day, large context (check on the site). Google may train on free-tier prompts, so private repositories never use it.",
+    steps: ["Sign in at aistudio.google.com/apikey with a Google account.", "Choose Create API key (a new or an existing Google Cloud project).", "Copy the key (it starts with AIza) and paste it here. You can add several keys."],
   },
   cloudflare: {
     logo: cloudflare,
