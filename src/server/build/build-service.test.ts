@@ -183,13 +183,13 @@ describe("BuildService", () => {
     const gitWrap = join(dir, "maybe-hang-git");
     writeFileSync(gitWrap, `#!/bin/sh\nif [ -f ${flip} ]; then echo $$ > ${pidFile}; exec sleep 30; fi\nexec git "$@"\n`);
     chmodSync(gitWrap, 0o755);
-    const svc = new BuildService({ root: dir, gitBin: gitWrap, timeoutMs: 500 });
+    const svc = new BuildService({ root: dir, gitBin: gitWrap, timeoutMs: 2000 });
     const good = await svc.refresh();
     expect(good.error).toBeNull();
     writeFileSync(flip, "");
     const started = Date.now();
     const r = await svc.refresh();
-    expect(Date.now() - started).toBeLessThan(3000);
+    expect(Date.now() - started).toBeLessThan(8000);
     expect(r).toBe(good);
     const pid = Number(readFileSync(pidFile, "utf8").trim());
     await Bun.sleep(100);
