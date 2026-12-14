@@ -1,3 +1,4 @@
+import type { FreeKeysService } from "../sandbox/free-keys/free-keys-service";
 import type { TlsRuntime } from "../tls/manager";
 import type { SandboxVisibility } from "../sandbox/sandbox-access";
 import type { InstallerRunner } from "../sandbox/installer/installer-runner";
@@ -27,4 +28,5 @@ export interface ServerContext {
   sandboxInstaller?: InstallerRunner;
   /** Runs the sandbox stack update for the owner. Tests inject a runner with a fake script. */
   sandboxUpdater?: StackUpdateRunner;
+  freeKeys?: FreeKeysService;
 }

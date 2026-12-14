@@ -12338,6 +12338,345 @@
         }
       }
     },
+    "/api/sandbox/free-keys": {
+      "get": {
+        "summary": "Free model keys",
+        "description": "One row per free provider with the state llm-hub reports in /api/free/status. No key is ever returned.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "Provider rows. Always 200 for the owner: an unreachable hub is `hub: down` with `unknown` states.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "hub": {
+                      "type": "string",
+                      "enum": [
+                        "ready",
+                        "down"
+                      ]
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "provider": {
+                            "type": "string",
+                            "enum": [
+                              "groq",
+                              "cloudflare",
+                              "zen",
+                              "cerebras",
+                              "mistral",
+                              "openrouter",
+                              "kilo"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "dataPolicy": {
+                            "type": "string",
+                            "enum": [
+                              "no-train",
+                              "may-train"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "no_key",
+                              "ready",
+                              "cooling",
+                              "exhausted",
+                              "unhealthy",
+                              "unknown"
+                            ]
+                          },
+                          "needsKey": {
+                            "type": "boolean"
+                          },
+                          "needsAccountId": {
+                            "type": "boolean"
+                          },
+                          "keySaved": {
+                            "type": "boolean"
+                          },
+                          "models": {
+                            "type": "integer",
+                            "nullable": true,
+                            "minimum": 0
+                          },
+                          "coolingSeconds": {
+                            "type": "integer",
+                            "nullable": true,
+                            "minimum": 0
+                          },
+                          "note": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "provider",
+                          "name",
+                          "dataPolicy",
+                          "state",
+                          "needsKey",
+                          "needsAccountId",
+                          "keySaved",
+                          "models",
+                          "coolingSeconds",
+                          "note"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "hub",
+                    "rows"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/free-keys/:provider": {
+      "put": {
+        "summary": "Save a free model key",
+        "description": "Writes `<provider>-api-key` (mode 600) into the secrets directory, updates the Secret llm-hub-provider-keys, starts a restart of only the in-cluster llm-hub and returns the states read right after. Poll GET until the new pod answers. The key is never echoed.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "provider",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 512,
+                    "pattern": "^[\\x21-\\x7e]+$"
+                  },
+                  "accountId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9]{1,64}$"
+                  }
+                },
+                "required": [
+                  "key"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Each step's result. A failed cluster step names the cause in `error`; the key file stays.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "secret": {
+                      "type": "boolean"
+                    },
+                    "restarted": {
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "keys": {
+                      "type": "object",
+                      "properties": {
+                        "hub": {
+                          "type": "string",
+                          "enum": [
+                            "ready",
+                            "down"
+                          ]
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "provider": {
+                                "type": "string",
+                                "enum": [
+                                  "groq",
+                                  "cloudflare",
+                                  "zen",
+                                  "cerebras",
+                                  "mistral",
+                                  "openrouter",
+                                  "kilo"
+                                ]
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "dataPolicy": {
+                                "type": "string",
+                                "enum": [
+                                  "no-train",
+                                  "may-train"
+                                ]
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "no_key",
+                                  "ready",
+                                  "cooling",
+                                  "exhausted",
+                                  "unhealthy",
+                                  "unknown"
+                                ]
+                              },
+                              "needsKey": {
+                                "type": "boolean"
+                              },
+                              "needsAccountId": {
+                                "type": "boolean"
+                              },
+                              "keySaved": {
+                                "type": "boolean"
+                              },
+                              "models": {
+                                "type": "integer",
+                                "nullable": true,
+                                "minimum": 0
+                              },
+                              "coolingSeconds": {
+                                "type": "integer",
+                                "nullable": true,
+                                "minimum": 0
+                              },
+                              "note": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "provider",
+                              "name",
+                              "dataPolicy",
+                              "state",
+                              "needsKey",
+                              "needsAccountId",
+                              "keySaved",
+                              "models",
+                              "coolingSeconds",
+                              "note"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "hub",
+                        "rows"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "file",
+                    "secret",
+                    "restarted",
+                    "error",
+                    "keys"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown provider, a provider that needs no key, or a missing account id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/github/token/validate": {
       "post": {
         "summary": "Validate GitHub token access",

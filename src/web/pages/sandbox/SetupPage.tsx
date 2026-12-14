@@ -6,6 +6,7 @@ import { readDispatcherReport, useDispatcherStatus } from "./dispatcher-status";
 import { EgressCard } from "./EgressCard";
 import { LlmHubCard } from "./LlmHubCard";
 import { InstallCard } from "./InstallCard";
+import { FreeKeysCard } from "./FreeKeysCard";
 import { ModelPolicyCard } from "./ModelPolicyCard";
 import { ReposCard } from "./ReposCard";
 import { TokenCard } from "./TokenCard";
@@ -27,6 +28,7 @@ export function SetupPage() {
         <TokenCard status={status} />
         <ReposCard github={report.github} />
         <ModelPolicyCard />
+        <FreeKeysCard />
         <LlmHubCard />
         <SharedFoldersCard />
         <EgressCard egress={report.egress} ready={status.state === "ready"} />

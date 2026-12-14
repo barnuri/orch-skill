@@ -1,0 +1,88 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { installDom } from "../../test/dom";
+
+installDom();
+const { cleanup, fireEvent, render, screen, waitFor } = await import("@testing-library/react");
+const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { FreeKeysCard } = await import("./FreeKeysCard");
+const { FREE_KEY_PROVIDERS } = await import("../../../shared/free-key-providers");
+
+const realFetch = globalThis.fetch;
+afterEach(() => {
+  cleanup();
+  globalThis.fetch = realFetch;
+});
+
+const json = (body: unknown): Response => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+const SECRET = "gsk_test_secret_value_123456";
+
+function row(provider: string, over: Record<string, unknown> = {}): Record<string, unknown> {
+  const meta = FREE_KEY_PROVIDERS.find((p) => p.id === provider);
+  return {
+    provider, name: meta?.name ?? provider, dataPolicy: provider === "mistral" ? "may-train" : "no-train",
+    state: provider === "kilo" ? "ready" : "no_key", needsKey: provider !== "kilo", needsAccountId: provider === "cloudflare",
+    keySaved: false, models: null, coolingSeconds: null, note: "", ...over,
+  };
+}
+
+function keys(over: Record<string, Record<string, unknown>> = {}): Record<string, unknown> {
+  return { hub: "ready", rows: FREE_KEY_PROVIDERS.map((p) => row(p.id, over[p.id])) };
+}
+
+function serve(handler: (method: string, url: string, body: string) => unknown): string[] {
+  const calls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    calls.push(`${method} ${url.replace(/^.*\/api/, "/api")}`);
+    return json(handler(method, url, typeof init?.body === "string" ? init.body : ""));
+  }) as typeof fetch;
+  return calls;
+}
+
+function renderCard() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}><FreeKeysCard /></QueryClientProvider>);
+}
+
+const base = (method: string, url: string, body: string): unknown => {
+  if (url.endsWith("/capabilities")) return { sandbox: true, sandboxInstall: true };
+  if (method === "PUT") return { file: true, secret: true, restarted: true, error: "", keys: keys() };
+  if (url.endsWith("/sandbox/free-keys")) return keys();
+  void body;
+  return {};
+};
+
+describe("FreeKeysCard", () => {
+  test("shows one row per provider with policy and state chips", async () => {
+    serve(base);
+    renderCard();
+    await waitFor(() => expect(screen.getByText("Groq")).toBeTruthy());
+    for (const p of FREE_KEY_PROVIDERS) expect(screen.getByText(p.name)).toBeTruthy();
+    expect(document.querySelectorAll(".sbx-fk-row").length).toBe(FREE_KEY_PROVIDERS.length);
+    expect(document.querySelectorAll(".sbx-fk-logo img").length).toBe(FREE_KEY_PROVIDERS.length);
+    expect(screen.getAllByText("No key").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("may-train").length).toBe(1);
+  });
+
+  test("kilo has no paste box and cloudflare asks for the account id", async () => {
+    serve(base);
+    renderCard();
+    await waitFor(() => screen.getByText("Groq"));
+    expect(document.querySelector('[data-provider="kilo"] input')).toBeNull();
+    expect(document.querySelector('[data-provider="cloudflare"] #fk-account-cloudflare')).not.toBeNull();
+  });
+
+  test("save sends a PUT, clears the box and never shows the key", async () => {
+    const calls = serve(base);
+    renderCard();
+    await waitFor(() => screen.getByText("Groq"));
+    const input = document.querySelector("#fk-key-groq") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: SECRET } });
+    fireEvent.click(document.querySelector('[data-provider="groq"] button.btn-primary, [data-provider="groq"] .sbx-fk-actions button') as HTMLButtonElement);
+    await waitFor(() => expect(calls.some((c) => c.startsWith("PUT") && c.endsWith("/sandbox/free-keys/groq"))).toBe(true));
+    await waitFor(() => expect(screen.getByTestId("fk-message-groq").textContent).toContain("Key saved"));
+    expect((document.querySelector("#fk-key-groq") as HTMLInputElement).value).toBe("");
+    expect(document.body.innerHTML.includes(SECRET)).toBe(false);
+  });
+});

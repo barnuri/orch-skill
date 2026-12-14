@@ -1,3 +1,4 @@
+import type { FreeKeysService } from "../sandbox/free-keys/free-keys-service";
 import type { LlmHubProbe } from "../sandbox/llm-hub-probe";
 import type { LoginRunner } from "../logins/login-runner";
 import type { InstallerRunner } from "../sandbox/installer/installer-runner";
@@ -26,6 +27,7 @@ export interface ServerOptions {
   sandboxAccess?: SandboxVisibility;
   sandboxInstaller?: InstallerRunner;
   sandboxUpdater?: StackUpdateRunner;
+  freeKeys?: FreeKeysService;
   /** Test seam for the llm-hub reachability probe. */
   llmHubProbe?: LlmHubProbe;
   /** Present only when the opt-in HTTPS listener is configured. */
