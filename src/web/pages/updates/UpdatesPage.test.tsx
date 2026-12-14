@@ -385,11 +385,16 @@ describe("rail dot", () => {
 describe("Agent Sandbox host", () => {
   const SANDBOX = { id: "agent-sandbox", name: "Agent Sandbox", url: "http://127.0.0.1:6743", token_file: "", added_at: "2026-12-14T10:00:00Z", allow_lan: false, builtin: true, label: "inside the sandbox cluster" };
 
-  test("the row is labelled, Update is off with the reason, and the host is not counted as behind", async () => {
-    globalThis.fetch = ((input: RequestInfo | URL) => {
+  const plan = { checkedAt: "2026-12-14T10:00:00Z", toBuild: ["dispatcher"], runningTasks: [{ name: "agent-chat-s-1", kind: "chat", startedAt: null }], rows: [{ id: "dispatcher", label: "Dispatcher", repo: "barnuri/agent-sandbox", runningRef: "gapold2-6655f0e", runningSha: "6655f0e", masterSha: "df5f77e", state: "behind", missing: [{ sha: "df5f77e1234", subject: "Fix the thing", author: "Bar", date: "2026-12-13T10:00:00Z", url: "https://github.com/x/commit/df5f77e" }], missingTotal: 1, note: null }] };
+  const status = (extra: Record<string, unknown> = {}) => ({ supported: true, state: "idle", message: "", stage: null, fix: null, rolledBack: false, plan, planError: null, startedAt: null, finishedAt: null, lineCount: 0, lines: [], history: [], ...extra });
+
+  test("the row opens the panel: missing commits, confirm lists running tasks, Update posts with confirmation", async () => {
+    const posts: string[] = [];
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/api/hosts")) return Promise.resolve(json(200, { items: [SANDBOX] }));
-      if (url.endsWith("/build/history")) return Promise.resolve(json(200, history()));
+      if (url.endsWith("/api/sandbox/update/status")) return Promise.resolve(json(200, status()));
+      if (url.endsWith("/api/sandbox/update") && init?.method === "POST") { posts.push(String(init.body)); return Promise.resolve(json(202, status({ state: "running" }))); }
       if (url.includes("/api/remote/agent-sandbox/")) return Promise.resolve(json(200, build({}, { behind: 4 })));
       return Promise.resolve(json(200, build()));
     }) as typeof fetch;
@@ -397,11 +402,30 @@ describe("Agent Sandbox host", () => {
     const cell = await screen.findByRole("button", { name: "Agent Sandbox" });
     const row = cell.closest("tr") as HTMLElement;
     expect(row.textContent).toContain("inside the sandbox cluster");
-    await waitFor(() => expect(row.textContent).toContain("Updates with the sandbox image"));
-    const button = within(row).getByRole("button", { name: "Update" }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-    expect(button.title).toContain("sandbox image");
-    expect(row.textContent).toContain("not by deploy");
+    fireEvent.click(within(row).getByRole("button", { name: "Update…" }));
+    const panel = await screen.findByTestId("sandbox-update");
+    await waitFor(() => expect(panel.textContent).toContain("Fix the thing"));
+    expect(panel.textContent).toContain("Behind by 1");
+    fireEvent.click(within(panel).getByRole("button", { name: "Update now" }));
+    const dialog = await screen.findByRole("dialog", { hidden: true });
+    expect(dialog.textContent).toContain("agent-chat-s-1");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Update now", hidden: true }));
+    await waitFor(() => expect(posts).toEqual(['{"confirmRunningTasks":true}']));
+  });
+
+  test("a remote whose orch is older answers 404: Update is off with the reason", async () => {
+    const REMOTE = { ...SANDBOX, id: "win--agent-sandbox", name: "Win Sandbox" };
+    globalThis.fetch = ((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/hosts")) return Promise.resolve(json(200, { items: [REMOTE] }));
+      if (url.endsWith("/sandbox/update/status")) return Promise.resolve(json(404, { error: "not found" }));
+      return Promise.resolve(json(200, build()));
+    }) as typeof fetch;
+    app();
+    fireEvent.click(within((await screen.findByRole("button", { name: "Win Sandbox" })).closest("tr") as HTMLElement).getByRole("button", { name: "Update…" }));
+    const panel = await screen.findByTestId("sandbox-update");
+    await waitFor(() => expect(panel.textContent).toContain("older than this feature"));
+    expect((within(panel).getByRole("button", { name: "Update now" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   test("unreachable shows the exact fix from the server", async () => {

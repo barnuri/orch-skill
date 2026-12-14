@@ -43,6 +43,7 @@ import { SandboxLlmHubController } from "./controllers/sandbox-llm-hub.controlle
 import { LlmHubProbe } from "../sandbox/llm-hub-probe";
 import { SharedFoldersController } from "./controllers/shared-folders.controller";
 import { SandboxInstallerController } from "./controllers/sandbox-installer.controller";
+import { SandboxUpdateController } from "./controllers/sandbox-update.controller";
 import { WatchdogController } from "./controllers/watchdog.controller";
 import { DOCS_HTML } from "./docs-page";
 import { DOCS_PATH, OPENAPI_PATH } from "./openapi-path";
@@ -72,6 +73,7 @@ export function buildApi(ctx: ServerContext, loginRunner?: LoginRunner): OpenAPI
   registerController(api, new SandboxLlmHubController(ctx, ctx.llmHubProbe ?? new LlmHubProbe()), { middleware: [gate, sandboxGuard(ctx) as unknown as MiddlewareHandler] });
   registerController(api, new SharedFoldersController(), { middleware: [gate, sandboxGuard(ctx, "owner") as unknown as MiddlewareHandler] });
   registerController(api, new SandboxInstallerController(ctx), { middleware: [gate, sandboxGuard(ctx, "owner") as unknown as MiddlewareHandler] });
+  registerController(api, new SandboxUpdateController(ctx), { middleware: [gate, sandboxGuard(ctx, "owner") as unknown as MiddlewareHandler] });
   registerController(api, new GitHubController(ctx), options);
   registerController(api, new ActiveController(ctx), options);
   registerController(api, new BuildController(ctx), options);

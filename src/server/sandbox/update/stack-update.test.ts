@@ -1,0 +1,129 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import type { StackPlan } from "../../../shared/dto/sandbox-update";
+import { startTestServer } from "../../test-support/test-server";
+import { StackUpdateRunner, UpdateBusyError } from "./stack-update-runner";
+import type { ApplyArgs, ScriptEvent, ScriptResult, StackScript } from "./stack-script";
+
+const PLAN: StackPlan = {
+  checkedAt: "2026-12-14T10:00:00Z",
+  rows: [{ id: "dispatcher", label: "Dispatcher", repo: "barnuri/agent-sandbox", runningRef: "gapold2-6655f0e", runningSha: "6655f0e", masterSha: "df5f77e", state: "behind", missing: [{ sha: "df5f77e", subject: "fix", author: "a", date: "2026-12-13", url: "https://x/1" }], missingTotal: 1, note: null }],
+  toBuild: ["dispatcher"],
+  runningTasks: [],
+};
+
+class FakeScript implements StackScript {
+  result: ScriptResult | null = { ok: true, message: "Updated.", stage: null, fix: null, rolledBack: false, applied: [{ id: "dispatcher", tag: "sha-df5f77e" }] };
+  gate: Promise<void> = Promise.resolve();
+  seen: ApplyArgs[] = [];
+  async plan(): Promise<StackPlan> {
+    return PLAN;
+  }
+  async apply(args: ApplyArgs, onEvent: (e: ScriptEvent) => void) {
+    this.seen.push(args);
+    onEvent({ event: "step", message: "build" });
+    await this.gate;
+    if (this.result !== null) onEvent({ event: "result", result: this.result });
+    return { code: this.result?.ok ? 0 : 1, stderr: "" };
+  }
+}
+
+const settle = async (r: StackUpdateRunner) => {
+  for (let i = 0; i < 200 && r.running; i += 1) await Bun.sleep(10);
+};
+const mk = () => {
+  const script = new FakeScript();
+  return { script, runner: new StackUpdateRunner(mkdtempSync(join(tmpdir(), "orch-upd-")), script) };
+};
+
+describe("StackUpdateRunner", () => {
+  test("a good update ends done and lands in the history", async () => {
+    const { runner } = mk();
+    runner.start({ confirmRunningTasks: false });
+    await settle(runner);
+    const s = runner.status();
+    expect(s.state).toBe("done");
+    expect(s.history[0]?.applied).toEqual([{ id: "dispatcher", tag: "sha-df5f77e" }]);
+  });
+
+  test("a rollback is a failed history entry that says rolledBack", async () => {
+    const { runner, script } = mk();
+    script.result = { ok: false, message: "Rollout timed out.", stage: "rollout", fix: "Check pods.", rolledBack: true, applied: [] };
+    runner.start({ confirmRunningTasks: false });
+    await settle(runner);
+    const s = runner.status();
+    expect(s.state).toBe("failed");
+    expect(s.rolledBack).toBe(true);
+    expect(s.history[0]?.ok).toBe(false);
+  });
+
+  test("the running-task guard gives blocked and no history entry", async () => {
+    const { runner, script } = mk();
+    script.result = { ok: false, message: "1 task runs.", stage: "guard", fix: "Confirm.", rolledBack: false, applied: [] };
+    runner.start({ confirmRunningTasks: false });
+    await settle(runner);
+    expect(runner.status().state).toBe("blocked");
+    expect(runner.status().history).toEqual([]);
+  });
+
+  test("confirmRunningTasks reaches the script, and a second start while running is busy", async () => {
+    const { runner, script } = mk();
+    let open!: () => void;
+    script.gate = new Promise((r) => (open = r));
+    runner.start({ confirmRunningTasks: true });
+    expect(() => runner.start({ confirmRunningTasks: false })).toThrow(UpdateBusyError);
+    open();
+    await settle(runner);
+    expect(script.seen[0]?.confirmRunningTasks).toBe(true);
+  });
+
+  test("no result line is a failure", async () => {
+    const { runner, script } = mk();
+    script.result = null;
+    runner.start({ confirmRunningTasks: false });
+    await settle(runner);
+    expect(runner.status().state).toBe("failed");
+  });
+
+  test("a restart during a run shows failed", async () => {
+    const { runner, script } = mk();
+    script.gate = new Promise(() => {});
+    runner.start({ confirmRunningTasks: false });
+    const home = (runner as unknown as { dir: string }).dir.replace(/\/sandbox-update$/, "");
+    expect(new StackUpdateRunner(home, script).status().state).toBe("failed");
+  });
+});
+
+describe("/api/sandbox/update routes", () => {
+  const script = new FakeScript();
+  const runner = new StackUpdateRunner(mkdtempSync(join(tmpdir(), "orch-upd-r-")), script);
+  let owner: ReturnType<typeof startTestServer>;
+  let guest: ReturnType<typeof startTestServer>;
+  beforeAll(() => {
+    owner = startTestServer({ sandboxAccess: { visible: async () => true, owner: async () => true }, sandboxUpdater: runner });
+    guest = startTestServer({ sandboxAccess: { visible: async () => true, owner: async () => false }, sandboxUpdater: runner });
+  });
+  afterAll(() => {
+    owner.stop();
+    guest.stop();
+  });
+  const post = (s: typeof owner) => s.api("/api/sandbox/update", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+
+  test("a non-owner gets 404 on both routes", async () => {
+    expect((await guest.api("/api/sandbox/update/status")).status).toBe(404);
+    expect((await post(guest)).status).toBe(404);
+    expect(runner.status().state).not.toBe("running");
+  });
+
+  test("the owner reads the status and starts an update", async () => {
+    const res = await owner.api("/api/sandbox/update/status");
+    expect(res.status).toBe(200);
+    expect((await res.json()).supported).toBe(true);
+    expect((await post(owner)).status).toBe(202);
+    await settle(runner);
+    expect(runner.status().state).toBe("done");
+  });
+});

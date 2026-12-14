@@ -14,7 +14,9 @@ import { useUpdateNow } from "../../shell/use-update-now";
 import { DeployHistory } from "./DeployHistory";
 import { HostDetail } from "./HostDetail";
 import { HostsTable } from "./HostsTable";
-import { canSetUp, confirmBody, failingChecks, hostStatus, sandboxUpdateBlock, skipChecksConfirmBody, updateLabel } from "./updates-logic";
+import { SandboxUpdatePanel } from "./SandboxUpdatePanel";
+import { isSandboxHostId } from "../../../shared/sandbox-host";
+import { canSetUp, confirmBody, failingChecks, hostStatus, skipChecksConfirmBody, updateLabel } from "./updates-logic";
 import { fetchHostBuild, hostBuildKey, useHostBuilds } from "./use-host-builds";
 import "../pages.css";
 import "./updates.css";
@@ -76,13 +78,14 @@ export function UpdatesPage() {
     <div className="updates-page page">
       <PageHead title="Updates" subtitle="Which version each host runs, what it is missing from master, and a way to update it." />
       <HostsTable hosts={hosts} />
-      {result === undefined ? <PageLoader label={`Loading ${selected.name}…`} onRetry={() => void build.refetch()} /> : null}
-      {result !== undefined && info === null ? (
+      {isSandboxHostId(selected.id) ? <SandboxUpdatePanel key={selected.id} hostId={selected.id} hostName={selected.name} /> : null}
+      {isSandboxHostId(selected.id) ? null : result === undefined ? <PageLoader label={`Loading ${selected.name}…`} onRetry={() => void build.refetch()} /> : null}
+      {!isSandboxHostId(selected.id) && result !== undefined && info === null ? (
         <Unreachable name={selected.name} message={hostStatus(result, selected.id).message ?? "The host did not answer."} onRetry={() => void build.refetch()} />
       ) : null}
-      {info !== null ? (
+      {info !== null && !isSandboxHostId(selected.id) ? (
         <>
-          <HostDetail hostName={selected.name} build={info} history={deployHistory} updating={update.pending} checking={checking} checkError={checkError} sandboxBlock={sandboxUpdateBlock(selected.id)} onCheck={() => void check()} skipChecks={skipChecks} onSkipChecks={setSkipChecks} onUpdate={() => void ask()} />
+          <HostDetail hostName={selected.name} build={info} history={deployHistory} updating={update.pending} checking={checking} checkError={checkError} sandboxBlock={null} onCheck={() => void check()} skipChecks={skipChecks} onSkipChecks={setSkipChecks} onUpdate={() => void ask()} />
           <DeployHistory history={deployHistory} problem={historyProblem} />
         </>
       ) : null}

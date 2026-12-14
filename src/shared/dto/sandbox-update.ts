@@ -1,0 +1,73 @@
+import { z } from "zod";
+
+export const STACK_IMAGE_IDS = ["orch", "llm-hub", "dispatcher", "worker"] as const;
+export const UPDATE_STATES = ["idle", "checking", "running", "blocked", "done", "failed"] as const;
+export const UPDATE_STAGES = ["plan", "guard", "source", "build", "load", "upgrade", "rollout", "rollback", "script"] as const;
+export const IMAGE_STATES = ["current", "behind", "unknown"] as const;
+
+export const StackCommitSchema = z.object({ sha: z.string(), subject: z.string(), author: z.string(), date: z.string(), url: z.string() });
+
+export const StackImageRowSchema = z.object({
+  id: z.enum(STACK_IMAGE_IDS),
+  label: z.string(),
+  repo: z.string(),
+  runningRef: z.string(),
+  runningSha: z.string().nullable(),
+  masterSha: z.string().nullable(),
+  state: z.enum(IMAGE_STATES),
+  missing: z.array(StackCommitSchema),
+  missingTotal: z.number().int(),
+  note: z.string().nullable(),
+});
+
+export const RunningTaskSchema = z.object({ name: z.string(), kind: z.string(), startedAt: z.string().nullable() });
+
+export const StackPlanSchema = z.object({
+  checkedAt: z.string(),
+  rows: z.array(StackImageRowSchema),
+  toBuild: z.array(z.enum(STACK_IMAGE_IDS)),
+  runningTasks: z.array(RunningTaskSchema),
+});
+
+export const AppliedImageSchema = z.object({ id: z.enum(STACK_IMAGE_IDS), tag: z.string() });
+
+/** One finished update, shown in the same deploy history list as the deploys. */
+export const UpdateHistoryItemSchema = z.object({
+  at: z.string(),
+  ok: z.boolean(),
+  message: z.string(),
+  stage: z.enum(UPDATE_STAGES).nullable(),
+  fix: z.string().nullable(),
+  rolledBack: z.boolean(),
+  applied: z.array(AppliedImageSchema),
+});
+
+export const UpdateStatusSchema = z.object({
+  /** Always true on a server that has this feature. A remote that answers 404 is older. */
+  supported: z.literal(true),
+  state: z.enum(UPDATE_STATES),
+  message: z.string(),
+  stage: z.enum(UPDATE_STAGES).nullable(),
+  fix: z.string().nullable(),
+  rolledBack: z.boolean(),
+  plan: StackPlanSchema.nullable(),
+  /** Why the plan could not be read (no cluster, no checkout), with the fix; null when it was read. */
+  planError: z.string().nullable(),
+  startedAt: z.string().nullable(),
+  finishedAt: z.string().nullable(),
+  lineCount: z.number().int(),
+  lines: z.array(z.string()),
+  history: z.array(UpdateHistoryItemSchema),
+});
+
+export const UpdateInputSchema = z.object({ confirmRunningTasks: z.boolean().default(false), images: z.array(z.enum(STACK_IMAGE_IDS)).max(4).optional() }).strict();
+
+export type StackImageId = (typeof STACK_IMAGE_IDS)[number];
+export type StackCommit = z.infer<typeof StackCommitSchema>;
+export type StackImageRow = z.infer<typeof StackImageRowSchema>;
+export type RunningTask = z.infer<typeof RunningTaskSchema>;
+export type StackPlan = z.infer<typeof StackPlanSchema>;
+export type UpdateHistoryItem = z.infer<typeof UpdateHistoryItemSchema>;
+export type UpdateStatus = z.infer<typeof UpdateStatusSchema>;
+export type UpdateState = (typeof UPDATE_STATES)[number];
+export type UpdateInput = z.infer<typeof UpdateInputSchema>;
