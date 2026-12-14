@@ -8,10 +8,12 @@ import { orchHome, paths } from "../state/home.ts";
 import { confirmMiss, selfCheckReason } from "../ghosts.ts";
 import { trashPath } from "../state/trash.ts";
 import {
+  freeOnly,
   hasHarnessDisabled,
   modelIdAllowed,
   modelIdResolve,
   modelSlugResolve,
+  profileIsFree,
   readCatalog,
   type Catalog,
 } from "./routing.ts";
@@ -119,6 +121,7 @@ export async function loadProfile(home: string, name: string, e: Env): Promise<P
   }
   if (!VALID_HARNESSES.includes(harness)) return fail(2, `profile ${name}: harness "${harness}" must be one of: ${VALID_HARNESSES.join(" ")}\n`);
   if (hasHarnessDisabled(cat, harness)) return fail(2, `profile ${name}: harness "${harness}" is disabled (settings.disabled_harnesses); enable it on the Harnesses page first\n`);
+  if (freeOnly(cat) && !profileIsFree(prof)) return fail(2, `profile ${name}: is not free and settings.free_only is true\n`);
   const refusal = e.ORCH_USE === "any" ? null : usageRefusal(cat, name, e.ORCH_USE === "chat" ? "chat" : "runs");
   if (refusal) return fail(2, `${refusal}\n`);
   const flags = (Array.isArray(prof.flags) ? prof.flags : []).filter((f: unknown) => f !== null && f !== false).map(String);

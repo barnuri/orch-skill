@@ -217,6 +217,9 @@ function chatSettingsIssues(settings: Record<string, unknown>): Issue[] {
   if ("monitor_allow_link_local" in settings && typeof settings["monitor_allow_link_local"] !== "boolean") {
     issues.push({ path: "settings.monitor_allow_link_local", reason: MUST_BE_BOOLEAN });
   }
+  if ("free_only" in settings && typeof settings["free_only"] !== "boolean") {
+    issues.push({ path: "settings.free_only", reason: MUST_BE_BOOLEAN });
+  }
   if ("auto_kill_ghosts" in settings && typeof settings["auto_kill_ghosts"] !== "boolean") {
     issues.push({ path: "settings.auto_kill_ghosts", reason: MUST_BE_BOOLEAN });
   }
