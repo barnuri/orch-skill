@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, renameSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { homedir, tmpdir } from "node:os";
 
@@ -65,7 +66,15 @@ export function tmpDir(): string {
   return (process.env["TMPDIR"] ?? tmpdir()).replace(/[\/]+$/, "");
 }
 
-/** A shell command line as an argv: `sh -c` where it exists, `cmd.exe /c` on Windows. */
+/**
+ * A shell command line as an argv: `sh -c` where it exists, a `.cmd` file run by `cmd.exe` on Windows.
+ * Windows cannot take the line as an argument: the process start escapes each `"` as `\"`, which cmd.exe does not
+ * read, so `"C:\bun.exe" x` failed with "'\"C:\bun.exe\"' is not recognized". A file holds the line as written.
+ * The file name is the line's hash, so the same line reuses one file.
+ */
 export function shellCommand(cmd: string, platform: NodeJS.Platform = process.platform): string[] {
-  return platform === "win32" ? ["cmd.exe", "/d", "/s", "/c", cmd] : ["sh", "-c", cmd];
+  if (platform !== "win32") return ["sh", "-c", cmd];
+  const file = join(tmpDir(), `orch-sh-${createHash("sha1").update(cmd).digest("hex").slice(0, 16)}.cmd`);
+  writeFileSync(file, `@echo off\r\n${cmd}\r\n`);
+  return ["cmd.exe", "/d", "/c", file];
 }
