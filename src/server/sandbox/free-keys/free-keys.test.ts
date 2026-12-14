@@ -144,6 +144,127 @@ describe("state mapping", () => {
   });
 });
 
+describe("several keys per provider", () => {
+  const KEY2 = "gsk_SECOND1234567890abc222";
+  const KEY3 = "gsk_THIRD01234567890abc333";
+  const post = async (provider: "groq", key: string, slot?: number) => service().save(provider, slot === undefined ? { key } : { key, slot });
+
+  test("a second key goes to the next free slot as <provider>-api-key-2 and the first stays", async () => {
+    await post("groq", KEY);
+    await post("groq", KEY2);
+    expect(readdirSync(dir).sort()).toEqual(["groq-api-key", "groq-api-key-2"]);
+    expect(readFileSync(join(dir, "groq-api-key"), "utf8")).toBe(KEY);
+    expect(readFileSync(join(dir, "groq-api-key-2"), "utf8")).toBe(KEY2);
+  });
+
+  test("a key goes into a freed slot, and an explicit slot replaces that key", async () => {
+    await post("groq", KEY);
+    await post("groq", KEY2);
+    await service().remove("groq", 1);
+    await post("groq", KEY3);
+    expect(readFileSync(join(dir, "groq-api-key"), "utf8")).toBe(KEY3);
+    await post("groq", KEY, 2);
+    expect(readFileSync(join(dir, "groq-api-key-2"), "utf8")).toBe(KEY);
+  });
+
+  test("a sixth key is refused", async () => {
+    for (let n = 0; n < 5; n += 1) await post("groq", `${KEY}${n}`);
+    await expect(post("groq", KEY2)).rejects.toThrow("5 keys already");
+    expect(readdirSync(dir)).toHaveLength(5);
+  });
+
+  test("remove deletes the file and sends a null for it to the Secret", async () => {
+    await post("groq", KEY);
+    await post("groq", KEY2);
+    const secrets = new SecretsDirectory(dir);
+    let patch = "";
+    const spy: CommandRunner = async (argv) => {
+      if (argv.includes("--patch-file")) patch = readFileSync(argv[argv.indexOf("--patch-file") + 1] ?? "", "utf8");
+      return { code: 0, stderr: "" };
+    };
+    const own = new FreeKeysService({ secrets, cluster: new ClusterKeys(secrets, spy), hubUrl: () => `http://127.0.0.1:${hub.port}` });
+    const result = await own.remove("groq", 2);
+    expect(result).toMatchObject({ secret: true, restarted: true, error: "" });
+    expect(JSON.parse(patch)).toEqual({ data: { "groq-api-key-2": null } });
+    expect(readdirSync(dir)).toEqual(["groq-api-key"]);
+    await expect(own.remove("groq", 2)).rejects.toThrow("no key in slot 2");
+  });
+
+  test("disable keeps the key on the host, leaves the Secret, and enable puts it back", async () => {
+    await post("groq", KEY);
+    const secrets = new SecretsDirectory(dir);
+    const patchesSeen: string[] = [];
+    const spy: CommandRunner = async (argv) => {
+      if (argv.includes("--patch-file")) patchesSeen.push(readFileSync(argv[argv.indexOf("--patch-file") + 1] ?? "", "utf8"));
+      return { code: 0, stderr: "" };
+    };
+    const own = new FreeKeysService({ secrets, cluster: new ClusterKeys(secrets, spy), hubUrl: () => `http://127.0.0.1:${hub.port}` });
+    const off = await own.setDisabled("groq", 1, true);
+    expect(readdirSync(dir)).toEqual(["groq-api-key.disabled"]);
+    expect(JSON.parse(patchesSeen[0] ?? "{}")).toEqual({ data: { "groq-api-key": null } });
+    expect(off.keys.rows[0]?.keys).toEqual([{ slot: 1, last4: KEY.slice(-4), state: "disabled", coolingSeconds: null }]);
+    await own.setDisabled("groq", 1, false);
+    expect(readdirSync(dir)).toEqual(["groq-api-key"]);
+    expect(JSON.parse(patchesSeen[1] ?? "{}")).toEqual({ data: { "groq-api-key": Buffer.from(KEY).toString("base64") } });
+    await expect(own.setDisabled("groq", 1, false)).rejects.toThrow("no disabled key in slot 1");
+  });
+
+  test("each key's state comes from llm-hub by its last 4 characters, never the key", async () => {
+    hubBody = () => hubRows([row("groq", { state: "ready", keys: [
+      { index: 1, last4: KEY.slice(-4), state: "cooling", cooling_seconds: 37 },
+      { index: 2, last4: KEY2.slice(-4), state: "ready", cooling_seconds: 0 },
+      { index: 3, last4: KEY3.slice(-4), state: "invalid", cooling_seconds: 0 },
+    ] })]);
+    await post("groq", KEY);
+    await post("groq", KEY2);
+    await post("groq", KEY3);
+    const groq = (await service().list()).rows.find((entry) => entry.provider === "groq");
+    expect(groq?.keys).toEqual([
+      { slot: 1, last4: KEY.slice(-4), state: "cooling", coolingSeconds: 37 },
+      { slot: 2, last4: KEY2.slice(-4), state: "ready", coolingSeconds: null },
+      { slot: 3, last4: KEY3.slice(-4), state: "invalid", coolingSeconds: null },
+    ]);
+    expect(JSON.stringify(groq)).not.toContain(KEY);
+    expect(groq?.keySaved).toBe(true);
+  });
+
+  test("a hub that does not answer, or does not know the key yet, shows unknown", async () => {
+    await post("groq", KEY);
+    hubBody = () => hubRows([row("groq", { state: "ready", keys: [] })]);
+    expect((await service().list()).rows[0]?.keys[0]?.state).toBe("unknown");
+    const down = new FreeKeysService({ secrets: new SecretsDirectory(dir), cluster: new ClusterKeys(new SecretsDirectory(dir), runner), hubUrl: () => "http://127.0.0.1:1" });
+    expect((await down.list()).rows[0]?.keys[0]?.state).toBe("unknown");
+  });
+
+  test("a later key of Cloudflare reuses the saved account id", async () => {
+    await service().save("cloudflare", { key: KEY, accountId: "abc123" });
+    await service().save("cloudflare", { key: KEY2 });
+    expect(readdirSync(dir).sort()).toEqual(["cloudflare-account-id", "cloudflare-api-key", "cloudflare-api-key-2"]);
+  });
+
+  test("routes: DELETE and PATCH work for the owner, an empty slot is 404, a stranger gets 404", async () => {
+    await post("groq", KEY);
+    const owner = startTestServer({ sandboxAccess: { visible: async () => true, owner: async () => true }, freeKeys: service() });
+    const stranger = startTestServer({ sandboxAccess: { visible: async () => true, owner: async () => false }, freeKeys: service() });
+    const json = { "content-type": "application/json" };
+    try {
+      const patch = await owner.api("/api/sandbox/free-keys/groq/1", { method: "PATCH", body: JSON.stringify({ disabled: true }), headers: json });
+      expect(patch.status).toBe(200);
+      expect(await patch.text()).not.toContain(KEY);
+      expect((await owner.api("/api/sandbox/free-keys/groq/1", { method: "PATCH", body: JSON.stringify({ disabled: true }), headers: json })).status).toBe(404);
+      expect((await stranger.api("/api/sandbox/free-keys/groq/1", { method: "DELETE" })).status).toBe(404);
+      expect(readdirSync(dir)).toEqual(["groq-api-key.disabled"]);
+      expect((await owner.api("/api/sandbox/free-keys/groq/1", { method: "DELETE" })).status).toBe(200);
+      expect((await owner.api("/api/sandbox/free-keys/groq/1", { method: "DELETE" })).status).toBe(404);
+      expect((await owner.api("/api/sandbox/free-keys/nope/1", { method: "DELETE" })).status).toBe(404);
+      expect(readdirSync(dir)).toEqual([]);
+    } finally {
+      owner.stop();
+      stranger.stop();
+    }
+  });
+});
+
 describe("routes", () => {
   function ownerWith(): ReturnType<typeof startTestServer> {
     return startTestServer({ sandboxAccess: { visible: async () => true, owner: async () => true }, freeKeys: service() });

@@ -21,7 +21,7 @@ function row(provider: string, over: Record<string, unknown> = {}): Record<strin
   return {
     provider, name: meta?.name ?? provider, dataPolicy: provider === "mistral" ? "may-train" : "no-train",
     state: provider === "kilo" ? "ready" : "no_key", needsKey: provider !== "kilo", needsAccountId: provider === "cloudflare",
-    keySaved: false, models: null, coolingSeconds: null, note: "", ...over,
+    keySaved: false, keys: [], models: null, coolingSeconds: null, note: "", ...over,
   };
 }
 
@@ -47,7 +47,7 @@ function renderCard() {
 
 const base = (method: string, url: string, body: string): unknown => {
   if (url.endsWith("/capabilities")) return { sandbox: true, sandboxInstall: true };
-  if (method === "PUT") return { file: true, secret: true, restarted: true, error: "", keys: keys() };
+  if (method === "PUT" || method === "DELETE" || method === "PATCH") return { file: true, secret: true, restarted: true, error: "", keys: keys() };
   if (url.endsWith("/sandbox/free-keys")) return keys();
   void body;
   return {};
@@ -84,6 +84,76 @@ describe("FreeKeysCard", () => {
     await waitFor(() => expect(screen.getByTestId("fk-message-groq").textContent).toContain("Key saved"));
     expect((document.querySelector("#fk-key-groq") as HTMLInputElement).value).toBe("");
     expect(document.body.innerHTML.includes(SECRET)).toBe(false);
+  });
+
+  const GROQ_KEYS = [
+    { slot: 1, last4: "aaaa", state: "ready", coolingSeconds: null },
+    { slot: 2, last4: "bbbb", state: "cooling", coolingSeconds: 42 },
+    { slot: 3, last4: "cccc", state: "invalid", coolingSeconds: null },
+    { slot: 4, last4: "dddd", state: "disabled", coolingSeconds: null },
+  ];
+  const withKeys = (method: string, url: string, body: string): unknown => {
+    const current = keys({ groq: { keySaved: true, keys: GROQ_KEYS, state: "ready" } });
+    if (method === "GET" && url.endsWith("/sandbox/free-keys")) return current;
+    return method === "DELETE" || method === "PATCH" ? { file: true, secret: true, restarted: true, error: "", keys: current } : base(method, url, body);
+  };
+
+  test("lists every saved key with its last 4 and its own state", async () => {
+    serve(withKeys);
+    renderCard();
+    await waitFor(() => screen.getByText("Groq"));
+    const items = [...document.querySelectorAll('[data-provider="groq"] .sbx-fk-key')];
+    expect(items.map((item) => item.getAttribute("data-slot"))).toEqual(["1", "2", "3", "4"]);
+    const text = items.map((item) => item.textContent ?? "");
+    expect(text[0]).toContain("…aaaa");
+    expect(text[0]).toContain("Ready");
+    expect(text[1]).toContain("Cooling 42s");
+    expect(text[2]).toContain("Invalid");
+    expect(text[3]).toContain("Disabled");
+    expect(text[3]).toContain("Enable");
+    expect(document.querySelector('[data-provider="groq"] .sbx-fk-chips')?.textContent).toContain("4 keys saved");
+  });
+
+  test("Remove sends DELETE for that slot", async () => {
+    const calls = serve(withKeys);
+    renderCard();
+    await waitFor(() => screen.getByText("Groq"));
+    const buttons = (slot: number): HTMLButtonElement[] => [...document.querySelectorAll(`[data-provider="groq"] [data-slot="${slot}"] button`)] as HTMLButtonElement[];
+    fireEvent.click(buttons(2).find((button) => button.textContent === "Remove") as HTMLButtonElement);
+    await waitFor(() => expect(calls).toContain("DELETE /api/sandbox/free-keys/groq/2"));
+  });
+
+  test("Disable sends PATCH with disabled true, Enable sends false", async () => {
+    const bodies: string[] = [];
+    const calls = serve((method, url, body) => { if (method === "PATCH") bodies.push(body); return withKeys(method, url, body); });
+    renderCard();
+    await waitFor(() => screen.getByText("Groq"));
+    const pick = (slot: number, label: string): HTMLButtonElement => [...document.querySelectorAll(`[data-provider="groq"] [data-slot="${slot}"] button`)].find((button) => button.textContent === label) as HTMLButtonElement;
+    fireEvent.click(pick(1, "Disable"));
+    await waitFor(() => expect(calls).toContain("PATCH /api/sandbox/free-keys/groq/1"));
+    expect(JSON.parse(bodies[0] ?? "{}")).toEqual({ disabled: true });
+  });
+
+  test("Enable on a disabled key sends disabled false", async () => {
+    const bodies: string[] = [];
+    serve((method, url, body) => { if (method === "PATCH") bodies.push(body); return withKeys(method, url, body); });
+    renderCard();
+    await waitFor(() => screen.getByText("Groq"));
+    const enable = [...document.querySelectorAll('[data-provider="groq"] [data-slot="4"] button')].find((button) => button.textContent === "Enable") as HTMLButtonElement;
+    fireEvent.click(enable);
+    await waitFor(() => expect(bodies.length).toBe(1));
+    expect(JSON.parse(bodies[0] ?? "{}")).toEqual({ disabled: false });
+  });
+
+  test("with keys saved the paste box adds another key, and at 5 keys it stops", async () => {
+    serve((method, url, body) => (method === "GET" && url.endsWith("/sandbox/free-keys")
+      ? keys({ groq: { keySaved: true, keys: GROQ_KEYS }, cerebras: { keySaved: true, keys: [1, 2, 3, 4, 5].map((slot) => ({ slot, last4: `k${slot}k${slot}`, state: "ready", coolingSeconds: null })) } })
+      : base(method, url, body)));
+    renderCard();
+    await waitFor(() => screen.getByText("Groq"));
+    expect(screen.getByText("Add another Groq key")).toBeTruthy();
+    expect(document.querySelector('[data-provider="cerebras"] #fk-key-cerebras')).toBeNull();
+    expect(document.querySelector('[data-provider="cerebras"]')?.textContent).toContain("5 keys saved");
   });
 
   test("shows on a remote host that has a sandbox and reads through that host", async () => {

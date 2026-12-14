@@ -11,9 +11,30 @@ interface HubRow {
   readonly models?: unknown;
   readonly cooled_until_ms?: unknown;
   readonly enabled?: unknown;
+  readonly keys?: unknown;
 }
 
-export type HubStatusRow = Pick<FreeKeyRow, "dataPolicy" | "state" | "models" | "coolingSeconds"> & { readonly enabled: boolean };
+/** One key as llm-hub reports it: the last 4 characters and the state. llm-hub never returns the key. */
+export interface HubKey {
+  readonly last4: string;
+  readonly state: "ready" | "cooling" | "invalid";
+  readonly coolingSeconds: number | null;
+}
+
+const KEY_STATES = new Set(["ready", "cooling", "invalid"]);
+
+function hubKeys(value: unknown): HubKey[] {
+  if (!Array.isArray(value)) return [];
+  const keys: HubKey[] = [];
+  for (const item of value as Record<string, unknown>[]) {
+    if (typeof item.last4 !== "string" || typeof item.state !== "string" || !KEY_STATES.has(item.state)) continue;
+    const seconds = typeof item.cooling_seconds === "number" ? item.cooling_seconds : 0;
+    keys.push({ last4: item.last4, state: item.state as HubKey["state"], coolingSeconds: item.state === "cooling" ? seconds : null });
+  }
+  return keys;
+}
+
+export type HubStatusRow = Pick<FreeKeyRow, "dataPolicy" | "state" | "models" | "coolingSeconds"> & { readonly enabled: boolean; readonly keys: readonly HubKey[] };
 
 export interface HubRows {
   readonly hub: "ready" | "down";
@@ -37,6 +58,7 @@ export async function readFreeStatus(baseUrl: string, request: typeof fetch = fe
         models,
         coolingSeconds: until,
         enabled: row.enabled === true,
+        keys: hubKeys(row.keys),
       });
     }
     return { hub: "ready", rows };

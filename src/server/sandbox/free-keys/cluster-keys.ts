@@ -33,9 +33,9 @@ export class ClusterStepError extends Error {}
 export class ClusterKeys {
   constructor(private readonly secrets: SecretsDirectory, private readonly run: CommandRunner = spawnCommand) {}
 
-  /** Merges `values` (file name to plain value) into the Secret. Other keys of the Secret stay. */
-  async store(values: Readonly<Record<string, string>>): Promise<void> {
-    const data = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, Buffer.from(value, "utf8").toString("base64")]));
+  /** Merges `values` (file name to plain value) into the Secret. A null value deletes that key. Other keys of the Secret stay. */
+  async store(values: Readonly<Record<string, string | null>>): Promise<void> {
+    const data = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, value === null ? null : Buffer.from(value, "utf8").toString("base64")]));
     const result = await this.secrets.withTempFile(JSON.stringify({ data }), (file) =>
       this.run(["kubectl", "--context", CONTEXT, "-n", NAMESPACE, "patch", "secret", SECRET_NAME, "--type", "merge", "--patch-file", file]),
     );

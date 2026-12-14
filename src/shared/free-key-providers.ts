@@ -27,9 +27,15 @@ export const FREE_KEY_PROVIDERS: readonly FreeKeyProvider[] = [
   { id: "kilo", hub: "kilo", name: "Kilo", defaultPolicy: "may-train", needsKey: false, needsAccountId: false },
 ];
 
-/** The file name in the agent-sandbox secrets directory, and the key in the Secret llm-hub-provider-keys. */
-export function keyFileName(id: FreeKeyProviderId): string {
-  return `${id}-api-key`;
+/** The most keys one provider holds. The chart and llm-hub both read this many (`<id>-api-key`, then `-2` to `-5`). */
+export const MAX_KEYS_PER_PROVIDER = 5;
+
+/** A key the owner switched off keeps its file under this suffix and leaves the Secret. */
+export const DISABLED_SUFFIX = ".disabled";
+
+/** The file name in the agent-sandbox secrets directory, and the key in the Secret llm-hub-provider-keys. Slot 1 has no number. */
+export function keyFileName(id: FreeKeyProviderId, slot = 1): string {
+  return slot === 1 ? `${id}-api-key` : `${id}-api-key-${slot}`;
 }
 
 export const ACCOUNT_ID_FILE = "cloudflare-account-id";

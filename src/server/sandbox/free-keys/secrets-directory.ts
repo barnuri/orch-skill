@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -16,6 +16,23 @@ export class SecretsDirectory {
 
   has(name: string): boolean {
     return existsSync(join(this.dir, name));
+  }
+
+  /** The trimmed content of `<dir>/<name>`, or null when the file does not exist. Only the service reads it, never a response. */
+  read(name: string): string | null {
+    const target = join(this.dir, name);
+    return existsSync(target) ? readFileSync(target, "utf8").trim() : null;
+  }
+
+  /** Removes `<dir>/<name>` when it exists. */
+  remove(name: string): void {
+    const target = join(this.dir, name);
+    if (existsSync(target)) unlinkSync(target);
+  }
+
+  /** Renames `<dir>/<from>` to `<dir>/<to>`. The mode stays. */
+  rename(from: string, to: string): void {
+    renameSync(join(this.dir, from), join(this.dir, to));
   }
 
   /** Writes `value` to `<dir>/<name>` through a temp file with mode 600, so the value is never readable by others. */
