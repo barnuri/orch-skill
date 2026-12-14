@@ -2,6 +2,7 @@ import { Children, type ReactNode } from "react";
 import { useSandboxVisible } from "../../api/queries";
 import { selectedHostSnapshot } from "../../api/hosts";
 import { PageHead } from "../../components";
+import { NoLocalSandbox } from "./NoLocalSandbox";
 import { DispatcherCard } from "./DispatcherCard";
 import { readDispatcherReport, useDispatcherStatus } from "./dispatcher-status";
 import { EgressCard } from "./EgressCard";
@@ -15,7 +16,25 @@ import { SharedFoldersCard } from "./SharedFoldersCard";
 import "./sandbox.css";
 
 /** One page for the sandbox setup: install, dispatcher, repositories, shared folders, egress and model policy. */
-export function SetupPage() {
+export function SetupPage({ none = false }: { readonly none?: boolean }) {
+  return none ? <NoLocalSetup /> : <FullSetup />;
+}
+
+/** No sandbox here: the Install card stays, every card that reads the dispatcher gives way to the empty state. */
+function NoLocalSetup() {
+  const host = selectedHostSnapshot();
+  return (
+    <div className="sbx-page">
+      <PageHead title="Sandbox setup" subtitle={`Install the agent sandbox on ${host.name}.`} />
+      <Section id="install" title="Install" hint="Put the sandbox on this host and keep it current.">
+        <InstallCard />
+      </Section>
+      <NoLocalSandbox />
+    </div>
+  );
+}
+
+function FullSetup() {
   const status = useDispatcherStatus();
   const { install } = useSandboxVisible();
   const report = readDispatcherReport(status.metrics);

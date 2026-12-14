@@ -28,11 +28,11 @@ export class HostsController {
 
   @Get("/hosts", {
     summary: "List remote orch hosts",
-    description: "Lists registered hosts. Remote bearer tokens and token file contents are never returned.",
+    description: "Lists registered hosts. The built-in Agent Sandbox host is listed only while its orch answers (cached 30 s, `?refresh=1` probes again). Remote bearer tokens and token file contents are never returned.",
   })
   @ResponseSchema(HostsEnvelopeDto.schema, { description: "Registered hosts." })
-  async list(): Promise<Response> {
-    return jsonResponse(200, { items: await this.directory.list() });
+  async list(c: ApiContext): Promise<Response> {
+    return jsonResponse(200, { items: await this.directory.list(c.req.query("refresh") === "1") });
   }
 
   @Post("/hosts", {

@@ -49,7 +49,7 @@ export function HostsPage() {
   const selected = useSelectedHost();
   const confirm = useConfirm();
   const toast = useToast();
-  const query = useQuery({ queryKey: ["hosts"], queryFn: hostsApi.list, refetchInterval: 30_000 });
+  const query = useQuery({ queryKey: ["hosts"], queryFn: () => hostsApi.list(), refetchInterval: 30_000 });
   const [form, setForm] = useState<HostForm>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);

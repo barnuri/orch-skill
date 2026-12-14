@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { HostRegistration } from "../../shared/types/hosts";
-import { hostsApi, LOCAL_HOST, selectHost } from "../api/hosts";
+import { hostsApi, LOCAL_HOST } from "../api/hosts";
+import { switchHost } from "./switch-host";
 import { useSelectedHost } from "../api/host-store";
-import { dropEtags, queryClient } from "../api/queries";
 import { Button } from "../components/Button";
 import { SlowLoadNote, useSlowLoad } from "../components/Skeleton";
 
@@ -11,9 +11,20 @@ export function HostSwitcher() {
   const selected = useSelectedHost();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const hosts = useQuery({ queryKey: ["hosts"], queryFn: hostsApi.list, staleTime: 30_000 });
+  const fresh = useRef(false);
+  const hosts = useQuery({
+    queryKey: ["hosts"],
+    queryFn: () => {
+      const refresh = fresh.current;
+      fresh.current = false;
+      return hostsApi.list(refresh);
+    },
+    staleTime: 30_000,
+  });
   useEffect(() => {
-    if (open) void hosts.refetch();
+    if (!open) return;
+    fresh.current = true;
+    void hosts.refetch();
   }, [open]);
   const slow = useSlowLoad(open && hosts.isPending);
   useEffect(() => {
@@ -26,13 +37,8 @@ export function HostSwitcher() {
     return () => document.removeEventListener("pointerdown", close);
   }, []);
   const choose = (host: HostRegistration | typeof LOCAL_HOST): void => {
-    selectHost(host);
-    dropEtags();
-    void queryClient.clear();
     setOpen(false);
-    // Pages keep host data in component state, SSE streams and effects the query cache does not own. A full reload
-    // (the choice is already in localStorage) is the only way every page starts clean on the new host.
-    window.location.reload();
+    switchHost(host);
   };
   return (
     <div className="host-switcher" ref={root}>

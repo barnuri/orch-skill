@@ -6292,7 +6292,7 @@
     "/api/hosts": {
       "get": {
         "summary": "List remote orch hosts",
-        "description": "Lists registered hosts. Remote bearer tokens and token file contents are never returned.",
+        "description": "Lists registered hosts. The built-in Agent Sandbox host is listed only while its orch answers (cached 30 s, `?refresh=1` probes again). Remote bearer tokens and token file contents are never returned.",
         "tags": [
           "hosts"
         ],

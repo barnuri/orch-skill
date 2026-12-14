@@ -98,7 +98,7 @@ async function localRequest<T>(path: string, init: RequestInit = {}): Promise<T>
 }
 
 export const hostsApi = {
-  list: (): Promise<HostsEnvelope> => localRequest(""),
+  list: (refresh = false): Promise<HostsEnvelope> => localRequest(refresh ? "?refresh=1" : ""),
   add: (input: HostInput): Promise<HostRegistration> => localRequest("", { method: "POST", body: JSON.stringify(input) }),
   remove: (id: string): Promise<{ ok: boolean }> => localRequest(`/${encodeURIComponent(id)}`, { method: "DELETE" }),
   test: (id: string): Promise<HostTestResult> => localRequest(`/${encodeURIComponent(id)}/test`, { method: "POST" }),

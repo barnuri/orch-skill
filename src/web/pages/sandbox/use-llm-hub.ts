@@ -41,7 +41,7 @@ export function useLlmHub(): LlmHubView {
   });
   const parentId = sandboxParentId(host.id) ?? host.id;
   const local = parentId === LOCAL_HOST.id;
-  const hosts = useQuery({ queryKey: ["hosts"], queryFn: hostsApi.list, staleTime: 30_000, enabled: enabled && !local });
+  const hosts = useQuery({ queryKey: ["hosts"], queryFn: () => hostsApi.list(), staleTime: 30_000, enabled: enabled && !local });
   const parent = hosts.data?.items.find((item) => item.id === parentId);
   const hubUrl = query.data?.url ?? DEFAULT_LLM_HUB_URL;
   const remoteUrl = local || parent === undefined ? null : remoteHubUrl(parent.url, hubUrl);

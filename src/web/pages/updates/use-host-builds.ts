@@ -28,7 +28,7 @@ export const fetchHostBuild = (hostId: string): Promise<ApiResult<BuildInfo>> =>
 
 /** This PC and every registered host with the answer of its `GET /api/build`. */
 export function useHostBuilds(): HostBuild[] {
-  const hosts = useQuery({ queryKey: ["hosts"], queryFn: hostsApi.list, staleTime: 30_000 });
+  const hosts = useQuery({ queryKey: ["hosts"], queryFn: () => hostsApi.list(), staleTime: 30_000 });
   const entries = [{ id: LOCAL_HOST.id, name: LOCAL_HOST.name, address: null as string | null, label: null as string | null }, ...(hosts.data?.items ?? []).map((h) => ({ id: h.id, name: h.name, address: h.url.replace(/^https?:\/\//, ""), label: h.label ?? null }))];
   const results = useQueries({
     queries: entries.map((e) => ({
