@@ -224,6 +224,30 @@
         "native",
         "may-train"
       ]
+    },
+    "hub-smart-auto-balance": {
+      "slug": "hub/smart-auto-balance",
+      "harnesses": [
+        "opencode",
+        "pi",
+        "copilot",
+        "codex",
+        "aider",
+        "goose",
+        "kilo",
+        "cline",
+        "claude"
+      ],
+      "description": "Smart Auto (balance) through the local llm-hub, for a hub with no free models.",
+      "cost": "paid",
+      "quality": "standard",
+      "speed": "fast",
+      "data_policy": "may-train",
+      "tags": [
+        "free",
+        "may-train",
+        "hub"
+      ]
     }
   },
   "profiles": {
@@ -503,7 +527,8 @@
       },
       "auth": [],
       "allowed_models": [
-        "hub-free-auto"
+        "hub-free-auto",
+        "hub-smart-auto-balance"
       ]
     },
     "claude-llm-hub-free": {
