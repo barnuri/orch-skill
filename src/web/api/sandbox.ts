@@ -27,6 +27,10 @@ import {
   type SandboxTaskState,
   type BudgetView,
   BudgetViewSchema,
+  SplitSettingsSchema,
+  SplitViewSchema,
+  type SplitSettings,
+  type SplitView,
 } from "../../shared/dto/sandbox";
 import type { SharedFolderInput, SharedFolderList, SharedFolderValidation } from "../../shared/dto/shared-folders";
 import { SandboxLlmHubSchema, type SandboxLlmHub } from "../../shared/dto/sandbox-llm-hub";
@@ -57,6 +61,8 @@ const groupCreatedSchema = typed<SandboxGroupCreated>(SandboxGroupCreatedSchema)
 const groupPath = (id: string): string => `${base()}/task-groups/${encodeURIComponent(id)}`;
 
 const budgetSchema = typed<BudgetView>(BudgetViewSchema);
+const splitSchema = typed<SplitView>(SplitViewSchema);
+const splitSettingsSchema = typed<SplitSettings>(SplitSettingsSchema);
 const llmHubSchema = typed<SandboxLlmHub>(SandboxLlmHubSchema);
 const installStatusSchema = typed<InstallStatus>(InstallStatusSchema);
 
@@ -93,6 +99,12 @@ export const sandboxApi = {
   disallowRepo: (repo: string): Promise<ApiResult<SandboxRepoAccess>> => api.request("POST", `${base()}/repos/allowed/remove`, repoAccessSchema, { body: { repo } }),
   /** Whether the in-cluster llm-hub UI answers on this host's loopback forward. Always asks this server, never a remote host. */
   budget: (): Promise<ApiResult<BudgetView>> => api.request("GET", `${base()}/budget`, budgetSchema, { quiet: true }),
+  /** The split of a task (plan, subtasks, sources). 404 when the task is not split. */
+  split: (id: string): Promise<ApiResult<SplitView>> => api.request("GET", `${base()}/split/${encodeURIComponent(id)}`, splitSchema, { quiet: true }),
+  startSplit: (id: string): Promise<ApiResult<SplitView>> => api.request("POST", `${base()}/split/${encodeURIComponent(id)}`, splitSchema, { body: {} }),
+  approveSplit: (id: string): Promise<ApiResult<SplitView>> => api.request("POST", `${base()}/split/${encodeURIComponent(id)}/approve`, splitSchema, { body: {} }),
+  splitSettings: (): Promise<ApiResult<SplitSettings>> => api.request("GET", `${base()}/split/settings`, splitSettingsSchema, { quiet: true }),
+  saveSplitSettings: (patch: Partial<SplitSettings>): Promise<ApiResult<SplitSettings>> => api.request("PUT", `${base()}/split/settings`, splitSettingsSchema, { body: patch }),
   llmHub: (): Promise<ApiResult<SandboxLlmHub>> => api.request("GET", `${base()}/llm-hub`, llmHubSchema, { quiet: true }),
   /** The aggregate behind the Overview page. `offset` is the viewer's minutes ahead of UTC. */
   overview: (offset: number): Promise<ApiResult<SandboxOverview>> => api.request("GET", `${base()}/overview?offset=${offset}`, overviewSchema, { quiet: true }),

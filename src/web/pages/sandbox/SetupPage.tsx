@@ -6,6 +6,7 @@ import { NoLocalSandbox } from "./NoLocalSandbox";
 import { DispatcherCard } from "./DispatcherCard";
 import { readDispatcherReport, useDispatcherStatus } from "./dispatcher-status";
 import { BudgetCard } from "./BudgetCard";
+import { WorkersCard } from "./WorkersCard";
 import { EgressCard } from "./EgressCard";
 import { LlmHubCard } from "./LlmHubCard";
 import { InstallCard } from "./InstallCard";
@@ -57,6 +58,7 @@ function FullSetup() {
       </Section>
       <Section id="models" title="Models" hint="Which models each repository may use, free provider keys and the in-cluster hub.">
         <BudgetCard />
+        <WorkersCard />
         <ModelPolicyCard />
         <FreeKeysCard />
         <LlmHubCard />
