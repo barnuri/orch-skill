@@ -31,6 +31,12 @@ export interface StackScript {
   apply(args: ApplyArgs, onEvent: (event: ScriptEvent) => void): Promise<{ readonly code: number; readonly stderr: string }>;
 }
 
+/**
+ * The Windows orch service runs as LocalSystem while the checkouts belong to the user, so git stops with "dubious ownership".
+ * The update only reads and fetches these checkouts. This lets the child processes (and the git calls they make) accept them, for this run only.
+ */
+export const SAFE_DIRECTORY_ENV: Readonly<Record<string, string>> = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "safe.directory", GIT_CONFIG_VALUE_0: "*" };
+
 const SCRIPT = join("scripts", "update-stack.ts");
 const PLAN_TIMEOUT_MS = 90_000;
 
@@ -56,7 +62,7 @@ export class BunStackScript implements StackScript {
 
   private get env(): Record<string, string | undefined> {
     const token = readGithubToken(this.options.config.tokenFile);
-    return token === "" ? { ...process.env } : { ...process.env, GH_TOKEN: token, GITHUB_TOKEN: token };
+    return { ...process.env, ...SAFE_DIRECTORY_ENV, ...(token === "" ? {} : { GH_TOKEN: token, GITHUB_TOKEN: token }) };
   }
 
   private flags(): string[] {
