@@ -402,7 +402,7 @@ describe("Agent Sandbox host", () => {
     const cell = await screen.findByRole("button", { name: "Agent Sandbox" });
     const row = cell.closest("tr") as HTMLElement;
     expect(row.textContent).toContain("inside the sandbox cluster");
-    fireEvent.click(within(row).getByRole("button", { name: "Update…" }));
+    fireEvent.click(within(row).getByRole("button", { name: "Review and update" }));
     const panel = await screen.findByTestId("sandbox-update");
     await waitFor(() => expect(panel.textContent).toContain("Fix the thing"));
     expect(panel.textContent).toContain("Behind by 1");
@@ -422,7 +422,7 @@ describe("Agent Sandbox host", () => {
       return Promise.resolve(json(200, build()));
     }) as typeof fetch;
     app();
-    fireEvent.click(within((await screen.findByRole("button", { name: "Win Sandbox" })).closest("tr") as HTMLElement).getByRole("button", { name: "Update…" }));
+    fireEvent.click(within((await screen.findByRole("button", { name: "Win Sandbox" })).closest("tr") as HTMLElement).getByRole("button", { name: "Review and update" }));
     const panel = await screen.findByTestId("sandbox-update");
     await waitFor(() => expect(panel.textContent).toContain("older than this feature"));
     expect((within(panel).getByRole("button", { name: "Update now" }) as HTMLButtonElement).disabled).toBe(true);

@@ -317,6 +317,20 @@ function parseRuns(text: string): CheckRun[] | null {
   }
 }
 
+/**
+ * The GitHub token the service gives `ghx`. A service account (LocalSystem on Windows) has no `ghx` login, so the gate
+ * query failed with "check query failed". A token already in the environment wins, then the sandbox token file.
+ */
+function ghEnv(): Record<string, string | undefined> {
+  if (process.env["GH_TOKEN"] || process.env["GITHUB_TOKEN"]) return {};
+  const file = process.env["ORCH_SANDBOX_GITHUB_TOKEN_FILE"]?.trim() || join(homedir(), ".agent-sandbox", "secrets", "github-token");
+  try {
+    const token = readFileSync(file, "utf8").trim();
+    return token === "" ? {} : { GH_TOKEN: token, GITHUB_TOKEN: token };
+  } catch {
+    return {};
+  }
+}
 /** success when every check of this host's OS passed, pending while any runs or none exist yet, failure otherwise. */
 function githubChecks(commit: string, already: string[]): Gate {
   const cmd = process.env["ORCH_DEPLOY_CHECKS_CMD"];
@@ -334,7 +348,7 @@ function githubChecks(commit: string, already: string[]): Gate {
     const url = git(REPO, "remote", "get-url", "origin").out.trim();
     slug = url.replace(/\.git$/, "").match(/github\.com[:/]([^/]+\/[^/]+)$/)?.[1];
     if (!slug) return { state: "failure", detail: `origin is not a GitHub repo: ${url}`, plan: null, retried: [] };
-    const r = run(["ghx", "api", `repos/${slug}/commits/${commit}/check-runs?per_page=100`, "--jq", '[.check_runs[] | {name, status, conclusion: (.conclusion // ""), id: (.id | tostring)}]'], { cwd: REPO });
+    const r = run(["ghx", "api", `repos/${slug}/commits/${commit}/check-runs?per_page=100`, "--jq", '[.check_runs[] | {name, status, conclusion: (.conclusion // ""), id: (.id | tostring)}]'], { cwd: REPO, env: ghEnv() });
     if (r.code !== 0) return { state: "pending", detail: `check query failed: ${r.out.trim().slice(-200)}`, plan: null, retried: [] };
     runs = parseRuns(r.out.trim());
     if (runs === null) return { state: "pending", detail: "check query returned no list", plan: null, retried: [] };
@@ -345,12 +359,12 @@ function githubChecks(commit: string, already: string[]): Gate {
     log: (r) => {
       const c = process.env["ORCH_DEPLOY_LOG_CMD"];
       if (c) return sh(`${c} ${r.id ?? ""}`, REPO).out;
-      return slug && r.id ? run(["ghx", "api", `repos/${slug}/actions/jobs/${r.id}/logs`], { cwd: REPO }).out : "";
+      return slug && r.id ? run(["ghx", "api", `repos/${slug}/actions/jobs/${r.id}/logs`], { cwd: REPO, env: ghEnv() }).out : "";
     },
     rerun: (r) => {
       const c = process.env["ORCH_DEPLOY_RERUN_CMD"];
       if (c) return sh(`${c} ${r.id ?? ""}`, REPO).code === 0;
-      return !!slug && !!r.id && run(["ghx", "api", "-X", "POST", `repos/${slug}/actions/jobs/${r.id}/rerun`], { cwd: REPO }).code === 0;
+      return !!slug && !!r.id && run(["ghx", "api", "-X", "POST", `repos/${slug}/actions/jobs/${r.id}/rerun`], { cwd: REPO, env: ghEnv() }).code === 0;
     },
   }, already);
   return { state: g.state, detail: g.detail, plan: g.plan, retried: g.retried };
