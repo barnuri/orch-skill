@@ -5,7 +5,7 @@ import { Button } from "../../components/Button";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { useUpdateNow } from "../../shell/use-update-now";
 import { commitWord } from "./format";
-import { canSetUp, confirmBody, hostStatus, manualCommand, updateLabel } from "./updates-logic";
+import { canSetUp, confirmBody, hostStatus, manualCommand, sandboxUpdateBlock, updateLabel } from "./updates-logic";
 import { fetchHostBuild, hostBuildKey } from "./use-host-builds";
 import type { HostBuild } from "./use-host-builds";
 
@@ -18,12 +18,14 @@ interface Props {
 /** Why the row's Update button is off, or null when it can start. */
 function updateBlock(host: HostBuild): string | null {
   const result = host.result;
+  const sandbox = sandboxUpdateBlock(host.id);
+  if (sandbox !== null) return sandbox;
   if (result === undefined) return "Waiting for the host.";
   if (result.kind !== "ok") return "The host does not answer, so it cannot be updated from here.";
   if (result.body.deploy === null && canSetUp(result.body)) return null;
   if (result.body.deploy === null) return `This host has no deploy checkout, and its server cannot create one. Run \`${manualCommand(result.body)}\` on it.`;
   if (!result.body.update.available) return result.body.update.reason ?? "Update is not available on this host.";
-  const state = hostStatus(result).state;
+  const state = hostStatus(result, host.id).state;
   if (state === "current") return "Already up to date.";
   return null;
 }
@@ -36,7 +38,7 @@ export function HostRow({ host, viewing, onView }: Props) {
     queryClient.setQueryData(hostBuildKey(host.id), await fetchHostBuild(host.id));
   };
   const update = useUpdateNow({ base: hostApiBase(host.id), head: build?.head ?? null, deployed: build?.deploy != null, refetch, reloadWhenDone: host.id === LOCAL_HOST.id });
-  const status = host.result === undefined ? null : hostStatus(host.result);
+  const status = host.result === undefined ? null : hostStatus(host.result, host.id);
   const block = updateBlock(host);
   const ask = async (): Promise<void> => {
     const ok = await confirm({ title: `Update ${host.name}?`, body: confirmBody(host.name, build), confirmLabel: updateLabel(build, "Update now"), danger: false });
@@ -47,6 +49,7 @@ export function HostRow({ host, viewing, onView }: Props) {
     <tr className="updates-host-row" data-state={status?.state ?? "loading"} data-viewing={viewing ? "1" : undefined}>
       <th scope="row">
         <button type="button" className="updates-host-name" onClick={onView} aria-pressed={viewing} title={`Show ${host.name} below`}>{host.name}</button>
+        {host.label === null ? null : <span className="updates-host-label">{host.label}</span>}
         {host.address === null ? null : <code>{host.address}</code>}
       </th>
       <td className="mono">{build?.deploy?.short ?? "—"}</td>
@@ -57,7 +60,7 @@ export function HostRow({ host, viewing, onView }: Props) {
       </td>
       <td className="updates-row-action">
         <Button variant="primary" disabled={block !== null || update.pending} title={block ?? undefined} onClick={() => void ask()}>{update.pending ? "Updating…" : updateLabel(build, "Update")}</Button>
-        {block !== null && build !== null && (build.deploy === null || !build.update.available) ? <p className="updates-row-note">{block}</p> : null}
+        {block !== null && build !== null && (sandboxUpdateBlock(host.id) !== null || build.deploy === null || !build.update.available) ? <p className="updates-row-note">{block}</p> : null}
         {behind !== null && behind > 0 ? <span className="visually-hidden">{commitWord(behind)} behind</span> : null}
       </td>
     </tr>

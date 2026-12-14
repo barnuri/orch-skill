@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { BuildInfo } from "../../../shared/types/build-info";
 import { build } from "../../test/build-fixture";
 import type { ApiResult } from "../../api/result";
-import { busyWarning, confirmBody, hostStatus, needsAttention, restartNeeded } from "./updates-logic";
+import { busyWarning, confirmBody, hostStatus, needsAttention, restartNeeded, sandboxUpdateBlock } from "./updates-logic";
 
 const ok = (b: BuildInfo): ApiResult<BuildInfo> => ({ kind: "ok", body: b, etag: null });
 
@@ -61,5 +61,23 @@ describe("busy", () => {
   test("confirm body repeats the busy warning", () => {
     expect(confirmBody("This PC", build({ busy: { chats_streaming: 1, runs_running: 0 } }))).toContain("1 chat is streaming");
     expect(confirmBody("This PC", null)).toContain("deploys it");
+  });
+});
+
+describe("Agent Sandbox host", () => {
+  test("a built build is never behind or failed, it updates with the image", () => {
+    const status = hostStatus(ok(build({}, { behind: 3, failed: "x" })), "agent-sandbox");
+    expect(status).toMatchObject({ state: "current", label: "Updates with the sandbox image" });
+    expect(hostStatus(ok(build({}, { behind: 3 })), "win--agent-sandbox").state).toBe("current");
+  });
+  test("an unreachable one keeps its error message", () => {
+    const result: ApiResult<BuildInfo> = { kind: "error", status: 502, body: { error: "Restart the sandbox autostart" } } as ApiResult<BuildInfo>;
+    expect(hostStatus(result, "agent-sandbox").message).toBe("Restart the sandbox autostart");
+  });
+  test("the update block names the reason, and only for sandbox hosts", () => {
+    expect(sandboxUpdateBlock("agent-sandbox")).toContain("sandbox image");
+    expect(sandboxUpdateBlock("win--agent-sandbox")).toContain("inside the sandbox cluster");
+    expect(sandboxUpdateBlock("windows-pc")).toBeNull();
+    expect(sandboxUpdateBlock("local")).toBeNull();
   });
 });

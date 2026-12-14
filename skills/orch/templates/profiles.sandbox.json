@@ -1,0 +1,48 @@
+{
+  "settings": {
+    "free_only": true,
+    "coordinator_model": "llm-hub/free/auto",
+    "default_profile": "opencode-hub",
+    "planner_profile": "opencode-hub",
+    "disabled_harnesses": [
+      "cursor-agent",
+      "copilot",
+      "antigravity"
+    ]
+  },
+  "profiles": {
+    "claude-haiku": {
+      "enabled": false
+    },
+    "claude-opus": {
+      "enabled": false
+    },
+    "claude-default": {
+      "enabled": false
+    },
+    "claude-planner": {
+      "enabled": false
+    },
+    "cursor-default": {
+      "enabled": false
+    },
+    "copilot-default": {
+      "enabled": false
+    },
+    "copilot-planner": {
+      "enabled": false
+    },
+    "opencode-default": {
+      "enabled": false
+    },
+    "copilot-free": {
+      "enabled": false
+    },
+    "kilo-native-free": {
+      "enabled": false
+    },
+    "antigravity-free": {
+      "enabled": false
+    }
+  }
+}

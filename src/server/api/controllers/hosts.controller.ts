@@ -5,8 +5,10 @@ import { ErrorDto, OkDto } from "../../../shared/dto/common";
 import { HostDto, HostInputDto, HostsEnvelopeDto, HostTestDto } from "../../../shared/dto/hosts";
 import type { HostInput } from "../../../shared/types/hosts";
 import { HostConflictError, HostNotFoundError, HostRegistry, HostStorageError, HostValidationError } from "../../../../skills/orch/core/state/hosts.ts";
-import { probeHost, proxyHostRequest, RemoteResponseTooLargeError } from "../../hosts/client";
+import { probeHost, probeRemoteSandbox, proxyHostRequest, RemoteResponseTooLargeError } from "../../hosts/client";
+import { HostDirectory } from "../../hosts/directory";
 import { HostTargetError } from "../../hosts/target-policy";
+import { isSandboxHostId, SANDBOX_HOST_ID, SANDBOX_UNREACHABLE_FIX } from "../../../shared/sandbox-host";
 import { jsonResponse } from "../../http/responses";
 import type { ServerContext } from "../../types/server-context";
 import type { ApiContext } from "../pipeline";
@@ -17,9 +19,11 @@ const paramsSchema = z.object({ id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]
 @Controller({ path: "/api", tags: ["hosts"] })
 export class HostsController {
   private readonly registry: HostRegistry;
+  private readonly directory: HostDirectory;
 
   constructor(ctx: ServerContext) {
     this.registry = new HostRegistry(ctx.paths.home);
+    this.directory = new HostDirectory(this.registry, ctx.sandboxAccess, probeRemoteSandbox);
   }
 
   @Get("/hosts", {
@@ -27,8 +31,8 @@ export class HostsController {
     description: "Lists registered hosts. Remote bearer tokens and token file contents are never returned.",
   })
   @ResponseSchema(HostsEnvelopeDto.schema, { description: "Registered hosts." })
-  list(): Response {
-    return jsonResponse(200, { items: this.registry.list() });
+  async list(): Promise<Response> {
+    return jsonResponse(200, { items: await this.directory.list() });
   }
 
   @Post("/hosts", {
@@ -50,7 +54,9 @@ export class HostsController {
   @Param(paramsSchema)
   @ResponseSchema(OkDto.schema, { description: "Removed." })
   remove(c: ApiContext): Response {
-    return this.mutation(() => { this.registry.remove(c.req.param("id") ?? ""); return { ok: true }; });
+    const id = c.req.param("id") ?? "";
+    if (isSandboxHostId(id)) return jsonResponse(400, { error: "the built-in Agent Sandbox host cannot be removed" });
+    return this.mutation(() => { this.registry.remove(id); return { ok: true }; });
   }
 
   @Post("/hosts/{id}/test", {
@@ -60,10 +66,11 @@ export class HostsController {
   @Param(paramsSchema)
   @ResponseSchema(HostTestDto.schema, { description: "Probe result." })
   async test(c: ApiContext): Promise<Response> {
+    const id = c.req.param("id") ?? "";
     try {
-      return jsonResponse(200, await probeHost(this.registry, c.req.param("id") ?? ""));
+      return jsonResponse(200, await probeHost(this.directory, id));
     } catch (error: unknown) {
-      return this.error(error);
+      return this.error(error, id);
     }
   }
 
@@ -113,10 +120,11 @@ export class HostsController {
   }
 
   private async proxy(c: ApiContext): Promise<Response> {
+    const id = c.req.param("id") ?? "";
     try {
-      return await proxyHostRequest(this.registry, c.req.param("id") ?? "", c.req.raw);
+      return await proxyHostRequest(this.directory, id, c.req.raw);
     } catch (error: unknown) {
-      return this.error(error);
+      return this.error(error, id);
     }
   }
 
@@ -128,12 +136,12 @@ export class HostsController {
     }
   }
 
-  private error(error: unknown): Response {
+  private error(error: unknown, hostId = ""): Response {
     if (error instanceof HostNotFoundError) return jsonResponse(404, { error: error.message });
     if (error instanceof HostConflictError) return jsonResponse(409, { error: error.message });
     if (error instanceof HostValidationError || error instanceof HostTargetError) return jsonResponse(400, { error: error.message });
     if (error instanceof RemoteResponseTooLargeError) return jsonResponse(413, { error: "remote body is too large" });
     if (error instanceof HostStorageError) return jsonResponse(500, { error: "host storage failed" });
-    return jsonResponse(502, { error: "remote host request failed" });
+    return jsonResponse(502, { error: hostId === SANDBOX_HOST_ID ? SANDBOX_UNREACHABLE_FIX : "remote host request failed" });
   }
 }

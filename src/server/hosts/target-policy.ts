@@ -1,6 +1,7 @@
 import { isIP } from "node:net";
 import { lookup } from "node:dns/promises";
 
+import { SANDBOX_HOST_ID, SANDBOX_HOST_PORT } from "../../shared/sandbox-host";
 import type { HostRegistration } from "../../shared/types/hosts";
 
 export class HostTargetError extends Error {}
@@ -84,11 +85,27 @@ function checkAddress(host: HostRegistration, address: string): void {
   if (!isLanIp(address)) throw new HostTargetError("target address is not a permitted LAN address");
 }
 
+/** The only plain-http target: loopback, on the port of the sandbox orch port-forward. Tests may move the port. */
+export function builtinSandboxOrigin(): string {
+  const testPort = process.env.NODE_ENV === "test" ? Number(process.env.ORCH_HOST_TEST_BUILTIN_PORT ?? "") : Number.NaN;
+  return `http://127.0.0.1:${Number.isInteger(testPort) && testPort > 0 ? testPort : SANDBOX_HOST_PORT}`;
+}
+
+/** A built-in host may use http, but only for exactly the sandbox orch address and port. A user-added host never gets here. */
+function checkBuiltinTarget(host: HostRegistration, now: URL): URL {
+  const origin = builtinSandboxOrigin();
+  if (host.id !== SANDBOX_HOST_ID || new URL(host.url).origin !== origin || now.origin !== origin || now.username !== "" || now.password !== "") {
+    throw new HostTargetError(`the built-in host may only use ${origin}`);
+  }
+  return now;
+}
+
 export async function validateHostTarget(
   host: HostRegistration,
   now = new URL(host.url),
   resolve = (name: string) => lookup(name, { all: true }),
 ): Promise<URL> {
+  if (host.builtin === true) return checkBuiltinTarget(host, now);
   if (host.allow_lan && process.env.ORCH_HOST_TEST_ALLOW_LOOPBACK === "1" && isLoopbackIp(now.hostname.replace(/^\[|\]$/g, ""))) {
     return now;
   }

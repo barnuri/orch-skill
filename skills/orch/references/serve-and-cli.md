@@ -136,6 +136,8 @@ POST /api/hosts
 {"id":"desk","name":"Desk","url":"https://desk.example.ts.net","token":"TOKEN","allow_lan":false,"tls_fingerprint":"AA:…:AA"}
 ```
 
+**Built-in Agent Sandbox hosts.** `GET /api/hosts` also lists `agent-sandbox` (flag `builtin`, label `inside the sandbox cluster`, url `http://127.0.0.1:6743`): the orch that runs in the agent-sandbox cluster, reached through the autostart's port-forward. Plain http is allowed only for that exact address and port, and it needs no token. It is owner-only: for anyone else it is not listed and its routes answer 404. The id is reserved (POST is refused, DELETE answers 400). When it does not answer, the error names the fix (`launchctl kickstart -k gui/$(id -u)/com.barnuri.agent-sandbox`). A registered host that lists its own built-in `agent-sandbox` (and whose `/api/remote/agent-sandbox/api/health` answers) is listed too, as `<host id>--agent-sandbox` named `<host name> Agent Sandbox`. It is reached through the two-hop path `/api/remote/<host id>/api/remote/agent-sandbox/api/...`: the target policy applies to the first hop only. A remote without a sandbox lists nothing. The Updates page labels these hosts and turns Update off, because they update with the sandbox image.
+
 The registration endpoint uses `POST /api/hosts`. The request accepts `id`, `name`, `url`, `token`, optional `allow_lan`, and optional `tls_fingerprint`. The server derives `id` from the URL hostname when `id` is absent. The `tls_fingerprint` field contains the colon-separated SHA-256 fingerprint of the leaf certificate.
 
 ```text

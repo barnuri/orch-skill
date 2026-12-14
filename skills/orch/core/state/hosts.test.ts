@@ -76,3 +76,12 @@ describe("HostRegistry", () => {
     expect(() => registry.token("desk")).toThrow("token path");
   });
 });
+
+describe("reserved built-in host ids", () => {
+  test("a user cannot register the Agent Sandbox ids", () => {
+    const registry = new HostRegistry(mkdtempSync(join(tmpdir(), "orch-hosts-")));
+    for (const id of ["agent-sandbox", "win--agent-sandbox"]) {
+      expect(() => registry.add({ id, name: "X", url: "https://100.88.1.2", token: "t" })).toThrow("reserved");
+    }
+  });
+});

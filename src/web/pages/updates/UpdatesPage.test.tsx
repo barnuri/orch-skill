@@ -381,3 +381,39 @@ describe("rail dot", () => {
     expect(container.querySelector(".rail-dot")).toBeNull();
   });
 });
+
+describe("Agent Sandbox host", () => {
+  const SANDBOX = { id: "agent-sandbox", name: "Agent Sandbox", url: "http://127.0.0.1:6743", token_file: "", added_at: "2026-12-14T10:00:00Z", allow_lan: false, builtin: true, label: "inside the sandbox cluster" };
+
+  test("the row is labelled, Update is off with the reason, and the host is not counted as behind", async () => {
+    globalThis.fetch = ((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/hosts")) return Promise.resolve(json(200, { items: [SANDBOX] }));
+      if (url.endsWith("/build/history")) return Promise.resolve(json(200, history()));
+      if (url.includes("/api/remote/agent-sandbox/")) return Promise.resolve(json(200, build({}, { behind: 4 })));
+      return Promise.resolve(json(200, build()));
+    }) as typeof fetch;
+    app();
+    const cell = await screen.findByRole("button", { name: "Agent Sandbox" });
+    const row = cell.closest("tr") as HTMLElement;
+    expect(row.textContent).toContain("inside the sandbox cluster");
+    await waitFor(() => expect(row.textContent).toContain("Updates with the sandbox image"));
+    const button = within(row).getByRole("button", { name: "Update" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.title).toContain("sandbox image");
+    expect(row.textContent).toContain("not by deploy");
+  });
+
+  test("unreachable shows the exact fix from the server", async () => {
+    globalThis.fetch = ((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/hosts")) return Promise.resolve(json(200, { items: [SANDBOX] }));
+      if (url.includes("/api/remote/agent-sandbox/")) return Promise.resolve(json(502, { error: "Restart the sandbox autostart (launchctl kickstart -k gui/501/com.barnuri.agent-sandbox)" }));
+      return Promise.resolve(json(200, build()));
+    }) as typeof fetch;
+    app();
+    const cell = await screen.findByRole("button", { name: "Agent Sandbox" });
+    const row = cell.closest("tr") as HTMLElement;
+    await waitFor(() => expect(row.textContent).toContain("launchctl kickstart"));
+  });
+});
