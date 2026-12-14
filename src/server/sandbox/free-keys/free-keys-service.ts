@@ -11,7 +11,7 @@ import { defaultPolicyOf, readFreeStatus, type HubStatusRow } from "./free-statu
 import type { SecretsDirectory } from "./secrets-directory";
 
 const NOTES: Partial<Record<FreeKeyProviderId, string>> = {
-  openrouter: "The chart keeps OpenRouter off until llm-hub lists only the :free models, so a saved key stays unused for now.",
+  openrouter: "The chart names only the :free models for OpenRouter, so a saved key serves free models only.",
 };
 
 export class MissingAccountIdError extends Error {}

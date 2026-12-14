@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { SandboxLlmHub } from "../../../shared/dto/sandbox-llm-hub";
 import { sandboxParentId } from "../../../shared/sandbox-host";
 import { useSelectedHost } from "../../api/host-store";
-import { LOCAL_HOST } from "../../api/hosts";
+import { hostsApi, LOCAL_HOST } from "../../api/hosts";
+import { remoteHubUrl } from "./remote-hub-url";
 import { useSandboxVisible } from "../../api/queries";
 import { sandboxApi } from "../../api/sandbox";
 
@@ -16,6 +17,8 @@ export interface LlmHubView {
   /** True when the hub forward lives on this Mac, so the URL opens here. A remote host shows it as text. */
   readonly local: boolean;
   readonly url: string;
+  /** The address of the hub on a remote host, open from this Mac. Null for this Mac or an unknown address. */
+  readonly remoteUrl: string | null;
   readonly hub: SandboxLlmHub | null;
   readonly loading: boolean;
   readonly refetch: () => void;
@@ -36,6 +39,11 @@ export function useLlmHub(): LlmHubView {
       return result.kind === "ok" ? result.body : null;
     },
   });
-  const local = (sandboxParentId(host.id) ?? host.id) === LOCAL_HOST.id;
-  return { enabled, local, url: query.data?.url ?? DEFAULT_LLM_HUB_URL, hub: query.data ?? null, loading: enabled && query.isPending, refetch: () => void query.refetch() };
+  const parentId = sandboxParentId(host.id) ?? host.id;
+  const local = parentId === LOCAL_HOST.id;
+  const hosts = useQuery({ queryKey: ["hosts"], queryFn: hostsApi.list, staleTime: 30_000, enabled: enabled && !local });
+  const parent = hosts.data?.items.find((item) => item.id === parentId);
+  const hubUrl = query.data?.url ?? DEFAULT_LLM_HUB_URL;
+  const remoteUrl = local || parent === undefined ? null : remoteHubUrl(parent.url, hubUrl);
+  return { enabled, local, remoteUrl, url: query.data?.url ?? DEFAULT_LLM_HUB_URL, hub: query.data ?? null, loading: enabled && query.isPending, refetch: () => void query.refetch() };
 }

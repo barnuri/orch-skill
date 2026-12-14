@@ -6,7 +6,7 @@ const STATE_LABEL = { forward_down: "Forward down", cluster_down: "Cluster down"
 
 /** Link to the llm-hub UI of the sandbox cluster, with a real reachability check and the model count from its API. */
 export function LlmHubCard() {
-  const { enabled, local, hub, url, loading, refetch } = useLlmHub();
+  const { enabled, local, remoteUrl, hub, url, loading, refetch } = useLlmHub();
   if (!enabled) return null;
   const ready = hub?.state === "ready";
   const aside = (
@@ -22,8 +22,8 @@ export function LlmHubCard() {
       ) : ready ? (
         <>
           <p className="sbx-line"><span className="sbx-key">Models</span> <strong>{hub.models === null ? "unknown" : String(hub.models)}</strong> · <code>{hub.url}</code></p>
-          {local ? (
-            <p className="sbx-line"><a className="btn" href={hub.url} target="_blank" rel="noopener noreferrer">Open the llm-hub UI</a></p>
+          {local || remoteUrl !== null ? (
+            <p className="sbx-line"><a className="btn" href={local ? hub.url : remoteUrl ?? hub.url} target="_blank" rel="noopener noreferrer">Open the llm-hub UI</a></p>
           ) : (
             <p className="sbx-line sbx-muted">The forward runs on that host's loopback. Open <code>{hub.url}</code> on that host.</p>
           )}

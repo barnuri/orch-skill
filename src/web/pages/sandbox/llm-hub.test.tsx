@@ -23,6 +23,7 @@ beforeEach(() => {
   selectHost(LOCAL_HOST);
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input);
+    if (url.endsWith("/api/hosts")) return json({ items: [{ id: "r1", name: "Remote", url: "https://100.124.199.113:6725/" }, { id: "lo", name: "Loop", url: "http://127.0.0.1:6724" }] });
     if (url.includes("/capabilities")) return json({ sandbox: true, sandboxInstall: true });
     if (url.includes("/sandbox/llm-hub")) {
       hubCalls += 1;
@@ -69,7 +70,7 @@ describe("LlmHubCard", () => {
   });
 
   test("remote host with a sandbox: the card probes through that host and shows the URL as text", async () => {
-    selectHost({ id: "r1", name: "Remote" });
+    selectHost({ id: "other", name: "Other" });
     app(<LlmHubCard />);
     expect(await screen.findByText("7")).toBeTruthy();
     expect(hubCalls).toBe(1);
@@ -78,7 +79,30 @@ describe("LlmHubCard", () => {
   });
 });
 
+describe("LlmHubCard on a remote host with an address", () => {
+  test("links to the hub on the address the host is registered by, not to this Mac's loopback", async () => {
+    selectHost({ id: "r1--agent-sandbox", name: "Remote - Agent Sandbox" });
+    app(<LlmHubCard />);
+    const link = await screen.findByRole("link", { name: /Open the llm-hub UI/ });
+    expect(link.getAttribute("href")).toBe("http://100.124.199.113:6742");
+  });
+
+  test("a host registered by a loopback address keeps the text, with no link", async () => {
+    selectHost({ id: "lo", name: "Loop" });
+    app(<LlmHubCard />);
+    expect(await screen.findByText(/forward runs on that host/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Open the llm-hub UI/ })).toBeNull();
+  });
+});
+
 describe("Rail LLM Hub item", () => {
+  test("remote host with an address: the LLM Hub item opens that host's hub", async () => {
+    selectHost({ id: "r1", name: "Remote" });
+    app(<Rail current="#/sandbox/setup" collapsed={false} onToggle={() => {}} />);
+    const link = await screen.findByRole("link", { name: "LLM Hub" });
+    expect(link.getAttribute("href")).toBe("http://100.124.199.113:6742");
+  });
+
   test("appears after Setup, opens in a new tab", async () => {
     app(<Rail current="#/sandbox/setup" collapsed={false} onToggle={() => {}} />);
     const link = await screen.findByRole("link", { name: "LLM Hub" });
@@ -88,8 +112,8 @@ describe("Rail LLM Hub item", () => {
     expect(labels).toEqual(["Overview", "Tasks", "Chat", "Setup", "LLM Hub"]);
   });
 
-  test("remote host: no LLM Hub link, the forward is on that host", async () => {
-    selectHost({ id: "r1", name: "Remote" });
+  test("remote host without an address: no LLM Hub link, the forward is on that host", async () => {
+    selectHost({ id: "other", name: "Other" });
     app(<Rail current="#/sandbox/setup" collapsed={false} onToggle={() => {}} />);
     await screen.findByRole("link", { name: "Setup" });
     expect(screen.queryByRole("link", { name: "LLM Hub" })).toBeNull();

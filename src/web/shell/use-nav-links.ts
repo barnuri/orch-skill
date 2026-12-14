@@ -16,6 +16,6 @@ export function useNavLinks(): readonly NavLink[] {
 export function useSandboxMenu(): readonly NavLink[] {
   const { visible, install } = useSandboxVisible();
   const hub = useLlmHub();
-  if (visible) return hub.enabled && hub.local ? [...SANDBOX_LINKS, { href: hub.url, label: "LLM Hub", external: true }] : SANDBOX_LINKS;
+  if (visible) return hub.enabled && (hub.local || hub.remoteUrl !== null) ? [...SANDBOX_LINKS, { href: hub.local ? hub.url : hub.remoteUrl ?? hub.url, label: "LLM Hub", external: true }] : SANDBOX_LINKS;
   return install ? SANDBOX_LINKS.filter((link) => link.screen === "setup") : [];
 }
