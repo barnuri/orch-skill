@@ -37,4 +37,10 @@ describe("winsw service xml", () => {
     expect(env["PATH"]?.split(";")[0]).toBe("C:\\bun");
     expect(env["PATH"]).not.toContain("fnm_multishells");
   });
+
+  test("gives the service the llm-hub url profiles reference, the shell value winning", () => {
+    const bun = "C:\\\\bun\\\\bun.exe";
+    expect(buildServiceEnv({ USERPROFILE: "C:\\\\u" }, "C:\\\\h", bun)["LLM_HUB_URL"]).toBe("http://127.0.0.1:8888");
+    expect(buildServiceEnv({ USERPROFILE: "C:\\\\u", LLM_HUB_URL: "http://hub:1" }, "C:\\\\h", bun)["LLM_HUB_URL"]).toBe("http://hub:1");
+  });
 });
