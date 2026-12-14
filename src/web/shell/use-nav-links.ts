@@ -1,4 +1,4 @@
-import { useSandboxVisible } from "../api/queries";
+import { useNoLocalSandbox, useSandboxVisible } from "../api/queries";
 import { useLlmHub } from "../pages/sandbox/use-llm-hub";
 import { NAV_LINKS, SANDBOX_LINKS } from "../router/route";
 
@@ -12,10 +12,12 @@ export function useNavLinks(): readonly NavLink[] {
   return visible || install ? NAV_LINKS : NAV_LINKS.filter((link) => link.href !== SANDBOX_HREF);
 }
 
-/** The Sandbox sub menu. The owner of a host without agent-sandbox sees only Setup, where the Install card is. */
+/** The Sandbox sub menu. The owner of a host without agent-sandbox sees every entry: each shows the empty state, Setup keeps the Install card. */
 export function useSandboxMenu(): readonly NavLink[] {
   const { visible, install } = useSandboxVisible();
   const hub = useLlmHub();
+  const none = useNoLocalSandbox();
   if (visible) return hub.enabled && (hub.local || hub.remoteUrl !== null) ? [...SANDBOX_LINKS, { href: hub.local ? hub.url : hub.remoteUrl ?? hub.url, label: "LLM Hub", external: true }] : SANDBOX_LINKS;
-  return install ? SANDBOX_LINKS.filter((link) => link.screen === "setup") : [];
+  if (!install) return [];
+  return none ? SANDBOX_LINKS : SANDBOX_LINKS.filter((link) => link.screen === "setup");
 }

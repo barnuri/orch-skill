@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 
-import { useSandboxVisible } from "../api/queries";
+import { useNoLocalSandbox, useSandboxVisible } from "../api/queries";
 import { PageLoader } from "../components/Skeleton";
 
 /**
@@ -9,7 +9,8 @@ import { PageLoader } from "../components/Skeleton";
  */
 export function SandboxRoute({ children, setup = false }: { readonly children: ReactNode; readonly setup?: boolean }) {
   const { visible, install, settled } = useSandboxVisible();
-  const allowed = visible || (setup && install);
+  const none = useNoLocalSandbox();
+  const allowed = visible || none || (setup && install);
   useEffect(() => {
     if (settled && !allowed) location.replace("#/");
   }, [settled, allowed]);

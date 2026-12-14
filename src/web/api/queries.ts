@@ -3,7 +3,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import type { DocumentKind } from "../../shared/types/document-kind";
 import { POLL_MS } from "../lib/constants";
 import { api } from "./client";
-import { hostQueryKey } from "./hosts";
+import { hostQueryKey, LOCAL_HOST, selectedHostSnapshot } from "./hosts";
 import type { ApiResult, NonOk } from "./result";
 import { describeFailure } from "./result";
 import type { LoadedEnvelope } from "./schemas";
@@ -129,6 +129,12 @@ export function useSandboxVisible(): { readonly visible: boolean; readonly insta
     },
   });
   return { visible: query.data?.sandbox === true, install: query.data?.sandboxInstall === true, settled: !query.isPending };
+}
+
+/** This PC is the selected host, its owner may install a sandbox, and none runs here: every Sandbox screen shows the empty state. */
+export function useNoLocalSandbox(): boolean {
+  const { visible, install } = useSandboxVisible();
+  return selectedHostSnapshot().id === LOCAL_HOST.id && !visible && install;
 }
 
 export function useStatusSources() {
