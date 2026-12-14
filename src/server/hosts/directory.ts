@@ -39,15 +39,21 @@ export class HostDirectory {
     private readonly now: () => number = Date.now,
   ) {}
 
-  /** Registered hosts first. Built-in ones only for the owner, and a remote sandbox only while it answers. */
+  /**
+   * "This PC - Agent Sandbox" comes first (the switcher draws "This PC" above it), then each registered host followed
+   * by its own "<host> - Agent Sandbox". Built-in ones only for the owner, a remote sandbox only while it answers.
+   */
   async list(): Promise<HostRegistration[]> {
     const registered = this.registry.list();
-    const entries: HostRegistration[] = [...registered];
+    const entries: HostRegistration[] = [];
     if (await this.visible()) entries.push(this.local());
-    if (await this.isOwner()) {
-      const remote = await Promise.all(registered.map(async (host) => ((await this.hasSandbox(host)) ? this.derived(host) : null)));
-      for (const entry of remote) if (entry !== null) entries.push(entry);
-    }
+    const owner = await this.isOwner();
+    const remote = await Promise.all(registered.map(async (host) => (owner && (await this.hasSandbox(host)) ? this.derived(host) : null)));
+    registered.forEach((host, index) => {
+      entries.push(host);
+      const sandbox = remote[index];
+      if (sandbox !== null && sandbox !== undefined) entries.push(sandbox);
+    });
     return entries;
   }
 
@@ -78,7 +84,7 @@ export class HostDirectory {
   private local(): HostRegistration {
     return {
       id: SANDBOX_HOST_ID,
-      name: SANDBOX_HOST_NAME,
+      name: `This PC - ${SANDBOX_HOST_NAME}`,
       url: builtinSandboxOrigin(),
       token_file: "",
       added_at: BUILT_AT,
@@ -91,7 +97,7 @@ export class HostDirectory {
   private derived(parent: HostRegistration): HostRegistration {
     return {
       id: `${parent.id}${SANDBOX_HOST_SUFFIX}`,
-      name: `${parent.name} ${SANDBOX_HOST_NAME}`,
+      name: `${parent.name} - ${SANDBOX_HOST_NAME}`,
       url: parent.url,
       token_file: "",
       added_at: parent.added_at,

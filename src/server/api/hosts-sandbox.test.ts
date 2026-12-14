@@ -62,7 +62,7 @@ describe("built-in Agent Sandbox host", () => {
   test("the owner sees it in the host list, flagged builtin, without a token file", async () => {
     const body = await (await local().api("/api/hosts")).json() as { items: Array<Record<string, unknown>> };
     const entry = body.items.find((item) => item.id === "agent-sandbox");
-    expect(entry).toMatchObject({ name: "Agent Sandbox", builtin: true, token_file: "", label: "inside the sandbox cluster", url: "http://127.0.0.1:6743" });
+    expect(entry).toMatchObject({ name: "This PC - Agent Sandbox", builtin: true, token_file: "", label: "inside the sandbox cluster", url: "http://127.0.0.1:6743" });
   });
 
   test("a non-owner does not see it and every route answers 404", async () => {
@@ -124,12 +124,12 @@ describe("Agent Sandbox of a registered remote host", () => {
     });
   }
 
-  test("is listed as '<host name> Agent Sandbox' with id '<host id>--agent-sandbox'", async () => {
+  test("is listed as '<host name> - Agent Sandbox' right below its host, with id '<host id>--agent-sandbox'", async () => {
     const srv = local();
     register(srv, await remoteWithSandbox());
     const body = await (await srv.api("/api/hosts")).json() as { items: Array<Record<string, unknown>> };
-    expect(body.items.map((item) => item.id)).toEqual(["win", "agent-sandbox", "win--agent-sandbox"]);
-    expect(body.items[2]).toMatchObject({ name: "Windows PC Agent Sandbox", builtin: true, via: "win", token_file: "" });
+    expect(body.items.map((item) => item.id)).toEqual(["agent-sandbox", "win", "win--agent-sandbox"]);
+    expect(body.items[2]).toMatchObject({ name: "Windows PC - Agent Sandbox", builtin: true, via: "win", token_file: "" });
   });
 
   test("two hops: the first follows the target policy with the remote token, the second path is the remote's", async () => {
@@ -150,7 +150,7 @@ describe("Agent Sandbox of a registered remote host", () => {
     const dead = local();
     register(dead, await remoteWithSandbox([], 502));
     const ids = ((await (await dead.api("/api/hosts")).json()) as { items: Array<{ id: string }> }).items.map((item) => item.id);
-    expect(ids).toEqual(["win", "agent-sandbox"]);
+    expect(ids).toEqual(["agent-sandbox", "win"]);
   });
 
   test("a non-owner sees no remote sandbox host and the route answers 404", async () => {
