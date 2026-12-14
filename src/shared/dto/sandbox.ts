@@ -237,3 +237,57 @@ export const BudgetViewSchema = z.object({
   waiting: z.array(z.object({ task_id: z.string(), reason: z.string(), eta: z.number().nullable() })),
 });
 export type BudgetView = z.infer<typeof BudgetViewSchema>;
+
+const SPLIT_PARENT_STATES = ["planning", "awaiting-approval", "running", "integrating", "succeeded", "partial", "failed", "cancelled"] as const;
+const SPLIT_CHILD_STATES = ["pending", "queued", "running", "succeeded", "failed", "cancelled", "skipped"] as const;
+
+export const SplitSubtaskSchema = z.looseObject({
+  id: z.string(),
+  goal: z.string(),
+  files: z.array(z.string()),
+  dependsOn: z.array(z.string()),
+  testCommand: z.string().optional(),
+  size: z.enum(["s", "m", "l"]),
+});
+
+export const SplitPlanSchema = z.object({ summary: z.string(), subtasks: z.array(SplitSubtaskSchema) });
+
+export const SplitChildSchema = z.looseObject({
+  subtask: z.string(),
+  task_id: z.string().nullable(),
+  state: z.enum(SPLIT_CHILD_STATES),
+  attempts: z.number(),
+  source: z.string().nullable(),
+  model: z.string().nullable(),
+  tokens: z.number(),
+  started: z.string().nullable(),
+  finished: z.string().nullable(),
+  duration_ms: z.number().nullable(),
+});
+
+/** `GET /split/{id}` on the dispatcher: the plan of a split task with its subtasks. */
+export const SplitViewSchema = z.object({
+  task_id: z.string(),
+  state: z.enum(SPLIT_PARENT_STATES),
+  plan: SplitPlanSchema.nullable(),
+  added_dependencies: z.array(z.object({ subtask: z.string(), after: z.string() })),
+  review_required: z.boolean(),
+  token_budget: z.number(),
+  tokens_used: z.number(),
+  pull_request: z.number().nullable(),
+  note: z.string().nullable(),
+  children: z.array(SplitChildSchema),
+  sources: z.array(z.string()),
+});
+export type SplitView = z.infer<typeof SplitViewSchema>;
+
+/** `GET /split/settings`: how many workers run at once and when a task is split by itself. */
+export const SplitSettingsSchema = z.object({
+  worker_limit: z.number().int().min(1).max(12),
+  threshold_tokens: z.number().int(),
+  token_budget: z.number().int(),
+  max_subtasks: z.number().int(),
+});
+export type SplitSettings = z.infer<typeof SplitSettingsSchema>;
+export const SplitSettingsPatchSchema = SplitSettingsSchema.partial();
+export const SplitApproveInputSchema = z.object({ plan: SplitPlanSchema.optional() });

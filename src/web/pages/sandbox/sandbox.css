@@ -174,3 +174,11 @@
   .bud-bars li { grid-template-columns: 6rem 1fr auto; }
   .bud-bars li > :last-child { grid-column: 1 / -1; }
 }
+
+.split-panel { display: grid; gap: var(--s2); margin-block: var(--s3); }
+.split-graph { display: flex; gap: var(--s3); overflow-x: auto; padding-block: var(--s2); }
+.split-col { display: grid; gap: var(--s2); align-content: start; list-style: none; margin: 0; padding: 0; min-width: 12rem; }
+.split-node { display: grid; gap: var(--s1); padding: var(--s2); border: 1px solid var(--border); border-radius: var(--r2, 6px); }
+.split-node[data-state="running"] { box-shadow: inset 3px 0 0 var(--acc); }
+.split-children { width: 100%; border-collapse: collapse; }
+.split-children th, .split-children td { text-align: left; padding: var(--s1) var(--s2); border-top: 1px solid var(--border); }

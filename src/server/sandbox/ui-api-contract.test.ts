@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { streamChat } from "../../web/api/sandbox";
 import { newChatId } from "../../web/pages/sandbox/chat-id";
-import { BudgetViewSchema, CHAT_ID_PATTERN, SandboxOverviewSchema, SandboxRepoAccessPageSchema, SandboxRepoAccessSchema, SandboxRepoListSchema, SandboxTaskCreatedSchema, SandboxTaskListSchema, taskItems } from "../../shared/dto/sandbox";
+import { SplitSettingsSchema, SplitViewSchema, BudgetViewSchema, CHAT_ID_PATTERN, SandboxOverviewSchema, SandboxRepoAccessPageSchema, SandboxRepoAccessSchema, SandboxRepoListSchema, SandboxTaskCreatedSchema, SandboxTaskListSchema, taskItems } from "../../shared/dto/sandbox";
 
 /**
  * Contract: the files in ./contract are the output of the real agent-sandbox ui-api handler
@@ -23,6 +23,12 @@ describe("ui-api contract: orch client schemas accept the real handler output", 
   test("GET /budget", () => {
     const view = BudgetViewSchema.parse(fixture("budget"));
     expect(view.sources.length).toBeGreaterThan(0);
+  });
+  test("GET /split/{id} and /split/settings", () => {
+    const view = SplitViewSchema.parse(fixture("split-view"));
+    expect(view.state).toBe("awaiting-approval");
+    expect(view.plan?.subtasks.length).toBe(2);
+    expect(SplitSettingsSchema.parse(fixture("split-settings")).worker_limit).toBe(3);
   });
   test("GET /repos", () => {
     expect(SandboxRepoListSchema.parse(fixture("repos")).repos[0]?.privacy).toBe("no-train");

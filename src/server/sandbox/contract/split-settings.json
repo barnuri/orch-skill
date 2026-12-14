@@ -1,0 +1,6 @@
+{
+  "worker_limit": 3,
+  "threshold_tokens": 600000,
+  "token_budget": 1500000,
+  "max_subtasks": 6
+}

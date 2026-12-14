@@ -12,6 +12,7 @@ import { POLL_MS } from "../../lib/constants";
 import { TASK_BODY_MAX } from "../../../shared/dto/sandbox";
 import { ACTIVE_STATES, issueLabel, RETRY_STATES, safeLink, STATE_PALETTE } from "./task-view";
 import { TASKS_KEY } from "./use-sandbox-tasks";
+import { SplitPanel } from "./SplitPanel";
 import { useTaskEvents } from "./use-task-events";
 
 /** Row detail: live event stream, last log lines, Retry, Cancel and the "Continue this task" box. */
@@ -84,6 +85,7 @@ export function TaskDetail({ taskId, onClose }: { readonly taskId: string; reado
         <Button disabled={busy || !RETRY_STATES.includes(data.state)} onClick={() => { void act("Retry", () => sandboxApi.retryTask(taskId)); }}>Retry</Button>
         <Button variant="danger" disabled={busy || !ACTIVE_STATES.includes(data.state)} onClick={() => { void act("Cancel", () => sandboxApi.cancelTask(taskId)); }}>Cancel</Button>
       </div>
+      <SplitPanel taskId={taskId} queued={data.state === "queued"} />
       {(data.sources ?? []).length === 0 ? null : (
         <>
           <h3>Sources used</h3>

@@ -6,7 +6,7 @@ const FORWARD_RESPONSE_HEADERS = ["content-type", "x-chat-id", "cache-control"] 
 
 export interface ForwardOptions {
   readonly home: string;
-  readonly method: "GET" | "POST" | "PATCH";
+  readonly method: "GET" | "POST" | "PATCH" | "PUT";
   /** Path and query on the dispatcher, such as `/tasks?state=running`. */
   readonly path: string;
   readonly body?: unknown;

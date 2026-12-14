@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, Response as ResponseSchema } from "@barnuri/hono-decorators";
+import { Body, Controller, Get, Param, Post, Put, Query, Response as ResponseSchema } from "@barnuri/hono-decorators";
 import { z } from "zod";
 
 import { ErrorDto } from "../../../shared/dto/common";
@@ -23,6 +23,10 @@ import {
   SandboxTaskListSchema,
   SandboxTaskQuerySchema,
   SandboxTaskSchema,
+  SplitApproveInputSchema,
+  SplitSettingsPatchSchema,
+  SplitSettingsSchema,
+  SplitViewSchema,
 } from "../../../shared/dto/sandbox";
 import { forwardToDispatcher } from "../../sandbox/proxy";
 import type { ServerContext } from "../../types/server-context";
@@ -65,6 +69,46 @@ export class SandboxController {
   @ResponseSchema(ErrorDto.schema, { status: 502, description: UNREACHABLE })
   budget(c: ApiContext): Promise<Response> {
     return this.forward(c, "GET", "/budget");
+  }
+
+  @Get("/split/settings", { summary: "Split settings", description: "Workers that run at once, the size above which a task is split by itself, the token budget and the subtask limit." })
+  @ResponseSchema(SplitSettingsSchema, { description: "The settings." })
+  @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
+  splitSettings(c: ApiContext): Promise<Response> {
+    return this.forward(c, "GET", "/split/settings");
+  }
+
+  @Put("/split/settings", { summary: "Change split settings", description: "Changes the given settings. `worker_limit` takes effect on the next scheduling pass." })
+  @Body(SplitSettingsPatchSchema)
+  @ResponseSchema(SplitSettingsSchema, { description: "The settings after the change." })
+  @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
+  splitSettingsUpdate(c: ApiContext): Promise<Response> {
+    return this.forward(c, "PUT", "/split/settings", valid(c, "json"));
+  }
+
+  @Get("/split/{id}", { summary: "Read the split of a task", description: "The plan, the subtasks with source, tokens and time, and the pull request." })
+  @Param(SandboxTaskIdParamsSchema)
+  @ResponseSchema(SplitViewSchema, { description: "The split." })
+  @ResponseSchema(ErrorDto.schema, { status: 404, description: "The task is not split." })
+  splitRead(c: ApiContext): Promise<Response> {
+    return this.forward(c, "GET", `/split/${this.taskId(c)}`);
+  }
+
+  @Post("/split/{id}", { summary: "Split a queued task", description: "Plans the task into parallel subtasks. Only a queued task that is not a subtask can be split." })
+  @Param(SandboxTaskIdParamsSchema)
+  @ResponseSchema(SplitViewSchema, { description: "The split, in planning." })
+  @ResponseSchema(ErrorDto.schema, { status: 409, description: "The task cannot be split." })
+  splitStart(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", `/split/${this.taskId(c)}`);
+  }
+
+  @Post("/split/{id}/approve", { summary: "Approve a plan", description: "Starts the subtasks of a plan that waits for review. A body with `plan` replaces the plan first." })
+  @Param(SandboxTaskIdParamsSchema)
+  @Body(SplitApproveInputSchema)
+  @ResponseSchema(SplitViewSchema, { description: "The split, running." })
+  @ResponseSchema(ErrorDto.schema, { status: 409, description: "The plan is not waiting for approval." })
+  splitApprove(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", `/split/${this.taskId(c)}/approve`, valid(c, "json"));
   }
 
   @Get("/tasks", { summary: "List sandbox tasks", description: "Lists agent-sandbox tasks, optionally by state and repository." })
@@ -182,7 +226,7 @@ export class SandboxController {
     return encodeURIComponent(valid<{ id: string }>(c, "param").id);
   }
 
-  private forward(c: ApiContext, method: "GET" | "POST", path: string, body?: unknown): Promise<Response> {
+  private forward(c: ApiContext, method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<Response> {
     return forwardToDispatcher({
       home: this.ctx.paths.home,
       method,
