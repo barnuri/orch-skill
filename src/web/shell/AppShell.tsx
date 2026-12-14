@@ -67,7 +67,7 @@ function Page({ route }: { route: Route }): ReactNode {
     case "hosts":
       return <SandboxHostGate page="Hosts"><HostsPage /></SandboxHostGate>;
     case "updates":
-      return <SandboxHostGate page="Updates"><UpdatesPage /></SandboxHostGate>;
+      return <UpdatesPage />;
     case "list":
       return <RunsPage />;
     case "run":
