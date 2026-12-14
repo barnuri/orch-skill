@@ -49,7 +49,7 @@ function SandboxGroup({ current }: { current: string }) {
       {children.length < 2 || !expanded ? null : (
         <div className="rail-sub" id="rail-sandbox-menu" role="group" aria-label="Sandbox">
           {children.map((link) => (
-            <a key={link.href} href={link.href} aria-current={link.href === current ? "page" : undefined}>
+            <a key={link.href} href={link.href} aria-current={link.href === current ? "page" : undefined} {...(link.external === true ? { target: "_blank", rel: "noopener noreferrer", title: "Opens in a new tab" } : {})}>
               <span className="rail-label">{link.label}</span>
             </a>
           ))}

@@ -4,6 +4,7 @@ import { PageHead } from "../../components";
 import { DispatcherCard } from "./DispatcherCard";
 import { readDispatcherReport, useDispatcherStatus } from "./dispatcher-status";
 import { EgressCard } from "./EgressCard";
+import { LlmHubCard } from "./LlmHubCard";
 import { InstallCard } from "./InstallCard";
 import { ModelPolicyCard } from "./ModelPolicyCard";
 import { ReposCard } from "./ReposCard";
@@ -24,6 +25,7 @@ export function SetupPage() {
         <DispatcherCard status={status} />
         <ReposCard github={report.github} />
         <ModelPolicyCard />
+        <LlmHubCard />
         <SharedFoldersCard />
         <EgressCard egress={report.egress} ready={status.state === "ready"} />
       </div>
