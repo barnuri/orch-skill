@@ -44,6 +44,10 @@ const fakeGitHub = Bun.serve({
     if (path === "/user") {
       return Response.json({ login: "barnuri" });
     }
+    if (["POST", "PUT"].includes(request.method) && /\/(issues|pulls|contents\/.+)$/.test(path)) {
+      const readOnly = request.headers.get("authorization") === "Bearer read-only-token";
+      return new Response("{}", { status: readOnly ? 403 : 422 });
+    }
     if (
       [
         "/repos/barnuri/orch-skill",
@@ -170,13 +174,28 @@ describe("GitHub connector API", () => {
 
     expect(response.status).toBe(200);
     expect(body).toMatchObject({
-      valid: false,
+      valid: true,
       account: "barnuri",
       repositories: ["barnuri/orch-skill"],
       extra_permissions: [],
+      warnings: [],
     });
+    expect(body.permissions).toContainEqual({ name: "Contents", access: "write" });
     expect(JSON.stringify(body)).not.toContain(token);
     expect(existsSync(srv.home.resolve("github/token.json"))).toBe(false);
+  });
+
+  test("a token whose empty writes are refused with 403 is not valid", async () => {
+    const srv = server();
+    const body = await json(
+      await srv.api("/api/github/token/validate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token: "read-only-token", repositories: ["barnuri/orch-skill"] }),
+      }),
+    );
+    expect(body.valid).toBe(false);
+    expect(body.permissions).toContainEqual({ name: "Issues", access: "none" });
   });
 
   test("starts and completes the manifest flow without returning secrets", async () => {

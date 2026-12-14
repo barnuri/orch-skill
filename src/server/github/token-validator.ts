@@ -47,6 +47,18 @@ export class GitHubTokenValidator {
           response.headers.get("X-Accepted-GitHub-Permissions"),
         );
       }
+      // GitHub does not expose fine-grained grants. An empty write is checked for permission before
+      // its body: 422 proves write access, 403 proves none. Nothing is created.
+      const writes = [
+        ["Issues", "POST", `/repos/${repository}/issues`],
+        ["Pull requests", "POST", `/repos/${repository}/pulls`],
+        ["Contents", "PUT", `/repos/${repository}/contents/.agent-sandbox-permission-probe`],
+      ] as const;
+      for (const [name, method, path] of writes) {
+        if ((await this.options.client.probe(token, method, path)).status === 422) {
+          permissions.set(name, "write");
+        }
+      }
       for (const path of [
         `/repos/${repository}/actions/workflows`,
         `/repos/${repository}/actions/secrets`,

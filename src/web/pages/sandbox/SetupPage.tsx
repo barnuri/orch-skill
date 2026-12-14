@@ -8,6 +8,7 @@ import { LlmHubCard } from "./LlmHubCard";
 import { InstallCard } from "./InstallCard";
 import { ModelPolicyCard } from "./ModelPolicyCard";
 import { ReposCard } from "./ReposCard";
+import { TokenCard } from "./TokenCard";
 import { SharedFoldersCard } from "./SharedFoldersCard";
 import "./sandbox.css";
 
@@ -23,6 +24,7 @@ export function SetupPage() {
       <div className="sbx-grid">
         {install ? <InstallCard /> : null}
         <DispatcherCard status={status} />
+        <TokenCard status={status} />
         <ReposCard github={report.github} />
         <ModelPolicyCard />
         <LlmHubCard />
