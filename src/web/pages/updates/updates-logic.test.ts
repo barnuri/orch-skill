@@ -81,3 +81,15 @@ describe("Agent Sandbox host", () => {
     expect(sandboxUpdateBlock("local")).toBeNull();
   });
 });
+
+import { sandboxRowSummary } from "./updates-logic";
+
+describe("sandboxRowSummary", () => {
+  const row = (id: string, state: string, missingTotal: number) => ({ id, label: id, repo: `o/${id}`, runningRef: "r", runningSha: "a", masterSha: "b", state, missing: [], missingTotal, note: null });
+  const status = (rows: unknown[], state = "done"): never => ({ supported: true, state, message: "", stage: null, fix: null, rolledBack: false, plan: { checkedAt: "t", rows, toBuild: [], runningTasks: [] }, planError: null, startedAt: null }) as never;
+
+  test("no data yet", () => expect(sandboxRowSummary(null)).toEqual({ version: "—", behind: "—", state: "Checking…" }));
+  test("all current", () => expect(sandboxRowSummary(status([row("orch", "current", 0), row("llm-hub", "current", 0)]))).toEqual({ version: "2 images", behind: "0", state: "All images current" }));
+  test("some behind names them and sums the commits", () => expect(sandboxRowSummary(status([row("orch", "behind", 3), row("llm-hub", "current", 0), row("dispatcher", "behind", 2)]))).toEqual({ version: "3 images", behind: "5", state: "2 of 3 images behind: orch, dispatcher" }));
+  test("running shows Updating", () => expect(sandboxRowSummary(status([row("orch", "current", 0)], "running")).state).toBe("Updating…"));
+});

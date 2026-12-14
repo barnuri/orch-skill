@@ -140,3 +140,15 @@ export function sandboxConfirmBody(plan: StackPlan): string {
   if (plan.runningTasks.length === 0) return base;
   return `${base} ${plan.runningTasks.length} ${plan.runningTasks.length === 1 ? "task is" : "tasks are"} running and will be cut: ${plan.runningTasks.map((t) => t.name).join(", ")}.`;
 }
+
+/** The table cells of an Agent Sandbox row: version summary, commits behind, state text, from the stack update status. */
+export function sandboxRowSummary(status: UpdateStatus | null): { version: string; behind: string; state: string } {
+  if (status === null) return { version: "—", behind: "—", state: "Checking…" };
+  if (status.state === "running") return { version: "—", behind: "—", state: "Updating…" };
+  const rows = status.plan?.rows ?? [];
+  if (rows.length === 0) return { version: "—", behind: "—", state: status.planError === null ? "Updates with the sandbox image" : "Cannot read the images" };
+  const behindRows = rows.filter((row) => row.state !== "current");
+  const missing = rows.reduce((sum, row) => sum + row.missingTotal, 0);
+  const state = behindRows.length === 0 ? "All images current" : `${behindRows.length} of ${rows.length} images behind: ${behindRows.map((row) => row.id).join(", ")}`;
+  return { version: `${rows.length} images`, behind: String(missing), state };
+}
