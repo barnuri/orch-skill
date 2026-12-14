@@ -10,7 +10,7 @@ const setup = () => {
   const shims = fakeBin({ claude: `printf 'shim HOME=%s marker=%s\\n' "$HOME" "\${ORCH_TEST_MARKER:-none}"\n[ -z "\${ORCH_TEST_SLEEP:-}" ] || sleep "$ORCH_TEST_SLEEP"\nexit "\${ORCH_TEST_EXIT:-0}"` });
   const realhome = join(root, "realhome"), home = join(root, "orch home"), webdir = join(root, "envs.d"), log = join(root, "herdr-calls.log");
   mkdirSync(realhome, { recursive: true }); mkdirSync(home, { recursive: true }); writeFileSync(log, "");
-  const env = { HOME: realhome, PATH: `${fake}:${shims}:${process.env.PATH}`, ORCH_HERDR: "1", ORCH_HERDR_FAKE_LOG: log, ORCH_HERDR_CLOSE_AFTER: "1", ORCH_HERDR_START_WAIT: "8", ORCH_HERDR_CALL_TIMEOUT: "40",
+  const env = { HOME: realhome, PATH: `${fake}:${shims}:${process.env.PATH}`, ORCH_HERDR: "1", ORCH_HC: "0", ORCH_HERDR_FAKE_LOG: log, ORCH_HERDR_CLOSE_AFTER: "1", ORCH_HERDR_START_WAIT: "8", ORCH_HERDR_CALL_TIMEOUT: "40",
     ORCH_HERDR_WEB_ENVS_DIR: webdir, HERDR_SOCKET_PATH: join(realhome, "live-session.sock"), HERDR_ENV: "1", HERDR_PANE_ID: "live:p1", ORCH_RUN_ID: undefined, ORCH_NODE_ID: undefined, ORCH_NODE_ATTEMPT: undefined };
   const d = orch(home, env as any);
   const instCfg = join(home, "herdr/home/.config/herdr");
@@ -23,7 +23,9 @@ test("job panes, node tabs, retries, caps, lost panes", async () => {
   const t = setup();
   const { d } = t;
   d("init");
-  const job = d.env({ ORCH_HERDR_CLOSE_AFTER: "2", ORCH_TEST_MARKER: "m1" }, "start", "claude", "pane probe").out.trim();
+  const job = d.env({ ORCH_HERDR_CLOSE_AFTER: "30", ORCH_TEST_MARKER: "m1", ORCH_TEST_SLEEP: "4" }, "start", "claude", "pane probe").out.trim();
+  expect(await waitUntil(() => t.fakeState().tabs.some((x: any) => (x.label ?? "").includes(`jobs-${job.slice(0, 24)}`)), 20)).toBe(true); // the tab closes soon after the job ends, so read it while the job runs
+  const live = t.fakeState();
   t.waitJob(job);
   const jd = join(t.home, "jobs", job);
   expect(d("status", job).out.trim()).toBe("done exit=0");
@@ -34,8 +36,7 @@ test("job panes, node tabs, retries, caps, lost panes", async () => {
   expect(readText(join(jd, "herdr-launch.sh"))).not.toMatch(/live-session/);
   expect(readText(join(jd, "herdr-launch.sh"))).toMatch(/exec bun .*\/core\/commands\/herdr-launch\.ts/);
   expect(readText(join(jd, "argv.json"))).toMatch(/"job-run"/);
-  expect(t.fakeState().tabs.map((x: any) => x.label).join(" ")).toContain(`jobs-${job.slice(0, 24)}`);
-  expect(t.fakeState().workspaces.map((w: any) => w.label)).toEqual(["jobs"]);
+  expect(live.workspaces.map((w: any) => w.label)).toEqual(["jobs"]);
   expect(t.calls()).not.toMatch(/pane split/);
   await waitUntil(() => t.fakeState().tabs.length === 0, 30);
   expect(t.fakeState().tabs.length).toBe(0);
@@ -54,9 +55,11 @@ test("job panes, node tabs, retries, caps, lost panes", async () => {
   writeFileSync(t.log, "");
   const rj = d.env({ ORCH_RUN_ID: "hr-run", ORCH_NODE_ID: "a", ORCH_NODE_ATTEMPT: "2", ORCH_HERDR_CLOSE_AFTER: "30", ORCH_TEST_EXIT: "0" }, "start", "claude", "retry probe").out.trim();
   t.waitJob(rj);
-  expect((t.calls().match(/tab create/g) ?? []).length).toBe(0);
-  expect(t.fakeState().tabs.map((x: any) => x.label)).toContain("[1] herdr-run-a-attempt-2");
-  expect(readText(join(t.home, "jobs", rj, "herdr_tab")).trim()).toBe(readText(join(t.home, "jobs", nj, "herdr_tab")).trim());
+  // The first job still lingers in its tab, so the tab is busy: a retry never types into it and opens its own tab.
+  expect((t.calls().match(/tab create/g) ?? []).length).toBe(1);
+  // The retry succeeded, so its tab closed with the result. Only the failed first job keeps its tab.
+  expect(readText(join(t.home, "jobs", rj, "herdr_tab")).trim()).not.toBe(readText(join(t.home, "jobs", nj, "herdr_tab")).trim());
+  await waitUntil(() => t.fakeState().tabs.length === 1, 20);
   expect(t.fakeState().tabs.length).toBe(1);
 
   for (const tb of t.fakeState().tabs.map((x: any) => x.tab_id)) Bun.spawnSync(["env", "-i", `PATH=${t.env.PATH}`, `HOME=${join(t.home, "herdr/home")}`, "herdr", "tab", "close", tb]);

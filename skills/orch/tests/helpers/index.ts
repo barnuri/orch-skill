@@ -42,7 +42,7 @@ export function autoCleanup(): void {
 
 // Env a test process gets: no identity inherited from an orch node or opencode session, no announcer, no herdr.
 const DROP = [
-  "ORCH_SESSION_ID", "ORCH_RESUME_SESSION", "ORCH_MODEL_BEHAVES_AS", "ORCH_MODEL_SLUG", "ORCH_RUN_ID", "ORCH_JOB_DIR",
+  "ORCH_SESSION_ID", "ORCH_RESUME_SESSION", "ORCH_MODEL_BEHAVES_AS", "ORCH_MODEL_SLUG", "ORCH_MODEL_ID", "PROFILE_MODEL_HUB", "ORCH_RUN_ID", "ORCH_JOB_DIR",
   "ORCH_NODE_ID", "ORCH_NODE_LABEL", "ORCH_NODE_OUT", "ORCH_NODE_ROLE", "ORCH_NODE_TIER", "ORCH_NODE_ATTEMPT", "ORCH_NODE_ACCEPTANCE",
   "ORCH_NODE_SMART_AUTO_POLICY", "ORCH_SMART_AUTO_HUB_ROUTE", "ORCH_SMART_AUTO_INCLUDE", "ORCH_SMART_AUTO_EXCLUDE",
   "ORCH_EVENT_BY", "OPENCODE", "OPENCODE_CONFIG_CONTENT", "OPENCODE_DISABLE_CLAUDE_CODE",
@@ -54,9 +54,14 @@ const DROP = [
 // The live terminal identity leaves this process too, so a test that spawns with { ...process.env } can never
 // record the real herdr pane or hc terminal as a coordinator and type its asks into the live session.
 for (const k of DROP) if (k.startsWith("HERDR_") || k.startsWith("HC_")) delete process.env[k];
+// A forced colour setting makes `console.log(<number>)` in a child print ANSI codes, so a port read from stdout is NaN.
+delete process.env["FORCE_COLOR"];
+delete process.env["CLICOLOR_FORCE"];
 export function cleanEnv(extra: Record<string, string | undefined> = {}): Record<string, string> {
   const env: Record<string, string | undefined> = { ...process.env, ORCH_NO_ANNOUNCE: "1", ORCH_HERDR: "0", ORCH_TRASH_MOVE: "1", ORCH_OWNER_CALL_TIMEOUT: "1", ORCH_OPENCODE_DB: join(tmpdir(), "orch-test-no-opencode.db"), ORCH_OPENCODE_SERVICE_JSON: join(tmpdir(), "orch-test-no-service.json"), ORCH_OPENCODE_LOG: join(tmpdir(), "orch-test-no-opencode.log") };
   for (const k of DROP) delete env[k];
+  delete env["FORCE_COLOR"];
+  delete env["CLICOLOR_FORCE"];
   Object.assign(env, extra);
   return Object.fromEntries(Object.entries(env).filter(([, v]) => v !== undefined)) as Record<string, string>;
 }

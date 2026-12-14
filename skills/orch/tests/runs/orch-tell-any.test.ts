@@ -206,7 +206,7 @@ esac`,
     trashSync(blocked);
     const sw = o("run-util", "sweep", R);
     expect(sw.out).toMatch(/m1 delivered/);
-    expect(readFileSync(log, "utf8")).toMatch(/hc send t19n \[orch tell #m1 from user\] while blocked/);
+    expect(readFileSync(log, "utf8")).toMatch(/hc send t19n .*user: m1: while blocked/);
     expect(existsSync(reqLog) ? readFileSync(reqLog, "utf8") : "").not.toMatch(/prompt/);
     expect(inboxOrch(home, R)[0]).toMatchObject({ status: "delivered", via: "hc-terminal", last_error: null });
     expect(JSON.parse(readFileSync(join(home, "runs", R, "state.json"), "utf8")).coordinator.unreachable).toBeNull();

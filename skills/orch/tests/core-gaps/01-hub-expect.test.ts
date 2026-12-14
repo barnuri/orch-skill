@@ -1,7 +1,7 @@
 import { test, expect, setDefaultTimeout } from "bun:test";
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
-import { orch, seedHome, runState, fakeBin, readText, tempDir, autoCleanup } from "../helpers";
+import { nodeOf, orch, seedHome, runState, fakeBin, readText, tempDir, autoCleanup } from "../helpers";
 setDefaultTimeout(120000);
 autoCleanup();
 
@@ -19,9 +19,9 @@ test("node dispatch records the hub expectation (model, tier, role) for the work
     expect(o("hub", "setup").rc).toBe(0);
     o("run", "start", "Hub", "--id", "hub-1");
     o("node", "add", "hub-1", "plan", "Plan", "--role", "planning");
-    const job = o("node", "dispatch", "hub-1", "plan", "do it").out.trim();
+    const job = o("node", "dispatch", "hub-1", "plan", "do it", "--model", "hub-smart-auto-balance").out.trim();
     o("wait", job, "--timeout", "60", "--interval", "0.1");
-    const n = runState(home, "hub-1").nodes[0];
+    const n = nodeOf(home, "hub-1", "plan");
     expect(n.hub.expected.model).toBe("expected/intelligence");
     expect(n.hub.expected.tier).toBe("intelligence");
     expect(n.hub.expected.role).toBe("planning");

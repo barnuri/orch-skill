@@ -20,4 +20,4 @@ const srv = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   if (u.pathname === "/api/smart-auto/outcome") return Response.json({});
   return Response.json({}, { status: 404 });
 } });
-console.log(srv.port);
+process.stdout.write(`${srv.port}\n`);

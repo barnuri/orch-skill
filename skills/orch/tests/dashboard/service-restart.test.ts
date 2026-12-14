@@ -12,7 +12,7 @@ const dt = darwin ? test : test.skip;
 dt("service restart with a fake launchctl", () => {
   const svcHome = tempDir(), state = tempDir();
   mkdirSync(join(svcHome, "Library/LaunchAgents"), { recursive: true }); mkdirSync(join(svcHome, "orch"), { recursive: true });
-  writeFileSync(join(svcHome, "Library/LaunchAgents/io.github.barnuri.orch.plist"), "");
+  writeFileSync(join(svcHome, "Library/LaunchAgents/io.github.barnuri.orch.plist"), `${join(REPO_ROOT, "skills/orch/scripts/dispatch.ts")}\n${join(svcHome, "orch")}\nAbandonProcessGroup\n.opencode/bin\n`);
   const bin = fakeBin({ launchctl: `st="$SVC_STATE"
 case "$1" in
   print) if [ -f "$st/unload_left" ]; then n=$(cat "$st/unload_left"); if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$st/unload_left"; exit 0; fi; rm -f "$st/loaded" "$st/unload_left"; exit 113; fi; [ -f "$st/loaded" ] ;;

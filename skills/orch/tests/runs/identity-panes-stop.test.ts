@@ -66,7 +66,7 @@ const s = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
   const rows = u.searchParams.has("since_ts_ms") ? (events[u.searchParams.get("worker") ?? ""] ?? []).filter((e) => e.seq > since) : [];
   return Response.json({ events: rows });
 } });
-console.log(s.port);`;
+process.stdout.write(String(s.port));`;
   const hubProc = Bun.spawn(["bun", "-e", hubSrc], { stdout: "pipe" });
   try {
     const server = { port: Number((await hubProc.stdout.getReader().read().then((r) => new TextDecoder().decode(r.value))).replace(/\x1b\[[0-9;]*m/g, "").trim()) };
@@ -136,7 +136,7 @@ test("herdr off, run stop, claude path, profile jobs", async () => {
   o("wait", jid, "--timeout", "60", "--interval", "0.1");
   expect(o("list").all).toMatch(new RegExp(`${jid}.done exit=0.claude-default`));
   expect(o("tail", jid).all).toMatch(/--model/);
-  const hubSrc = `const s = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) { let content = "", model = ""; try { const b = await req.json(); content = b.messages?.[0]?.content ?? ""; model = b.model ?? ""; } catch {} return Response.json({ choices: [{ message: { content: "echo:" + content + "|model=" + model } }] }); } }); console.log(s.port);`;
+  const hubSrc = `const s = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) { let content = "", model = ""; try { const b = await req.json(); content = b.messages?.[0]?.content ?? ""; model = b.model ?? ""; } catch {} return Response.json({ choices: [{ message: { content: "echo:" + content + "|model=" + model } }] }); } }); process.stdout.write(String(s.port));`;
   const hubProc = Bun.spawn(["bun", "-e", hubSrc], { stdout: "pipe" });
   try {
     const hubPort = Number((await hubProc.stdout.getReader().read().then((x) => new TextDecoder().decode(x.value))).replace(/\x1b\[[0-9;]*m/g, "").trim());

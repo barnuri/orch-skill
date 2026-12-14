@@ -119,13 +119,13 @@ test("migrations", () => {
   m = mig(bench(), marks); p = m.p();
   const h = p.profiles["claude-llm-hub"];
   expect([h.model, h.parallel_ok, h.fallback]).toEqual(["local-qwen3.6-35b", false, "copilot-llm-hub"]);
-  expect([h.env.ANTHROPIC_DEFAULT_SONNET_MODEL, h.env.ANTHROPIC_MODEL, h.env.CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS]).toEqual(["${PROFILE_MODEL}", "mine", "1"]);
+  expect([h.env.ANTHROPIC_DEFAULT_SONNET_MODEL, h.env.ANTHROPIC_MODEL, h.env.CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS]).toEqual([undefined, "mine", undefined]);
   expect(["cursor-llm-hub", "local-qwen", "local-qwen3"].map((k) => k in p.profiles)).toEqual([false, false, false]);
   expect([p.settings.default_profile, p.settings.planner_profile]).toEqual(["local-llm-fast", "copilot-planner"]);
   expect(["local-lfm-8b", "local-lfm-2.6b", "local-qwen3-4b"].filter((k) => k in p.models).length).toBe(0);
   expect(Object.keys(p.profiles).filter((k) => k !== "claude-llm-hub" && k !== "copilot-default").sort().join(" "))
-    .toBe("claude-llm-hub-planner claude-smart-auto copilot-llm-hub copilot-smart-auto local-llm-fast opencode-llm-hub opencode-smart-auto pi-llm-hub pi-smart-auto");
-  expect(p.models[p.profiles["local-llm-fast"].model].slug).toBe("local/ornith-1.5-9b");
+    .toBe("claude-smart-auto copilot-smart-auto opencode-smart-auto pi-smart-auto");
+  expect("local-llm-fast" in p.profiles).toBe(false); // hub profiles are no longer seeded by the migration
   expect(p.models["local-ornith-1.0-35b"].harnesses.join(",")).toBe("claude");
   expect(p.settings.disabled_harnesses).toEqual(["cursor-agent", "local-llm", "opencode", "pi"]);
   expect(existsSync(join(m.home, ".bench-local-migrated"))).toBe(true);
@@ -157,7 +157,7 @@ test("migrations", () => {
     profiles: { "copilot-smart-auto": { harness: "local-llm", model: "", ...E } } }, ["copilot-profile", "copilot-planner", "claude-planner", "bench-local", "claude-tiers"]);
   p = m.p();
   expect([p.profiles["copilot-smart-auto"].harness, p.profiles["claude-smart-auto"].model, p.profiles["opencode-smart-auto"].harness, p.profiles["pi-smart-auto"].harness, p.models["hub-smart-auto-balance"].slug])
-    .toEqual(["local-llm", "hub-smart-auto-balance", "opencode", "pi", "hub/smart-auto-balance"]);
+    .toEqual(["copilot", "hub-free-auto", "opencode", "pi", "hub/smart-auto-balance"]);
   expect(existsSync(join(m.home, ".smart-auto-migrated"))).toBe(true);
   editJson(join(m.home, "profiles.json"), (x) => { delete x.profiles["pi-smart-auto"]; });
   initIn(m.home);
