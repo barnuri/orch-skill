@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import type { UpdateHistoryItem } from "../../../shared/dto/sandbox-update";
+import { sandboxParentId } from "../../../shared/sandbox-host";
+import { LOCAL_HOST, selectHost } from "../../api/hosts";
 import { updateApi } from "../../api/sandbox";
 import { describeFailure } from "../../api/result";
 import { Button } from "../../components/Button";
@@ -67,6 +69,10 @@ export function SandboxUpdatePanel({ hostId, hostName }: { hostId: string; hostN
     void query.refetch();
   };
 
+  const parentId = sandboxParentId(hostId) ?? LOCAL_HOST.id;
+  const parentName = hostName.replace(/ - Agent Sandbox$/, "");
+  const openParent = (): void => selectHost(parentId === LOCAL_HOST.id ? LOCAL_HOST : { id: parentId, name: parentName });
+
   return (
     <section aria-labelledby="updates-detail-title" className="updates-section" data-testid="sandbox-update">
       <div className="section-heading">
@@ -77,6 +83,9 @@ export function SandboxUpdatePanel({ hostId, hostName }: { hostId: string; hostN
         </span>
       </div>
       {block !== null && !running ? <p className="hint" data-testid="update-reason">{block}</p> : null}
+      <p className="hint" data-testid="parent-orch-link">
+        The sandbox update runs on the orch of {parentName}. {unsupported ? <Button variant="primary" onClick={openParent}>Update orch on {parentName}</Button> : <Button onClick={openParent}>Orch update of {parentName}</Button>}
+      </p>
       {problem === null ? null : <p className="updates-error" role="alert">{problem}</p>}
       {status?.state === "failed" ? (
         <div className="updates-fail" role="alert" data-testid="sandbox-failed">

@@ -414,7 +414,7 @@ describe("Agent Sandbox host", () => {
   });
 
   test("a remote whose orch is older answers 404: Update is off with the reason", async () => {
-    const REMOTE = { ...SANDBOX, id: "win--agent-sandbox", name: "Win Sandbox" };
+    const REMOTE = { ...SANDBOX, id: "win--agent-sandbox", name: "Win - Agent Sandbox" };
     globalThis.fetch = ((input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith("/api/hosts")) return Promise.resolve(json(200, { items: [REMOTE] }));
@@ -422,10 +422,26 @@ describe("Agent Sandbox host", () => {
       return Promise.resolve(json(200, build()));
     }) as typeof fetch;
     app();
-    fireEvent.click(within((await screen.findByRole("button", { name: "Win Sandbox" })).closest("tr") as HTMLElement).getByRole("button", { name: "Review and update" }));
+    fireEvent.click(within((await screen.findByRole("button", { name: "Win - Agent Sandbox" })).closest("tr") as HTMLElement).getByRole("button", { name: "Review and update" }));
     const panel = await screen.findByTestId("sandbox-update");
     await waitFor(() => expect(panel.textContent).toContain("older than this feature"));
     expect((within(panel).getByRole("button", { name: "Update now" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(panel).getByRole("button", { name: "Update orch on Win" }));
+    expect(localStorage.getItem("orch-selected-host")).toContain('"id":"win"');
+  });
+
+  test("a sandbox host shows the panel and a link to its plain host", async () => {
+    const REMOTE = { ...SANDBOX, id: "win--agent-sandbox", name: "Win - Agent Sandbox" };
+    globalThis.fetch = ((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/hosts")) return Promise.resolve(json(200, { items: [REMOTE] }));
+      if (url.endsWith("/sandbox/update/status")) return Promise.resolve(json(200, status()));
+      return Promise.resolve(json(200, build()));
+    }) as typeof fetch;
+    app();
+    fireEvent.click(within((await screen.findByRole("button", { name: "Win - Agent Sandbox" })).closest("tr") as HTMLElement).getByRole("button", { name: "Review and update" }));
+    const panel = await screen.findByTestId("sandbox-update");
+    expect(within(panel).getByRole("button", { name: "Orch update of Win" })).toBeTruthy();
   });
 
   test("unreachable shows the exact fix from the server", async () => {
