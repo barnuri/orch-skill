@@ -12,6 +12,7 @@ import { TokenGate } from "./TokenGate";
 import { useAuthRequired } from "./use-connection";
 import { RemoteHostBanner } from "./HostSwitcher";
 import { SandboxRoute } from "./SandboxRoute";
+import { SandboxHostGate } from "./SandboxHostGate";
 
 // Each page is its own chunk: the first load pays only for the page it opens.
 const RunPage = lazy(() => import("../runs/RunPage").then((m) => ({ default: m.RunPage })));
@@ -64,9 +65,9 @@ function Page({ route }: { route: Route }): ReactNode {
     case "how":
       return <HowPage />;
     case "hosts":
-      return <HostsPage />;
+      return <SandboxHostGate page="Hosts"><HostsPage /></SandboxHostGate>;
     case "updates":
-      return <UpdatesPage />;
+      return <SandboxHostGate page="Updates"><UpdatesPage /></SandboxHostGate>;
     case "list":
       return <RunsPage />;
     case "run":

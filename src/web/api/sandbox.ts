@@ -27,9 +27,8 @@ import { SandboxLlmHubSchema, type SandboxLlmHub } from "../../shared/dto/sandbo
 import { InstallStatusSchema, type InstallStatus } from "../../shared/dto/sandbox-install";
 import { FreeKeysSchema, FreeKeySavedSchema, type FreeKeyInput, type FreeKeys, type FreeKeySaved } from "../../shared/dto/sandbox-free-keys";
 import { UpdateStatusSchema, type UpdateInput, type UpdateStatus } from "../../shared/dto/sandbox-update";
-import { SANDBOX_HOST_ID, SANDBOX_HOST_SUFFIX } from "../../shared/sandbox-host";
 import { api } from "./client";
-import { apiBase, hostApiBase, LOCAL_HOST } from "./hosts";
+import { hostApiBase, LOCAL_HOST, sandboxApiBase, selectedHostSnapshot } from "./hosts";
 import type { ApiResult } from "./result";
 import { getToken } from "./token";
 
@@ -52,7 +51,7 @@ const groupPath = (id: string): string => `${base()}/task-groups/${encodeURIComp
 const llmHubSchema = typed<SandboxLlmHub>(SandboxLlmHubSchema);
 const installStatusSchema = typed<InstallStatus>(InstallStatusSchema);
 
-const base = (): string => `${apiBase()}/sandbox`;
+const base = (): string => `${sandboxApiBase(selectedHostSnapshot().id)}/sandbox`;
 const taskPath = (id: string): string => `${base()}/tasks/${encodeURIComponent(id)}`;
 
 export interface TaskFilter {
@@ -232,8 +231,7 @@ const updateStatusSchema = typed<UpdateStatus>(UpdateStatusSchema);
 
 /** The API base of the orch that runs the update: this server for the built-in sandbox host, the remote's own orch for `<remote>--agent-sandbox`. */
 export function updateBase(hostId: string): string {
-  if (hostId === SANDBOX_HOST_ID) return "/api";
-  return hostId.endsWith(SANDBOX_HOST_SUFFIX) ? `/api/remote/${encodeURIComponent(hostId.slice(0, -SANDBOX_HOST_SUFFIX.length))}/api` : "/api";
+  return sandboxApiBase(hostId);
 }
 
 /** The typed client of `/api/sandbox/update`. Only the owner reaches it; an older remote answers 404. */

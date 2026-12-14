@@ -16,7 +16,7 @@ export interface DispatcherStatus {
 /** Reads the dispatcher status source. `empty` means no dispatcher is registered. */
 export function useDispatcherStatus(): DispatcherStatus {
   const sources = useStatusSources();
-  const health = useDashboardHealth();
+  const health = useDashboardHealth(true);
   const refetch = (): void => {
     void sources.refetch();
     void health.refetch();

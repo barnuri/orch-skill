@@ -122,6 +122,11 @@ function authHeaders(token: string | null): Record<string, string> {
   return token === null ? {} : { Authorization: `Bearer ${token}` };
 }
 
+/** 304 Not Modified answers a conditional request: it is a cache hit, not a redirect. */
+function isRedirectStatus(status: number): boolean {
+  return status >= 300 && status < 400 && status !== 304;
+}
+
 export async function proxyHostRequest(directory: HostDirectory, hostId: string, incoming: Request): Promise<Response> {
   const route = await directory.route(hostId);
   const host = route.host;
@@ -148,7 +153,7 @@ export async function proxyHostRequest(directory: HostDirectory, hostId: string,
       signal: controller.signal,
       tls: tlsOptions(host.tls_fingerprint),
     } as RequestInit);
-    if (response.status >= 300 && response.status < 400) {
+    if (isRedirectStatus(response.status)) {
       await response.body?.cancel("redirects are disabled");
       throw new HostTargetError("remote redirects are blocked");
     }
@@ -226,7 +231,7 @@ export async function probeHost(directory: HostDirectory, hostId: string): Promi
         tls: tlsOptions(host.tls_fingerprint),
       } as RequestInit);
       status = response.status;
-      if (response.status >= 300 && response.status < 400) throw new HostTargetError("remote redirects are blocked");
+      if (isRedirectStatus(response.status)) throw new HostTargetError("remote redirects are blocked");
       const text = await new Response(withSizeLimit(response.body, 1024 * 1024)).text();
       let version: string | null = null;
       try {
