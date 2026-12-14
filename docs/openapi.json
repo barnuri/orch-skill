@@ -6323,12 +6323,11 @@
                           "url": {
                             "type": "string",
                             "format": "uri",
-                            "description": "Remote orch HTTPS base URL."
+                            "description": "Remote orch base URL: https, except the built-in Agent Sandbox host on loopback."
                           },
                           "token_file": {
                             "type": "string",
-                            "minLength": 1,
-                            "description": "Server-side token file path. The file content is never returned."
+                            "description": "Server-side token file path, empty for a built-in host. The file content is never returned."
                           },
                           "added_at": {
                             "type": "string",
@@ -6343,6 +6342,18 @@
                             "type": "string",
                             "pattern": "^(?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$",
                             "description": "Pinned SHA-256 server certificate fingerprint."
+                          },
+                          "builtin": {
+                            "type": "boolean",
+                            "description": "True for a host the server adds itself. It cannot be removed."
+                          },
+                          "label": {
+                            "type": "string",
+                            "description": "Where the host runs, for example inside the sandbox cluster."
+                          },
+                          "via": {
+                            "type": "string",
+                            "description": "The id of the registered host this one is reached through."
                           }
                         },
                         "required": [
@@ -6468,12 +6479,11 @@
                     "url": {
                       "type": "string",
                       "format": "uri",
-                      "description": "Remote orch HTTPS base URL."
+                      "description": "Remote orch base URL: https, except the built-in Agent Sandbox host on loopback."
                     },
                     "token_file": {
                       "type": "string",
-                      "minLength": 1,
-                      "description": "Server-side token file path. The file content is never returned."
+                      "description": "Server-side token file path, empty for a built-in host. The file content is never returned."
                     },
                     "added_at": {
                       "type": "string",
@@ -6488,6 +6498,18 @@
                       "type": "string",
                       "pattern": "^(?:[0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$",
                       "description": "Pinned SHA-256 server certificate fingerprint."
+                    },
+                    "builtin": {
+                      "type": "boolean",
+                      "description": "True for a host the server adds itself. It cannot be removed."
+                    },
+                    "label": {
+                      "type": "string",
+                      "description": "Where the host runs, for example inside the sandbox cluster."
+                    },
+                    "via": {
+                      "type": "string",
+                      "description": "The id of the registered host this one is reached through."
                     }
                   },
                   "required": [
