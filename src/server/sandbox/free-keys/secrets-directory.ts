@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -16,6 +16,21 @@ export class SecretsDirectory {
 
   has(name: string): boolean {
     return existsSync(join(this.dir, name));
+  }
+
+  /** The file names in the directory, or none when it does not exist yet. */
+  names(): string[] {
+    return existsSync(this.dir) ? readdirSync(this.dir).filter((name) => !name.startsWith(".")) : [];
+  }
+
+  read(name: string): string | null {
+    const path = join(this.dir, name);
+    return existsSync(path) ? readFileSync(path, "utf8").trim() : null;
+  }
+
+  remove(name: string): void {
+    const path = join(this.dir, name);
+    if (existsSync(path)) unlinkSync(path);
   }
 
   /** Writes `value` to `<dir>/<name>` through a temp file with mode 600, so the value is never readable by others. */

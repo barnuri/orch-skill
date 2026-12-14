@@ -11,9 +11,16 @@ interface HubRow {
   readonly models?: unknown;
   readonly cooled_until_ms?: unknown;
   readonly enabled?: unknown;
+  readonly keys?: unknown;
 }
 
-export type HubStatusRow = Pick<FreeKeyRow, "dataPolicy" | "state" | "models" | "coolingSeconds"> & { readonly enabled: boolean };
+export interface HubKey {
+  readonly last4: string;
+  readonly state: "ready" | "cooling" | "invalid";
+  readonly coolingSeconds: number | null;
+}
+
+export type HubStatusRow = Pick<FreeKeyRow, "dataPolicy" | "state" | "models" | "coolingSeconds"> & { readonly enabled: boolean; readonly keys: HubKey[] };
 
 export interface HubRows {
   readonly hub: "ready" | "down";
@@ -37,6 +44,7 @@ export async function readFreeStatus(baseUrl: string, request: typeof fetch = fe
         models,
         coolingSeconds: until,
         enabled: row.enabled === true,
+        keys: hubKeys(row.keys),
       });
     }
     return { hub: "ready", rows };
@@ -57,4 +65,14 @@ export function defaultPolicyOf(hubName: string): FreeKeyPolicy {
 function secondsLeft(value: number, nowMs: number): number {
   const left = value > 1e12 ? value - nowMs : value;
   return Math.max(0, Math.ceil(left / 1000));
+}
+
+function hubKeys(value: unknown): HubKey[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item: { last4?: unknown; state?: unknown; cooling_seconds?: unknown }) => {
+    if (typeof item.last4 !== "string") return [];
+    const state = item.state === "cooling" || item.state === "invalid" ? item.state : "ready";
+    const seconds = typeof item.cooling_seconds === "number" ? Math.max(0, Math.ceil(item.cooling_seconds)) : null;
+    return [{ last4: item.last4, state, coolingSeconds: state === "cooling" ? seconds : null } satisfies HubKey];
+  });
 }

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { startTestServer } from "../../test-support/test-server";
 import { ClusterKeys, type CommandRunner } from "./cluster-keys";
 import { FreeKeysService } from "./free-keys-service";
+import { ProviderKeyStore } from "./provider-key-store";
 import { resolveSecretsDir, SecretsDirectory } from "./secrets-directory";
 
 const KEY = "gsk_SECRET1234567890abcdef";
@@ -141,6 +142,91 @@ describe("state mapping", () => {
     const result = await down.list();
     expect(result.hub).toBe("down");
     expect(result.rows.every((entry) => entry.state === "unknown")).toBe(true);
+  });
+});
+
+describe("several keys per provider", () => {
+  const K2 = "gsk_SECOND0000000000wxyz";
+  const K3 = "gsk_THIRD00000000000abcd";
+
+  test("a second key goes to slot 2 and the Secret gets both, never an echo", async () => {
+    const svc = service();
+    await svc.save("groq", { key: KEY });
+    await svc.save("groq", { key: K2 });
+    expect(readFileSync(join(dir, "groq-api-key-2"), "utf8")).toBe(K2);
+    const patch = commands.filter((argv) => argv.includes("--patch-file")).length;
+    expect(patch).toBe(2);
+  });
+
+  test("the patch deletes empty slots with null and lists the enabled keys in order", () => {
+    const secrets = new SecretsDirectory(dir);
+    const store = new ProviderKeyStore(secrets);
+    store.add("groq", KEY);
+    store.add("groq", K2);
+    expect(store.secretEntries("groq")).toEqual({ "groq-api-key": KEY, "groq-api-key-2": K2, "groq-api-key-3": null, "groq-api-key-4": null, "groq-api-key-5": null });
+  });
+
+  test("a duplicate and a sixth key are refused", async () => {
+    const svc = service();
+    await svc.save("groq", { key: KEY });
+    await expect(svc.save("groq", { key: KEY })).rejects.toThrow("already saved");
+    for (const suffix of ["a", "b", "c", "d"]) await svc.save("groq", { key: `${KEY}${suffix}` });
+    await expect(svc.save("groq", { key: `${KEY}z` })).rejects.toThrow("at most 5");
+  });
+
+  test("remove closes the gap, so the remaining keys keep slots 1..n", async () => {
+    const svc = service();
+    await svc.save("groq", { key: KEY });
+    await svc.save("groq", { key: K2 });
+    await svc.save("groq", { key: K3 });
+    const done = await svc.remove("groq", KEY.slice(-4));
+    expect(done).toMatchObject({ secret: true, restarted: true });
+    expect(readFileSync(join(dir, "groq-api-key"), "utf8")).toBe(K2);
+    expect(readFileSync(join(dir, "groq-api-key-2"), "utf8")).toBe(K3);
+    expect(readdirSync(dir).sort()).toEqual(["groq-api-key", "groq-api-key-2"]);
+  });
+
+  test("disable moves the key out of the Secret slots and enable brings it back", async () => {
+    const svc = service();
+    await svc.save("groq", { key: KEY });
+    await svc.save("groq", { key: K2 });
+    await svc.setEnabled("groq", KEY.slice(-4), false);
+    expect(readFileSync(join(dir, "groq-api-key"), "utf8")).toBe(K2);
+    expect(readdirSync(dir).some((name) => name.endsWith(".disabled"))).toBe(true);
+    const groq = (await svc.list()).rows.find((entry) => entry.provider === "groq");
+    expect(groq?.keys.map((key) => [key.last4, key.state])).toEqual([[K2.slice(-4), "unknown"], [KEY.slice(-4), "disabled"]]);
+    await svc.setEnabled("groq", KEY.slice(-4), true);
+    expect(readdirSync(dir).sort()).toEqual(["groq-api-key", "groq-api-key-2"]);
+  });
+
+  test("each key shows the hub's state by its last 4, with cooling seconds, and no key text", async () => {
+    const svc = service();
+    await svc.save("groq", { key: KEY });
+    await svc.save("groq", { key: K2 });
+    hubBody = () => hubRows([row("groq", { state: "ready", keys: [{ index: 1, last4: KEY.slice(-4), state: "cooling", cooling_seconds: 42 }, { index: 2, last4: K2.slice(-4), state: "invalid", cooling_seconds: 0 }] })]);
+    const result = await svc.list();
+    const groq = result.rows.find((entry) => entry.provider === "groq");
+    expect(groq?.keys).toEqual([
+      { last4: KEY.slice(-4), enabled: true, state: "cooling", coolingSeconds: 42 },
+      { last4: K2.slice(-4), enabled: true, state: "invalid", coolingSeconds: null },
+    ]);
+    expect(JSON.stringify(result)).not.toContain("SECOND0000");
+  });
+
+  test("an unknown last 4 is a client error and DELETE/PATCH routes work for the owner", async () => {
+    const server = startTestServer({ sandboxAccess: { visible: async () => true, owner: async () => true }, freeKeys: service() });
+    try {
+      const h = { "content-type": "application/json" };
+      await server.api("/api/sandbox/free-keys/groq", { method: "PUT", body: JSON.stringify({ key: KEY }), headers: h });
+      const patch = await server.api(`/api/sandbox/free-keys/groq/${KEY.slice(-4)}`, { method: "PATCH", body: JSON.stringify({ enabled: false }), headers: h });
+      expect(patch.status).toBe(200);
+      expect(await server.api("/api/sandbox/free-keys/groq/zzzz", { method: "DELETE" })).toHaveProperty("status", 400);
+      const del = await server.api(`/api/sandbox/free-keys/groq/${KEY.slice(-4)}`, { method: "DELETE" });
+      expect(del.status).toBe(200);
+      expect(readdirSync(dir)).toEqual([]);
+    } finally {
+      server.stop();
+    }
   });
 });
 

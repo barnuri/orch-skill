@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, Chip, Disclosure, SecretField } from "../../components";
-import type { FreeKeyRow as Row, FreeKeys, FreeKeySaved } from "../../../shared/dto/sandbox-free-keys";
+import type { FreeKeyItem, FreeKeyRow as Row, FreeKeys, FreeKeySaved } from "../../../shared/dto/sandbox-free-keys";
 import { FREE_KEY_GUIDES } from "./free-keys-catalog";
 
 const STATE_CHIP: Record<Row["state"], { readonly status: string; readonly label: string }> = {
@@ -12,12 +12,22 @@ const STATE_CHIP: Record<Row["state"], { readonly status: string; readonly label
   unknown: { status: "skipped", label: "Unknown" },
 };
 
+const KEY_CHIP: Record<FreeKeyItem["state"], { readonly status: string; readonly label: string }> = {
+  ready: { status: "done", label: "Ready" },
+  cooling: { status: "waiting", label: "Cooling" },
+  invalid: { status: "error", label: "Invalid" },
+  disabled: { status: "skipped", label: "Disabled" },
+  unknown: { status: "skipped", label: "Unknown" },
+};
+
 const POLL_MS = 3_000;
 const POLL_LIMIT = 30;
 
 interface Props {
   readonly row: Row;
   readonly save: (provider: string, input: { key: string; accountId?: string }) => Promise<FreeKeySaved | string>;
+  readonly remove: (provider: string, last4: string) => Promise<FreeKeySaved | string>;
+  readonly setEnabled: (provider: string, last4: string, enabled: boolean) => Promise<FreeKeySaved | string>;
   readonly refresh: () => Promise<FreeKeys | null>;
 }
 
@@ -28,7 +38,7 @@ function outcome(result: FreeKeySaved): string {
 }
 
 /** One provider: logo, name, policy, state, how to get a key and a paste box that never shows the key again. */
-export function FreeKeyRow({ row, save, refresh }: Props) {
+export function FreeKeyRow({ row, save, remove, setEnabled, refresh }: Props) {
   const guide = FREE_KEY_GUIDES[row.provider];
   const [key, setKey] = useState("");
   const [accountId, setAccountId] = useState("");
@@ -50,6 +60,14 @@ export function FreeKeyRow({ row, save, refresh }: Props) {
     }
     setMessage(outcome(result));
     if (result.error === "") await settle();
+    setBusy(false);
+  };
+
+  /** Removes or toggles one key, then tells the owner what happened. */
+  const change = async (call: () => Promise<FreeKeySaved | string>): Promise<void> => {
+    setBusy(true);
+    const result = await call();
+    setMessage(typeof result === "string" ? result : outcome(result));
     setBusy(false);
   };
 
@@ -84,6 +102,21 @@ export function FreeKeyRow({ row, save, refresh }: Props) {
         <ol className="sbx-steps">{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
         <p className="sbx-muted">Card: {guide.card}. Phone: {guide.phone}. {guide.limits}</p>
       </Disclosure>
+      {row.keys.length === 0 ? null : (
+        <ul className="sbx-fk-keys" aria-label={`${row.name} keys`}>
+          {row.keys.map((item) => {
+            const keyChip = KEY_CHIP[item.state];
+            return (
+              <li key={item.last4} className="sbx-fk-key" data-last4={item.last4}>
+                <code>…{item.last4}</code>
+                <Chip status={keyChip.status}>{item.state === "cooling" && item.coolingSeconds !== null ? `Cooling ${item.coolingSeconds}s` : keyChip.label}</Chip>
+                <Button disabled={busy} onClick={() => void change(() => setEnabled(row.provider, item.last4, !item.enabled))}>{item.enabled ? "Disable" : "Enable"}</Button>
+                <Button disabled={busy} onClick={() => void change(() => remove(row.provider, item.last4))}>Remove</Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {!row.needsKey ? <p className="sbx-muted sbx-fk-note">No key needed. The free models work as they are.</p> : (
         <div className="sbx-fk-paste">
           {row.needsAccountId ? (
@@ -94,7 +127,7 @@ export function FreeKeyRow({ row, save, refresh }: Props) {
           ) : null}
           <SecretField id={`fk-key-${row.provider}`} label={`${row.name} API key`} value={key} placeholder="Paste the key" onChange={setKey} />
           <div className="sbx-fk-actions">
-            <Button variant="primary" disabled={busy || !ready} onClick={() => void submit()}>{busy ? "Saving…" : "Save key"}</Button>
+            <Button variant="primary" disabled={busy || !ready} onClick={() => void submit()}>{busy ? "Saving…" : row.keys.length > 0 ? "Add key" : "Save key"}</Button>
           </div>
         </div>
       )}

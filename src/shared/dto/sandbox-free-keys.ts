@@ -4,6 +4,18 @@ import { FREE_KEY_PROVIDER_IDS } from "../free-key-providers";
 
 export const FREE_KEY_STATES = ["no_key", "ready", "cooling", "exhausted", "unhealthy", "unknown"] as const;
 
+export const KEY_STATES = ["ready", "cooling", "invalid", "disabled", "unknown"] as const;
+
+/** One saved key of a provider. It carries the last 4 characters and never the key. */
+export const FreeKeyItemSchema = z.object({
+  last4: z.string().min(1).max(4),
+  enabled: z.boolean(),
+  /** What llm-hub reports for this key. `disabled` for a key the owner turned off, `unknown` when the hub does not list it yet. */
+  state: z.enum(KEY_STATES),
+  /** Seconds until a cooling key is used again, or null. */
+  coolingSeconds: z.number().int().nonnegative().nullable(),
+});
+
 /** One provider row. It never carries a key: only whether a key file exists on the host. */
 export const FreeKeyRowSchema = z.object({
   provider: z.enum(FREE_KEY_PROVIDER_IDS),
@@ -15,6 +27,8 @@ export const FreeKeyRowSchema = z.object({
   needsAccountId: z.boolean(),
   /** A key file for this provider exists in the secrets directory of this host. */
   keySaved: z.boolean(),
+  /** Every saved key in rotation order, enabled keys first. */
+  keys: z.array(FreeKeyItemSchema),
   models: z.number().int().nonnegative().nullable(),
   /** Seconds until a cooling provider is tried again, or null. */
   coolingSeconds: z.number().int().nonnegative().nullable(),
@@ -44,6 +58,7 @@ export const FreeKeySavedSchema = z.object({
   keys: FreeKeysSchema,
 });
 
+export type FreeKeyItem = z.infer<typeof FreeKeyItemSchema>;
 export type FreeKeyRow = z.infer<typeof FreeKeyRowSchema>;
 export type FreeKeys = z.infer<typeof FreeKeysSchema>;
 export type FreeKeyInput = z.infer<typeof FreeKeyInputSchema>;
