@@ -4,6 +4,7 @@ import type { BuildInfo } from "../../../shared/types/build-info";
 import { api } from "../../api/client";
 import { hostApiBase, hostsApi, LOCAL_HOST } from "../../api/hosts";
 import type { ApiResult } from "../../api/result";
+import { isSandboxHostId } from "../../../shared/sandbox-host";
 import { needsAttention, hostStatus } from "./updates-logic";
 import type { HostState } from "./updates-logic";
 
@@ -14,6 +15,8 @@ export interface HostBuild {
   name: string;
   /** The remote's address; null for This PC. */
   address: string | null;
+  /** Where the host runs, when that is not an ordinary machine: "inside the sandbox cluster". */
+  label: string | null;
   /** Undefined while the first answer is in flight. */
   result: ApiResult<BuildInfo> | undefined;
 }
@@ -26,7 +29,7 @@ export const fetchHostBuild = (hostId: string): Promise<ApiResult<BuildInfo>> =>
 /** This PC and every registered host with the answer of its `GET /api/build`. */
 export function useHostBuilds(): HostBuild[] {
   const hosts = useQuery({ queryKey: ["hosts"], queryFn: hostsApi.list, staleTime: 30_000 });
-  const entries = [{ id: LOCAL_HOST.id, name: LOCAL_HOST.name, address: null as string | null }, ...(hosts.data?.items ?? []).map((h) => ({ id: h.id, name: h.name, address: h.url.replace(/^https:\/\//, "") }))];
+  const entries = [{ id: LOCAL_HOST.id, name: LOCAL_HOST.name, address: null as string | null, label: null as string | null }, ...(hosts.data?.items ?? []).map((h) => ({ id: h.id, name: h.name, address: h.url.replace(/^https?:\/\//, ""), label: h.label ?? null }))];
   const results = useQueries({
     queries: entries.map((e) => ({
       queryKey: hostBuildKey(e.id),
@@ -40,6 +43,6 @@ export function useHostBuilds(): HostBuild[] {
 
 /** True when any host is behind master or its last deploy failed (the amber rail dot). */
 export function useUpdatesAttention(): boolean {
-  const states: HostState[] = useHostBuilds().flatMap((h) => (h.result === undefined ? [] : [hostStatus(h.result).state]));
+  const states: HostState[] = useHostBuilds().flatMap((h) => (h.result === undefined || isSandboxHostId(h.id) ? [] : [hostStatus(h.result).state]));
   return needsAttention(states);
 }

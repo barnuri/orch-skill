@@ -128,10 +128,10 @@ export function HostsPage() {
           {!query.isPending && !query.isError ? query.data.items.map((host) => {
             const result = tests[host.id];
             return <div className="host-row" key={host.id}>
-              <div className="host-row-main"><div className="host-name"><HostStatus result={result} /><strong>{host.name}</strong>{selected.id === host.id ? <span className="current-host">Viewing</span> : null}</div><code>{host.url}</code></div>
+              <div className="host-row-main"><div className="host-name"><HostStatus result={result} /><strong>{host.name}</strong>{selected.id === host.id ? <span className="current-host">Viewing</span> : null}</div>{host.builtin === true ? <span className="host-builtin">Built in, {host.label}</span> : null}<code>{host.url}</code></div>
               <div className="host-metric"><span>Latency</span><strong>{result === undefined ? "—" : `${result.latency_ms} ms`}</strong></div>
               <div className="host-metric"><span>Version</span><strong>{result?.remote_version ?? "—"}</strong></div>
-              <div className="host-row-actions"><Button disabled={testing === host.id} onClick={() => void testHost(host)}>{testing === host.id ? "Testing…" : "Test"}</Button><Button onClick={() => void remove(host)}>Remove</Button></div>
+              <div className="host-row-actions"><Button disabled={testing === host.id} onClick={() => void testHost(host)}>{testing === host.id ? "Testing…" : "Test"}</Button>{host.builtin === true ? null : <Button onClick={() => void remove(host)}>Remove</Button>}</div>
               {result?.status === "error" ? <p className="host-row-error" role="alert">{result.message}</p> : null}
             </div>;
           }) : null}

@@ -145,6 +145,16 @@ describe("HostsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove host" }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith("remote"), { timeout: UI_WAIT_TIMEOUT });
   });
+
+  test("the built-in Agent Sandbox host is labelled, can be tested, and has no Remove button", async () => {
+    list.mockImplementation(async () => ({ items: [REMOTE, { id: "agent-sandbox", name: "Agent Sandbox", url: "http://127.0.0.1:6743", token_file: "", added_at: "2026-12-14T10:00:00Z", allow_lan: false, builtin: true, label: "inside the sandbox cluster" }] }));
+    render(wrap(<HostsPage />));
+    const row = (await screen.findByText("Agent Sandbox", {}, { timeout: UI_WAIT_TIMEOUT })).closest(".host-row") as HTMLElement;
+    expect(row.textContent).toContain("Built in, inside the sandbox cluster");
+    expect(row.querySelectorAll("button")).toHaveLength(1);
+    expect(row.querySelector("button")?.textContent).toBe("Test");
+    expect((screen.getByText("Remote Mac").closest(".host-row") as HTMLElement).querySelectorAll("button")).toHaveLength(2);
+  });
 });
 
 const { within } = await import("@testing-library/react");

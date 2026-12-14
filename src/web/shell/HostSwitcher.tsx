@@ -46,7 +46,7 @@ export function HostSwitcher() {
           {hosts.isPending ? <div className="host-menu-loading" role="status" aria-busy="true"><span>Loading hosts…</span>{slow ? <SlowLoadNote onRetry={() => void hosts.refetch()} /> : null}</div> : null}
           {(hosts.data?.items ?? []).map((host) => (
             <button key={host.id} type="button" role="menuitemradio" aria-checked={selected.id === host.id} onClick={() => choose(host)}>
-              <span className="host-dot is-remote" aria-hidden="true" /><span><strong>{host.name}</strong><small>{host.url.replace(/^https:\/\//, "")}</small></span>{selected.id === host.id ? <span aria-hidden="true">✓</span> : null}
+              <span className="host-dot is-remote" aria-hidden="true" /><span><strong>{host.name}</strong><small>{host.label ?? host.url.replace(/^https:\/\//, "")}</small></span>{selected.id === host.id ? <span aria-hidden="true">✓</span> : null}
             </button>
           ))}
           {hosts.isError ? <div className="host-menu-error" role="alert"><span>Hosts could not be loaded.</span><Button onClick={() => void hosts.refetch()}>Retry</Button></div> : null}

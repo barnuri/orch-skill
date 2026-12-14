@@ -105,6 +105,18 @@ describe("HostSwitcher", () => {
     expect(clear).toHaveBeenCalledTimes(1);
   });
 
+  test("lists the built-in Agent Sandbox host with its label next to This PC and a remote", async () => {
+    const sandbox: HostRegistration = { id: "agent-sandbox", name: "Agent Sandbox", url: "http://127.0.0.1:6743", token_file: "", added_at: "2026-12-14T10:00:00Z", allow_lan: false, builtin: true, label: "inside the sandbox cluster" };
+    const nested: HostRegistration = { ...sandbox, id: "remote-mac--agent-sandbox", name: "Remote Mac Agent Sandbox", url: REMOTE.url, via: "remote-mac" };
+    list.mockImplementation(async () => ({ items: [REMOTE, sandbox, nested] }));
+    render(wrap(<HostSwitcher />));
+    fireEvent.click(await screen.findByRole("button", { name: "This PC" }, { timeout: UI_WAIT_TIMEOUT }));
+    const item = await screen.findByRole("menuitemradio", { name: /^Agent Sandbox/ }, { timeout: UI_WAIT_TIMEOUT });
+    expect(item.textContent).toContain("inside the sandbox cluster");
+    expect(screen.getByRole("menuitemradio", { name: /Remote Mac Agent Sandbox/ })).toBeTruthy();
+    expect(screen.getAllByRole("menuitemradio").map((node) => node.querySelector("strong")?.textContent)).toEqual(["This PC", "Remote Mac", "Agent Sandbox", "Remote Mac Agent Sandbox"]);
+  });
+
   test("shows loading and turns a slow host list into a retryable state", async () => {
     let resolve: ((value: { items: HostRegistration[] }) => void) | undefined;
     list.mockImplementation(

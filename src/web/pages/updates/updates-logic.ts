@@ -1,4 +1,5 @@
 import type { BuildCommit, BuildInfo } from "../../../shared/types/build-info";
+import { isSandboxHostId, SANDBOX_HOST_LABEL, SANDBOX_UPDATE_REASON } from "../../../shared/sandbox-host";
 import type { ApiResult } from "../../api/result";
 
 export type HostState = "current" | "behind" | "failed" | "no-deploy" | "unreachable" | "no-access";
@@ -13,7 +14,10 @@ export interface HostStatus {
 const FORBIDDEN = new Set([401, 403]);
 
 /** The state of one host from its `GET /api/build` result. A failed deploy outranks "behind", which outranks "current". */
-export function hostStatus(result: ApiResult<BuildInfo>): HostStatus {
+export function hostStatus(result: ApiResult<BuildInfo>, hostId?: string): HostStatus {
+  if (result.kind === "ok" && hostId !== undefined && isSandboxHostId(hostId)) {
+    return { state: "current", label: "Updates with the sandbox image", message: null };
+  }
   if (result.kind === "ok") return buildStatus(result.body);
   if (result.kind === "error" && FORBIDDEN.has(result.status)) {
     return { state: "no-access", label: "No permission", message: result.body?.error ?? "This host refused the dashboard's token. Check the host registration." };
@@ -111,4 +115,9 @@ export function failingChecks(failed: string | null | undefined): string | null 
 /** The confirm text when the owner skips the GitHub checks: names the failing check and the risk. */
 export function skipChecksConfirmBody(hostName: string, failing: string): string {
   return `The GitHub checks failed: ${failing}. ${hostName} will deploy this commit anyway. It still runs the local typecheck and tests, but a defect that only the failing check finds will go live, and the history records "checks skipped by the owner".`;
+}
+
+/** Why Update is off for an Agent Sandbox host (it updates with the sandbox image, not by deploy), or null for every other host. */
+export function sandboxUpdateBlock(hostId: string): string | null {
+  return isSandboxHostId(hostId) ? `This host runs ${SANDBOX_HOST_LABEL}. ${SANDBOX_UPDATE_REASON}` : null;
 }

@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { isSandboxHostId } from "../../../../src/shared/sandbox-host.ts";
 import type { HostInput, HostRegistration } from "../../../../src/shared/types/hosts.ts";
 
 const HOST_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
@@ -111,6 +112,9 @@ export class HostRegistry {
     const id = input.id ?? this.idFromUrl(input.url);
     if (!HOST_ID_RE.test(id)) {
       throw new HostValidationError("id must contain 1-100 letters, numbers, dots, underscores, or hyphens");
+    }
+    if (isSandboxHostId(id)) {
+      throw new HostValidationError("this id is reserved for the built-in Agent Sandbox host");
     }
     if (input.name.trim().length === 0) {
       throw new HostValidationError("name must not be empty");

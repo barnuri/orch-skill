@@ -1,7 +1,8 @@
 import { isIP } from "node:net";
 import { connect, type PeerCertificate } from "node:tls";
-import type { HostTestResult } from "../../shared/types/hosts";
-import type { HostRegistry } from "../../../skills/orch/core/state/hosts.ts";
+import { SANDBOX_HOST_ID, SANDBOX_UNREACHABLE_FIX } from "../../shared/sandbox-host";
+import type { HostRegistration, HostTestResult, HostsEnvelope } from "../../shared/types/hosts";
+import type { HostDirectory } from "./directory";
 import { HostTargetError, validateHostTarget } from "./target-policy";
 
 export const HOST_REQUEST_TIMEOUT_MS = 15_000;
@@ -117,17 +118,22 @@ function tlsOptions(fingerprint: string | undefined): BunFetchRequestInit["tls"]
   return fingerprint === undefined ? undefined : { rejectUnauthorized: false };
 }
 
-export async function proxyHostRequest(registry: HostRegistry, hostId: string, incoming: Request): Promise<Response> {
-  const host = registry.get(hostId);
+function authHeaders(token: string | null): Record<string, string> {
+  return token === null ? {} : { Authorization: `Bearer ${token}` };
+}
+
+export async function proxyHostRequest(directory: HostDirectory, hostId: string, incoming: Request): Promise<Response> {
+  const route = await directory.route(hostId);
+  const host = route.host;
   const base = await validateHostTarget(host);
   const incomingUrl = new URL(incoming.url);
   const prefix = `/api/remote/${encodeURIComponent(hostId)}/`;
   const suffix = incomingUrl.pathname.startsWith(prefix) ? `/${incomingUrl.pathname.slice(prefix.length)}` : "/";
-  const target = new URL(`${suffix || "/"}${incomingUrl.search}`, base);
+  const target = new URL(`${route.pathPrefix}${suffix || "/"}${incomingUrl.search}`, base);
   await validateHostTarget(host, target);
   if (target.origin !== base.origin) throw new HostTargetError("remote target origin changed");
   const headers = safeHeaders(incoming.headers, STRIP_REQUEST_HEADERS);
-  headers.set("Authorization", `Bearer ${registry.token(hostId)}`);
+  if (route.token !== null) headers.set("Authorization", `Bearer ${route.token}`);
   const body = incoming.method === "GET" || incoming.method === "HEAD" ? undefined : await requestBody(incoming);
   await verifyPinnedCertificate(target, host.tls_fingerprint);
   const controller = new AbortController();
@@ -163,19 +169,58 @@ export async function proxyHostRequest(registry: HostRegistry, hostId: string, i
   }
 }
 
-export async function probeHost(registry: HostRegistry, hostId: string): Promise<HostTestResult> {
-  const start = Date.now();
-  const host = registry.get(hostId);
-  let status: number | null = null;
+const DISCOVERY_TIMEOUT_MS = 3_000;
+
+async function getJson(host: HostRegistration, token: string, path: string): Promise<{ ok: boolean; body: unknown }> {
+  const target = new URL(path, await validateHostTarget(host));
+  await validateHostTarget(host, target);
+  await verifyPinnedCertificate(target, host.tls_fingerprint);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), DISCOVERY_TIMEOUT_MS);
   try {
+    const response = await fetch(target, { headers: authHeaders(token), redirect: "manual", signal: controller.signal, tls: tlsOptions(host.tls_fingerprint) } as RequestInit);
+    const text = await new Response(withSizeLimit(response.body, 1024 * 1024)).text();
+    let body: unknown = null;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = null;
+    }
+    return { ok: response.ok, body };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
+ * True when a registered host lists its own built-in Agent Sandbox host and that host answers through it.
+ * The first hop follows the target policy. The second hop is the remote's own business.
+ */
+export async function probeRemoteSandbox(host: HostRegistration, token: string): Promise<boolean> {
+  try {
+    const list = await getJson(host, token, "/api/hosts");
+    const items = list.ok && typeof list.body === "object" && list.body !== null ? (list.body as Partial<HostsEnvelope>).items : undefined;
+    if (!Array.isArray(items) || !items.some((item) => item.id === SANDBOX_HOST_ID && item.builtin === true)) return false;
+    return (await getJson(host, token, `/api/remote/${SANDBOX_HOST_ID}/api/health`)).ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function probeHost(directory: HostDirectory, hostId: string): Promise<HostTestResult> {
+  const start = Date.now();
+  let status: number | null = null;
+  const route = await directory.route(hostId);
+  try {
+    const host = route.host;
     const base = await validateHostTarget(host);
-    const target = new URL("/api/health", base);
+    const target = new URL(route.healthPath, base);
     await verifyPinnedCertificate(target, host.tls_fingerprint);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), HOST_PROBE_TIMEOUT_MS);
     try {
       const response = await fetch(target, {
-        headers: { Authorization: `Bearer ${registry.token(hostId)}` },
+        headers: authHeaders(route.token),
         redirect: "manual",
         signal: controller.signal,
         tls: tlsOptions(host.tls_fingerprint),
@@ -212,7 +257,7 @@ export async function probeHost(registry: HostRegistry, hostId: string): Promise
         ? error.message
         : error instanceof RemoteResponseTooLargeError
           ? "remote response is too large"
-          : "remote host probe failed",
+          : hostId === SANDBOX_HOST_ID ? SANDBOX_UNREACHABLE_FIX : "remote host probe failed",
     };
   }
 }

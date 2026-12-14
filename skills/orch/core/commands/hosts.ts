@@ -1,7 +1,8 @@
 import { orchHome } from "../state/home.ts";
 import { HostConflictError, HostNotFoundError, HostRegistry, HostStorageError, HostValidationError } from "../state/hosts.ts";
 import type { HostTestResult } from "../../../../src/shared/types/hosts.ts";
-import { probeHost } from "../../../../src/server/hosts/client.ts";
+import { probeHost, probeRemoteSandbox } from "../../../../src/server/hosts/client.ts";
+import { HostDirectory } from "../../../../src/server/hosts/directory.ts";
 
 export const HOSTS_USAGE = "dispatch.ts hosts add --name N --url URL --token TOKEN [--id ID] [--allow-lan] [--tls-fingerprint SHA256] | list [--json] | remove ID | test ID [--json]";
 
@@ -91,7 +92,7 @@ function printTest(result: HostTestResult, json: boolean): void {
 async function test(id: string | undefined, args: string[]): Promise<number> {
   if (id === undefined || args.some((argument) => argument !== "--json")) return err(`usage: ${HOSTS_USAGE}`, 2);
   try {
-    const result = await probeHost(new HostRegistry(orchHome()), id);
+    const result = await probeHost(new HostDirectory(new HostRegistry(orchHome()), undefined, probeRemoteSandbox), id);
     printTest(result, args.includes("--json"));
     return result.status === "ok" ? 0 : 1;
   } catch (error: unknown) {

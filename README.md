@@ -30,6 +30,10 @@ you ──▶ your agent ──┬──▶ claude       (subscription, or via a
 
 The Sandbox pages call the dispatcher with a bearer token. Orch reads it from the environment variable named by the status source (default `AGENT_SANDBOX_STATUS_TOKEN`). When that variable is unset, orch reads `~/.harness-orch/secrets/agent-sandbox-status-token` (mode 0600, the raw token, no `Bearer ` prefix needed). The file survives a service restart, so a launchd or systemd start needs no environment setup.
 
+## Agent Sandbox host
+
+For the agent-sandbox owner the host switcher lists **Agent Sandbox**: the orch inside the sandbox cluster, reached at `http://127.0.0.1:6743` through the agent-sandbox autostart's port-forward. Open its Profiles, Harnesses, Runs, Health and Settings from there. Its Update button is off (it updates with the sandbox image). If it is unreachable, run `launchctl kickstart -k gui/$(id -u)/com.barnuri.agent-sandbox`. A registered remote host that has its own sandbox shows as `<host name> Agent Sandbox`. Details: `skills/orch/references/serve-and-cli.md`.
+
 ## GitHub access for agent-sandbox
 
 The Sandbox screen recommends one fine-grained personal access token owned by `barnuri`. Create that token manually in GitHub. Select only the task repositories and grant Metadata read, Contents write, Pull requests write, and Issues write. Do not grant Workflows, Actions, Administration, Secrets, or Webhooks.
