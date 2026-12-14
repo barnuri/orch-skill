@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Response as Res
 import { z } from "zod";
 
 import { ErrorDto } from "../../../shared/dto/common";
-import { FreeKeyImportInputSchema, FreeKeyImportedSchema, FreeKeyInputSchema, FreeKeyOrderInputSchema, FreeKeysSchema, FreeKeySavedSchema, FreeKeyTestSchema, TaskTestSchema, type FreeKeyImportInput, type FreeKeyInput, type FreeKeyOrderInput } from "../../../shared/dto/sandbox-free-keys";
+import { FreeKeyImportInputSchema, FreeKeyImportedSchema, FreeKeyInputSchema, FreeKeyOrderInputSchema, FreeKeysSchema, FreeKeySavedSchema, SourceTestsSchema, FreeKeyTestSchema, TaskTestSchema, type FreeKeyImportInput, type FreeKeyInput, type FreeKeyOrderInput } from "../../../shared/dto/sandbox-free-keys";
 import { isFreeKeyProviderId } from "../../../shared/free-key-providers";
 import { jsonResponse } from "../../http/responses";
 import { DuplicateKeyError, KeyLimitError, UnknownKeyError } from "../../sandbox/free-keys/provider-key-store";
@@ -28,6 +28,27 @@ export class SandboxFreeKeysController {
   @ResponseSchema(FreeKeysSchema, { description: "Provider rows. Always 200 for the owner: an unreachable hub is `hub: down` with `unknown` states." })
   async rows(): Promise<Response> {
     return jsonResponse(200, await this.service.list());
+  }
+
+  @Get("/source-tests", { summary: "Last task test per model source", description: "The last task test of each harness or native source, by budget source id (`login:kilo`, `native:<model>`)." })
+  @ResponseSchema(SourceTestsSchema, { description: "A map from source id to its last test." })
+  async sourceTests(): Promise<Response> {
+    return jsonResponse(200, this.service.sourceTests());
+  }
+
+  @Post("/source-tests/:source", { summary: "Run a task test on a harness source", description: "Opens one issue in the public test repository (barnuri/agent-sandbox-scratch) pinned to this source (kilo, cline or an opencode native model). The PR is never merged. Returns at once with status `running`: poll GET /source-tests." })
+  @Param(z.object({ source: z.string() }))
+  @ResponseSchema(TaskTestSchema, { status: 202, description: "The test started." })
+  @ResponseSchema(ErrorDto.schema, { status: 400, description: "A source without a test." })
+  @ResponseSchema(ErrorDto.schema, { status: 409, description: "Another task test is running." })
+  async startSourceTest(c: ApiContext): Promise<Response> {
+    const { source } = valid<{ source: string }>(c, "param");
+    try {
+      return jsonResponse(202, this.service.startSourceTest(source));
+    } catch (error: unknown) {
+      if (error instanceof TaskTestBusyError) return jsonResponse(409, { error: error.message });
+      return clientError(error);
+    }
   }
 
   @Post("/free-keys/import", { summary: "Import many free model keys", description: "Adds the keys of one pasted block with one Secret update and one llm-hub restart. The result lists each line by provider and status. A key is never echoed." })

@@ -21,7 +21,8 @@ export const TASK_TEST_STATUSES = ["running", "pr_opened", "failed"] as const;
 
 /** The last task test of a provider: one real task on a pinned model in the public test repository. */
 export const TaskTestSchema = z.object({
-  provider: z.enum(FREE_KEY_PROVIDER_IDS),
+  /** A free provider id, or a budget source id (`login:kilo`, `native:<model>`). */
+  provider: z.string().min(1),
   model: z.string(),
   status: z.enum(TASK_TEST_STATUSES),
   /** When the test started (ISO). */
@@ -112,3 +113,7 @@ export type FreeKeyRow = z.infer<typeof FreeKeyRowSchema>;
 export type FreeKeys = z.infer<typeof FreeKeysSchema>;
 export type FreeKeyInput = z.infer<typeof FreeKeyInputSchema>;
 export type FreeKeySaved = z.infer<typeof FreeKeySavedSchema>;
+
+/** The last task test per budget source id. */
+export const SourceTestsSchema = z.record(z.string(), TaskTestSchema);
+export type SourceTests = z.infer<typeof SourceTestsSchema>;
