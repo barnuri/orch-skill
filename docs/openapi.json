@@ -10156,6 +10156,89 @@
         }
       }
     },
+    "/api/sandbox/llm-hub": {
+      "get": {
+        "summary": "Sandbox llm-hub reachability",
+        "description": "Probes 127.0.0.1:6742 (the autostart's port-forward to the in-cluster llm-hub): ready with the model count, or the exact state and restart command. 404 for a host that is not the sandbox owner.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "Reachability. Always 200 for the owner, down states are data.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "ready",
+                        "forward_down",
+                        "cluster_down",
+                        "ui_disabled"
+                      ]
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "models": {
+                      "type": "integer",
+                      "nullable": true,
+                      "minimum": 0
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "fix": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "url",
+                    "models",
+                    "message",
+                    "fix"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sandbox/shared-folders": {
       "get": {
         "summary": "List shared folders",

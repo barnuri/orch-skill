@@ -23,9 +23,10 @@ import {
   type SandboxTaskState,
 } from "../../shared/dto/sandbox";
 import type { SharedFolderInput, SharedFolderList, SharedFolderValidation } from "../../shared/dto/shared-folders";
+import { SandboxLlmHubSchema, type SandboxLlmHub } from "../../shared/dto/sandbox-llm-hub";
 import { InstallStatusSchema, type InstallStatus } from "../../shared/dto/sandbox-install";
 import { api } from "./client";
-import { apiBase } from "./hosts";
+import { apiBase, hostApiBase, LOCAL_HOST } from "./hosts";
 import type { ApiResult } from "./result";
 import { getToken } from "./token";
 
@@ -45,6 +46,7 @@ const groupListSchema = typed<z.infer<typeof SandboxGroupListSchema>>(SandboxGro
 const groupCreatedSchema = typed<SandboxGroupCreated>(SandboxGroupCreatedSchema);
 const groupPath = (id: string): string => `${base()}/task-groups/${encodeURIComponent(id)}`;
 
+const llmHubSchema = typed<SandboxLlmHub>(SandboxLlmHubSchema);
 const installStatusSchema = typed<InstallStatus>(InstallStatusSchema);
 
 const base = (): string => `${apiBase()}/sandbox`;
@@ -69,6 +71,8 @@ export const sandboxApi = {
     const result = await api.request("GET", `${base()}/repos`, repoListSchema, { quiet: true });
     return result.kind === "ok" ? { ...result, body: result.body.repos } : result;
   },
+  /** Whether the in-cluster llm-hub UI answers on this host's loopback forward. Always asks this server, never a remote host. */
+  llmHub: (): Promise<ApiResult<SandboxLlmHub>> => api.request("GET", `${hostApiBase(LOCAL_HOST.id)}/sandbox/llm-hub`, llmHubSchema, { quiet: true }),
   /** The aggregate behind the Overview page. `offset` is the viewer's minutes ahead of UTC. */
   overview: (offset: number): Promise<ApiResult<SandboxOverview>> => api.request("GET", `${base()}/overview?offset=${offset}`, overviewSchema, { quiet: true }),
   getTask: (id: string): Promise<ApiResult<SandboxTask>> => api.request("GET", taskPath(id), taskSchema, { quiet: true }),

@@ -26,6 +26,8 @@ you ──▶ your agent ──┬──▶ claude       (subscription, or via a
 
 `#/sandbox` opens **Overview**, then Tasks, Chat and Setup. Overview reads one dispatcher call, `GET /api/sandbox/overview?offset=<minutes ahead of UTC>`, plus the dispatcher status, repos and shared folders. It shows the status strip, what needs the owner (pull requests to review, failed tasks with Retry, unanswered chats), live tasks, the last 7 days, and the guardrails. Token cost is not shown: llm-hub cannot attribute requests to the sandbox, so the page shows tokens per day from dispatcher metrics. Screenshots: `design-system/shots/sandbox-overview/`.
 
+**LLM Hub.** When This PC is the selected host and the host is the sandbox owner, the Sandbox menu has an **LLM Hub** item after Setup, and Setup has a **Sandbox LLM Hub** card. Both open `http://127.0.0.1:6742` in a new tab: the web UI of the in-cluster llm-hub (models, usage, requests, settings), reached through the supervised port-forward of the agent-sandbox autostart (`ORCH_SANDBOX_HUB_PORT` moves the port). `GET /api/sandbox/llm-hub` (404 for non-owners) probes that port from the orch server and answers `ready` with the model count, `forward_down`, `cluster_down` or `ui_disabled`, each with a message and the exact restart command. The UI is not proxied through orch.
+
 ## Dispatcher status token
 
 The Sandbox pages call the dispatcher with a bearer token. Orch reads it from the environment variable named by the status source (default `AGENT_SANDBOX_STATUS_TOKEN`). When that variable is unset, orch reads `~/.harness-orch/secrets/agent-sandbox-status-token` (mode 0600, the raw token, no `Bearer ` prefix needed). The file survives a service restart, so a launchd or systemd start needs no environment setup.
