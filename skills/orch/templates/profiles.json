@@ -239,7 +239,7 @@
         "claude"
       ],
       "description": "Smart Auto (balance) through the local llm-hub, for a hub with no free models.",
-      "cost": "paid",
+      "cost": "metered",
       "quality": "standard",
       "speed": "fast",
       "data_policy": "may-train",
