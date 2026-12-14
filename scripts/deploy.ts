@@ -264,6 +264,12 @@ const tc = typecheckOverride ? sh(typecheckOverride, CHECKOUT) : exec([BUN, "scr
 if (tc.code !== 0) restoreAndFail(`typecheck failed: ${tailLines(tc.out)}`, "typecheck failed");
 // Deploy checks correctness, not speed: a loaded machine must not block a deploy on the fast tier's time cap.
 const testOverride = process.env["ORCH_DEPLOY_TEST_CMD"];
+// The fast test tier crashes the Windows runtime (it is not a Windows suite; CI runs a Windows subset). Windows deploys
+// run the typecheck only, unless the owner opts in with ORCH_DEPLOY_LOCAL_TESTS=1 or sets ORCH_DEPLOY_TEST_CMD.
+if (process.platform === "win32" && !testOverride && process.env["ORCH_DEPLOY_LOCAL_TESTS"] !== "1") {
+  log("tests: skipped on Windows (typecheck only); set ORCH_DEPLOY_LOCAL_TESTS=1 to run them");
+  return;
+}
 const testEnv = { ORCH_TEST_FILE_CAP: process.env["ORCH_TEST_FILE_CAP"] ?? "180" };
 const ts = testOverride ? sh(testOverride, CHECKOUT, testEnv) : exec([BUN, "skills/orch/tests/run.ts"], CHECKOUT, testEnv);
 if (ts.code !== 0) {
