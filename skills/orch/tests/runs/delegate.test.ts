@@ -1,11 +1,12 @@
 import { test, expect } from "bun:test";
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
-import { orch, seedHome, editJson, runState, autoCleanup } from "../helpers";
+import { addLocalFast, orch, seedHome, editJson, runState, autoCleanup } from "../helpers";
 autoCleanup();
 
 test("delegate plan, tasks, findings", () => {
   const home = seedHome(), o = orch(home);
+  addLocalFast(home);
   editJson(join(home, "profiles.json"), (p) => { p.profiles["claude-default"].quality = "high"; p.profiles["local-llm-fast"].quality = "standard"; });
   o("run", "start", "Delegated", "--id", "del-1");
   const d = () => runState(home, "del-1").delegation;

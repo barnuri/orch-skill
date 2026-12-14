@@ -1,7 +1,7 @@
 import { setDefaultTimeout } from "bun:test";
 import { join } from "node:path";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { orch, seedHome, runState, editJson } from "../helpers";
+import { orch, seedHome, runState, editJson, nodeOf } from "../helpers";
 
 /** A home with run `r1` holding nodes a (waiting) and b (waiting, after a). */
 export function runHome(env: Record<string, string | undefined> = {}) {
@@ -12,7 +12,7 @@ export function runHome(env: Record<string, string | undefined> = {}) {
   o("node", "add", "r1", "a", "A", "--profile", "claude-default");
   o("node", "add", "r1", "b", "B", "--after", "a", "--profile", "claude-default");
   const st = () => runState(home, "r1");
-  const node = (id: string) => st().nodes.find((n: any) => n.id === id);
+  const node = (id: string) => nodeOf(home, "r1", id);
   return { home, o, st, node };
 }
 

@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
-import { orch, seedHome, editJson, runState, readJson, readText, autoCleanup, handoff } from "../helpers";
+import { addLocalFast, orch, seedHome, editJson, runState, readJson, readText, autoCleanup, handoff } from "../helpers";
 import { spawnEchoHub } from "../helpers/hub-proc.ts";
 autoCleanup();
 
@@ -13,6 +13,7 @@ test("profile pick, flags, plan apply and advance, msg", async () => {
   editJson(pf, (p) => { p.settings.disabled_harnesses = []; p.profiles["copilot-default"].flags = ["--yolo --no-ask-user", "--autopilot"]; });
   o("profile", "list");
   expect(readJson(pf).profiles["copilot-default"].flags).toEqual(["--yolo", "--no-ask-user", "--autopilot"]);
+  addLocalFast(home);
   editJson(pf, (p) => {
     p.settings.disabled_harnesses = ["claude", "opencode", "cursor-agent"]; p.profiles["local-llm-fast"].enabled = true;
     p.settings.default_profile = "local-llm-fast"; p.settings.planner_profile = "local-llm-fast"; p.defaults.max_parallel = 2; p.settings.max_nodes = 5;

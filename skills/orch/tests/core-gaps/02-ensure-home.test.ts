@@ -33,5 +33,5 @@ test("ensureHome migrates an old-format profiles.json", async () => {
   const d = readJson(join(home, "profiles.json"));
   expect(d.profiles["claude-haiku"].max_complexity).not.toBe("trivial");
   expect(d.profiles["claude-default"].priority).toBe(9);
-  expect(d.profiles["opencode-llm-hub"]).toBeDefined();
+  expect(d.profiles["opencode-smart-auto"]).toBeDefined();
 });

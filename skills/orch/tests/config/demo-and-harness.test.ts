@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { join } from "node:path";
 import { readdirSync, existsSync, readFileSync } from "node:fs";
-import { orch, seedHome, tempHome, tempDir, editJson, runCmd, DISPATCH, pathWithout, readJson, autoCleanup } from "../helpers";
+import { nodeOf, orch, seedHome, tempHome, tempDir, editJson, runCmd, DISPATCH, pathWithout, readJson, autoCleanup } from "../helpers";
 autoCleanup();
 
 test("demo seed, advance, reset", () => {
@@ -17,12 +17,14 @@ test("demo seed, advance, reset", () => {
   expect(list).toMatch(/running.*Ship the payments service/);
   expect(list).toMatch(/error.*Migrate the llm-hub profiles/);
   expect(list).toMatch(/done.*Nightly benchmark sweep/);
-  const states = readdirSync(join(demo, "runs")).map((r) => readJson(join(demo, "runs", r, "state.json")));
+  const runIds = readdirSync(join(demo, "runs"));
+  const states = runIds.map((r) => ({ ...readJson(join(demo, "runs", r, "state.json")), id: r }));
   const nodes = states.flatMap((s: any) => s.nodes);
   expect([...new Set(nodes.map((n: any) => n.status))].sort().join(",")).toBe("done,error,running,skipped,waiting");
   const adapters = [...new Set(nodes.filter((n: any) => n.adapter != null).map((n: any) => n.adapter))].sort().join(",");
   expect(adapters).toMatch(/claude,cursor-agent/);
-  expect(nodes.filter((n: any) => (n.log_tail ?? []).length > 0).length).toBeGreaterThan(0);
+  const withLog = states.flatMap((s: any) => s.nodes.map((n: any) => nodeOf(demo, s.id, n.id))).filter((n: any) => (n.log_tail ?? []).length > 0);
+  expect(withLog.length).toBeGreaterThan(0);
   const jobDir = join(demo, "jobs", readdirSync(join(demo, "jobs")).find((d) => d.startsWith("demo-"))!);
   for (const f of ["log", "adapter", "session"]) expect(existsSync(join(jobDir, f))).toBe(true);
   expect(readFileSync(join(jobDir, "session"), "utf8").trim()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
@@ -39,9 +41,10 @@ test("demo seed --graph", () => {
   const demo = seedHome();
   const r = orch(demo, { PATH: pathWithout("claude", "cursor-agent", "opencode", "copilot") })("demo", "seed", "--graph");
   expect(r.rc).toBe(0); expect(r.all).toMatch(/seeded graph run/);
-  const s = readJson(join(demo, "runs", readdirSync(join(demo, "runs"))[0], "state.json"));
+  const graphId = readdirSync(join(demo, "runs"))[0]!;
+  const s = readJson(join(demo, "runs", graphId, "state.json"));
   expect(s.nodes.length).toBe(13);
   expect([...new Set(s.nodes.map((n: any) => n.status))].sort().join(",")).toBe("done,error,running,skipped,waiting");
   expect(s.nodes.find((n: any) => n.id === "design").cost.usd).toBe(3.12);
-  expect(s.nodes.find((n: any) => n.id === "ui").attempts.length).toBe(1);
+  expect(nodeOf(demo, graphId, "ui").attempts.length).toBe(1);
 });
