@@ -12,12 +12,13 @@ import { useFreeKeys } from "./use-free-keys";
 
 /** The free model keys of this host: filter, test, import, the chain order, and one row per free provider. */
 export function FreeKeysCard() {
-  const { enabled, keys, loading, refresh, save, remove, setEnabled, test, taskTest, setOrder, importKeys } = useFreeKeys();
+  const { enabled, keys, loading, refresh, save, remove, setEnabled, test, taskTest, probe, setOrder, importKeys } = useFreeKeys();
   const sources = useBudget().budget?.sources ?? [];
   const [filter, setFilter] = useState<FreeKeyFilter>("all");
   const [query, setQuery] = useState("");
   const [tests, setTests] = useState<Readonly<Record<string, TestState>>>({});
   const [testing, setTesting] = useState(false);
+  const [probeMessage, setProbeMessage] = useState("");
   if (!enabled) return null;
 
   const runTest = async (provider: string): Promise<void> => {
@@ -32,6 +33,10 @@ export function FreeKeysCard() {
     const targets = keys.rows.filter((row) => !row.needsKey || row.keys.length > 0).map((row) => row.provider);
     for (const provider of targets) await runTest(provider);
     setTesting(false);
+  };
+
+  const runProbe = async (provider?: string): Promise<void> => {
+    setProbeMessage((await probe(provider)) ?? "Probe started. Results appear below in a few seconds.");
   };
 
   const aside = keys === null ? null : <Chip status={keys.hub === "ready" ? "done" : "waiting"}>{keys.hub === "ready" ? "llm-hub reachable" : "llm-hub not reachable"}</Chip>;
@@ -60,7 +65,9 @@ export function FreeKeysCard() {
               ))}
             </div>
             <Button disabled={testing} onClick={() => void testAll()}>{testing ? "Testing…" : "Test all"}</Button>
+            <Button aria-label="Probe all providers" onClick={() => void runProbe()}>Probe all</Button>
           </div>
+          {probeMessage === "" ? null : <p className="sbx-line sbx-muted" role="status">{probeMessage}</p>}
           <FreeKeysImport onImport={importKeys} />
           {visible.length === 0 ? (
             <EmptyState title="No provider matches" action={<Button onClick={() => { setFilter("all"); setQuery(""); }}>Clear filters</Button>}>
@@ -68,7 +75,7 @@ export function FreeKeysCard() {
             </EmptyState>
           ) : (
             <ul className="sbx-fk-list" aria-label="Free model providers">
-              {visible.map((row) => <FreeKeyRow key={row.provider} sources={sources} row={row} save={save} remove={remove} setEnabled={setEnabled} refresh={refresh} testState={tests[row.provider]} onTest={(provider) => void runTest(provider)} onTaskTest={taskTest} taskTestBusy={keys.rows.some((other) => other.taskTest?.status === "running")} />)}
+              {visible.map((row) => <FreeKeyRow key={row.provider} sources={sources} row={row} save={save} remove={remove} setEnabled={setEnabled} refresh={refresh} testState={tests[row.provider]} onTest={(provider) => void runTest(provider)} onTaskTest={taskTest} onProbe={runProbe} taskTestBusy={keys.rows.some((other) => other.taskTest?.status === "running")} />)}
             </ul>
           )}
         </>

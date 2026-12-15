@@ -23,6 +23,7 @@ import { RankingCard } from "./RankingCard";
 import { ModelPolicyCard } from "./ModelPolicyCard";
 import { ReposCard } from "./ReposCard";
 import { RepoScopeCard } from "./RepoScopeCard";
+import { TestReposCard } from "./TestReposCard";
 import { TokenCard } from "./TokenCard";
 import { SharedFoldersCard } from "./SharedFoldersCard";
 import { SubTabs } from "./SubTabs";
@@ -125,7 +126,7 @@ function GitHubTab({ status, github }: { readonly status: ReturnType<typeof useD
   return (
     <SubSection tab="github" title="GitHub token and repositories" sub={sub} onSelect={select}>
       {sub === "token" ? <TokenCard status={status} /> : null}
-      {sub === "repositories" ? <><RepoScopeCard /><ReposCard github={github} /></> : null}
+      {sub === "repositories" ? <><RepoScopeCard /><TestReposCard /><ReposCard github={github} /></> : null}
       {sub === "auto-merge" ? <AutoMergeCard /> : null}
     </SubSection>
   );

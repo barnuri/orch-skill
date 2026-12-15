@@ -2,7 +2,7 @@ import type { FreeKeyRow } from "../../../shared/dto/sandbox-free-keys";
 import { resetsIn, type BudgetSource } from "./budget-view";
 
 /** One state vocabulary for the Free model keys card and the Budget board. */
-export type TruthWord = "ready" | "cooling" | "quarantined" | "no key" | "inactive" | "needs login";
+export type TruthWord = "ready" | "cooling" | "quarantined" | "no key" | "inactive" | "needs login" | "no working model" | "unverified";
 
 export interface SourceTruth {
   readonly word: TruthWord;
@@ -14,6 +14,8 @@ export interface SourceTruth {
 
 const WORD_HELP: Readonly<Partial<Record<TruthWord, string>>> = {
   cooling: "Cooling: the provider answered with a quota or rate limit. The dispatcher skips it until the time shown, then tries it again.",
+  "no working model": "Key saved, no working model: llm-hub probed every candidate model and none answered. The reason is shown under the provider.",
+  unverified: "Unverified: llm-hub has not probed this provider's models yet.",
   quarantined: "Quarantined: the dispatcher stopped using it after repeated failures. It tries it again at the time shown.",
 };
 
@@ -43,6 +45,8 @@ export function providerTruth(row: FreeKeyRow, sources: readonly BudgetSource[])
   const held = budgetSourcesOf(row.provider, sources).find((source) => source.state === "quarantined" || source.state === "cooling");
   if (held !== undefined) return { word: held.state as "cooling" | "quarantined", reason: held.reason ?? "", until: held.until };
   if (row.state === "cooling") return { word: "cooling", reason: row.cooldownReason, until: row.cooledUntilMs };
+  if (row.verification === "no_working_model") return { word: "no working model", reason: row.verificationReason === "" ? "No model passed its probe." : row.verificationReason, until: null };
+  if (row.verification === "unprobed") return { word: "unverified", reason: "No model was probed yet.", until: null };
   return { word: "ready", reason: "", until: null };
 }
 
@@ -62,6 +66,7 @@ export function sourceTruth(source: BudgetSource, rows: readonly FreeKeyRow[]): 
 /** "cooling in 5m" style label with the same words everywhere. */
 export function truthLabel(truth: SourceTruth, now: number): string {
   if ((truth.word === "cooling" || truth.word === "quarantined") && truth.until !== null) return `${truth.word}, retry ${resetsIn(truth.until, now)}`;
+  if (truth.word === "no working model") return "Key saved, no working model";
   return truth.word;
 }
 
@@ -70,6 +75,7 @@ export function truthStatus(word: TruthWord): string {
     case "ready": return "done";
     case "cooling": return "waiting";
     case "quarantined": return "error";
+    case "no working model": return "waiting";
     default: return "skipped";
   }
 }

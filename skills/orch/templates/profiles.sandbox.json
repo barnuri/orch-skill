@@ -49,6 +49,15 @@
     },
     "freehand": {
       "enabled": false
+    },
+    "kiro-free": {
+      "enabled": false
+    },
+    "devin-free": {
+      "enabled": false
+    },
+    "cursor-free": {
+      "enabled": false
     }
   }
 }

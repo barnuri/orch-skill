@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { z } from "zod";
 import { parseSse } from "../pages/sandbox/sse";
 import {
   AutoMergeAuditSchema,
@@ -16,6 +16,10 @@ import {
   type SandboxRepoScope,
   type SandboxRepoScopeUpdate,
   SandboxOverviewSchema,
+  SandboxTestReposSchema,
+  SandboxDismissFailedResultSchema,
+  type SandboxTestRepos,
+  type SandboxDismissFailedResult,
   SandboxGroupCreatedSchema,
   SandboxGroupListSchema,
   SandboxGroupSchema,
@@ -138,6 +142,12 @@ export const sandboxApi = {
   llmHub: (): Promise<ApiResult<SandboxLlmHub>> => api.request("GET", `${base()}/llm-hub`, llmHubSchema, { quiet: true }),
   /** The aggregate behind the Overview page. `offset` is the viewer's minutes ahead of UTC. */
   overview: (offset: number): Promise<ApiResult<SandboxOverview>> => api.request("GET", `${base()}/overview?offset=${offset}`, overviewSchema, { quiet: true }),
+  testRepos: (): Promise<ApiResult<SandboxTestRepos>> => api.request("GET", `${base()}/test-repos`, typed<SandboxTestRepos>(SandboxTestReposSchema), { quiet: true }),
+  saveTestRepos: (patterns: readonly string[]): Promise<ApiResult<SandboxTestRepos>> => api.request("PUT", `${base()}/test-repos`, typed<SandboxTestRepos>(SandboxTestReposSchema), { body: { patterns } }),
+  dismissTask: (id: string): Promise<ApiResult<SandboxTask>> => api.request("POST", `${taskPath(id)}/dismiss`, taskSchema, { body: {} }),
+  undismissTask: (id: string): Promise<ApiResult<SandboxTask>> => api.request("POST", `${taskPath(id)}/undismiss`, taskSchema, { body: {} }),
+  dismissFailed: (olderThanDays: number): Promise<ApiResult<SandboxDismissFailedResult>> =>
+    api.request("POST", `${base()}/tasks/dismiss-failed`, typed<SandboxDismissFailedResult>(SandboxDismissFailedResultSchema), { body: { older_than_days: olderThanDays } }),
   /** One page of one Results tab: open PRs, merged commits or closed PRs, joined with GitHub by the dispatcher. */
   results: (query: SandboxResultsQuery): Promise<ApiResult<ResultsPage>> => {
     const params = new URLSearchParams();
@@ -323,6 +333,7 @@ export const sourceTestsApi = {
 /** The typed client of `/api/sandbox/free-keys`, on the orch of the machine that owns the sandbox (the same hop rule as the update panel). Only the owner reaches it. */
 export const freeKeysApi = {
   taskTest: (hostId: string, provider: string): Promise<ApiResult<TaskTest>> => api.request("POST", `${updateBase(hostId)}/sandbox/free-keys/${encodeURIComponent(provider)}/task-test`, taskTestSchema, { quiet: true }),
+  probe: (hostId: string, provider?: string): Promise<ApiResult<{ started: true }>> => api.request("POST", `${updateBase(hostId)}/sandbox/free-keys/${provider === undefined ? "probe" : `${encodeURIComponent(provider)}/probe`}`, z.object({ started: z.literal(true) }), { quiet: true }),
   test: (hostId: string, provider: string): Promise<ApiResult<FreeKeyTest>> => api.request("POST", `${updateBase(hostId)}/sandbox/free-keys/${encodeURIComponent(provider)}/test`, freeKeyTestSchema, { quiet: true }),
   setOrder: (hostId: string, order: readonly string[]): Promise<ApiResult<FreeKeys>> => api.request("PUT", `${updateBase(hostId)}/sandbox/free-keys-order`, freeKeysSchema, { body: { order } }),
   importKeys: (hostId: string, input: FreeKeyImportInput): Promise<ApiResult<FreeKeyImported>> => api.request("POST", `${updateBase(hostId)}/sandbox/free-keys/import`, freeKeyImportedSchema, { body: input }),

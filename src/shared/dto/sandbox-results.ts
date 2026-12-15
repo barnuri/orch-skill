@@ -14,6 +14,7 @@ export const SandboxResultsQuerySchema = z.object({
   q: z.string().max(200).optional(),
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
+  test_repo: z.enum(["all", "only", "hide"]).optional(),
   cursor: z.coerce.number().int().min(0).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
 });
@@ -48,6 +49,8 @@ export const ResultItemSchema = z.object({
   merged_by: z.string().nullable(),
   commit: z.object({ sha: z.string(), short: z.string(), message: z.string(), url: z.string() }).nullable(),
   auto_merge: AutoMergeInfoSchema.nullable(),
+  /** True when the repo matches a test-repo pattern. */
+  test_repo: z.boolean().default(false),
 });
 
 export const ResultsPageSchema = z.object({

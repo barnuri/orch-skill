@@ -11,12 +11,14 @@ export interface TaskFilters {
   readonly pr: Yes | null;
   readonly issue: Yes | null;
   readonly kind: "parent" | "child" | null;
+  readonly dismissed: Yes | null;
+  readonly test: Yes | null;
   readonly repo: string | null;
   readonly source: string | null;
   readonly policy: "no-train" | "may-train" | null;
   readonly q: string;
 }
-export const EMPTY_FILTERS: TaskFilters = { state: null, pr: null, issue: null, kind: null, repo: null, source: null, policy: null, q: "" };
+export const EMPTY_FILTERS: TaskFilters = { state: null, pr: null, issue: null, kind: null, dismissed: null, test: null, repo: null, source: null, policy: null, q: "" };
 
 /** Ids of split parents and of their subtasks. */
 export interface TaskLinks { readonly parents: ReadonlySet<string>; readonly children: ReadonlySet<string> }
@@ -32,9 +34,11 @@ export function taskSource(task: SandboxTask): string | null {
 /** `may-train` and unknown both count as may-train (D26: unknown = may-train). */
 export const policyOf = (task: SandboxTask): "no-train" | "may-train" => (task.policy === "no-train" ? "no-train" : "may-train");
 export const hasIssue = (task: SandboxTask): boolean => task.issue !== null && task.issue !== undefined && String(task.issue) !== "";
+export const isDismissed = (task: SandboxTask): boolean => task.dismissed !== null && task.dismissed !== undefined;
+export const isTestRepo = (task: SandboxTask): boolean => task.test_repo === true;
 export const hasPr = (task: SandboxTask): boolean => typeof task.pr_url === "string" && task.pr_url !== "";
 
-export type Dim = "state" | "pr" | "issue" | "kind";
+export type Dim = "state" | "pr" | "issue" | "kind" | "dismissed" | "test";
 
 /** One filter chip. `dim` is the single filter dimension it controls. */
 export interface FilterChip { readonly id: string; readonly label: string; readonly dim: Dim; readonly value: string | null }
@@ -49,6 +53,8 @@ export const FILTER_CHIPS: readonly FilterChip[] = [
   { id: "no-pr", label: "No PR", dim: "pr", value: "no" },
   { id: "has-issue", label: "Has issue", dim: "issue", value: "yes" },
   { id: "no-issue", label: "Chat-created", dim: "issue", value: "no" },
+  { id: "dismissed", label: "Dismissed", dim: "dismissed", value: "yes" },
+  { id: "test-repo", label: "Test repos", dim: "test", value: "yes" },
   { id: "parents", label: "Parent tasks", dim: "kind", value: "parent" },
   { id: "children", label: "Children", dim: "kind", value: "child" },
 ];
@@ -59,6 +65,8 @@ export function matches(task: SandboxTask, filters: TaskFilters, links: TaskLink
   if (skip !== "pr" && filters.pr !== null && hasPr(task) !== (filters.pr === "yes")) return false;
   if (skip !== "issue" && filters.issue !== null && hasIssue(task) !== (filters.issue === "yes")) return false;
   if (skip !== "kind" && filters.kind !== null && !(filters.kind === "parent" ? links.parents : links.children).has(task.id)) return false;
+  if (skip !== "dismissed" && filters.dismissed !== null && isDismissed(task) !== (filters.dismissed === "yes")) return false;
+  if (skip !== "test" && filters.test !== null && isTestRepo(task) !== (filters.test === "yes")) return false;
   if (filters.repo !== null && task.repo !== filters.repo) return false;
   if (filters.source !== null && taskSource(task) !== filters.source) return false;
   if (filters.policy !== null && policyOf(task) !== filters.policy) return false;
@@ -104,6 +112,8 @@ export function parseFilters(query: string | URLSearchParams): TaskFilters {
     pr: oneOf(text("pr"), ["yes", "no"] as const),
     issue: oneOf(text("issue"), ["yes", "no"] as const),
     kind: oneOf(text("kind"), ["parent", "child"] as const),
+    dismissed: oneOf(text("dismissed"), ["yes", "no"] as const),
+    test: oneOf(text("test"), ["yes", "no"] as const),
     repo: text("repo"),
     source: text("source"),
     policy: oneOf(text("policy"), ["no-train", "may-train"] as const),

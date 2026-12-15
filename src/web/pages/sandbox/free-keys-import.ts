@@ -27,6 +27,8 @@ const ALIASES: Readonly<Record<string, FreeKeyProviderId>> = {
   zai: "zai", zaiapikey: "zai", zhipu: "zai", glm: "zai", zaikey: "zai",
   nvidia: "nvidia", nvidiaapikey: "nvidia", nvidianim: "nvidia", nimapikey: "nvidia",
   cohere: "cohere", cohereapikey: "cohere", coheretrial: "cohere",
+  regolo: "regolo", regoloapikey: "regolo", regolokey: "regolo",
+  freeinference: "freeinference", freeinferenceapikey: "freeinference",
 };
 
 /** Key prefixes that name a provider when a line holds only the key. */

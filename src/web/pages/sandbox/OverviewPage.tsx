@@ -51,7 +51,7 @@ function StatusStrip({ status, overview }: { readonly status: DispatcherStatus; 
   const report = readDispatcherReport(status.metrics);
   const checks = failingChecks(status);
   const { budget } = useBudget();
-  const opened = useSandboxResults({ kind: "prs", filters: { repo: null, source: null, from: weekStartDay(new Date()), to: null, q: "" } });
+  const opened = useSandboxResults({ kind: "prs", filters: { repo: null, source: null, from: weekStartDay(new Date()), to: null, q: "", test: "hide" } });
   const up = status.state === "ready" && status.health !== "error";
   const num = (value: number | null | undefined): string => (value === null || value === undefined ? "—" : String(value));
   const running = overview?.running.filter((task) => task.state === "running").length ?? report.queue?.running ?? null;

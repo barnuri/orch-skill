@@ -118,12 +118,27 @@ describe("state mapping", () => {
     const { hub: reach, rows } = await service().list();
     const by = Object.fromEntries(rows.map((entry) => [entry.provider, entry]));
     expect(reach).toBe("ready");
-    expect(rows.map((entry) => entry.provider)).toEqual(["groq", "gemini", "cloudflare", "zen", "cerebras", "mistral", "openrouter", "kilo", "zai", "nvidia", "cohere"]);
+    expect(rows.map((entry) => entry.provider)).toEqual(["groq", "gemini", "cloudflare", "zen", "cerebras", "mistral", "openrouter", "kilo", "zai", "nvidia", "cohere", "ovh", "regolo", "freeinference"]);
     expect(by.groq).toMatchObject({ state: "ready", dataPolicy: "no-train", keySaved: true, models: 1 });
     expect(by.zen?.state).toBe("cooling");
     expect(by.zen?.coolingSeconds).toBeGreaterThan(20);
     expect(by.mistral).toMatchObject({ state: "no_key", dataPolicy: "may-train", keySaved: false });
     expect(by.cloudflare).toMatchObject({ state: "unknown", dataPolicy: "no-train", needsAccountId: true });
+  });
+
+  test("verification fields come through and a model-less provider is not Ready", async () => {
+    hubBody = () => hubRows([row("zai", { state: "no_working_model", verification: "no_working_model", candidate_count: 2, verified_count: 0, reason: { state: "balance", text: "needs a paid balance" }, models_verified: [{ model: "glm-5", state: "balance", standing: "unusable", latency_ms: null, tools: null, probed_at_ms: 1, detail: "1113" }, { model: "x", state: "bogus" }] })]);
+    const zai = (await service().list()).rows.find((entry) => entry.provider === "zai");
+    expect(zai).toMatchObject({ state: "no_working_model", verification: "no_working_model", candidateCount: 2, verifiedCount: 0, verificationReason: "needs a paid balance" });
+    expect(zai?.models_verified.map((model) => model.model)).toEqual(["glm-5"]);
+  });
+
+  test("probe posts to the hub with the hub's provider name", async () => {
+    const seen: string[] = [];
+    const svc = new FreeKeysService({ secrets: new SecretsDirectory(dir), cluster: new ClusterKeys(new SecretsDirectory(dir), runner), hubUrl: () => "http://hub", request: (async (url: string, init: RequestInit) => { seen.push(`${url} ${String(init.body)}`); return new Response("{}", { status: 202 }); }) as unknown as typeof fetch });
+    expect(await svc.probe("zai")).toBeNull();
+    expect(await svc.probe()).toBeNull();
+    expect(seen).toEqual(['http://hub/api/free/probe {"provider":"zai"}', "http://hub/api/free/probe {}"]);
   });
 
   test("openrouter reads the hub's openrouter-free row", async () => {
@@ -285,7 +300,7 @@ describe("routes", () => {
     try {
       const res = await server.api("/api/sandbox/free-keys");
       expect(res.status).toBe(200);
-      expect(((await res.json()) as { rows: unknown[] }).rows).toHaveLength(11);
+      expect(((await res.json()) as { rows: unknown[] }).rows).toHaveLength(14);
     } finally {
       server.stop();
     }
@@ -311,7 +326,7 @@ describe("test, order and import", () => {
     hubBody = () => Response.json({ providers: [], order: ["zai", "groq"] });
     const order = (await service().list()).order;
     expect(order.slice(0, 2)).toEqual(["zai", "groq"]);
-    expect(order).toHaveLength(11);
+    expect(order).toHaveLength(14);
   });
 
   test("without a saved order Gemini comes first", async () => {

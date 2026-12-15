@@ -29,6 +29,7 @@ export function ResultRow({ item, kind, onRepo }: Props) {
           <p className="rs-head">
             <a className="rs-title" href={prLink ?? undefined} target="_blank" rel="noreferrer" title="Open the pull request">{item.title}</a>
             {item.state === "closed" ? <Chip status="cancelled">closed, not merged</Chip> : null}
+            {item.test_repo ? <Chip status="skipped" title="Matches a test-repo pattern: it never counts toward Needs you">test repo</Chip> : null}
           </p>
         )}
         <p className="rs-line">

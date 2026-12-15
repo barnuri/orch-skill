@@ -51,6 +51,10 @@ export const SandboxTaskSchema = z.looseObject({
   model: z.string().nullable().optional(),
   policy: z.string().nullable().optional(),
   reason: z.string().nullable().optional(),
+  /** True when the repo matches a test-repo pattern. Absent on an older dispatcher. */
+  test_repo: z.boolean().optional(),
+  /** Set when the owner dismissed this failed task from Needs you. */
+  dismissed: z.object({ by: z.string(), at: z.string() }).nullable().optional(),
   sources: z.array(z.looseObject({ kind: z.string(), source: z.string().nullable().optional(), model: z.string().nullable().optional(), reason: z.string().nullable().optional(), until: z.number().nullable().optional(), at: z.string().optional() })).optional(),
 });
 
@@ -122,6 +126,20 @@ export type SandboxRepoScopeUpdate = z.infer<typeof SandboxRepoScopeUpdateSchema
 export type SandboxRepoAudit = z.infer<typeof SandboxRepoAuditSchema>;
 export type SandboxRepoAccess = z.infer<typeof SandboxRepoAccessSchema>;
 export type SandboxRepoAccessPage = z.infer<typeof SandboxRepoAccessPageSchema>;
+/** `GET/PUT /test-repos` on the dispatcher: repos whose PRs and failed tasks never count toward Needs you. */
+export const SandboxTestReposSchema = z.object({
+  patterns: z.array(z.string()),
+  configured: z.boolean(),
+  suggested: z.array(z.string()),
+  matching: z.array(z.string()),
+});
+export const SandboxTestReposInputSchema = z.object({ patterns: z.array(z.string().regex(/^[A-Za-z0-9._*-]+\/[A-Za-z0-9._*-]+$/, "pattern must be owner/name, * allowed")).max(100) }).strict();
+export const SandboxDismissInputSchema = z.object({ by: z.string().trim().min(1).max(80).optional() }).strict();
+export const SandboxDismissFailedInputSchema = z.object({ older_than_days: z.number().int().min(0).max(3650), by: z.string().trim().min(1).max(80).optional() }).strict();
+export const SandboxDismissFailedResultSchema = z.object({ dismissed: z.number().int().nonnegative(), task_ids: z.array(z.string()) });
+export type SandboxTestRepos = z.infer<typeof SandboxTestReposSchema>;
+export type SandboxDismissFailedResult = z.infer<typeof SandboxDismissFailedResultSchema>;
+
 export const SandboxTaskCreatedSchema = z.looseObject({ id: z.string(), issue_url: z.string().nullable().optional() });
 export const SandboxAcceptedSchema = z.looseObject({});
 
@@ -169,6 +187,8 @@ export const SandboxOverviewSchema = z.object({
     median_minutes_to_pr: z.number().nonnegative().nullable(),
     repos: z.array(z.object({ repo: z.string(), tasks: count })),
   }),
+  /** Items of test repos that Needs you leaves out. Absent on an older dispatcher. */
+  hidden: z.object({ test_repo_pull_requests: count, test_repo_failed: count }).optional(),
   pull_requests: z.object({ opened: count, merged_by_sandbox: z.literal(0) }),
 });
 export const SandboxOverviewQuerySchema = z.object({ offset: z.coerce.number().int().min(-840).max(840).optional() });

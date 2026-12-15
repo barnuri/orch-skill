@@ -502,6 +502,11 @@ export class ApiClient {
     return this.request("POST", `${apiBase()}/harnesses/login`, loginStatusSchema, { body: { harness: "copilot", action } });
   }
 
+  /** Kiro, Devin and Cursor: the same three login actions as Copilot, by harness id. */
+  startHarnessAction(harness: string, action: "login" | "status" | "logout"): Promise<ApiResult<HarnessLoginStatus>> {
+    return this.request("POST", `${apiBase()}/harnesses/login`, loginStatusSchema, { body: { harness, action } });
+  }
+
   getHarnessLogin(id: string): Promise<ApiResult<HarnessLoginStatus>> {
     return this.request("GET", `${apiBase()}/harnesses/login/${encodeURIComponent(id)}`, loginStatusSchema, {
       quiet: true,

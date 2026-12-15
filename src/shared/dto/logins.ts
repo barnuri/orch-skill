@@ -11,7 +11,7 @@ export class LoginStartDto extends ZodDto {
   @ZodField(z.string().min(1).max(200).optional(), { description: "Login command. Defaults to `<harness> login`." })
   command?: string;
 
-  @ZodField(z.enum(["login", "status", "logout"]).optional(), { description: "Copilot only: sign in with the device flow, read the signed-in account and plan, or delete the token. Sets the command and config path." })
+  @ZodField(z.enum(["login", "status", "logout"]).optional(), { description: "Copilot, Kiro, Devin and Cursor only: sign in with the device flow, read the signed-in account and plan, or delete the token. Sets the command and config path." })
   action?: "login" | "status" | "logout";
 
   @ZodField(z.string().startsWith("/").max(200).optional(), { description: "Absolute harness config directory inside the worker." })

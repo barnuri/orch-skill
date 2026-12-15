@@ -11,6 +11,7 @@ import type { TestState } from "./free-keys-test-state";
 
 const STATE_CHIP: Record<Row["state"], { readonly status: string; readonly label: string }> = {
   ready: { status: "done", label: "Ready" },
+  no_working_model: { status: "waiting", label: "No working model" },
   no_key: { status: "skipped", label: "No key" },
   cooling: { status: "waiting", label: "Cooling" },
   exhausted: { status: "waiting", label: "Exhausted" },
@@ -38,6 +39,8 @@ interface Props {
   readonly refresh: () => Promise<FreeKeys | null>;
   readonly testState?: TestState;
   readonly onTest: (provider: string) => void;
+  /** Starts a forced probe pass for this provider. */
+  readonly onProbe: (provider: string) => Promise<void>;
   /** Starts a task test. Returns an error sentence or null. */
   readonly onTaskTest: (provider: string) => Promise<string | null>;
   /** Some provider's task test is running: one at a time. */
@@ -51,7 +54,7 @@ function outcome(result: FreeKeySaved): string {
 }
 
 /** One provider: logo, name, policy, state, how to get a key and a paste box that never shows the key again. */
-export function FreeKeyRow({ row, sources, save, remove, setEnabled, refresh, testState, onTest, onTaskTest, taskTestBusy }: Props) {
+export function FreeKeyRow({ row, sources, save, remove, setEnabled, refresh, testState, onTest, onProbe, onTaskTest, taskTestBusy }: Props) {
   const guide = freeKeyGuide(row.provider);
   const [key, setKey] = useState("");
   const [accountId, setAccountId] = useState("");
@@ -121,6 +124,33 @@ export function FreeKeyRow({ row, sources, save, remove, setEnabled, refresh, te
         <a className="sbx-fk-get" href={guide.keyUrl} target="_blank" rel="noopener noreferrer">{row.needsKey ? "Get a key" : "Open site"}</a>
       </div>
       {row.note === "" ? null : <p className="sbx-muted sbx-fk-note">{row.note}</p>}
+      {row.verification === "unknown" ? null : (
+        <div className="sbx-fk-verify" data-testid={`fk-verify-${row.provider}`}>
+          <p className="sbx-line">
+            {row.verifiedCount} of {row.candidateCount} models verified{row.probing ? ", probing…" : ""}{" "}
+            <Button disabled={row.probing} aria-label={`Probe ${row.name} now`} onClick={() => void onProbe(row.provider)}>Probe now</Button>
+          </p>
+          {row.verification === "no_working_model" && row.verificationReason !== "" ? <p className="sbx-muted sbx-fk-note">{row.verificationReason}</p> : null}
+          {row.models_verified.length === 0 ? null : (
+            <Disclosure label={`Models (${row.models_verified.length})`}>
+              <table className="sbx-fk-models">
+                <thead><tr><th>Model</th><th>State</th><th>Latency</th><th>Tools</th><th>Last probe</th></tr></thead>
+                <tbody>
+                  {row.models_verified.map((model) => (
+                    <tr key={model.model} title={model.detail === "" ? undefined : model.detail}>
+                      <td><code>{model.model}</code></td>
+                      <td>{model.state.replace("_", " ")}</td>
+                      <td>{model.latencyMs === null ? "n/a" : `${Math.round(model.latencyMs)} ms`}</td>
+                      <td>{model.tools === null ? "n/a" : model.tools ? "yes" : "no"}</td>
+                      <td>{model.probedAtMs === null ? "never" : fmtTime(new Date(model.probedAtMs).toISOString())}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Disclosure>
+          )}
+        </div>
+      )}
       <p className="sbx-muted sbx-fk-quota" data-testid={`fk-quota-${row.provider}`}>Quota: {guide.limits}{limit === "" ? "" : ` ${limit}`}</p>
       {testState === undefined || testState === "running" ? null : <p className={`sbx-line sbx-fk-test ${testState.ok ? "ok" : "error"}`} role="status" data-testid={`fk-test-${row.provider}`}>{testState.ok ? `Answered${testState.latencyMs === null ? "" : ` in ${Math.round(testState.latencyMs)} ms`}. ${testState.message === "Answered." ? "" : testState.message}`.trim() : testState.message}</p>}
       <p className="sbx-muted sbx-fk-task" data-testid={`fk-task-${row.provider}`}>

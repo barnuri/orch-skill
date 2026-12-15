@@ -281,6 +281,54 @@
         "frontier",
         "native"
       ]
+    },
+    "kiro-free": {
+      "slug": "auto",
+      "harnesses": [
+        "kiro"
+      ],
+      "description": "Amazon Kiro Free model routing (external agent, opt-in).",
+      "cost": "free",
+      "quality": "standard",
+      "speed": "fast",
+      "data_policy": "may-train",
+      "tags": [
+        "free",
+        "native",
+        "may-train"
+      ]
+    },
+    "devin-free": {
+      "slug": "auto",
+      "harnesses": [
+        "devin"
+      ],
+      "description": "Devin CLI Free model routing (external agent, opt-in).",
+      "cost": "free",
+      "quality": "standard",
+      "speed": "fast",
+      "data_policy": "may-train",
+      "tags": [
+        "free",
+        "native",
+        "may-train"
+      ]
+    },
+    "cursor-free": {
+      "slug": "auto",
+      "harnesses": [
+        "cursor-agent"
+      ],
+      "description": "Cursor Free model routing (external agent, opt-in).",
+      "cost": "free",
+      "quality": "standard",
+      "speed": "fast",
+      "data_policy": "may-train",
+      "tags": [
+        "free",
+        "native",
+        "may-train"
+      ]
     }
   },
   "profiles": {
@@ -955,6 +1003,78 @@
       "flags": [],
       "auth": [
         "OPENAI_API_KEY"
+      ]
+    },
+    "kiro-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "kiro",
+      "model": "kiro-free",
+      "description": "kiro-free: external agent, opt-in, may train.",
+      "cost": "free",
+      "free": true,
+      "route": "native",
+      "source": "native",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": true,
+      "priority": 20,
+      "flags": [],
+      "env": {},
+      "auth": [],
+      "allowed_models": [
+        "kiro-free"
+      ]
+    },
+    "devin-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "devin",
+      "model": "devin-free",
+      "description": "devin-free: external agent, opt-in, may train.",
+      "cost": "free",
+      "free": true,
+      "route": "native",
+      "source": "native",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": true,
+      "priority": 20,
+      "flags": [],
+      "env": {},
+      "auth": [],
+      "allowed_models": [
+        "devin-free"
+      ]
+    },
+    "cursor-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "cursor-agent",
+      "model": "cursor-free",
+      "description": "cursor-free: external agent, opt-in, may train.",
+      "cost": "free",
+      "free": true,
+      "route": "native",
+      "source": "native",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": true,
+      "priority": 20,
+      "flags": [],
+      "env": {},
+      "auth": [],
+      "allowed_models": [
+        "cursor-free"
       ]
     }
   }

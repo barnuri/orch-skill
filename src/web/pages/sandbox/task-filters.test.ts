@@ -67,7 +67,7 @@ describe("chip counts", () => {
 });
 
 describe("URL and storage round trip", () => {
-  const full: TaskFilters = { state: "failed", pr: "no", issue: "yes", kind: "child", repo: "o/a", source: "gemini", policy: "may-train", q: "a b&c" };
+  const full: TaskFilters = { state: "failed", pr: "no", issue: "yes", kind: "child", dismissed: "yes", test: "no", repo: "o/a", source: "gemini", policy: "may-train", q: "a b&c" };
   test("filters survive the query string", () => {
     expect(parseFilters(filtersToParams(full))).toEqual(full);
     expect(parseFilters("")).toEqual(EMPTY_FILTERS);
