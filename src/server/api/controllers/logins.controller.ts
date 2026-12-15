@@ -4,6 +4,7 @@ import { ErrorDto, OkDto } from "../../../shared/dto/common";
 import { LoginIdParamsDto, LoginStartDto, LoginStatusDto } from "../../../shared/dto/logins";
 import { jsonResponse } from "../../http/responses";
 import { COPILOT_LOGIN_DIR, COPILOT_LOGIN_HARNESS, copilotLoginCommand, type CopilotLoginAction } from "../../logins/copilot-login";
+import { EXTERNAL_LOGINS, externalLoginCommand } from "../../logins/external-login";
 import { LoginRunner } from "../../logins/login-runner";
 import { KubectlLoginRuntime } from "../../logins/kubectl-login-runtime";
 import type { ServerContext } from "../../types/server-context";
@@ -25,8 +26,9 @@ export class LoginsController {
   async start(c: ApiContext): Promise<Response> {
     try {
       const body = valid<{ harness: string; command?: string; config_path?: string; action?: CopilotLoginAction }>(c, "json");
-      if (body.action !== undefined && body.harness !== COPILOT_LOGIN_HARNESS) {
-        throw new Error("action is only for the copilot harness");
+      const external = EXTERNAL_LOGINS[body.harness];
+      if (body.action !== undefined && body.harness !== COPILOT_LOGIN_HARNESS && external === undefined) {
+        throw new Error("action is only for the copilot, kiro, devin and cursor harnesses");
       }
       const status = await this.runner.start(
         body.action === undefined
@@ -35,7 +37,9 @@ export class LoginsController {
               ...(body.command === undefined ? {} : { command: body.command }),
               ...(body.config_path === undefined ? {} : { configPath: body.config_path }),
             }
-          : { harness: body.harness, command: copilotLoginCommand(body.action), configPath: COPILOT_LOGIN_DIR },
+          : external === undefined
+            ? { harness: body.harness, command: copilotLoginCommand(body.action), configPath: COPILOT_LOGIN_DIR }
+            : { harness: body.harness, command: externalLoginCommand(body.harness, body.action), configPath: external.dir },
       );
       return jsonResponse(201, status);
     } catch (err) {

@@ -6,12 +6,15 @@ import cline from "./free-logos/cline.svg";
 import cloudflare from "./free-logos/cloudflare.png";
 import cohere from "./free-logos/cohere.svg";
 import cursor from "./free-logos/cursor.svg";
+import devin from "./free-logos/devin.svg";
 import freehand from "./free-logos/freehand.svg";
 import freeinference from "./free-logos/freeinference.svg";
 import gemini from "./free-logos/gemini.svg";
 import github from "./free-logos/github.svg";
 import groq from "./free-logos/groq.png";
+import jules from "./free-logos/jules.svg";
 import kilo from "./free-logos/kilo.png";
+import kiro from "./free-logos/kiro.svg";
 import llmHub from "./free-logos/llm-hub.svg";
 import lmarena from "./free-logos/lmarena.svg";
 import mistral from "./free-logos/mistral.png";
@@ -33,12 +36,15 @@ export const CREDENTIAL_LOGOS: Readonly<Record<string, string>> = {
   cloudflare,
   cohere,
   cursor,
+  devin,
   freeinference,
   freehand,
   gemini,
   github,
   groq,
+  jules,
   kilo,
+  kiro,
   "llm-hub": llmHub,
   lmarena,
   mistral,
