@@ -64,6 +64,26 @@ describe("ReposCard", () => {
     expect(document.querySelector('[data-repo="barnuri/notes"]')?.textContent).toContain("no-train");
   });
 
+  test("shows the policy warning on a row and lists the allowed may-train repos", async () => {
+    const state = serve().state;
+    state.set("barnuri/oss", repo("barnuri/oss", { visibility: "public", private: false, privacy: "any", allowed: true, source: "added", policy_warning: "may-train override on a public repo" }));
+    state.set("barnuri/priv", repo("barnuri/priv", { allowed: true, source: "added", policy_warning: "override is ignored: private repos never use may-train" }));
+    renderCard();
+    await waitFor(() => expect(screen.getByText("barnuri/priv")).toBeTruthy());
+    expect(document.querySelector('[data-repo="barnuri/priv"] [data-testid="policy-warning"]')?.textContent).toContain("override is ignored");
+    const list = screen.getByTestId("may-train-repos");
+    expect(list.textContent).toContain("barnuri/oss");
+    expect(list.textContent).not.toContain("barnuri/priv");
+    expect(list.textContent).not.toContain("barnuri/notes");
+  });
+
+  test("says so when no allowed repo is may-train", async () => {
+    serve();
+    renderCard();
+    await waitFor(() => screen.getByText("barnuri/oss"));
+    expect(screen.getByTestId("may-train-repos").textContent).toContain("None");
+  });
+
   test("search sends q and the allowed-only filter sends allowed=1", async () => {
     const { calls } = serve();
     renderCard();

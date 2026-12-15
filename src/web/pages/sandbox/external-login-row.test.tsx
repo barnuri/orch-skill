@@ -52,3 +52,16 @@ test("a Kiro row shows Not enabled, Sign in, Run task test and the data policy; 
   );
   expect(screen.queryByText("Sign in")).toBeNull();
 });
+
+test("Grok Build and Junie Lite are catalog login cards, off by default, with may-train and what-it-sees text", () => {
+  const entries = credentialsOfCard("harness-logins");
+  for (const id of ["grok-login", "junie-login"]) {
+    const entry = entries.find((e) => e.id === id);
+    expect(entry?.kind).toBe("harness-login");
+    expect(entry?.policy).toContain("Not enabled");
+    expect(entry?.policy).toContain("may-train");
+    expect(entry?.reads).toEqual([id]);
+  }
+  expect(entries.find((e) => e.id === "grok-login")?.policy).toContain("Cursor");
+  expect(entries.find((e) => e.id === "junie-login")?.policy).toContain("JetBrains");
+});

@@ -76,6 +76,8 @@ export const SandboxRepoAccessSchema = z.looseObject({
   accessible: z.boolean(),
   push: z.boolean().optional(),
   reason: z.string().optional(),
+  /** Set when a policy override is ignored (private repo) or loosens a repo to may-train; null or absent otherwise. */
+  policy_warning: z.string().nullable().optional(),
 });
 export const SandboxRepoAccessPageSchema = z.object({
   repos: z.array(SandboxRepoAccessSchema),

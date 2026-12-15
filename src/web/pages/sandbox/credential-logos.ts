@@ -11,7 +11,9 @@ import freehand from "./free-logos/freehand.svg";
 import freeinference from "./free-logos/freeinference.svg";
 import gemini from "./free-logos/gemini.svg";
 import github from "./free-logos/github.svg";
+import grok from "./free-logos/grok.svg";
 import groq from "./free-logos/groq.png";
+import junie from "./free-logos/junie.svg";
 import jules from "./free-logos/jules.svg";
 import kilo from "./free-logos/kilo.png";
 import kiro from "./free-logos/kiro.svg";
@@ -41,8 +43,10 @@ export const CREDENTIAL_LOGOS: Readonly<Record<string, string>> = {
   freehand,
   gemini,
   github,
+  grok,
   groq,
   jules,
+  junie,
   kilo,
   kiro,
   "llm-hub": llmHub,
