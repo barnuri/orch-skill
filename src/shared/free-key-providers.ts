@@ -1,5 +1,5 @@
 /** The free model providers the Sandbox Setup page can take a key for. Order is the order of the rows. */
-export const FREE_KEY_PROVIDER_IDS = ["groq", "gemini", "cloudflare", "zen", "cerebras", "mistral", "openrouter", "kilo", "zai", "nvidia", "cohere"] as const;
+export const FREE_KEY_PROVIDER_IDS = ["groq", "gemini", "cloudflare", "zen", "cerebras", "mistral", "openrouter", "kilo", "zai", "nvidia", "cohere", "ovh", "regolo", "freeinference"] as const;
 
 export type FreeKeyProviderId = (typeof FREE_KEY_PROVIDER_IDS)[number];
 export type FreeKeyPolicy = "no-train" | "may-train";
@@ -29,6 +29,9 @@ export const FREE_KEY_PROVIDERS: readonly FreeKeyProvider[] = [
   { id: "zai", hub: "zai", name: "Z.ai (GLM Flash)", defaultPolicy: "no-train", needsKey: true, needsAccountId: false },
   { id: "nvidia", hub: "nvidia", name: "NVIDIA NIM", defaultPolicy: "may-train", needsKey: true, needsAccountId: false },
   { id: "cohere", hub: "cohere", name: "Cohere (trial)", defaultPolicy: "may-train", needsKey: true, needsAccountId: false },
+  { id: "ovh", hub: "ovh", name: "OVHcloud AI Endpoints", defaultPolicy: "no-train", needsKey: false, needsAccountId: false },
+  { id: "regolo", hub: "regolo", name: "Regolo AI (30-day trial)", defaultPolicy: "no-train", needsKey: true, needsAccountId: false },
+  { id: "freeinference", hub: "freeinference", name: "FreeInference (Harvard)", defaultPolicy: "may-train", needsKey: true, needsAccountId: false },
 ];
 
 /** The file name in the agent-sandbox secrets directory, and the key in the Secret llm-hub-provider-keys. */

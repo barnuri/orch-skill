@@ -118,7 +118,7 @@ describe("state mapping", () => {
     const { hub: reach, rows } = await service().list();
     const by = Object.fromEntries(rows.map((entry) => [entry.provider, entry]));
     expect(reach).toBe("ready");
-    expect(rows.map((entry) => entry.provider)).toEqual(["groq", "gemini", "cloudflare", "zen", "cerebras", "mistral", "openrouter", "kilo", "zai", "nvidia", "cohere"]);
+    expect(rows.map((entry) => entry.provider)).toEqual(["groq", "gemini", "cloudflare", "zen", "cerebras", "mistral", "openrouter", "kilo", "zai", "nvidia", "cohere", "ovh", "regolo", "freeinference"]);
     expect(by.groq).toMatchObject({ state: "ready", dataPolicy: "no-train", keySaved: true, models: 1 });
     expect(by.zen?.state).toBe("cooling");
     expect(by.zen?.coolingSeconds).toBeGreaterThan(20);
@@ -300,7 +300,7 @@ describe("routes", () => {
     try {
       const res = await server.api("/api/sandbox/free-keys");
       expect(res.status).toBe(200);
-      expect(((await res.json()) as { rows: unknown[] }).rows).toHaveLength(11);
+      expect(((await res.json()) as { rows: unknown[] }).rows).toHaveLength(14);
     } finally {
       server.stop();
     }
@@ -326,7 +326,7 @@ describe("test, order and import", () => {
     hubBody = () => Response.json({ providers: [], order: ["zai", "groq"] });
     const order = (await service().list()).order;
     expect(order.slice(0, 2)).toEqual(["zai", "groq"]);
-    expect(order).toHaveLength(11);
+    expect(order).toHaveLength(14);
   });
 
   test("without a saved order Gemini comes first", async () => {

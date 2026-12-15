@@ -14,6 +14,9 @@ export const TASK_TEST_MODELS: Partial<Record<FreeKeyProviderId, string>> = {
   zai: "zai/glm-4.7-flash",
   nvidia: "nvidia/moonshotai/kimi-k3.1-pro",
   cohere: "cohere/command-a*",
+  ovh: "ovh/gpt-oss-120b",
+  regolo: "regolo/gpt-oss-120b",
+  freeinference: "freeinference/glm-5.3-flash",
 };
 
 export const TASK_TEST_TITLE = "Task test: add slugify(s) with tests";
