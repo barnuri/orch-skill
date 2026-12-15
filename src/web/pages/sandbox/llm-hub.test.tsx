@@ -109,7 +109,7 @@ describe("Rail LLM Hub item", () => {
     expect(link.getAttribute("href")).toBe("http://127.0.0.1:6742");
     expect(link.getAttribute("target")).toBe("_blank");
     const labels = Array.from(document.querySelectorAll(".rail-sub a")).map((a) => a.textContent);
-    expect(labels).toEqual(["Overview", "Tasks", "Chat", "Setup", "LLM Hub"]);
+    expect(labels).toEqual(["Overview", "Tasks", "Results", "Guardrails", "Chat", "Setup", "LLM Hub"]);
   });
 
   test("remote host without an address: no LLM Hub link, the forward is on that host", async () => {

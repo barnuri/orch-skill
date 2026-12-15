@@ -1,0 +1,45 @@
+{
+  "kind": "prs",
+  "generated_at": "2026-12-12T10:00:00.000Z",
+  "items": [
+    {
+      "task_id": "11111111-1111-4111-8111-111111111111",
+      "repo": "barnuri/agent-sandbox",
+      "pr_number": 3,
+      "pr_url": "https://github.com/barnuri/agent-sandbox/pull/3",
+      "title": "Add the thing",
+      "branch": "agent/7-fix",
+      "base": "master",
+      "origin": {
+        "kind": "task",
+        "task_id": "11111111-1111-4111-8111-111111111111",
+        "chat_id": null
+      },
+      "source": null,
+      "model": null,
+      "opened_at": "2026-12-12T10:00:00.000Z",
+      "size": {
+        "additions": 12,
+        "deletions": 3,
+        "files": 2
+      },
+      "ci": "passing",
+      "tests_passed": null,
+      "subtasks": null,
+      "state": "open",
+      "closed_at": null,
+      "merged_by": null,
+      "commit": null
+    }
+  ],
+  "counts": {
+    "prs": 1,
+    "commits": 1,
+    "closed": 1
+  },
+  "total": 1,
+  "next_cursor": null,
+  "unreadable": 0,
+  "repos": ["barnuri/agent-sandbox"],
+  "sources": []
+}
