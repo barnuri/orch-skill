@@ -28,7 +28,7 @@ export class SandboxRankingController {
     return jsonResponse(202, this.service.startRefresh());
   }
 
-  @Put("/ranking/:source/key", { summary: "Save a ranking source key", description: "Writes the key to the secrets directory (mode 600). Never echoed." })
+  @Put("/ranking/{source}/key", { summary: "Save a ranking source key", description: "Writes the key to the secrets directory (mode 600). Never echoed." })
   @Param(ID_PARAMS)
   @Body(RankingKeyInputSchema)
   @ResponseSchema(RankingSavedSchema, { description: "Saved." })
@@ -42,7 +42,7 @@ export class SandboxRankingController {
     }
   }
 
-  @Put("/ranking/:source/export", { summary: "Save a ranking export", description: "Stores a pasted or uploaded export in the secrets directory after parsing it." })
+  @Put("/ranking/{source}/export", { summary: "Save a ranking export", description: "Stores a pasted or uploaded export in the secrets directory after parsing it." })
   @Param(ID_PARAMS)
   @Body(RankingExportInputSchema)
   @ResponseSchema(RankingSavedSchema, { description: "Saved, with the rows read." })
@@ -56,7 +56,7 @@ export class SandboxRankingController {
     }
   }
 
-  @Delete("/ranking/:source/stored", { summary: "Remove a stored key or export", description: "Deletes the file from the secrets directory." })
+  @Delete("/ranking/{source}/stored", { summary: "Remove a stored key or export", description: "Deletes the file from the secrets directory." })
   @Param(ID_PARAMS)
   @ResponseSchema(RankingSavedSchema, { description: "Removed." })
   @ResponseSchema(ErrorDto.schema, { status: 400, description: "Unknown source or nothing stored." })
@@ -69,7 +69,7 @@ export class SandboxRankingController {
     }
   }
 
-  @Post("/ranking/:source/test", { summary: "Test a ranking source", description: "One small request to the source. Always 200: a failure is a state with the fix in `message`." })
+  @Post("/ranking/{source}/test", { summary: "Test a ranking source", description: "One small request to the source. Always 200: a failure is a state with the fix in `message`." })
   @Param(ID_PARAMS)
   @ResponseSchema(RankingTestSchema, { description: "The test result." })
   @ResponseSchema(ErrorDto.schema, { status: 400, description: "Unknown source." })
