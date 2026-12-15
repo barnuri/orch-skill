@@ -24,3 +24,5 @@
   .rs-row { grid-template-columns: minmax(0, 1fr); }
   .rs-side { justify-items: start; grid-auto-flow: column; justify-content: start; flex-wrap: wrap; }
 }
+.rs-filters .search-field { flex: 1 1 14rem; min-width: 0; max-width: none; }
+.rs-filters .search-field input { padding-left: calc(var(--s3) * 2 + 16px); padding-right: 34px; width: 100%; min-height: var(--touch); box-sizing: border-box; font: inherit; color: var(--tx); background: var(--inset); border: 1px solid var(--border); border-radius: var(--r-md); }
