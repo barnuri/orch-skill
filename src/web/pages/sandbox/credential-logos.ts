@@ -7,6 +7,7 @@ import cloudflare from "./free-logos/cloudflare.png";
 import cohere from "./free-logos/cohere.svg";
 import cursor from "./free-logos/cursor.svg";
 import freehand from "./free-logos/freehand.svg";
+import freeinference from "./free-logos/freeinference.svg";
 import gemini from "./free-logos/gemini.svg";
 import github from "./free-logos/github.svg";
 import groq from "./free-logos/groq.png";
@@ -16,6 +17,8 @@ import lmarena from "./free-logos/lmarena.svg";
 import mistral from "./free-logos/mistral.png";
 import nvidia from "./free-logos/nvidia.svg";
 import openrouter from "./free-logos/openrouter.png";
+import ovh from "./free-logos/ovh.svg";
+import regolo from "./free-logos/regolo.svg";
 import sweBench from "./free-logos/swe-bench.svg";
 import zai from "./free-logos/zai.svg";
 import zen from "./free-logos/zen.svg";
@@ -30,6 +33,7 @@ export const CREDENTIAL_LOGOS: Readonly<Record<string, string>> = {
   cloudflare,
   cohere,
   cursor,
+  freeinference,
   freehand,
   gemini,
   github,
@@ -40,6 +44,8 @@ export const CREDENTIAL_LOGOS: Readonly<Record<string, string>> = {
   mistral,
   nvidia,
   openrouter,
+  ovh,
+  regolo,
   "swe-bench": sweBench,
   zai,
   zen,
