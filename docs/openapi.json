@@ -13351,6 +13351,10 @@
                           },
                           "reason": {
                             "type": "string"
+                          },
+                          "policy_warning": {
+                            "type": "string",
+                            "nullable": true
                           }
                         },
                         "required": [
@@ -13526,6 +13530,10 @@
                     },
                     "reason": {
                       "type": "string"
+                    },
+                    "policy_warning": {
+                      "type": "string",
+                      "nullable": true
                     }
                   },
                   "required": [
@@ -13674,6 +13682,10 @@
                     },
                     "reason": {
                       "type": "string"
+                    },
+                    "policy_warning": {
+                      "type": "string",
+                      "nullable": true
                     }
                   },
                   "required": [
@@ -19651,7 +19663,7 @@
         }
       }
     },
-    "/api/sandbox/source-tests/:source": {
+    "/api/sandbox/source-tests/{source}": {
       "post": {
         "summary": "Run a task test on a harness source",
         "description": "Opens one issue in the public test repository (barnuri/agent-sandbox-scratch) pinned to this source (kilo, cline or an opencode native model). The PR is never merged. Returns at once with status `running`: poll GET /source-tests.",
@@ -20679,7 +20691,7 @@
         }
       }
     },
-    "/api/sandbox/free-keys/:provider/probe": {
+    "/api/sandbox/free-keys/{provider}/probe": {
       "post": {
         "summary": "Probe one provider now",
         "description": "Starts a forced probe pass in the llm-hub for this provider.",
@@ -20751,7 +20763,7 @@
         }
       }
     },
-    "/api/sandbox/free-keys/:provider/test": {
+    "/api/sandbox/free-keys/{provider}/test": {
       "post": {
         "summary": "Test a free provider",
         "description": "Sends one tiny request through the llm-hub and returns whether it was answered.",
@@ -20830,7 +20842,7 @@
         }
       }
     },
-    "/api/sandbox/free-keys/:provider/task-test": {
+    "/api/sandbox/free-keys/{provider}/task-test": {
       "post": {
         "summary": "Run a task test",
         "description": "Opens one issue in the public test repository (barnuri/agent-sandbox-scratch) with the model of this provider pinned, and records whether a pull request opened. One test runs at a time. The PR is never merged. Returns at once with status `running`: poll GET /free-keys for `taskTest`.",
@@ -20942,7 +20954,7 @@
         }
       }
     },
-    "/api/sandbox/free-keys/:provider": {
+    "/api/sandbox/free-keys/{provider}": {
       "put": {
         "summary": "Add a free model key",
         "description": "Adds one key to the provider list (up to 5, rotated by llm-hub): writes `<provider>-api-key`, `-2` and so on (mode 600) into the secrets directory, updates the Secret llm-hub-provider-keys, starts a restart of only the in-cluster llm-hub and returns the states read right after. Poll GET until the new pod answers. The key is never echoed.",
@@ -21348,7 +21360,7 @@
         }
       }
     },
-    "/api/sandbox/free-keys/:provider/:last4": {
+    "/api/sandbox/free-keys/{provider}/{last4}": {
       "delete": {
         "summary": "Remove a free model key",
         "description": "Deletes the saved key that ends with `last4`, updates the Secret and restarts only the in-cluster llm-hub.",
@@ -22431,7 +22443,7 @@
         }
       }
     },
-    "/api/sandbox/ranking/:source/key": {
+    "/api/sandbox/ranking/{source}/key": {
       "put": {
         "summary": "Save a ranking source key",
         "description": "Writes the key to the secrets directory (mode 600). Never echoed.",
@@ -22680,7 +22692,7 @@
         }
       }
     },
-    "/api/sandbox/ranking/:source/export": {
+    "/api/sandbox/ranking/{source}/export": {
       "put": {
         "summary": "Save a ranking export",
         "description": "Stores a pasted or uploaded export in the secrets directory after parsing it.",
@@ -22928,7 +22940,7 @@
         }
       }
     },
-    "/api/sandbox/ranking/:source/stored": {
+    "/api/sandbox/ranking/{source}/stored": {
       "delete": {
         "summary": "Remove a stored key or export",
         "description": "Deletes the file from the secrets directory.",
@@ -23157,7 +23169,7 @@
         }
       }
     },
-    "/api/sandbox/ranking/:source/test": {
+    "/api/sandbox/ranking/{source}/test": {
       "post": {
         "summary": "Test a ranking source",
         "description": "One small request to the source. Always 200: a failure is a state with the fix in `message`.",

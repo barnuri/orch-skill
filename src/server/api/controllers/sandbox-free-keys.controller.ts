@@ -36,7 +36,7 @@ export class SandboxFreeKeysController {
     return jsonResponse(200, this.service.sourceTests());
   }
 
-  @Post("/source-tests/:source", { summary: "Run a task test on a harness source", description: "Opens one issue in the public test repository (barnuri/agent-sandbox-scratch) pinned to this source (kilo, cline or an opencode native model). The PR is never merged. Returns at once with status `running`: poll GET /source-tests." })
+  @Post("/source-tests/{source}", { summary: "Run a task test on a harness source", description: "Opens one issue in the public test repository (barnuri/agent-sandbox-scratch) pinned to this source (kilo, cline or an opencode native model). The PR is never merged. Returns at once with status `running`: poll GET /source-tests." })
   @Param(z.object({ source: z.string() }))
   @ResponseSchema(TaskTestSchema, { status: 202, description: "The test started." })
   @ResponseSchema(ErrorDto.schema, { status: 400, description: "A source without a test." })
@@ -78,7 +78,7 @@ export class SandboxFreeKeysController {
     return error === null ? jsonResponse(202, { started: true }) : jsonResponse(400, { error });
   }
 
-  @Post("/free-keys/:provider/probe", { summary: "Probe one provider now", description: "Starts a forced probe pass in the llm-hub for this provider." })
+  @Post("/free-keys/{provider}/probe", { summary: "Probe one provider now", description: "Starts a forced probe pass in the llm-hub for this provider." })
   @Param(PROVIDER_PARAMS)
   @ResponseSchema(z.object({ started: z.literal(true) }), { status: 202, description: "The pass started." })
   @ResponseSchema(ErrorDto.schema, { status: 400, description: "Unknown provider, or the llm-hub refused or does not answer." })
@@ -89,7 +89,7 @@ export class SandboxFreeKeysController {
     return error === null ? jsonResponse(202, { started: true }) : jsonResponse(400, { error });
   }
 
-  @Post("/free-keys/:provider/test", { summary: "Test a free provider", description: "Sends one tiny request through the llm-hub and returns whether it was answered." })
+  @Post("/free-keys/{provider}/test", { summary: "Test a free provider", description: "Sends one tiny request through the llm-hub and returns whether it was answered." })
   @Param(PROVIDER_PARAMS)
   @ResponseSchema(FreeKeyTestSchema, { description: "Always 200: a failure is `ok: false` with the fix in `message`." })
   @ResponseSchema(ErrorDto.schema, { status: 400, description: "Unknown provider." })
@@ -99,7 +99,7 @@ export class SandboxFreeKeysController {
     return jsonResponse(200, await this.service.test(provider));
   }
 
-  @Post("/free-keys/:provider/task-test", { summary: "Run a task test", description: "Opens one issue in the public test repository (barnuri/agent-sandbox-scratch) with the model of this provider pinned, and records whether a pull request opened. One test runs at a time. The PR is never merged. Returns at once with status `running`: poll GET /free-keys for `taskTest`." })
+  @Post("/free-keys/{provider}/task-test", { summary: "Run a task test", description: "Opens one issue in the public test repository (barnuri/agent-sandbox-scratch) with the model of this provider pinned, and records whether a pull request opened. One test runs at a time. The PR is never merged. Returns at once with status `running`: poll GET /free-keys for `taskTest`." })
   @Param(PROVIDER_PARAMS)
   @ResponseSchema(TaskTestSchema, { status: 202, description: "The test started." })
   @ResponseSchema(ErrorDto.schema, { status: 400, description: "Unknown provider or a provider without a test model." })
@@ -115,7 +115,7 @@ export class SandboxFreeKeysController {
     }
   }
 
-  @Put("/free-keys/:provider", { summary: "Add a free model key", description: "Adds one key to the provider list (up to 5, rotated by llm-hub): writes `<provider>-api-key`, `-2` and so on (mode 600) into the secrets directory, updates the Secret llm-hub-provider-keys, starts a restart of only the in-cluster llm-hub and returns the states read right after. Poll GET until the new pod answers. The key is never echoed." })
+  @Put("/free-keys/{provider}", { summary: "Add a free model key", description: "Adds one key to the provider list (up to 5, rotated by llm-hub): writes `<provider>-api-key`, `-2` and so on (mode 600) into the secrets directory, updates the Secret llm-hub-provider-keys, starts a restart of only the in-cluster llm-hub and returns the states read right after. Poll GET until the new pod answers. The key is never echoed." })
   @Param(PROVIDER_PARAMS)
   @Body(FreeKeyInputSchema)
   @ResponseSchema(FreeKeySavedSchema, { description: "Each step's result. A failed cluster step names the cause in `error`; the key file stays." })
@@ -130,7 +130,7 @@ export class SandboxFreeKeysController {
     }
   }
 
-  @Delete("/free-keys/:provider/:last4", { summary: "Remove a free model key", description: "Deletes the saved key that ends with `last4`, updates the Secret and restarts only the in-cluster llm-hub." })
+  @Delete("/free-keys/{provider}/{last4}", { summary: "Remove a free model key", description: "Deletes the saved key that ends with `last4`, updates the Secret and restarts only the in-cluster llm-hub." })
   @Param(KEY_PARAMS)
   @ResponseSchema(FreeKeySavedSchema, { description: "Each step's result." })
   @ResponseSchema(ErrorDto.schema, { status: 400, description: "Unknown provider or no saved key with these last 4 characters." })
@@ -144,7 +144,7 @@ export class SandboxFreeKeysController {
     }
   }
 
-  @Patch("/free-keys/:provider/:last4", { summary: "Turn a free model key on or off", description: "A disabled key stays on this host and leaves the Secret, so llm-hub stops using it." })
+  @Patch("/free-keys/{provider}/{last4}", { summary: "Turn a free model key on or off", description: "A disabled key stays on this host and leaves the Secret, so llm-hub stops using it." })
   @Param(KEY_PARAMS)
   @Body(ENABLED_BODY)
   @ResponseSchema(FreeKeySavedSchema, { description: "Each step's result." })
