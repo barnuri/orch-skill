@@ -8361,6 +8361,23 @@
                         "repos"
                       ]
                     },
+                    "hidden": {
+                      "type": "object",
+                      "properties": {
+                        "test_repo_pull_requests": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "test_repo_failed": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "test_repo_pull_requests",
+                        "test_repo_failed"
+                      ]
+                    },
                     "pull_requests": {
                       "type": "object",
                       "properties": {
@@ -8510,6 +8527,19 @@
             },
             "required": false,
             "name": "to",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "only",
+                "hide"
+              ]
+            },
+            "required": false,
+            "name": "test_repo",
             "in": "query"
           },
           {
@@ -8737,6 +8767,10 @@
                               "task_id",
                               "revert_pr"
                             ]
+                          },
+                          "test_repo": {
+                            "type": "boolean",
+                            "default": false
                           }
                         },
                         "required": [
@@ -10364,6 +10398,25 @@
                             "type": "string",
                             "nullable": true
                           },
+                          "test_repo": {
+                            "type": "boolean"
+                          },
+                          "dismissed": {
+                            "type": "object",
+                            "nullable": true,
+                            "properties": {
+                              "by": {
+                                "type": "string"
+                              },
+                              "at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "by",
+                              "at"
+                            ]
+                          },
                           "sources": {
                             "type": "array",
                             "items": {
@@ -11522,6 +11575,25 @@
                     "reason": {
                       "type": "string",
                       "nullable": true
+                    },
+                    "test_repo": {
+                      "type": "boolean"
+                    },
+                    "dismissed": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "by": {
+                          "type": "string"
+                        },
+                        "at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "by",
+                        "at"
+                      ]
                     },
                     "sources": {
                       "type": "array",
@@ -13675,6 +13747,708 @@
           },
           "401": {
             "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/test-repos": {
+      "get": {
+        "summary": "Read the test repos",
+        "description": "Patterns such as barnuri/agent-sandbox-scratch*. Pull requests and failed tasks of these repos never count toward Needs you or the Overview stats.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "The patterns in force, the suggestion and the matching known repos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "patterns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "suggested": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "matching": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "patterns",
+                    "configured",
+                    "suggested",
+                    "matching"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No agent-sandbox status source or token on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Save the test repos",
+        "description": "Replaces the patterns. An empty list turns the feature off.",
+        "tags": [
+          "sandbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "patterns": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9._*-]+\\/[A-Za-z0-9._*-]+$"
+                    },
+                    "maxItems": 100
+                  }
+                },
+                "required": [
+                  "patterns"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The patterns after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "patterns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "suggested": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "matching": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "patterns",
+                    "configured",
+                    "suggested",
+                    "matching"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/tasks/dismiss-failed": {
+      "post": {
+        "summary": "Dismiss old failed tasks",
+        "description": "Hides every failed task last updated at least N days ago from Needs you. The tasks stay in Tasks.",
+        "tags": [
+          "sandbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "older_than_days": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3650
+                  },
+                  "by": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                },
+                "required": [
+                  "older_than_days"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "How many tasks were dismissed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dismissed": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "task_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "dismissed",
+                    "task_ids"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/tasks/{id}/dismiss": {
+      "post": {
+        "summary": "Dismiss a failed task",
+        "description": "Hides the failed task from Needs you. It stays in Tasks under the Dismissed filter.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "by": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The task after the dismiss.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "repo": {
+                      "type": "string"
+                    },
+                    "issue": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "nullable": true
+                        }
+                      ]
+                    },
+                    "issue_url": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "queued",
+                        "waiting-quota",
+                        "running",
+                        "pr-open",
+                        "done",
+                        "failed",
+                        "cancelled"
+                      ]
+                    },
+                    "pr_url": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "attempts": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "started": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "updated": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "model": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "policy": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "reason": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "test_repo": {
+                      "type": "boolean"
+                    },
+                    "dismissed": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "by": {
+                          "type": "string"
+                        },
+                        "at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "by",
+                        "at"
+                      ]
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "model": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "until": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "at": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": {
+                          "nullable": true
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "repo",
+                    "state",
+                    "attempts"
+                  ],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The task did not fail.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/tasks/{id}/undismiss": {
+      "post": {
+        "summary": "Undo a dismiss",
+        "description": "Brings the failed task back to Needs you.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task after the undo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "repo": {
+                      "type": "string"
+                    },
+                    "issue": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "nullable": true
+                        }
+                      ]
+                    },
+                    "issue_url": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "queued",
+                        "waiting-quota",
+                        "running",
+                        "pr-open",
+                        "done",
+                        "failed",
+                        "cancelled"
+                      ]
+                    },
+                    "pr_url": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "attempts": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "started": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "updated": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "model": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "policy": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "reason": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "test_repo": {
+                      "type": "boolean"
+                    },
+                    "dismissed": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "by": {
+                          "type": "string"
+                        },
+                        "at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "by",
+                        "at"
+                      ]
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "model": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "until": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "at": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": {
+                          "nullable": true
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "repo",
+                    "state",
+                    "attempts"
+                  ],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The task is not dismissed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -17510,6 +18284,7 @@
                               "cooling",
                               "exhausted",
                               "unhealthy",
+                              "no_working_model",
                               "unknown"
                             ]
                           },
@@ -17579,6 +18354,88 @@
                             "type": "number",
                             "nullable": true,
                             "minimum": 0
+                          },
+                          "verification": {
+                            "type": "string",
+                            "enum": [
+                              "verified",
+                              "unprobed",
+                              "no_working_model",
+                              "unknown"
+                            ],
+                            "default": "unknown"
+                          },
+                          "candidateCount": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "default": 0
+                          },
+                          "verifiedCount": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "default": 0
+                          },
+                          "probing": {
+                            "type": "boolean",
+                            "default": false
+                          },
+                          "verificationReason": {
+                            "type": "string",
+                            "default": ""
+                          },
+                          "models_verified": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "model": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "works",
+                                    "balance",
+                                    "not_entitled",
+                                    "auth",
+                                    "timeout",
+                                    "rate_limited",
+                                    "overloaded",
+                                    "error"
+                                  ]
+                                },
+                                "standing": {
+                                  "type": "string"
+                                },
+                                "latencyMs": {
+                                  "type": "number",
+                                  "nullable": true,
+                                  "minimum": 0
+                                },
+                                "tools": {
+                                  "type": "boolean",
+                                  "nullable": true
+                                },
+                                "probedAtMs": {
+                                  "type": "number",
+                                  "nullable": true,
+                                  "minimum": 0
+                                },
+                                "detail": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "model",
+                                "state",
+                                "standing",
+                                "latencyMs",
+                                "tools",
+                                "probedAtMs",
+                                "detail"
+                              ]
+                            },
+                            "default": []
                           },
                           "taskTest": {
                             "type": "object",
@@ -18045,6 +18902,7 @@
                                   "cooling",
                                   "exhausted",
                                   "unhealthy",
+                                  "no_working_model",
                                   "unknown"
                                 ]
                               },
@@ -18114,6 +18972,88 @@
                                 "type": "number",
                                 "nullable": true,
                                 "minimum": 0
+                              },
+                              "verification": {
+                                "type": "string",
+                                "enum": [
+                                  "verified",
+                                  "unprobed",
+                                  "no_working_model",
+                                  "unknown"
+                                ],
+                                "default": "unknown"
+                              },
+                              "candidateCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "default": 0
+                              },
+                              "verifiedCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "default": 0
+                              },
+                              "probing": {
+                                "type": "boolean",
+                                "default": false
+                              },
+                              "verificationReason": {
+                                "type": "string",
+                                "default": ""
+                              },
+                              "models_verified": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "works",
+                                        "balance",
+                                        "not_entitled",
+                                        "auth",
+                                        "timeout",
+                                        "rate_limited",
+                                        "overloaded",
+                                        "error"
+                                      ]
+                                    },
+                                    "standing": {
+                                      "type": "string"
+                                    },
+                                    "latencyMs": {
+                                      "type": "number",
+                                      "nullable": true,
+                                      "minimum": 0
+                                    },
+                                    "tools": {
+                                      "type": "boolean",
+                                      "nullable": true
+                                    },
+                                    "probedAtMs": {
+                                      "type": "number",
+                                      "nullable": true,
+                                      "minimum": 0
+                                    },
+                                    "detail": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "model",
+                                    "state",
+                                    "standing",
+                                    "latencyMs",
+                                    "tools",
+                                    "probedAtMs",
+                                    "detail"
+                                  ]
+                                },
+                                "default": []
                               },
                               "taskTest": {
                                 "type": "object",
@@ -18384,6 +19324,7 @@
                               "cooling",
                               "exhausted",
                               "unhealthy",
+                              "no_working_model",
                               "unknown"
                             ]
                           },
@@ -18453,6 +19394,88 @@
                             "type": "number",
                             "nullable": true,
                             "minimum": 0
+                          },
+                          "verification": {
+                            "type": "string",
+                            "enum": [
+                              "verified",
+                              "unprobed",
+                              "no_working_model",
+                              "unknown"
+                            ],
+                            "default": "unknown"
+                          },
+                          "candidateCount": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "default": 0
+                          },
+                          "verifiedCount": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "default": 0
+                          },
+                          "probing": {
+                            "type": "boolean",
+                            "default": false
+                          },
+                          "verificationReason": {
+                            "type": "string",
+                            "default": ""
+                          },
+                          "models_verified": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "model": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "works",
+                                    "balance",
+                                    "not_entitled",
+                                    "auth",
+                                    "timeout",
+                                    "rate_limited",
+                                    "overloaded",
+                                    "error"
+                                  ]
+                                },
+                                "standing": {
+                                  "type": "string"
+                                },
+                                "latencyMs": {
+                                  "type": "number",
+                                  "nullable": true,
+                                  "minimum": 0
+                                },
+                                "tools": {
+                                  "type": "boolean",
+                                  "nullable": true
+                                },
+                                "probedAtMs": {
+                                  "type": "number",
+                                  "nullable": true,
+                                  "minimum": 0
+                                },
+                                "detail": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "model",
+                                "state",
+                                "standing",
+                                "latencyMs",
+                                "tools",
+                                "probedAtMs",
+                                "detail"
+                              ]
+                            },
+                            "default": []
                           },
                           "taskTest": {
                             "type": "object",
@@ -18548,6 +19571,140 @@
           },
           "400": {
             "description": "The llm-hub refused or does not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/free-keys/probe": {
+      "post": {
+        "summary": "Probe all free models now",
+        "description": "Starts a forced probe pass in the llm-hub for every keyed free provider. Returns at once: poll GET /free-keys for `models_verified`.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "202": {
+            "description": "The pass started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "started": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "started"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The llm-hub refused or does not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/free-keys/:provider/probe": {
+      "post": {
+        "summary": "Probe one provider now",
+        "description": "Starts a forced probe pass in the llm-hub for this provider.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "provider",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The pass started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "started": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "started"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown provider, or the llm-hub refused or does not answer.",
             "content": {
               "application/json": {
                 "schema": {
@@ -18883,6 +20040,7 @@
                                   "cooling",
                                   "exhausted",
                                   "unhealthy",
+                                  "no_working_model",
                                   "unknown"
                                 ]
                               },
@@ -18952,6 +20110,88 @@
                                 "type": "number",
                                 "nullable": true,
                                 "minimum": 0
+                              },
+                              "verification": {
+                                "type": "string",
+                                "enum": [
+                                  "verified",
+                                  "unprobed",
+                                  "no_working_model",
+                                  "unknown"
+                                ],
+                                "default": "unknown"
+                              },
+                              "candidateCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "default": 0
+                              },
+                              "verifiedCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "default": 0
+                              },
+                              "probing": {
+                                "type": "boolean",
+                                "default": false
+                              },
+                              "verificationReason": {
+                                "type": "string",
+                                "default": ""
+                              },
+                              "models_verified": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "works",
+                                        "balance",
+                                        "not_entitled",
+                                        "auth",
+                                        "timeout",
+                                        "rate_limited",
+                                        "overloaded",
+                                        "error"
+                                      ]
+                                    },
+                                    "standing": {
+                                      "type": "string"
+                                    },
+                                    "latencyMs": {
+                                      "type": "number",
+                                      "nullable": true,
+                                      "minimum": 0
+                                    },
+                                    "tools": {
+                                      "type": "boolean",
+                                      "nullable": true
+                                    },
+                                    "probedAtMs": {
+                                      "type": "number",
+                                      "nullable": true,
+                                      "minimum": 0
+                                    },
+                                    "detail": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "model",
+                                    "state",
+                                    "standing",
+                                    "latencyMs",
+                                    "tools",
+                                    "probedAtMs",
+                                    "detail"
+                                  ]
+                                },
+                                "default": []
                               },
                               "taskTest": {
                                 "type": "object",
@@ -19186,6 +20426,7 @@
                                   "cooling",
                                   "exhausted",
                                   "unhealthy",
+                                  "no_working_model",
                                   "unknown"
                                 ]
                               },
@@ -19255,6 +20496,88 @@
                                 "type": "number",
                                 "nullable": true,
                                 "minimum": 0
+                              },
+                              "verification": {
+                                "type": "string",
+                                "enum": [
+                                  "verified",
+                                  "unprobed",
+                                  "no_working_model",
+                                  "unknown"
+                                ],
+                                "default": "unknown"
+                              },
+                              "candidateCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "default": 0
+                              },
+                              "verifiedCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "default": 0
+                              },
+                              "probing": {
+                                "type": "boolean",
+                                "default": false
+                              },
+                              "verificationReason": {
+                                "type": "string",
+                                "default": ""
+                              },
+                              "models_verified": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "works",
+                                        "balance",
+                                        "not_entitled",
+                                        "auth",
+                                        "timeout",
+                                        "rate_limited",
+                                        "overloaded",
+                                        "error"
+                                      ]
+                                    },
+                                    "standing": {
+                                      "type": "string"
+                                    },
+                                    "latencyMs": {
+                                      "type": "number",
+                                      "nullable": true,
+                                      "minimum": 0
+                                    },
+                                    "tools": {
+                                      "type": "boolean",
+                                      "nullable": true
+                                    },
+                                    "probedAtMs": {
+                                      "type": "number",
+                                      "nullable": true,
+                                      "minimum": 0
+                                    },
+                                    "detail": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "model",
+                                    "state",
+                                    "standing",
+                                    "latencyMs",
+                                    "tools",
+                                    "probedAtMs",
+                                    "detail"
+                                  ]
+                                },
+                                "default": []
                               },
                               "taskTest": {
                                 "type": "object",
@@ -19504,6 +20827,7 @@
                                   "cooling",
                                   "exhausted",
                                   "unhealthy",
+                                  "no_working_model",
                                   "unknown"
                                 ]
                               },
@@ -19573,6 +20897,88 @@
                                 "type": "number",
                                 "nullable": true,
                                 "minimum": 0
+                              },
+                              "verification": {
+                                "type": "string",
+                                "enum": [
+                                  "verified",
+                                  "unprobed",
+                                  "no_working_model",
+                                  "unknown"
+                                ],
+                                "default": "unknown"
+                              },
+                              "candidateCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "default": 0
+                              },
+                              "verifiedCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "default": 0
+                              },
+                              "probing": {
+                                "type": "boolean",
+                                "default": false
+                              },
+                              "verificationReason": {
+                                "type": "string",
+                                "default": ""
+                              },
+                              "models_verified": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "works",
+                                        "balance",
+                                        "not_entitled",
+                                        "auth",
+                                        "timeout",
+                                        "rate_limited",
+                                        "overloaded",
+                                        "error"
+                                      ]
+                                    },
+                                    "standing": {
+                                      "type": "string"
+                                    },
+                                    "latencyMs": {
+                                      "type": "number",
+                                      "nullable": true,
+                                      "minimum": 0
+                                    },
+                                    "tools": {
+                                      "type": "boolean",
+                                      "nullable": true
+                                    },
+                                    "probedAtMs": {
+                                      "type": "number",
+                                      "nullable": true,
+                                      "minimum": 0
+                                    },
+                                    "detail": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "model",
+                                    "state",
+                                    "standing",
+                                    "latencyMs",
+                                    "tools",
+                                    "probedAtMs",
+                                    "detail"
+                                  ]
+                                },
+                                "default": []
                               },
                               "taskTest": {
                                 "type": "object",
@@ -26388,7 +27794,7 @@
                       "status",
                       "logout"
                     ],
-                    "description": "Copilot only: sign in with the device flow, read the signed-in account and plan, or delete the token. Sets the command and config path."
+                    "description": "Copilot, Kiro, Devin and Cursor only: sign in with the device flow, read the signed-in account and plan, or delete the token. Sets the command and config path."
                   },
                   "config_path": {
                     "type": "string",

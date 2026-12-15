@@ -42,6 +42,9 @@ const NATIVE_MODEL = /^native:([A-Za-z0-9][A-Za-z0-9._/-]{0,127})$/;
 export function sourceTaskTest(sourceId: string): { readonly model: string; readonly pinLine: string } | null {
   if (sourceId === "login:kilo") return { model: "kilo/kilo-auto/free", pinLine: "sandbox-harness: kilo" };
   if (sourceId === "login:cline") return { model: "cline free model", pinLine: "sandbox-harness: cline" };
+  if (sourceId === "login:copilot-cli") return { model: "copilot auto", pinLine: "sandbox-harness: copilot-cli" };
+  const external = /^login:(jules|kiro|devin|cursor)$/.exec(sourceId)?.[1];
+  if (external !== undefined) return { model: `${external} external agent`, pinLine: `sandbox-harness: ${external}` };
   const native = NATIVE_MODEL.exec(sourceId);
   return native?.[1] === undefined ? null : { model: native[1], pinLine: `sandbox-model: native:${native[1]}` };
 }

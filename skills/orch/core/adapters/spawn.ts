@@ -31,9 +31,10 @@ import { kiloCommand } from "./kilo.ts";
 import { freehandCommand, freehandRefusal, FREEHAND_REFUSED_RC } from "./freehand.ts";
 import { clineCommand } from "./cline.ts";
 import { copilotFreeArgv, isCopilotFree } from "./copilot.ts";
+import { cursorHeadlessFlags, devinArgv, kiroArgv } from "./external-agents.ts";
 import { antigravityCommand } from "./antigravity.ts";
 
-export const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity freehand".split(" ");
+export const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity freehand kiro devin".split(" ");
 export const PROFILE_UNCONFIGURED_RC = 3;
 export type Env = Record<string, string | undefined>;
 
@@ -289,7 +290,14 @@ async function adapterCursor(prompt: string, args: string[], e: Env): Promise<nu
   const bin = await resolveBin("adapter_cursor_agent", "cursor-agent", e);
   if (!bin) return 127;
   const session = e.ORCH_RESUME_SESSION ? ["--resume", e.ORCH_RESUME_SESSION] : [];
-  return (await exec([bin, "-p", prompt, "--output-format", "text", ...session, ...args], e)).rc;
+  const headless = e.ORCH_EXTERNAL_AGENT === "1" ? cursorHeadlessFlags() : [];
+  return (await exec([bin, "-p", prompt, "--output-format", "text", ...headless, ...session, ...args], e)).rc;
+}
+
+async function adapterExternal(binary: "kiro-cli" | "devin", prompt: string, e: Env): Promise<number> {
+  const bin = await resolveBin(`adapter_${binary.replace("-", "_")}`, binary, e);
+  if (!bin) return 127;
+  return (await exec([bin, ...(binary === "kiro-cli" ? kiroArgv(prompt) : devinArgv(prompt))], e)).rc;
 }
 
 const HUB_MODELS_TTL_MS = 3_600_000;
@@ -595,6 +603,8 @@ export async function adapterDispatch(adapter: string, prompt: string, args: str
     case "local-llm": return adapterLocalLlm(prompt, args, e);
     case "opencode": return adapterOpencode(prompt, args, e);
     case "copilot": return adapterCopilot(prompt, args, e);
+    case "kiro": return adapterExternal("kiro-cli", prompt, e);
+    case "devin": return adapterExternal("devin", prompt, e);
     case "pi": return adapterPi(prompt, args, e);
     case "codex": return adapterCommand(codexCommand(prompt, args, e), "adapter_codex");
     case "aider": return adapterCommand(aiderCommand(prompt, args, e), "adapter_aider");
