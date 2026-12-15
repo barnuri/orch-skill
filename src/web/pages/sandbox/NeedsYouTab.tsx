@@ -1,4 +1,6 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { hostQueryKey } from "../../api/hosts";
 import { sandboxApi } from "../../api/sandbox";
 import { describeFailure, type NonOk } from "../../api/result";
 import { Button, Chip, EmptyState } from "../../components";
@@ -19,10 +21,14 @@ export function NeedsYouTab({ data }: { readonly data: SandboxOverview }) {
   const { pull_requests: prs, failed, chats } = data.needs_you;
   const total = needsTotal(data);
   const [showAll, setShowAll] = useState(false);
+  const hiddenTest = (data.hidden?.test_repo_pull_requests ?? 0) + (data.hidden?.test_repo_failed ?? 0);
   const hidden = [prs, failed, chats].reduce((sum, list) => sum + Math.max(0, list.length - SHOWN), 0);
-  if (total === 0) return <EmptyState title="Nothing waits for you">No open pull request, failed task or unanswered chat.</EmptyState>;
+  const note = hiddenTest > 0 ? <p className="sbx-muted" data-testid="hidden-test-repos">{hiddenTest} from test repos not counted. See Tasks and Results.</p> : null;
+  if (total === 0) return <><EmptyState title="Nothing waits for you">No open pull request, failed task or unanswered chat.</EmptyState>{note}</>;
   return (
     <div className="sbx-card">
+      <DismissOld count={failed.length} />
+      {note}
       <ul className="ov-rows">
         {(showAll ? prs : prs.slice(0, SHOWN)).map((pr) => (
           <li key={pr.task_id}>
@@ -43,9 +49,38 @@ export function NeedsYouTab({ data }: { readonly data: SandboxOverview }) {
   );
 }
 
+function DismissOld({ count }: { readonly count: number }) {
+  const push = useToast();
+  const client = useQueryClient();
+  const [days, setDays] = useState(7);
+  const [busy, setBusy] = useState(false);
+  if (count === 0) return null;
+  const run = async (): Promise<void> => {
+    setBusy(true);
+    const result = await sandboxApi.dismissFailed(days);
+    setBusy(false);
+    push(result.kind === "ok" ? "ok" : "error", result.kind === "ok" ? `Dismissed ${result.body.dismissed} failed ${result.body.dismissed === 1 ? "task" : "tasks"}` : describeFailure(result as NonOk, "Could not dismiss"));
+    await client.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(`${hostQueryKey()}:sandbox-overview`) });
+  };
+  return (
+    <p className="sbx-line">
+      <label>Dismiss failed older than <input type="number" min={0} max={3650} value={days} aria-label="Days" onChange={(e) => setDays(Math.max(0, Number(e.target.value) || 0))} style={{ width: "4.5rem" }} /> days</label>{" "}
+      <Button disabled={busy} onClick={() => void run()}>{busy ? "Dismissing…" : "Dismiss old failed"}</Button>
+    </p>
+  );
+}
+
 function FailedRow({ task }: { readonly task: SandboxOverview["needs_you"]["failed"][number] }) {
   const push = useToast();
   const [busy, setBusy] = useState(false);
+  const client = useQueryClient();
+  const dismiss = async (): Promise<void> => {
+    setBusy(true);
+    const result = await sandboxApi.dismissTask(task.task_id);
+    setBusy(false);
+    push(result.kind === "ok" ? "ok" : "error", result.kind === "ok" ? `Dismissed ${task.title}` : describeFailure(result as NonOk, "Could not dismiss"));
+    await client.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(`${hostQueryKey()}:sandbox-overview`) });
+  };
   const retry = async (): Promise<void> => {
     setBusy(true);
     const result = await sandboxApi.retryTask(task.task_id);
@@ -61,6 +96,7 @@ function FailedRow({ task }: { readonly task: SandboxOverview["needs_you"]["fail
         <span className="ov-reason">{task.reason === null || task.reason === "" ? "No reason recorded." : task.reason}</span>
       </span>
       <Button disabled={busy} onClick={() => void retry()}>{busy ? "Retrying…" : "Retry"}</Button>
+      <Button disabled={busy} onClick={() => void dismiss()}>Dismiss</Button>
     </li>
   );
 }

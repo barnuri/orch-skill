@@ -40,10 +40,11 @@ export function TaskTable({ tasks, selectedId, filters, onSelect, onFilter }: {
         const policy = policyOf(task);
         return (
           <div className="sandbox-task-row" role="row" key={task.id} data-selected={task.id === selectedId} tabIndex={0} onClick={(event) => open(event, task.id)} onKeyDown={(event) => key(event, task.id)}>
-            <span role="cell"><FilterButton label={`Filter by state ${task.state}`} active={filters.state === task.state} onClick={() => onFilter({ state: filters.state === task.state ? null : task.state })}><Chip status={STATE_PALETTE[task.state]}>{task.state}</Chip></FilterButton></span>
+            <span role="cell"><FilterButton label={`Filter by state ${task.state}`} active={filters.state === task.state} onClick={() => onFilter({ state: filters.state === task.state ? null : task.state })}><Chip status={STATE_PALETTE[task.state]}>{task.state}</Chip></FilterButton>{task.dismissed ? <Chip status="skipped" title={`Dismissed by ${task.dismissed.by}`}>dismissed</Chip> : null}</span>
             <span role="cell" data-label="Repo" className="tt-repo">
               <FilterButton label={`Filter by repo ${task.repo}`} active={filters.repo === task.repo} onClick={() => onFilter({ repo: filters.repo === task.repo ? null : task.repo })}><strong>{task.repo}</strong></FilterButton>
               <ExternalLink url={repoUrl(task.repo)} label={`Open ${task.repo} on GitHub`}>{""}</ExternalLink>
+              {task.test_repo === true ? <Chip status="skipped" title="Matches a test-repo pattern: it never counts toward Needs you">test repo</Chip> : null}
             </span>
             <IssuePrCells task={task} />
             <span role="cell" data-label="Tries" className="mono">{task.attempts}</span>
