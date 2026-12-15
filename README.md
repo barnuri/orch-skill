@@ -44,7 +44,7 @@ The Sandbox screen recommends one fine-grained personal access token owned by `b
 
 The validation endpoint reports the account, visible repositories, endpoint permissions, and extra permissions. Orch does not save or return the token. It validates the submitted token directly with request-scoped GitHub probes. GitHub does not expose fine-grained PAT write grants, so the result marks Contents, Issues, and Pull requests write access as unverified until the owner confirms them in token settings. `AGENT_SANDBOX_URL` configures the agent-sandbox integration but does not substitute dispatcher status for submitted-token validation.
 
-GitHub App setup remains available under **Advanced: GitHub App mode**. It is not selected when token mode is active. The agent-sandbox dispatcher never merges pull requests. A GitHub permission cannot block merges while still allowing branch pushes and pull request creation, so dispatcher code enforces the no-merge rule.
+GitHub App setup remains available under **Advanced: GitHub App mode**. It is not selected when token mode is active. The agent-sandbox dispatcher merges a pull request only where you allowed auto-merge (Setup > GitHub > Auto-merge, default DENY). A GitHub permission cannot block merges while still allowing branch pushes and pull request creation, so the dispatcher enforces the policy in code.
 
 ## Requirements
 

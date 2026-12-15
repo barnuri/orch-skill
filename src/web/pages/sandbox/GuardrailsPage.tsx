@@ -44,8 +44,8 @@ export function GuardrailsPage() {
   const guards: readonly Guard[] = [
     {
       id: "never-merge",
-      title: "Never merges",
-      why: "The sandbox opens pull requests. You review and merge every one. It has no permission to merge or to push to a default branch.",
+      title: "Merges only where you allow it",
+      why: "The sandbox opens pull requests and, by default, you merge every one. Auto-merge is off (global DENY) until you allow a repo in Setup > GitHub > Auto-merge. Even then it merges only its own PR that meets every safe condition, never pushes to a default branch, and a kill switch stops it at once.",
       tone: merged === null ? "skipped" : merged === 0 ? "done" : "error",
       state: merged === null ? "not reported" : `${merged} merged by the sandbox`,
     },

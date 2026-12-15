@@ -13,6 +13,7 @@ import {
   type ResultsFilters,
 } from "./results-view";
 import { useResultsView, useSandboxResults } from "./use-results";
+import { RESULTS_OLDER_TEXT } from "./sandbox-error";
 import { rel } from "../../lib/format";
 import "./sandbox.css";
 import "./results.css";
@@ -121,6 +122,9 @@ export function ResultsPage() {
         <div className="page-error" role="alert">
           <h2>Results are unavailable</h2>
           <p className="muted">{data.error}</p>
+          {data.error === RESULTS_OLDER_TEXT ? (
+            <a className="btn" href="#/updates">Open Updates</a>
+          ) : null}
           <Button onClick={data.refresh}>Retry</Button>
         </div>
       )}

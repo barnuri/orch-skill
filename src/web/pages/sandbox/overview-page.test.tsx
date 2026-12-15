@@ -82,7 +82,7 @@ describe("Sandbox guardrails page", () => {
   test("explains each guardrail with its live state", async () => {
     stub(() => json(overview()));
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><ConfirmProvider><SandboxPage screen="guardrails" /></ConfirmProvider></ToastProvider></QueryClientProvider>);
-    for (const title of ["Never merges", "Branch-only writes", "Data policy", "Egress allow-list", "Per-repository rules", "Rate limits"]) expect(await screen.findByText(title)).toBeTruthy();
+    for (const title of ["Merges only where you allow it", "Branch-only writes", "Data policy", "Egress allow-list", "Per-repository rules", "Rate limits"]) expect(await screen.findByText(title)).toBeTruthy();
     expect(await screen.findByText("0 merged by the sandbox")).toBeTruthy();
     expect(await screen.findByText("1 no-train, 0 may train")).toBeTruthy();
   });

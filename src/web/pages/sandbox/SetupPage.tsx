@@ -12,6 +12,7 @@ import { EgressCard } from "./EgressCard";
 import { LlmHubCard } from "./LlmHubCard";
 import { InstallView } from "./InstallCard";
 import { useInstaller } from "./use-installer";
+import { AutoMergeCard } from "./AutoMergeCard";
 import { SetupTabs } from "./SetupTabs";
 import { SETUP_TABS, type SetupTab, type TabStates } from "./setup-tabs";
 import { useSetupTab } from "./use-setup-tab";
@@ -27,7 +28,6 @@ import { SharedFoldersCard } from "./SharedFoldersCard";
 import { SubTabs } from "./SubTabs";
 import { SUB_TAB_LABEL, subTabsOf } from "./setup-subtabs";
 import { useSubTab } from "./use-sub-tab";
-import { AutoMergeSection } from "./AutoMergeSection";
 import "./sandbox.css";
 
 /** One page for the sandbox setup. A sticky tab strip shows one section at a time: install, dispatcher, GitHub, models, budget, folders, egress. */
@@ -126,7 +126,7 @@ function GitHubTab({ status, github }: { readonly status: ReturnType<typeof useD
     <SubSection tab="github" title="GitHub token and repositories" sub={sub} onSelect={select}>
       {sub === "token" ? <TokenCard status={status} /> : null}
       {sub === "repositories" ? <><RepoScopeCard /><ReposCard github={github} /></> : null}
-      {sub === "auto-merge" ? <AutoMergeSection /> : null}
+      {sub === "auto-merge" ? <AutoMergeCard /> : null}
     </SubSection>
   );
 }
