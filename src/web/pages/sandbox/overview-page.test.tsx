@@ -46,30 +46,29 @@ beforeEach(() => { posts = []; });
 afterEach(() => { cleanup(); globalThis.fetch = realFetch; });
 
 describe("Sandbox overview", () => {
-  test("an empty install shows empty states and the 0 merged guardrail", async () => {
+  test("an empty install shows the empty week and the 0 merged guardrail", async () => {
     stub(() => json(overview()));
     mount();
-    expect(await screen.findByText("Nothing waits for you")).toBeTruthy();
-    expect(screen.getByText("No task is running")).toBeTruthy();
-    expect(screen.getByText("No task in the last 7 days")).toBeTruthy();
+    expect(await screen.findByText("No task in the last 7 days")).toBeTruthy();
     expect(screen.getByText("The sandbox never merges. You review and merge every pull request.")).toBeTruthy();
+    expect(screen.queryByText("Live work")).toBeNull();
+    expect(screen.queryByText("Needs you")).toBeNull();
+    expect(screen.queryByText(/need you/)).toBeNull();
   });
 
-  test("needs-you items link out and a failed task retries", async () => {
+  test("count cards link to the filtered Tasks view and a badge links to Needs you", async () => {
     stub(() => json(overview({
       needs_you: {
         pull_requests: [{ task_id: "t-1", repo: "a/b", title: "Fix login", pr_url: "https://github.com/a/b/pull/3", updated: "2026-12-12T10:00:00.000Z" }],
         failed: [{ task_id: "t-2", repo: "a/b", title: "Add cache", reason: "tests failed", attempts: 2, updated: "2026-12-12T10:00:00.000Z" }],
         chats: [],
       },
-      running: [{ task_id: "t-3", title: "Run lint", state: "running", started: "2026-12-12T09:00:00.000Z", model: "free/private", policy: "no-train", repos: [{ repo: "a/b", state: "running", pr_url: null }] }],
     })));
     mount();
-    expect((await screen.findByRole("link", { name: "Fix login" })).getAttribute("href")).toBe("https://github.com/a/b/pull/3");
-    expect(screen.getByText("tests failed")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Follow the live events" }).getAttribute("href")).toBe("#/sandbox/tasks?task=t-3");
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(posts).toContain("/api/sandbox/tasks/t-2/retry"));
+    expect((await screen.findByRole("link", { name: /2 need you/ })).getAttribute("href")).toBe("#/sandbox/tasks/needs");
+    expect(screen.getByRole("link", { name: /Failed 1/ }).getAttribute("href")).toBe("#/sandbox/tasks?state=failed");
+    expect(screen.getByRole("link", { name: /Queue/ }).getAttribute("href")).toBe("#/sandbox/tasks?state=queued");
+    expect(screen.getByRole("link", { name: /Workers/ }).getAttribute("href")).toBe("#/sandbox/tasks?state=running");
   });
 
   test("a dispatcher error shows the message with a Retry button", async () => {

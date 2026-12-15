@@ -1,26 +1,23 @@
-import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { hostQueryKey, selectedHostSnapshot } from "../../api/hosts";
-import { sharedFoldersApi, sandboxApi } from "../../api/sandbox";
-import { describeFailure, type NonOk } from "../../api/result";
+import { sharedFoldersApi } from "../../api/sandbox";
 import { Button, Chip, EmptyState, PageHead } from "../../components";
 import { PageLoader } from "../../components/Skeleton";
-import { useToast } from "../../components/Toast";
-import { fmtDur, fmtTime, fmtTokens, rel } from "../../lib/format";
+import { fmtTime, fmtTokens, rel } from "../../lib/format";
 import { POLL_MS } from "../../lib/constants";
 import { type DispatcherStatus, failingChecks, readDispatcherReport, useDispatcherStatus } from "./dispatcher-status";
 import { SetupCard } from "./SetupCard";
-import { safeLink, shortModel, STATE_PALETTE } from "./task-view";
+import { needsTotal } from "./NeedsYouTab";
+import { tasksHash, EMPTY_FILTERS } from "./task-filters";
 import { useSandboxRepos } from "./use-sandbox-repos";
 import { useSandboxOverview } from "./use-overview";
 import type { SandboxOverview } from "../../../shared/dto/sandbox";
 import "./sandbox.css";
 import "./overview.css";
 
-const SHOWN = 4;
-const taskHash = (id: string): string => `#/sandbox/tasks?task=${encodeURIComponent(id)}`;
+const filtered = (patch: Partial<typeof EMPTY_FILTERS>): string => tasksHash("tasks", { ...EMPTY_FILTERS, ...patch });
 
-/** The Sandbox home: status, what needs the owner, live work, the last 7 days and the guardrails. Real data only. */
+/** The Sandbox home: status, the last 7 days and the guardrails. Live work and what needs the owner moved to the Tasks page. Real data only. */
 export function OverviewPage() {
   const status = useDispatcherStatus();
   const overview = useSandboxOverview();
@@ -46,8 +43,6 @@ export function OverviewPage() {
 function OverviewBody({ data }: { readonly data: SandboxOverview }) {
   return (
     <>
-      <NeedsYou data={data} />
-      <LiveWork data={data} />
       <div className="ov-two">
         <Week data={data} />
         <Guardrails data={data} />
@@ -68,8 +63,10 @@ function StatusStrip({ status, overview }: { readonly status: DispatcherStatus; 
         <Chip status={up ? "done" : status.state === "loading" ? "skipped" : "error"}>{up ? "Dispatcher up" : status.state === "loading" ? "Checking" : "Dispatcher down"}</Chip>
         <Fact label="Worker image" value={report.image === null ? "not reported" : report.image.split(":").pop() ?? report.image} title={report.image ?? undefined} />
         <Fact label="Updated" value={status.checkedAt === null ? "—" : rel(status.checkedAt)} title={status.checkedAt === null ? undefined : fmtTime(status.checkedAt)} />
-        <Fact label="Queue" value={queued === null ? "—" : String(queued)} />
-        <Fact label="Workers" value={running === null || overview === null ? "—" : `${running} of ${overview.worker_limit}`} />
+        <Fact label="Queue" value={queued === null ? "—" : String(queued)} href={filtered({ state: "queued" })} />
+        <Fact label="Workers" value={running === null || overview === null ? "—" : `${running} of ${overview.worker_limit}`} href={filtered({ state: "running" })} />
+        {overview === null ? null : <Fact label="Failed" value={String(overview.needs_you.failed.length)} href={filtered({ state: "failed" })} />}
+        {overview === null || needsTotal(overview) === 0 ? null : <a className="ov-attention" href="#/sandbox/tasks/needs"><Chip status="blocked-user">{needsTotal(overview)} need you</Chip></a>}
         {checks.length === 0 ? null : <a className="ov-attention" href="#/sandbox/setup"><Chip status="error">Needs attention: {checks.length}</Chip></a>}
       </div>
       {checks.length === 0 ? null : (
@@ -83,84 +80,9 @@ function StatusStrip({ status, overview }: { readonly status: DispatcherStatus; 
   );
 }
 
-function Fact({ label, value, title }: { readonly label: string; readonly value: string; readonly title?: string | undefined }) {
-  return <span className="ov-fact" title={title}><span className="sbx-key">{label}</span> <strong>{value}</strong></span>;
-}
-
-function NeedsYou({ data }: { readonly data: SandboxOverview }) {
-  const { pull_requests: prs, failed, chats } = data.needs_you;
-  const total = prs.length + failed.length + chats.length;
-  const [showAll, setShowAll] = useState(false);
-  const hidden = [prs, failed, chats].reduce((sum, list) => sum + Math.max(0, list.length - SHOWN), 0);
-  return (
-    <SetupCard title="Needs you" hint="Pull requests to review, failed tasks and chats waiting for an answer." aside={total === 0 ? null : <Chip status="blocked-user">{total}</Chip>}>
-      {total === 0 ? <EmptyState title="Nothing waits for you">No open pull request, failed task or unanswered chat.</EmptyState> : (
-        <ul className="ov-rows">
-          {(showAll ? prs : prs.slice(0, SHOWN)).map((pr) => (
-            <li key={pr.task_id}>
-              <Chip status="blocked-user">Review</Chip>
-              <span className="ov-main"><a href={safeLink(pr.pr_url) ?? undefined} target="_blank" rel="noreferrer">{pr.title}</a><span className="sbx-muted">{pr.repo} · {rel(pr.updated)}</span></span>
-            </li>
-          ))}
-          {(showAll ? failed : failed.slice(0, SHOWN)).map((task) => <FailedRow key={task.task_id} task={task} />)}
-          {(showAll ? chats : chats.slice(0, SHOWN)).map((chat) => (
-            <li key={chat.chat_id}>
-              <Chip status="waiting">Chat</Chip>
-              <span className="ov-main"><a href="#/sandbox/chat">Question in {chat.repo} has no answer</a><span className="sbx-muted">{rel(chat.since)}</span></span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {hidden > 0 ? <Button onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show ${hidden} more`}</Button> : null}
-    </SetupCard>
-  );
-}
-
-function FailedRow({ task }: { readonly task: SandboxOverview["needs_you"]["failed"][number] }) {
-  const push = useToast();
-  const [busy, setBusy] = useState(false);
-  const retry = async (): Promise<void> => {
-    setBusy(true);
-    const result = await sandboxApi.retryTask(task.task_id);
-    setBusy(false);
-    push(result.kind === "ok" ? "ok" : "error", result.kind === "ok" ? `Retry queued for ${task.title}` : describeFailure(result as NonOk, "Could not retry"));
-  };
-  return (
-    <li>
-      <Chip status="error">Failed</Chip>
-      <span className="ov-main">
-        <a href={taskHash(task.task_id)}>{task.title}</a>
-        <span className="sbx-muted">{task.repo} · {task.attempts === 0 ? "stopped before an attempt finished" : `${task.attempts} ${task.attempts === 1 ? "attempt" : "attempts"}`} · {rel(task.updated)}</span>
-        <span className="ov-reason">{task.reason === null || task.reason === "" ? "No reason recorded." : task.reason}</span>
-      </span>
-      <Button disabled={busy} onClick={() => void retry()}>{busy ? "Retrying…" : "Retry"}</Button>
-    </li>
-  );
-}
-
-function LiveWork({ data }: { readonly data: SandboxOverview }) {
-  return (
-    <SetupCard title="Live work" hint="Tasks that run or wait for the worker.">
-      {data.running.length === 0 ? <EmptyState title="No task is running">Create a task and it appears here while it runs.</EmptyState> : (
-        <div className="ov-cards">
-          {data.running.map((task) => (
-            <article className="ov-task" key={task.task_id}>
-              <header><strong>{task.title}</strong><Chip status={STATE_PALETTE[task.state]}>{task.state}</Chip></header>
-              <ul className="sbx-rows">
-                {task.repos.map((repo) => <li key={repo.repo}><span>{repo.repo}</span><Chip status={STATE_PALETTE[repo.state]}>{repo.state}</Chip></li>)}
-              </ul>
-              <p className="sbx-line sbx-muted">
-                <span>{task.started === null ? "waiting to start" : `running ${fmtDur(task.started)}`}</span>
-                <span className="mono">{shortModel(task.model)}</span>
-                <Chip status={task.policy === "no-train" ? "done" : "skipped"}>{task.policy === "no-train" ? "no-train" : "may train"}</Chip>
-              </p>
-              <a href={taskHash(task.task_id)}>Follow the live events</a>
-            </article>
-          ))}
-        </div>
-      )}
-    </SetupCard>
-  );
+function Fact({ label, value, title, href }: { readonly label: string; readonly value: string; readonly title?: string | undefined; readonly href?: string | undefined }) {
+  const body = <><span className="sbx-key">{label}</span> <strong>{value}</strong></>;
+  return href === undefined ? <span className="ov-fact" title={title}>{body}</span> : <a className="ov-fact ov-fact-link" href={href} title={title ?? `Show ${label.toLowerCase()} tasks`}>{body}</a>;
 }
 
 function Week({ data }: { readonly data: SandboxOverview }) {
@@ -186,7 +108,7 @@ function Week({ data }: { readonly data: SandboxOverview }) {
             ))}
           </ol>
           <ul className="sbx-rows" aria-label="Tasks per repository">
-            {week.repos.map((repo) => <li key={repo.repo}><span>{repo.repo}</span><strong>{repo.tasks}</strong></li>)}
+            {week.repos.map((repo) => <li key={repo.repo}><a href={filtered({ repo: repo.repo })}>{repo.repo}</a><strong>{repo.tasks}</strong></li>)}
           </ul>
         </>
       )}

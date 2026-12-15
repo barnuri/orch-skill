@@ -1,46 +1,27 @@
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import type { SandboxTask } from "../../../shared/dto/sandbox";
 import { sandboxErrorText } from "./sandbox-error";
-import { useState } from "react";
 import { Button, EmptyState, PageHead } from "../../components";
 import { PageLoader } from "../../components/Skeleton";
+import { LiveWorkTab } from "./LiveWorkTab";
+import { NeedsYouTab, needsTotal } from "./NeedsYouTab";
 import { SandboxInstalledGate } from "./sandbox-installed";
 import { TaskDetail } from "./TaskDetail";
+import { TaskFilterBar } from "./TaskFilterBar";
 import { TaskForm } from "./TaskForm";
 import { TaskGroupRow } from "./TaskGroupRow";
 import { TaskTable } from "./TaskTable";
+import { TaskTabs } from "./TaskTabs";
+import { applyFilters, EMPTY_FILTERS, hasActiveFilters, loadSavedFilters, parseTasksHash, saveFilters, tasksHash, type TaskFilters, type TaskTab } from "./task-filters";
+import { isLive } from "./task-live";
 import { groupChildIds } from "./task-view";
+import { useSandboxOverview } from "./use-overview";
 import { useSandboxGroups } from "./use-sandbox-groups";
 import { useSandboxTasks } from "./use-sandbox-tasks";
+import { useTaskLinks } from "./use-task-links";
 import "./sandbox.css";
 import "./sandbox-tasks.css";
-
-function Queue({ selectedId, onSelect }: { readonly selectedId: string | null; readonly onSelect: (id: string) => void }) {
-  const tasks = useSandboxTasks();
-  const groups = useSandboxGroups();
-  if (tasks.isPending) return <PageLoader label="Loading tasks…" onRetry={() => { void tasks.refetch(); }} />;
-  if (tasks.isError) {
-    return (
-      <div className="page-error" role="alert">
-        <h2>Tasks failed to load</h2>
-        <p className="muted">{sandboxErrorText(tasks.error.message)}</p>
-        <Button onClick={() => { void tasks.refetch(); }}>Retry</Button>
-      </div>
-    );
-  }
-  const groupList = groups.data ?? [];
-  const inGroup = groupChildIds(groupList);
-  const loose = tasks.data.filter((task) => !inGroup.has(task.id));
-  if (loose.length === 0 && groupList.length === 0) return <EmptyState title="No tasks yet">Create a task with the form. It appears here as soon as the dispatcher queues it.</EmptyState>;
-  return (
-    <div className="sandbox-queue">
-      {groupList.map((group) => <TaskGroupRow key={group.id} group={group} />)}
-      {loose.length === 0 ? null : <TaskTable tasks={loose} selectedId={selectedId} onSelect={onSelect} />}
-    </div>
-  );
-}
-
-export function TasksPage() {
-  return <SandboxInstalledGate><TasksContent /></SandboxInstalledGate>;
-}
+import "./task-filters.css";
 
 /** One query parameter of the current `#/sandbox/...?x=y` hash, for links from the Overview page. */
 export function hashParam(name: string): string | null {
@@ -49,15 +30,90 @@ export function hashParam(name: string): string | null {
   return value === null || value === "" ? null : value;
 }
 
+export function TasksPage() {
+  return <SandboxInstalledGate><TasksContent /></SandboxInstalledGate>;
+}
+
+const subscribe = (onChange: () => void): (() => void) => {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+};
+
+/** The tab, filters and open task in the URL hash. Without filters in the URL, the last saved filters apply. */
+function useTasksView() {
+  const hash = useSyncExternalStore(subscribe, () => window.location.hash, () => "");
+  const parsed = useMemo(() => parseTasksHash(hash), [hash]);
+  const saved = useMemo(() => loadSavedFilters(window.localStorage), [hash]);
+  const filters = parsed.hasFilterParams || parsed.tab !== "tasks" ? parsed.filters : saved;
+  const go = useCallback((tab: TaskTab, next: TaskFilters, task: string | null): void => {
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${tasksHash(tab, next, task)}`);
+    window.dispatchEvent(new Event("hashchange"));
+  }, []);
+  return { tab: parsed.tab, filters: parsed.tab === "tasks" ? filters : saved, task: parsed.task, go };
+}
+
+function Failed({ message, onRetry }: { readonly message: string; readonly onRetry: () => void }) {
+  return (
+    <div className="page-error" role="alert">
+      <h2>Tasks failed to load</h2>
+      <p className="muted">{sandboxErrorText(message)}</p>
+      <Button onClick={onRetry}>Retry</Button>
+    </div>
+  );
+}
+
+function TasksTab({ tasks, filters, selectedId, onSelect, onFilters }: { readonly tasks: readonly SandboxTask[]; readonly filters: TaskFilters; readonly selectedId: string | null; readonly onSelect: (id: string) => void; readonly onFilters: (next: TaskFilters) => void }) {
+  const groups = useSandboxGroups();
+  const links = useTaskLinks(tasks);
+  const groupList = groups.data ?? [];
+  const inGroup = groupChildIds(groupList);
+  const loose = tasks.filter((task) => !inGroup.has(task.id));
+  if (loose.length === 0 && groupList.length === 0) return <EmptyState title="No tasks yet">Create a task with the form. It appears here as soon as the dispatcher queues it.</EmptyState>;
+  const shown = applyFilters(loose, filters, links);
+  return (
+    <div className="sandbox-queue">
+      {groupList.map((group) => <TaskGroupRow key={group.id} group={group} />)}
+      <TaskFilterBar tasks={loose} filters={filters} links={links} onChange={onFilters} />
+      <p className="sandbox-hint" role="status">{shown.length} of {loose.length} tasks{hasActiveFilters(filters) ? " match the filters" : ""}</p>
+      {shown.length === 0 ? <EmptyState title="No task matches">Change the filters or <button type="button" className="tf-link" onClick={() => onFilters(EMPTY_FILTERS)}>clear them</button>.</EmptyState> : <TaskTable tasks={shown} selectedId={selectedId} filters={filters} onSelect={onSelect} onFilter={(patch) => onFilters({ ...filters, ...patch })} />}
+    </div>
+  );
+}
+
 function TasksContent() {
-  const [selected, setSelected] = useState<string | null>(() => hashParam("task"));
+  const view = useTasksView();
+  const tasks = useSandboxTasks();
+  const overview = useSandboxOverview();
+  const [created, setCreated] = useState<string | null>(null);
+  const selected = created ?? view.task;
+  const { tab, filters, go } = view;
+
+  useEffect(() => { if (tab === "tasks") saveFilters(window.localStorage, filters); }, [tab, filters]);
+
+  const onFilters = (next: TaskFilters): void => { saveFilters(window.localStorage, next); go("tasks", next, view.task); };
+  const select = (id: string | null): void => { setCreated(null); go(tab, filters, id); };
+
+  const list = tasks.data ?? [];
+  const titles = useMemo(() => new Map((overview.data?.running ?? []).map((entry) => [entry.task_id, entry.title])), [overview.data]);
+  const counts = { tasks: list.length, live: list.filter(isLive).length, needs: needsTotal(overview.data) };
+
   return (
     <div className="sbx-page sandbox-tasks">
+      <PageHead title="Tasks" subtitle="Every task of the sandbox, what runs now and what needs you." />
       <div className="sandbox-tasks-grid">
-        <TaskForm onCreated={setSelected} />
-        <div className="sandbox-tasks-main"><Queue selectedId={selected} onSelect={setSelected} /></div>
+        <TaskForm onCreated={(id) => select(id)} />
+        <div className="sandbox-tasks-main">
+          <TaskTabs active={tab} counts={counts} filters={filters} />
+          <div id="tt-panel" role="tabpanel" aria-labelledby={`tt-tab-${tab}`} className="tt-panel">
+            {tasks.isPending ? <PageLoader label="Loading tasks…" onRetry={() => { void tasks.refetch(); }} /> : null}
+            {tasks.isError ? <Failed message={tasks.error.message} onRetry={() => { void tasks.refetch(); }} /> : null}
+            {tasks.data === undefined ? null : tab === "tasks" ? <TasksTab tasks={tasks.data} filters={filters} selectedId={selected} onSelect={select} onFilters={onFilters} /> : null}
+            {tasks.data === undefined || tab !== "live" ? null : <LiveWorkTab tasks={tasks.data} titles={titles} />}
+            {tab !== "needs" ? null : overview.data !== null ? <NeedsYouTab data={overview.data} /> : overview.state === "error" ? <Failed message={overview.message} onRetry={overview.refetch} /> : <PageLoader label="Loading…" onRetry={overview.refetch} />}
+          </div>
+        </div>
       </div>
-      {selected === null ? null : <TaskDetail key={selected} taskId={selected} onClose={() => setSelected(null)} />}
+      {selected === null ? null : <TaskDetail key={selected} taskId={selected} onClose={() => select(null)} />}
     </div>
   );
 }
