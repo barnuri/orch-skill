@@ -1,4 +1,4 @@
-export type SandboxScreen = "overview" | "tasks" | "chat" | "setup";
+export type SandboxScreen = "overview" | "tasks" | "results" | "guardrails" | "chat" | "setup";
 
 export type Route =
   | { kind: "list" }
@@ -24,7 +24,7 @@ const RUN_HASH = /^#\/run\/(.+)$/;
 const NEW_CHAT_HASH = /^#\/chats\/new(?:\?(.*))?$/;
 const CHAT_HASH = /^#\/chats\/(.+)$/;
 const PROJECT_HASH = /^#\/projects\/(.+)$/;
-const SANDBOX_HASH = /^#\/sandbox(?:\/(overview|tasks|chat|setup(?:\/[a-z]+)?))?(?:\?.*)?$/;
+const SANDBOX_HASH = /^#\/sandbox(?:\/(overview|chat|guardrails|setup(?:\/[a-z]+)?)|\/(tasks)(?:\/(?:tasks|live|needs))?|\/(results)(?:\/(?:commits|closed))?)?(?:\?.*)?$/;
 // Old Sandbox URLs: the removed pages (cluster, models, ...) and the `#/setup` prefix all land on a current page.
 const LEGACY_SANDBOX_HASH = /^#\/(?:sandbox|setup)(?:\/(?<screen>cluster|models|harnesses|accounts|github|repos|review|overview|tasks|chat))?(?:\?.*)?$/;
 const SECTION_HASHES: Readonly<Record<string, Route>> = {
@@ -97,7 +97,7 @@ export function parseRoute(hash: string): Route {
   }
   const sandbox = SANDBOX_HASH.exec(hash);
   if (sandbox !== null) {
-    return { kind: "sandbox", screen: (sandbox[1]?.split("/")[0] as SandboxScreen | undefined) ?? "overview" };
+    return { kind: "sandbox", screen: ((sandbox[1]?.split("/")[0] ?? sandbox[2] ?? sandbox[3]) as SandboxScreen | undefined) ?? "overview" };
   }
   const project = PROJECT_HASH.exec(hash);
   if (project !== null) {
@@ -152,6 +152,8 @@ export const SECTION_HREF: Readonly<Record<RouteKind, string>> = {
 export const SANDBOX_LINKS: readonly { href: string; label: string; screen: SandboxScreen }[] = [
   { href: "#/sandbox/overview", label: "Overview", screen: "overview" },
   { href: "#/sandbox/tasks", label: "Tasks", screen: "tasks" },
+  { href: "#/sandbox/results", label: "Results", screen: "results" },
+  { href: "#/sandbox/guardrails", label: "Guardrails", screen: "guardrails" },
   { href: "#/sandbox/chat", label: "Chat", screen: "chat" },
   { href: "#/sandbox/setup", label: "Setup", screen: "setup" },
 ];

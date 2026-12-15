@@ -141,7 +141,7 @@ export const SandboxOverviewSchema = z.object({
     z.object({
       task_id: z.string(),
       title: z.string(),
-      state: z.enum(["queued", "running"]),
+      state: z.enum(["queued", "waiting-quota", "running"]),
       started: z.string().nullable(),
       model: z.string().nullable(),
       policy: z.string(),

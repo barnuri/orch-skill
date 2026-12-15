@@ -37,6 +37,7 @@ import {
   type SplitSettings,
   type SplitView,
 } from "../../shared/dto/sandbox";
+import { ResultsPageSchema, type ResultsPage, type SandboxResultsQuery } from "../../shared/dto/sandbox-results";
 import type { SharedFolderInput, SharedFolderList, SharedFolderValidation } from "../../shared/dto/shared-folders";
 import { SandboxLlmHubSchema, type SandboxLlmHub } from "../../shared/dto/sandbox-llm-hub";
 import { InstallStatusSchema, type InstallStatus } from "../../shared/dto/sandbox-install";
@@ -120,6 +121,12 @@ export const sandboxApi = {
   llmHub: (): Promise<ApiResult<SandboxLlmHub>> => api.request("GET", `${base()}/llm-hub`, llmHubSchema, { quiet: true }),
   /** The aggregate behind the Overview page. `offset` is the viewer's minutes ahead of UTC. */
   overview: (offset: number): Promise<ApiResult<SandboxOverview>> => api.request("GET", `${base()}/overview?offset=${offset}`, overviewSchema, { quiet: true }),
+  /** One page of one Results tab: open PRs, merged commits or closed PRs, joined with GitHub by the dispatcher. */
+  results: (query: SandboxResultsQuery): Promise<ApiResult<ResultsPage>> => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) if (value !== undefined) params.set(key, String(value));
+    return api.request("GET", `${base()}/results?${params.toString()}`, typed<ResultsPage>(ResultsPageSchema), { quiet: true });
+  },
   getTask: (id: string): Promise<ApiResult<SandboxTask>> => api.request("GET", taskPath(id), taskSchema, { quiet: true }),
   createTask: (input: SandboxTaskInput): Promise<ApiResult<SandboxTaskCreated>> =>
     api.request("POST", `${base()}/tasks`, createdSchema, { body: input }),

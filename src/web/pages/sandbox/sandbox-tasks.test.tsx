@@ -47,7 +47,7 @@ function mount(screenName: "tasks" | "chat" | "setup") {
 }
 const posted = (suffix: string): Call | undefined => calls.find((call) => call.method === "POST" && call.path.endsWith(suffix));
 
-beforeEach(() => { calls = []; location.hash = ""; });
+beforeEach(() => { calls = []; location.hash = ""; window.localStorage.clear(); });
 afterEach(() => { cleanup(); globalThis.fetch = realFetch; });
 
 describe("routes and hidden state", () => {
@@ -55,6 +55,12 @@ describe("routes and hidden state", () => {
     expect(parseRoute("#/sandbox/tasks")).toEqual({ kind: "sandbox", screen: "tasks" });
     expect(parseRoute("#/sandbox/chat")).toEqual({ kind: "sandbox", screen: "chat" });
     expect(canonicalSandboxHash("#/setup/tasks")).toBe("#/sandbox/tasks");
+  });
+
+  test("the Tasks tabs and filter queries are deep links on the tasks screen", () => {
+    for (const hash of ["#/sandbox/tasks/tasks", "#/sandbox/tasks/live", "#/sandbox/tasks/needs", "#/sandbox/tasks?state=failed", "#/sandbox/tasks/live?task=t-1"]) expect(parseRoute(hash)).toEqual({ kind: "sandbox", screen: "tasks" });
+    expect(parseRoute("#/sandbox/tasks/bogus")).not.toEqual({ kind: "sandbox", screen: "tasks" });
+    expect(canonicalSandboxHash("#/sandbox/tasks/live")).toBeNull();
   });
 
   test("without a registered dispatcher, Tasks and Chat redirect to the sandbox setup", async () => {

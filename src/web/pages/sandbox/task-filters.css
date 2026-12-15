@@ -1,0 +1,42 @@
+.tt-tabs { display: flex; flex-wrap: wrap; gap: var(--s1); border-bottom: 1px solid var(--border); }
+.tt-tab { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--touch); padding: 0 var(--s3); color: var(--tx2); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; font-size: var(--fs-ctl); }
+.tt-tab:hover { color: var(--tx); }
+.tt-tab[aria-selected="true"] { color: var(--tx); font-weight: 600; border-bottom-color: var(--acc); }
+.tt-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--r-sm); }
+.tt-badge { min-width: 1.5rem; padding: 0 var(--s2); text-align: center; font-size: var(--fs-meta); font-weight: 600; color: var(--tx2); background: var(--inset); border: 1px solid var(--border); border-radius: 999px; }
+.tt-tab[data-needs="true"] .tt-badge { color: var(--status-blocked-user); background: var(--status-blocked-user-bg); border-color: var(--status-blocked-user-bd); }
+.tt-panel { display: grid; gap: var(--s3); min-width: 0; padding-top: var(--s3); }
+
+.tf-bar { display: grid; gap: var(--s3); min-width: 0; }
+.tf-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2); }
+.tf-chip { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--touch); padding: 0 var(--s3); font: inherit; font-size: var(--fs-ctl); color: var(--tx); background: var(--panel); border: 1px solid var(--border); border-radius: 999px; cursor: pointer; }
+.tf-chip:hover { background: var(--inset); }
+.tf-chip:focus-visible, .tf-filter:focus-visible, .tf-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tf-chip[aria-pressed="true"] { background: var(--acc); color: var(--on-acc, #fff); border-color: var(--acc); font-weight: 600; box-shadow: 0 0 0 1px var(--acc); }
+.tf-count { font-variant-numeric: tabular-nums; font-size: var(--fs-meta); opacity: .8; }
+.tf-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.tf-controls .sandbox-input { width: auto; min-width: 9rem; max-width: 100%; }
+.tf-controls .search-field { flex: 1 1 14rem; min-width: 0; }
+.tf-select { min-width: 0; }
+.tf-filter, .tf-link { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; border-radius: var(--r-sm); min-width: 0; max-width: 100%; }
+.tf-filter:hover { text-decoration: underline; }
+.tf-filter[aria-pressed="true"] { outline: 2px solid var(--acc); outline-offset: 2px; }
+.tf-link { color: var(--acc); text-decoration: underline; }
+.tt-repo { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.tt-link { display: inline-flex; align-items: center; gap: var(--s1); }
+.tt-ext { flex: none; opacity: .7; }
+.sandbox-task-row[tabindex]:hover { background: var(--inset); cursor: pointer; }
+.sandbox-task-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.sandbox-task-actions { gap: var(--s2); align-items: center; flex-wrap: wrap; }
+
+.lw-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.lw-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s2); }
+.lw-title { flex: 1 1 10rem; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.lw-time { margin: 0; font-size: var(--fs-ctl); }
+.lw-reason { margin: 0; padding: var(--s2) var(--s3); font-size: var(--fs-meta); color: var(--tx2); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-md); overflow-wrap: anywhere; }
+.lw-meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-width: 0; font-size: var(--fs-meta); }
+.ov-fact-link { color: inherit; text-decoration: none; }
+.ov-fact-link:hover strong { text-decoration: underline; }
+.ov-fact-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-sm); }
+.tf-controls .search-field input { padding-left: calc(var(--s3) * 2 + 16px); padding-right: 34px; width: 100%; min-height: var(--touch); box-sizing: border-box; font: inherit; font-size: var(--fs-ctl); color: var(--tx); background: var(--inset); border: 1px solid var(--border); border-radius: var(--r-md); }
+.tf-controls .search-field { max-width: none; }
