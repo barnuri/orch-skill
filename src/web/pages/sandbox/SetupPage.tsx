@@ -1,15 +1,21 @@
 import { Children, type ReactNode } from "react";
+import { Disclosure } from "../../components";
 import { useSandboxVisible } from "../../api/queries";
 import { selectedHostSnapshot } from "../../api/hosts";
 import { PageHead } from "../../components";
 import { NoLocalSandbox } from "./NoLocalSandbox";
 import { DispatcherCard } from "./DispatcherCard";
-import { readDispatcherReport, useDispatcherStatus } from "./dispatcher-status";
+import { failingChecks, readDispatcherReport, useDispatcherStatus } from "./dispatcher-status";
 import { BudgetCard } from "./BudgetCard";
 import { WorkersCard } from "./WorkersCard";
 import { EgressCard } from "./EgressCard";
 import { LlmHubCard } from "./LlmHubCard";
-import { InstallCard } from "./InstallCard";
+import { InstallView } from "./InstallCard";
+import { useInstaller } from "./use-installer";
+import { SetupTabs } from "./SetupTabs";
+import { SETUP_TABS, type SetupTab, type TabStates } from "./setup-tabs";
+import { useSetupTab } from "./use-setup-tab";
+import { readTokenStatus } from "./token-status";
 import { FreeKeysCard } from "./FreeKeysCard";
 import { HarnessLoginsCard } from "./HarnessLoginsCard";
 import { RankingCard } from "./RankingCard";
@@ -20,61 +26,106 @@ import { TokenCard } from "./TokenCard";
 import { SharedFoldersCard } from "./SharedFoldersCard";
 import "./sandbox.css";
 
-/** One page for the sandbox setup: install, dispatcher, repositories, shared folders, egress and model policy. */
+/** One page for the sandbox setup. A sticky tab strip shows one section at a time: install, dispatcher, GitHub, models, budget, folders, egress. */
 export function SetupPage({ none = false }: { readonly none?: boolean }) {
   return none ? <NoLocalSetup /> : <FullSetup />;
 }
 
-/** No sandbox here: the Install card stays, every card that reads the dispatcher gives way to the empty state. */
+/** No sandbox here: a calm state with the switch button. The install plan stays reachable behind a collapsed section. */
 function NoLocalSetup() {
   const host = selectedHostSnapshot();
+  const installer = useInstaller();
   return (
     <div className="sbx-page">
-      <PageHead title="Sandbox setup" subtitle={`Install the agent sandbox on ${host.name}.`} />
-      <Section id="install" title="Install" hint="Put the sandbox on this host and keep it current.">
-        <InstallCard />
-      </Section>
+      <PageHead title="Sandbox setup" subtitle={`No sandbox is installed on ${host.name}.`} />
       <NoLocalSandbox />
+      <section className="sbx-section" data-section="install">
+        <Disclosure label="Install a sandbox on this PC">
+          <div className="sbx-install-fold"><InstallView installer={installer} /></div>
+        </Disclosure>
+      </section>
     </div>
   );
 }
 
+function tabStates(installer: ReturnType<typeof useInstaller>, status: ReturnType<typeof useDispatcherStatus>, installVisible: boolean): TabStates {
+  const report = readDispatcherReport(status.metrics);
+  const token = readTokenStatus(status.metrics);
+  const plan = installer.status?.plan ?? null;
+  const todo = plan === null ? 0 : plan.rows.filter((row) => row.status === "missing" || row.status === "outdated").length;
+  const installBad = installVisible && (installer.status?.state === "failed" || todo > 0);
+  const checks = failingChecks(status).length;
+  const tokenBad = token !== null && (token.patValid === false || token.warnings.length > 0);
+  const neutral = { level: "neutral", count: null } as const;
+  return {
+    install: { level: installBad ? "attention" : installer.status?.state === "done" || (plan !== null && todo === 0) ? "ok" : "neutral", count: todo },
+    dispatcher: { level: status.state === "ready" && checks === 0 ? "ok" : status.state === "loading" ? "neutral" : "attention", count: checks },
+    github: { level: tokenBad ? "attention" : token === null ? "neutral" : "ok", count: token === null ? null : tokenBad ? Math.max(1, token.warnings.length) : token.repositories.length },
+    models: neutral,
+    budget: neutral,
+    folders: neutral,
+    egress: { level: report.egress === null ? "neutral" : "ok", count: null },
+  };
+}
+
 function FullSetup() {
   const status = useDispatcherStatus();
+  const installer = useInstaller();
   const { install } = useSandboxVisible();
   const report = readDispatcherReport(status.metrics);
   const host = selectedHostSnapshot();
+  const available: readonly SetupTab[] = install ? SETUP_TABS : SETUP_TABS.filter((tab) => tab !== "install");
+  const states = tabStates(installer, status, install);
+  const settled = status.state !== "loading" && (!install || installer.status !== null);
+  const { tab, select } = useSetupTab(states, available, settled);
   return (
     <div className="sbx-page">
       <PageHead title="Sandbox setup" subtitle={`Install, health and limits of the agent sandbox on ${host.name}.`} />
-      {install ? (
-        <Section id="install" title="Install" hint="Put the sandbox on this host and keep it current.">
-          <InstallCard />
-        </Section>
-      ) : null}
-      <Section id="dispatcher" title="Dispatcher" hint="The service that runs tasks and chats.">
-        <DispatcherCard status={status} />
-      </Section>
-      <Section id="github" title="GitHub token and repositories" hint="What the token reaches and what tasks may use.">
-        <TokenCard status={status} />
-        <RepoScopeCard />
-        <ReposCard github={report.github} />
-      </Section>
-      <Section id="models" title="Models" hint="Which models each repository may use, free provider keys and the in-cluster hub.">
-        <BudgetCard />
-        <WorkersCard />
-        <ModelPolicyCard />
-        <FreeKeysCard />
-        <RankingCard />
-        <HarnessLoginsCard />
-        <LlmHubCard />
-      </Section>
-      <Section id="folders" title="Shared folders" hint="Host folders the sandbox may read or write.">
-        <SharedFoldersCard />
-      </Section>
-      <Section id="egress" title="Egress" hint="Where the sandbox may connect.">
-        <EgressCard egress={report.egress} ready={status.state === "ready"} />
-      </Section>
+      <SetupTabs tabs={available} active={tab} states={states} onSelect={select} />
+      <div className="sbx-tabpanel" role="tabpanel" id="sbx-tabpanel" aria-labelledby={`sbx-tab-${tab}`} data-tab={tab}>
+        {tab === "install" ? (
+          <Section id="install" title="Install" hint="Put the sandbox on this host and keep it current.">
+            <InstallView installer={installer} />
+          </Section>
+        ) : null}
+        {tab === "dispatcher" ? (
+          <Section id="dispatcher" title="Dispatcher" hint="The service that runs tasks and chats.">
+            <DispatcherCard status={status} />
+          </Section>
+        ) : null}
+        {tab === "github" ? (
+          <Section id="github" title="GitHub token and repositories" hint="What the token reaches and what tasks may use.">
+            <TokenCard status={status} />
+            <RepoScopeCard />
+            <ReposCard github={report.github} />
+          </Section>
+        ) : null}
+        {tab === "models" ? (
+          <Section id="models" title="Models" hint="Which models each repository may use, free provider keys, ranking data and harness logins.">
+            <ModelPolicyCard />
+            <FreeKeysCard />
+            <RankingCard />
+            <HarnessLoginsCard />
+            <LlmHubCard />
+          </Section>
+        ) : null}
+        {tab === "budget" ? (
+          <Section id="budget" title="Budget" hint="Limits and use of every source, and the order tasks take.">
+            <BudgetCard />
+            <WorkersCard />
+          </Section>
+        ) : null}
+        {tab === "folders" ? (
+          <Section id="folders" title="Shared folders" hint="Host folders the sandbox may read or write.">
+            <SharedFoldersCard />
+          </Section>
+        ) : null}
+        {tab === "egress" ? (
+          <Section id="egress" title="Egress" hint="Where the sandbox may connect.">
+            <EgressCard egress={report.egress} ready={status.state === "ready"} />
+          </Section>
+        ) : null}
+      </div>
     </div>
   );
 }

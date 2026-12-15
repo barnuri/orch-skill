@@ -1,7 +1,7 @@
 import type { InstallPlanRow, InstallStatus } from "../../../shared/dto/sandbox-install";
-import { Button, Chip } from "../../components";
+import { Button, Chip, Disclosure } from "../../components";
 import { SetupCard } from "./SetupCard";
-import { useInstaller } from "./use-installer";
+import { useInstaller, type InstallerView } from "./use-installer";
 
 const ROW_CHIP: Record<InstallPlanRow["status"], { readonly status: "done" | "waiting" | "default"; readonly label: string }> = {
   present: { status: "done", label: "present" },
@@ -47,7 +47,19 @@ function PlanTable({ rows }: { readonly rows: readonly InstallPlanRow[] }) {
  * Nothing runs until the owner presses Apply plan. The output streams live.
  */
 export function InstallCard() {
-  const { status, lines, busy, error, check, apply } = useInstaller();
+  return <InstallView installer={useInstaller()} />;
+}
+
+/** The plan counts shown in the collapsed summary: rows to do (missing or outdated) and rows already present. */
+export function planSummary(rows: readonly InstallPlanRow[]): string {
+  const todo = rows.filter((row) => row.status === "missing" || row.status === "outdated").length;
+  const present = rows.filter((row) => row.status === "present").length;
+  return `${rows.length} steps: ${todo} missing or outdated, ${present} present`;
+}
+
+/** The Install card for an installer hook owned by the caller, so the Setup tab strip can read the same state. */
+export function InstallView({ installer }: { readonly installer: InstallerView }) {
+  const { status, lines, busy, error, check, apply } = installer;
   if (status === null) {
     return (
       <SetupCard title="Install" className="install-card" wide aside={error === "" ? <span className="sbx-muted">loading…</span> : undefined}>
@@ -71,10 +83,13 @@ export function InstallCard() {
       {status.state === "failed" ? <p className="install-banner is-failed" role="alert">{status.message}</p> : null}
       {status.state === "resume" ? <p className="install-banner is-resume" role="status">{status.message}</p> : null}
       {status.state === "done" ? <p className="install-banner is-done" role="status">The install finished. Check this host again to confirm.</p> : null}
-      {status.plan === null ? null : <PlanTable rows={status.plan.rows} />}
+      {status.plan === null ? null : <p className="install-summary">{planSummary(status.plan.rows)}</p>}
       {status.plan === null ? null : <p className="install-next"><strong>Next step:</strong> {status.plan.nextStep}</p>}
+      {status.plan === null ? null : <Disclosure label={`Steps (${status.plan.rows.length})`} className="install-steps"><PlanTable rows={status.plan.rows} /></Disclosure>}
       {lines.length === 0 ? null : (
-        <pre className="install-log" aria-label="Installer output" tabIndex={0}>{lines.join("\n")}</pre>
+        <Disclosure label={`Installer output (${lines.length} lines)`} className="install-output">
+          <pre className="install-log" aria-label="Installer output" tabIndex={0}>{lines.join("\n")}</pre>
+        </Disclosure>
       )}
       <div className="install-actions">
         <Button variant={canApply ? undefined : "primary"} disabled={working} onClick={check}>{status.state === "idle" ? "Check this host" : "Check again"}</Button>

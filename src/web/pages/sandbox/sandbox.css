@@ -188,3 +188,29 @@
 .sbx-rank-card textarea { width: 100%; min-width: 0; font: inherit; font-family: var(--mono, monospace); }
 .sbx-rank-file { margin-top: var(--s2); max-width: 100%; }
 .sbx-cred-licence { overflow-wrap: anywhere; }
+
+/* Setup tab strip: sticky under the top bar, scrolls sideways on a narrow screen. */
+.sbx-tabs { align-self: start; position: sticky; top: var(--nav-h, 52px); z-index: 8; display: flex; gap: var(--s1); margin: 0 calc(var(--s2) * -1); padding: var(--s2); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+.sbx-tab { flex: none; display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--touch, 40px); padding: 0 var(--s3); font: inherit; font-size: var(--fs-ctl); color: var(--tx2); background: transparent; border: 1px solid transparent; border-radius: var(--r-md); cursor: pointer; white-space: nowrap; }
+.sbx-tab:hover { background: var(--hover); color: var(--tx); }
+.sbx-tab[aria-selected="true"] { color: var(--tx); background: var(--panel); border-color: var(--border-strong, var(--border)); font-weight: 600; }
+.sbx-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sbx-tab-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tx3); }
+.sbx-tab[data-level="ok"] .sbx-tab-dot { background: var(--status-done); }
+.sbx-tab[data-level="attention"] .sbx-tab-dot { background: var(--status-waiting); }
+.sbx-tab-count { min-width: 20px; padding: 0 6px; font-size: var(--fs-micro, 11px); line-height: 18px; text-align: center; color: var(--tx2); background: var(--inset); border: 1px solid var(--border); border-radius: 999px; }
+.sbx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sbx-tabpanel { display: grid; gap: var(--s4); min-width: 0; }
+.sbx-install-fold { padding: var(--s3); }
+.install-summary { margin: 0; font-weight: 600; }
+.install-table-wrap { max-height: 320px; overflow: auto; }
+.install-steps, .install-output { background: var(--inset); }
+/* The tab already names the section: hide the section heading, cap long cards with their own scroll. */
+.sbx-tabpanel > .sbx-section > .sbx-section-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sbx-tabpanel .sbx-card-body { max-height: min(46vh, 420px); overflow: auto; }
+.sbx-tabpanel .install-card .sbx-card-body { max-height: none; }
+.sbx-tabpanel .sbx-card-body { max-height: min(36vh, 360px); }
+@media (min-width: 1100px) { .sbx-tabpanel .sbx-section:not([data-single]) .sbx-card.is-wide { grid-column: auto; } }
+/* On a remote host the "Viewing ..." banner is sticky under the top bar: the strip sits under both. */
+body:has(.remote-host-banner) .sbx-tabs { top: calc(var(--nav-h, 52px) + 36px); }
+@media (max-width: 719px) { .sbx-tabs { top: calc(var(--nav-h, 52px) + env(safe-area-inset-top)); } body:has(.remote-host-banner) .sbx-tabs { top: calc(var(--nav-h, 52px) + env(safe-area-inset-top) + 36px); } }

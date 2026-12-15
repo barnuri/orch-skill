@@ -85,8 +85,8 @@ describe("routes and hidden state", () => {
     stub({ ...base, "/api/health/dashboard": () => json({}) });
     mount("setup");
     await screen.findAllByText("Dispatcher");
-    for (const section of ["Dispatcher", "GitHub token and repositories", "Models", "Shared folders", "Egress"]) {
-      expect(screen.getAllByText(section).length).toBeGreaterThan(0);
+    for (const tab of ["Dispatcher", "GitHub", "Models", "Budget", "Folders", "Egress"]) {
+      expect(screen.getByRole("tab", { name: new RegExp(tab) })).toBeTruthy();
     }
     expect(screen.queryByText("Demo data")).toBeNull();
   });
