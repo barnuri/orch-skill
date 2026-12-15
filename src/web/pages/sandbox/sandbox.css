@@ -2,7 +2,8 @@
 .sbx-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); align-items: start; }
 .sbx-card { min-width: 0; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-xl); }
 .sbx-card.is-wide { grid-column: 1 / -1; }
-.sbx-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--border); }
+.sbx-card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s3); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--border); }
+.sbx-card-head > :first-child { flex: 1 1 16rem; min-width: 0; }
 .sbx-card-head h2 { margin: 0; font-size: var(--fs-read); }
 .sbx-card-hint { margin: 2px 0 0; color: var(--tx2); font-size: var(--fs-meta); overflow-wrap: anywhere; }
 .sbx-card-aside { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); justify-content: flex-end; }
