@@ -1,3 +1,9 @@
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { sandboxApi } from "../../api/sandbox";
+import { useSelectedHost } from "../../api/host-store";
+import { rel } from "../../lib/format";
+import type { BudgetView } from "../../../shared/dto/sandbox";
 import { maskKeyLabel, useShowKeySuffixes } from "./key-suffix";
 import type { TaskTest } from "../../../shared/dto/sandbox-free-keys";
 import { Button, Chip } from "../../components";
@@ -48,6 +54,51 @@ function SourceTest({ source, test, busy, start }: { readonly source: BudgetSour
   );
 }
 
+const NATIVE_PALETTE = { ready: "done", cooling: "waiting", "probe-failed": "error", gone: "skipped" } as const;
+
+type NativeRow = NonNullable<BudgetView["natives"]>["rows"][number];
+
+function nativeState(row: NativeRow, now: number): string {
+  if (row.state === "cooling") return `cooling ${resetsIn(row.probe_at ?? row.resets_at, now)}${row.reason ? `: ${row.reason}` : ""}`;
+  if (row.state === "probe-failed") return `probe failed${row.reason ? `: ${row.reason}` : ""}`;
+  return row.state;
+}
+
+/** Every zero-config native model as one row, with a button that probes them all now. */
+function NativeModels({ natives, now }: { readonly natives: NonNullable<BudgetView["natives"]>; readonly now: number }) {
+  const host = useSelectedHost();
+  const client = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const probe = async (): Promise<void> => {
+    setBusy(true);
+    setFailed(false);
+    const result = await sandboxApi.probeNatives();
+    setFailed(result.kind !== "ok");
+    await client.invalidateQueries({ queryKey: ["sandbox-budget", host.id] });
+    setBusy(false);
+  };
+  return (
+    <>
+      <h3 className="bud-h">Native free models ({natives.usable} of {natives.total} usable{natives.fallback ? ", static fallback list" : ""})</h3>
+      <p className="sbx-line"><Button onClick={() => void probe()} disabled={busy}>{busy ? "Probing…" : "Probe natives now"}</Button> {failed ? <Chip status="error">probe failed</Chip> : null}</p>
+      <div className="bud-table" role="table" aria-label="Native models">
+        {natives.rows.map((row) => (
+          <div className="bud-row" role="row" key={row.key}>
+            <div className="bud-name" role="cell"><strong>{row.label}</strong><code>{row.key}</code></div>
+            <div role="cell"><Chip status={row.terms === "no-train" ? "done" : "partial"}>{row.terms}</Chip></div>
+            <div role="cell" className="sbx-muted">
+              used today {row.used_today} · limit {row.learned_limit ?? "unknown"} · resets {resetsIn(row.resets_at, now)}
+              {row.last_probe ? ` · probed ${rel(new Date(row.last_probe.at).toISOString())} (${row.last_probe.outcome})` : " · not probed"}
+            </div>
+            <div role="cell"><Chip status={NATIVE_PALETTE[row.state]}>{nativeState(row, now)}</Chip></div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
 /** One row per source: policy, used and limit per window, state and who serves now. Then the selection chain. */
 export function BudgetCard() {
   const { enabled, budget, loading } = useBudget();
@@ -83,6 +134,7 @@ export function BudgetCard() {
               );
             })}
           </div>
+          {budget.natives ? <NativeModels natives={budget.natives} now={budget.now} /> : null}
           <h3 className="bud-h">Chain order</h3>
           <ol className="bud-chain">
             {budget.chain.map((entry) => (

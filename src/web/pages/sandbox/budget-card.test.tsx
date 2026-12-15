@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { installDom } from "../../test/dom";
 
 installDom();
-const { cleanup, render, screen, configure } = await import("@testing-library/react");
+const { cleanup, render, screen, configure, waitFor } = await import("@testing-library/react");
 configure({ asyncUtilTimeout: 10_000 });
 setDefaultTimeout(15_000);
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
@@ -56,6 +56,28 @@ describe("BudgetCard", () => {
     fireEvent.click(screen.getByRole("button", { name: /Run task test for/ }));
     await new Promise((done) => setTimeout(done, 50));
     expect(started).toEqual(["native:big-pickle"]);
+  });
+  test("lists native models and probes them on the button", async () => {
+    const row = (model: string, state: string, terms: string) => ({
+      key: `opencode:${model}`, source: "opencode", model, label: model, state, reason: state === "cooling" ? "limit" : null,
+      used_today: 3, used_total: 9, learned_limit: 20, resets_at: 5_000, probe_at: 5_000, terms, terms_basis: "b", terms_citation: "c",
+      context_tokens: 32_000, max_output_tokens: 8192, tool_calling: true,
+      last_probe: { at: 1_000, outcome: "ok", reason: "answered", latency_ms: 5 }, discovered_at: 1,
+    });
+    const natives = { rows: [row("big-pickle", "ready", "may-train"), row("glm-free", "cooling", "no-train")], usable: 1, total: 2, last_discovery: 1, fallback: false };
+    const posts: string[] = [];
+    const prior = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "POST") posts.push(url);
+      if (url.includes("/sandbox/budget")) return json({ ...fixture, natives });
+      return prior(input, init);
+    }) as typeof fetch;
+    render(<QueryClientProvider client={new QueryClient()}><BudgetCard /></QueryClientProvider>);
+    await screen.findByRole("table", { name: "Native models" });
+    expect(screen.getByText(/1 of 2 usable/)).toBeTruthy();
+    (await screen.findByRole("button", { name: "Probe natives now" })).click();
+    await waitFor(() => expect(posts.some((url) => url.endsWith("/sandbox/budget/natives/probe"))).toBe(true));
   });
   test("resetsIn and usedFraction", () => {
     expect(resetsIn(null, 0)).toBe("unknown");
