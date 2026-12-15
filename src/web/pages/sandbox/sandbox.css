@@ -182,3 +182,8 @@
 .split-node[data-state="running"] { box-shadow: inset 3px 0 0 var(--acc); }
 .split-children { width: 100%; border-collapse: collapse; }
 .split-children th, .split-children td { text-align: left; padding: var(--s1) var(--s2); border-top: 1px solid var(--border); }
+
+/* Ranking data card */
+.sbx-rank-card textarea { width: 100%; min-width: 0; font: inherit; font-family: var(--mono, monospace); }
+.sbx-rank-file { margin-top: var(--s2); max-width: 100%; }
+.sbx-cred-licence { overflow-wrap: anywhere; }

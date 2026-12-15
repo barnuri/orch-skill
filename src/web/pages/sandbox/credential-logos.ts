@@ -1,0 +1,48 @@
+import aider from "./free-logos/aider.svg";
+import artificialAnalysis from "./free-logos/artificial-analysis.svg";
+import bridgebench from "./free-logos/bridgebench.svg";
+import cerebras from "./free-logos/cerebras.png";
+import cline from "./free-logos/cline.svg";
+import cloudflare from "./free-logos/cloudflare.png";
+import cohere from "./free-logos/cohere.svg";
+import cursor from "./free-logos/cursor.svg";
+import gemini from "./free-logos/gemini.svg";
+import github from "./free-logos/github.svg";
+import groq from "./free-logos/groq.png";
+import kilo from "./free-logos/kilo.png";
+import llmHub from "./free-logos/llm-hub.svg";
+import lmarena from "./free-logos/lmarena.svg";
+import mistral from "./free-logos/mistral.png";
+import nvidia from "./free-logos/nvidia.svg";
+import openrouter from "./free-logos/openrouter.png";
+import sweBench from "./free-logos/swe-bench.svg";
+import zai from "./free-logos/zai.svg";
+import zen from "./free-logos/zen.svg";
+
+/** The local logo assets by the `logo` id of a catalog entry. A test requires one file for every catalog logo. */
+export const CREDENTIAL_LOGOS: Readonly<Record<string, string>> = {
+  aider,
+  "artificial-analysis": artificialAnalysis,
+  bridgebench,
+  cerebras,
+  cline,
+  cloudflare,
+  cohere,
+  cursor,
+  gemini,
+  github,
+  groq,
+  kilo,
+  "llm-hub": llmHub,
+  lmarena,
+  mistral,
+  nvidia,
+  openrouter,
+  "swe-bench": sweBench,
+  zai,
+  zen,
+};
+
+export function logoOf(id: string): string {
+  return CREDENTIAL_LOGOS[id] ?? "";
+}

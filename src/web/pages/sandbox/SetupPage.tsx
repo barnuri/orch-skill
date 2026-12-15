@@ -11,6 +11,8 @@ import { EgressCard } from "./EgressCard";
 import { LlmHubCard } from "./LlmHubCard";
 import { InstallCard } from "./InstallCard";
 import { FreeKeysCard } from "./FreeKeysCard";
+import { HarnessLoginsCard } from "./HarnessLoginsCard";
+import { RankingCard } from "./RankingCard";
 import { ModelPolicyCard } from "./ModelPolicyCard";
 import { ReposCard } from "./ReposCard";
 import { TokenCard } from "./TokenCard";
@@ -61,6 +63,8 @@ function FullSetup() {
         <WorkersCard />
         <ModelPolicyCard />
         <FreeKeysCard />
+        <RankingCard />
+        <HarnessLoginsCard />
         <LlmHubCard />
       </Section>
       <Section id="folders" title="Shared folders" hint="Host folders the sandbox may read or write.">

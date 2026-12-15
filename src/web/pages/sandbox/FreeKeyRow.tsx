@@ -4,7 +4,7 @@ import type { FreeKeyItem, FreeKeyRow as Row, FreeKeys, FreeKeySaved } from "../
 import { fmtTime } from "../../lib/format";
 import type { FreeKeyProviderId } from "../../../shared/free-key-providers";
 import { TASK_TEST_MODELS } from "../../../shared/task-test";
-import { FREE_KEY_GUIDES } from "./free-keys-catalog";
+import { freeKeyGuide } from "./free-keys-catalog";
 import type { BudgetSource } from "./budget-view";
 import { providerTruth, truthLabel, truthStatus, wordHelp } from "./source-truth";
 import type { TestState } from "./free-keys-test-state";
@@ -52,7 +52,7 @@ function outcome(result: FreeKeySaved): string {
 
 /** One provider: logo, name, policy, state, how to get a key and a paste box that never shows the key again. */
 export function FreeKeyRow({ row, sources, save, remove, setEnabled, refresh, testState, onTest, onTaskTest, taskTestBusy }: Props) {
-  const guide = FREE_KEY_GUIDES[row.provider];
+  const guide = freeKeyGuide(row.provider);
   const [key, setKey] = useState("");
   const [accountId, setAccountId] = useState("");
   const [busy, setBusy] = useState(false);

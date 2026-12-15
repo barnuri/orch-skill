@@ -1,5 +1,5 @@
 import type { FreeKeyRow } from "../../../shared/dto/sandbox-free-keys";
-import { FREE_KEY_GUIDES } from "./free-keys-catalog";
+import { freeKeyGuide } from "./free-keys-catalog";
 
 export const FREE_KEY_FILTERS = ["all", "working", "no_key", "needs_card", "no_train", "may_train"] as const;
 export type FreeKeyFilter = (typeof FREE_KEY_FILTERS)[number];
@@ -20,7 +20,7 @@ export function isWorking(row: FreeKeyRow): boolean {
 
 /** A provider needs a card unless its own page says no. "check on the site" counts as needs-card so the owner looks. */
 export function needsCard(row: FreeKeyRow): boolean {
-  return FREE_KEY_GUIDES[row.provider].card !== "no";
+  return freeKeyGuide(row.provider).card !== "no";
 }
 
 export function matchesFilter(row: FreeKeyRow, filter: FreeKeyFilter): boolean {
