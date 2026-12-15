@@ -170,7 +170,7 @@ export function profileIsFree(p: any): boolean {
 
 export function profileEligible(p: any, options: ProfilePickOptions = {}): boolean {
   if (p.harness === "freebuff") return false;
-  if (p.harness === "antigravity" && p.route === "hub") return false;
+  if (["antigravity", "gemini", "amp"].includes(p.harness) && p.route === "hub") return false;
   if (options.policy === "free-only" && !profileIsFree(p)) return false;
   if (options.dataPolicy !== "no-train") return true;
   return p.route === "hub" || p.source !== "native" || p.data_policy === "no-train";

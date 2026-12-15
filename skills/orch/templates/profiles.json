@@ -169,7 +169,9 @@
         "goose",
         "kilo",
         "cline",
-        "claude"
+        "claude",
+        "grok",
+        "dsh"
       ],
       "description": "Best free model through llm-hub.",
       "cost": "free",
@@ -1075,6 +1077,60 @@
       "auth": [],
       "allowed_models": [
         "cursor-free"
+      ]
+    },
+    "grok-llm-hub-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "grok",
+      "model": "hub-free-auto",
+      "description": "Grok Build through the llm-hub free model group (OpenAI-compatible custom model, GROK_CONFIG overlay).",
+      "cost": "free",
+      "free": true,
+      "route": "hub",
+      "source": "llm-hub",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": true,
+      "priority": 10,
+      "flags": [],
+      "env": {
+        "LLM_HUB_URL": "${LLM_HUB_URL}",
+        "LLM_HUB_V1_URL": "${LLM_HUB_V1_URL}"
+      },
+      "auth": [],
+      "allowed_models": [
+        "hub-free-auto"
+      ]
+    },
+    "dsh-llm-hub-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "dsh",
+      "model": "hub-free-auto",
+      "description": "DeepSeek Harness through the llm-hub free model group (DEEPSEEK_BASE_URL). The model comes from the dsh profile settings.",
+      "cost": "free",
+      "free": true,
+      "route": "hub",
+      "source": "llm-hub",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": true,
+      "priority": 10,
+      "flags": [],
+      "env": {
+        "LLM_HUB_URL": "${LLM_HUB_URL}",
+        "LLM_HUB_V1_URL": "${LLM_HUB_V1_URL}"
+      },
+      "auth": [],
+      "allowed_models": [
+        "hub-free-auto"
       ]
     }
   }

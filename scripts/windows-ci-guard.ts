@@ -10,6 +10,8 @@ const included = new Set([
 ]);
 const excluded = new Map([
   ["antigravity.test.ts", "uses fakeBin POSIX shell executables and PATH shims"],
+  ["batch2.test.ts", "uses fakeBin POSIX shell executables and PATH shims"],
+  ["amp-grok-dsh-gemini.test.ts", "uses fakeBin POSIX shell executables and PATH shims"],
   ["classify-adapters.test.ts", "uses POSIX mkdir and executable PATH shims"],
   ["codex-aider-goose.test.ts", "uses fakeBin POSIX shell executables and PATH shims"],
   ["freehand.test.ts", "uses fakeBin POSIX shell executables and PATH shims"],

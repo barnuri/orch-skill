@@ -33,8 +33,13 @@ import { clineCommand } from "./cline.ts";
 import { copilotFreeArgv, isCopilotFree } from "./copilot.ts";
 import { cursorHeadlessFlags, devinArgv, kiroArgv } from "./external-agents.ts";
 import { antigravityCommand } from "./antigravity.ts";
+import { ampCommand } from "./amp.ts";
+import { dshCommand } from "./dsh.ts";
+import { droidCommand, qwenCommand, kimiCommand, crushCommand, hermesCommand, junieCommand, miniCommand, openhandsCommand, auggieCommand, lettaCommand, rooCommand } from "./batch2.ts";
+import { geminiCommand } from "./gemini.ts";
+import { grokCommand } from "./grok.ts";
 
-export const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity freehand kiro devin".split(" ");
+export const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity freehand kiro devin gemini amp grok dsh droid qwen kimi crush hermes junie mini openhands auggie letta roo".split(" ");
 export const PROFILE_UNCONFIGURED_RC = 3;
 export type Env = Record<string, string | undefined>;
 
@@ -588,7 +593,7 @@ async function adapterLocalLlm(prompt: string, _args: string[], e: Env): Promise
 export function adapterModel(adapter: string, e: Env): string {
   if (adapter === "claude") { return e.ANTHROPIC_MODEL ?? ""; }
   if (adapter === "copilot") { return e.COPILOT_MODEL ?? ""; }
-  if (["codex", "aider", "goose", "kilo", "cline", "freehand"].includes(adapter)) return e.LLM_HUB_MODEL ?? "";
+  if (["codex", "aider", "goose", "kilo", "cline", "freehand", "grok"].includes(adapter)) return e.LLM_HUB_MODEL ?? "";
   return adapter === "pi" || adapter === "local-llm" ? e.LLM_HUB_MODEL ?? "" : "";
 }
 
@@ -612,6 +617,21 @@ export async function adapterDispatch(adapter: string, prompt: string, args: str
     case "kilo": return adapterCommand(kiloCommand(prompt, args, e), "adapter_kilo");
     case "cline": return adapterCommand(clineCommand(prompt, args, e), "adapter_cline");
     case "antigravity": return adapterCommand(antigravityCommand(prompt, args, e), "adapter_antigravity");
+    case "gemini": return adapterCommand(geminiCommand(prompt, args, e), "adapter_gemini");
+    case "amp": return adapterCommand(ampCommand(prompt, args, e), "adapter_amp");
+    case "grok": return adapterCommand(grokCommand(prompt, args, e), "adapter_grok");
+    case "dsh": return adapterCommand(dshCommand(prompt, args, e), "adapter_dsh");
+    case "droid": return adapterCommand(droidCommand(prompt, args, e), "adapter_droid");
+    case "qwen": return adapterCommand(qwenCommand(prompt, args, e), "adapter_qwen");
+    case "kimi": return adapterCommand(kimiCommand(prompt, args, e), "adapter_kimi");
+    case "crush": return adapterCommand(crushCommand(prompt, args, e), "adapter_crush");
+    case "hermes": return adapterCommand(hermesCommand(prompt, args, e), "adapter_hermes");
+    case "junie": return adapterCommand(junieCommand(prompt, args, e), "adapter_junie");
+    case "mini": return adapterCommand(miniCommand(prompt, args, e), "adapter_mini");
+    case "openhands": return adapterCommand(openhandsCommand(prompt, args, e), "adapter_openhands");
+    case "auggie": return adapterCommand(auggieCommand(prompt, args, e), "adapter_auggie");
+    case "letta": return adapterCommand(lettaCommand(prompt, args, e), "adapter_letta");
+    case "roo": return adapterCommand(rooCommand(prompt, args, e), "adapter_roo");
     case "freehand": {
       const refusal = freehandRefusal(e);
       if (refusal !== null) return (err(refusal), FREEHAND_REFUSED_RC);
@@ -644,7 +664,7 @@ export async function dispatchWithProfile(home: string, name: string, prompt: st
   }
   if (model !== "") {
     if (p.harness === "copilot" || p.harness === "pi") model = hubTierModel(model, e.ORCH_NODE_TIER ?? "");
-    if (["claude", "cursor-agent", "copilot", "codex", "aider", "goose", "kilo", "cline", "antigravity", "freehand"].includes(p.harness)) modelArgs.push("--model", model);
+    if (["claude", "cursor-agent", "copilot", "codex", "aider", "goose", "kilo", "cline", "antigravity", "freehand", "gemini", "grok", "droid", "qwen", "kimi", "hermes", "letta", "mini", "roo", "crush", "openhands"].includes(p.harness)) modelArgs.push("--model", model);
     else if (p.harness === "opencode") modelArgs.push("-m", model);
     else if (p.harness === "local-llm" || p.harness === "pi") e.LLM_HUB_MODEL = model;
   }

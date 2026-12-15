@@ -26,12 +26,12 @@ export interface HarnessOption { id: string; label: string; enabled: boolean; av
 export interface ChatOptions { harnesses: HarnessOption[]; default_harness: string | null; default_profile: string | null; not_for_chat: Record<string, string> }
 
 const LABELS: Record<string, string> = {
-  claude: "Claude Code", "cursor-agent": "Cursor", opencode: "opencode", "local-llm": "Local LLM", copilot: "Copilot CLI", pi: "pi", codex: "Codex", aider: "Aider", goose: "Goose", kilo: "Kilo Code", cline: "Cline", antigravity: "Antigravity", freehand: "Freehand",
+  claude: "Claude Code", "cursor-agent": "Cursor", opencode: "opencode", "local-llm": "Local LLM", copilot: "Copilot CLI", pi: "pi", codex: "Codex", aider: "Aider", goose: "Goose", kilo: "Kilo Code", cline: "Cline", antigravity: "Antigravity", freehand: "Freehand", gemini: "Gemini CLI", amp: "Amp", grok: "Grok Build", dsh: "DeepSeek Harness", droid: "Factory Droid", qwen: "Qwen Code", kimi: "Kimi Code", crush: "Crush", hermes: "Hermes", junie: "Junie", mini: "mini-swe-agent", openhands: "OpenHands", auggie: "Auggie", letta: "Letta Code", roo: "Roo Code",
 };
-const BINARY: Record<string, string> = { claude: "claude", "cursor-agent": "cursor-agent", opencode: "opencode", copilot: "copilot", pi: "pi", codex: "codex", aider: "aider", goose: "goose", kilo: "kilo", cline: "cline", antigravity: "agy", freehand: "freehand", "local-llm": "curl" };
+const BINARY: Record<string, string> = { claude: "claude", "cursor-agent": "cursor-agent", opencode: "opencode", copilot: "copilot", pi: "pi", codex: "codex", aider: "aider", goose: "goose", kilo: "kilo", cline: "cline", antigravity: "agy", freehand: "freehand", gemini: "gemini", amp: "amp", grok: "grok", dsh: "dsh", droid: "droid", qwen: "qwen", kimi: "kimi", crush: "crush", hermes: "hermes", junie: "junie", mini: "mini", openhands: "openhands", auggie: "auggie", letta: "letta", roo: "roo", "local-llm": "curl" };
 /** How a chat keeps its memory: one live process, a harness session resumed per message, or the history replayed in the prompt. */
 export const MEMORY: Readonly<Record<string, "process" | "session" | "replay">> = {
-  claude: "process", copilot: "session", pi: "session", "cursor-agent": "session", opencode: "session", codex: "session", aider: "replay", goose: "replay", kilo: "replay", cline: "replay", antigravity: "replay", freehand: "replay", "local-llm": "replay",
+  claude: "process", copilot: "session", pi: "session", "cursor-agent": "session", opencode: "session", codex: "session", aider: "replay", goose: "replay", kilo: "replay", cline: "replay", antigravity: "replay", freehand: "replay", gemini: "replay", amp: "replay", grok: "replay", dsh: "replay", droid: "replay", qwen: "replay", kimi: "replay", crush: "replay", hermes: "replay", junie: "replay", mini: "replay", openhands: "replay", auggie: "replay", letta: "replay", roo: "replay", "local-llm": "replay",
 };
 /**
  * Effort levels a harness can be asked for, and how each takes them (verified with `--help`):

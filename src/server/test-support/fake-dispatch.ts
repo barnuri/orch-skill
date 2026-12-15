@@ -11,7 +11,7 @@ const compact = (f: string) => readFileSync(f, "utf8").replace(/[ \n]/g, "");
 if (a[0] === "harness" && a[1] === "list") {
   const profiles = `${home}/profiles.json`;
   const text = existsSync(profiles) ? compact(profiles) : "";
-  const entries = ["claude", "cursor-agent", "opencode", "local-llm", "copilot", "pi", "codex", "aider", "goose", "kilo", "cline", "antigravity", "freehand"].map((id) => {
+  const entries = ["claude", "cursor-agent", "opencode", "local-llm", "copilot", "pi", "codex", "aider", "goose", "kilo", "cline", "antigravity", "freehand", "gemini", "amp", "grok", "dsh", "droid", "qwen", "kimi", "crush", "hermes", "junie", "mini", "openhands", "auggie", "letta", "roo"].map((id) => {
     const enabled = !new RegExp(`"disabled_harnesses":\\[[^\\]]*"${id}"`).test(text);
     return `{"id":"${id}","kind":"cli","binary":"${id}","wired":true,"description":"fake ${id}","needs":[],"available":true,"reason":"","enabled":${enabled}}`;
   });

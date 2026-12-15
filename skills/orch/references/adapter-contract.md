@@ -66,6 +66,11 @@ adapter_<name> <prompt> [pass-through args...]
 | `cline` | Cline CLI | `cline --json --auto-approve true "<prompt>" [args…]`. |
 | `antigravity` | Google Antigravity CLI (`agy`) | `agy -p "<prompt>" --output-format json [args…]`. Harness-native only; do not route it through llm-hub. |
 | `freehand` | Microsoft Freehand (`freehand`) | `freehand -p "<prompt>" --json [--provider openai-chat --api-base $LLM_HUB_V1_URL --api-key-env LLM_HUB_KEY when the hub is set] [--resume $ORCH_RESUME_SESSION] [--effort $ORCH_CHAT_EFFORT] [args…]`. `--effort` is added only for none/low/medium/high/xhigh/max; caller `--resume`, `-c` or `--effort` args win. Stdout is reduced to the `result` event's `summary`; the raw JSON events go to `$ORCH_ADAPTER_STREAM_FILE` (tokens and cost in `usage`). **Refuses (exit 126) unless `ORCH_FREEHAND_CONTAINER=1`**: Freehand has no sandbox and no approval prompt. Frontier models only. Source: Freehand `docs/usage.md` "Headless runs", read 2026-12-15. |
+| `gemini` | Google Gemini CLI | `gemini -p "<prompt>" --output-format json [--model m] [args…]`; answer from `response`. Native only. |
+| `amp` | Amp CLI | `amp -x "<prompt>" --stream-json [args…]`; resume `amp threads continue <T-id>`. Amp server only (`AMP_API_KEY` or `amp login`); add `--dangerously-allow-all` in a profile in a sandbox. |
+| `grok` | Grok Build CLI | `grok -p "<prompt>" --output-format json [-r id]`; with the hub set, an inline `GROK_CONFIG` overlay defines the `llm-hub` model. |
+| `dsh` | DeepSeek Harness | `dsh --profile headless --json [--session-id id] "<prompt>"`; with the hub set, `DEEPSEEK_BASE_URL` and `DEEPSEEK_API_KEY` carry it. No `--model` flag. |
+| `droid`, `qwen`, `kimi`, `crush`, `hermes`, `junie`, `mini`, `openhands`, `auggie`, `letta`, `roo` | Batch 2 (see `core/adapters/batch2.ts` and `docs/harness-support.md`) | One headless call each, with resume where the CLI has one. Hub by env for `qwen`, `kimi`, `mini`, `openhands`. |
 
 Use `dispatch.ts harness list --json` to check the adapters in the running checkout. A model or profile in the template does not guarantee that its harness is installed.
 
@@ -81,7 +86,7 @@ profile's `env` and checks its `auth` names), then invokes `adapter_dispatch` wi
 
 | Harness | Model flag when `model` is non-empty |
 |---|---|
-| `claude`, `cursor-agent`, `copilot`, `codex`, `aider`, `goose`, `kilo`, `cline`, `antigravity`, `freehand` | `--model <model>` |
+| `claude`, `cursor-agent`, `copilot`, `codex`, `aider`, `goose`, `kilo`, `cline`, `antigravity`, `freehand`, `gemini`, `grok`, `droid`, `qwen`, `kimi`, `hermes`, `letta`, `mini`, `roo`, `crush`, `openhands` | `--model <model>` (the adapter renames it to `-m` where the CLI needs that) |
 | `opencode` | `-m <model>` |
 | `local-llm`, `pi` | none — exported as `LLM_HUB_MODEL=<model>` instead (`pi` turns it into `--model hub/<model>` plus a `models.json` entry) |
 
