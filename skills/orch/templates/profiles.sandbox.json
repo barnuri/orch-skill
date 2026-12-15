@@ -43,6 +43,12 @@
     },
     "antigravity-free": {
       "enabled": false
+    },
+    "freehand-hub": {
+      "enabled": false
+    },
+    "freehand": {
+      "enabled": false
     }
   }
 }

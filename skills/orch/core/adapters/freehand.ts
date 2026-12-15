@@ -1,0 +1,45 @@
+import type { Env } from "./spawn.ts";
+import type { AdapterCommand } from "./codex.ts";
+
+/** Microsoft Freehand (https://github.com/microsoft/FreeHand, docs/usage.md "Headless runs", read 2026-12-15). */
+export const FREEHAND_CONTAINER_VAR = "ORCH_FREEHAND_CONTAINER";
+/** Exit code when orch refuses to start Freehand on a host (the shell's "cannot execute" code). */
+export const FREEHAND_REFUSED_RC = 126;
+
+/** Freehand has no sandbox and asks nothing before a command runs, so orch starts it only inside a container. */
+export function freehandRefusal(env: Env): string | null {
+  if (env[FREEHAND_CONTAINER_VAR] === "1") return null;
+  return `adapter_freehand: refused: Freehand has no sandbox and no approval prompt, so it runs only inside a container. Set ${FREEHAND_CONTAINER_VAR}=1 when the process runs in one (the agent-sandbox worker sets it).\n`;
+}
+
+/** The hub as an OpenAI-compatible provider, unless the caller names a provider itself. */
+function hubArgs(args: string[], env: Env): string[] {
+  if (!env.LLM_HUB_V1_URL || args.includes("--provider")) return [];
+  env.LLM_HUB_KEY ||= "llm-hub";
+  return ["--provider", "openai-chat", "--api-base", env.LLM_HUB_V1_URL, "--api-key-env", "LLM_HUB_KEY"];
+}
+
+interface FreehandResult { status?: string; summary?: string; session?: string; model?: string; usage?: unknown }
+
+/** The last `result` event of a `--json` run, or null when there is none. */
+export function freehandResult(stdout: string): FreehandResult | null {
+  let found: FreehandResult | null = null;
+  for (const line of stdout.split("\n")) {
+    try {
+      const event = JSON.parse(line);
+      if (event?.type === "result") found = event;
+    } catch {}
+  }
+  return found;
+}
+
+/** Headless run: `freehand -p <task> --json`. stdout is reduced to the final summary; the raw events go to the stream file. */
+export function freehandCommand(prompt: string, args: string[], env: Env): AdapterCommand {
+  return {
+    binary: "freehand",
+    argv: ["-p", prompt, "--json", ...hubArgs(args, env), ...args],
+    env,
+    capture: true,
+    transformOutput: (stdout) => freehandResult(stdout)?.summary ?? stdout,
+  };
+}

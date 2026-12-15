@@ -28,10 +28,11 @@ import { codexCommand, type AdapterCommand } from "./codex.ts";
 import { aiderCommand } from "./aider.ts";
 import { gooseCommand } from "./goose.ts";
 import { kiloCommand } from "./kilo.ts";
+import { freehandCommand, freehandRefusal, FREEHAND_REFUSED_RC } from "./freehand.ts";
 import { clineCommand } from "./cline.ts";
 import { antigravityCommand } from "./antigravity.ts";
 
-export const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity".split(" ");
+export const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity freehand".split(" ");
 export const PROFILE_UNCONFIGURED_RC = 3;
 export type Env = Record<string, string | undefined>;
 
@@ -574,7 +575,7 @@ async function adapterLocalLlm(prompt: string, _args: string[], e: Env): Promise
 export function adapterModel(adapter: string, e: Env): string {
   if (adapter === "claude") { return e.ANTHROPIC_MODEL ?? ""; }
   if (adapter === "copilot") { return e.COPILOT_MODEL ?? ""; }
-  if (["codex", "aider", "goose", "kilo", "cline"].includes(adapter)) return e.LLM_HUB_MODEL ?? "";
+  if (["codex", "aider", "goose", "kilo", "cline", "freehand"].includes(adapter)) return e.LLM_HUB_MODEL ?? "";
   return adapter === "pi" || adapter === "local-llm" ? e.LLM_HUB_MODEL ?? "" : "";
 }
 
@@ -596,6 +597,11 @@ export async function adapterDispatch(adapter: string, prompt: string, args: str
     case "kilo": return adapterCommand(kiloCommand(prompt, args, e), "adapter_kilo");
     case "cline": return adapterCommand(clineCommand(prompt, args, e), "adapter_cline");
     case "antigravity": return adapterCommand(antigravityCommand(prompt, args, e), "adapter_antigravity");
+    case "freehand": {
+      const refusal = freehandRefusal(e);
+      if (refusal !== null) return (err(refusal), FREEHAND_REFUSED_RC);
+      return adapterCommand(freehandCommand(prompt, args, e), "adapter_freehand");
+    }
     default:
       err(`adapter_dispatch: unknown adapter "${adapter}"\n`);
       return 2;
@@ -623,7 +629,7 @@ export async function dispatchWithProfile(home: string, name: string, prompt: st
   }
   if (model !== "") {
     if (p.harness === "copilot" || p.harness === "pi") model = hubTierModel(model, e.ORCH_NODE_TIER ?? "");
-    if (["claude", "cursor-agent", "copilot", "codex", "aider", "goose", "kilo", "cline", "antigravity"].includes(p.harness)) modelArgs.push("--model", model);
+    if (["claude", "cursor-agent", "copilot", "codex", "aider", "goose", "kilo", "cline", "antigravity", "freehand"].includes(p.harness)) modelArgs.push("--model", model);
     else if (p.harness === "opencode") modelArgs.push("-m", model);
     else if (p.harness === "local-llm" || p.harness === "pi") e.LLM_HUB_MODEL = model;
   }
