@@ -37,6 +37,21 @@ unknown ids. A `finished` event sets the node `done` with `auto`, `unverified` a
 | cline | replay | none | none | none |
 | antigravity | replay | none | none | none |
 | freehand | runs only (`settings.harness_usage.freehand = ["runs"]`); `$ORCH_RESUME_SESSION` adds `--resume <id>` (the last part of the `result` event's `session` path); `$ORCH_CHAT_EFFORT` adds `--effort <level>` | none | none | none |
+| gemini | replay (no session extraction) | none | none | none |
+| amp | replay (no session extraction) | none | none | none |
+| grok | replay (no session extraction) | none | none | none |
+| dsh | replay (no session extraction) | none | none | none |
+| droid | replay (no session extraction) | none | none | none |
+| qwen | replay (no session extraction) | none | none | none |
+| kimi | replay (no session extraction) | none | none | none |
+| crush | replay (no session extraction) | none | none | none |
+| hermes | replay (no session extraction) | none | none | none |
+| junie | replay (no session extraction) | none | none | none |
+| mini | replay (no session extraction) | none | none | none |
+| openhands | replay (no session extraction) | none | none | none |
+| auggie | replay (no session extraction) | none | none | none |
+| letta | replay (no session extraction) | none | none | none |
+| roo | replay (no session extraction) | none | none | none |
 
 Codex reads its thread id from JSON lines. The other listed replay adapters send chat history in the prompt because they do not resume sessions.
 

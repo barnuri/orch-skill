@@ -11,8 +11,8 @@ import { USAGE_CHOICES, harnessUsage, usageFromChoice, type Use, type UsageChoic
 
 export const HARNESS_LIST_USAGE = "dispatch.ts harness list [--json] | set-usage <id> chat|runs|both";
 const HARNESS_SET_USAGE_USAGE = "dispatch.ts harness set-usage <id> chat|runs|both";
-const HARNESS_IDS = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity freehand kiro devin".split(" ");
-const DETECTED_CLI_IDS = "gemini".split(" ");
+const HARNESS_IDS = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity freehand kiro devin gemini amp grok dsh droid qwen kimi crush hermes junie mini openhands auggie letta roo".split(" ");
+const DETECTED_CLI_IDS: string[] = [];
 type Env = Record<string, string | undefined>;
 
 export function harnessBinDirs(e: Env = process.env): string[] {
@@ -54,7 +54,21 @@ const META: Record<string, { kind: string; binary: string | null; wired: boolean
   freehand: { kind: "cli", binary: "freehand", wired: true, description: "Microsoft Freehand: one bash tool, no sandbox. Frontier models only; runs only inside a container (ORCH_FREEHAND_CONTAINER=1).", needs: [] },
   kiro: { kind: "cli", binary: "kiro-cli", wired: true, description: "Amazon Kiro CLI (headless chat --no-interactive), opt-in external agent.", needs: [] },
   devin: { kind: "cli", binary: "devin", wired: true, description: "Devin CLI (headless -p), opt-in external agent.", needs: [] },
-  gemini: { kind: "cli", binary: "gemini", wired: false, description: "Google Gemini CLI.", needs: [] },
+  gemini: { kind: "cli", binary: "gemini", wired: true, description: "Google Gemini CLI (headless -p --output-format json).", needs: [] },
+  amp: { kind: "cli", binary: "amp", wired: true, description: "Amp CLI (execute mode -x --stream-json). Amp server only, no custom endpoint.", needs: ["AMP_API_KEY or amp login"] },
+  grok: { kind: "cli", binary: "grok", wired: true, description: "Grok Build CLI (headless -p --output-format json), any OpenAI-compatible endpoint.", needs: [] },
+  dsh: { kind: "cli", binary: "dsh", wired: true, description: "DeepSeek Harness (headless profile, --json events).", needs: ["DEEPSEEK_API_KEY or LLM_HUB_V1_URL"] },
+  droid: { kind: "cli", binary: "droid", wired: true, description: "Factory Droid (droid exec -o json), custom models via ~/.factory/settings.json.", needs: ["FACTORY_API_KEY or BYOK customModels"] },
+  qwen: { kind: "cli", binary: "qwen", wired: true, description: "Qwen Code (headless -p --output-format json), OpenAI-compatible endpoint by env.", needs: [] },
+  kimi: { kind: "cli", binary: "kimi", wired: true, description: "Kimi Code CLI (headless -p stream-json), endpoint by KIMI_MODEL_* env.", needs: [] },
+  crush: { kind: "cli", binary: "crush", wired: true, description: "Crush (crush run), providers via crush config.", needs: [] },
+  hermes: { kind: "cli", binary: "hermes", wired: true, description: "Hermes Agent (chat -q --oneshot), provider in ~/.hermes/config.yaml.", needs: [] },
+  junie: { kind: "cli", binary: "junie", wired: true, description: "JetBrains Junie CLI (--task), custom model profile in ~/.junie/models.", needs: ["JUNIE_API_KEY or login"] },
+  mini: { kind: "cli", binary: "mini", wired: true, description: "mini-swe-agent (mini -t -y), endpoint via litellm env.", needs: [] },
+  openhands: { kind: "cli", binary: "openhands", wired: true, description: "OpenHands CLI (--headless --json). Upstream says it is no longer maintained.", needs: [] },
+  auggie: { kind: "cli", binary: "auggie", wired: true, description: "Augment Auggie (--print). Augment account only, no custom endpoint found.", needs: ["Augment login"] },
+  letta: { kind: "cli", binary: "letta", wired: true, description: "Letta Code (-p --output-format json).", needs: ["Letta login or --backend local"] },
+  roo: { kind: "cli", binary: "roo", wired: true, description: "Roo Code CLI (--print). Fixed provider list, no custom endpoint.", needs: ["provider API key"] },
 };
 
 const HINTS: Record<string, string> = {
@@ -72,7 +86,21 @@ const HINTS: Record<string, string> = {
   cline: "install the Cline CLI and ensure it is on PATH",
   freehand: "install Freehand with `uv tool install freehand-ai` (Python 3.10+), and run it only inside a container",
   antigravity: "install the Antigravity CLI as agy, authenticate interactively, and ensure it is on PATH",
-  gemini: "install the gemini CLI — not wired as an orch adapter yet",
+  gemini: "install the Gemini CLI (npm i -g @google/gemini-cli) and sign in",
+  amp: "install the Amp CLI (curl -fsSL https://ampcode.com/install.sh | bash) and set AMP_API_KEY or run amp login",
+  grok: "install the Grok Build CLI (grok) from github.com/xai-org/grok-build and run grok login",
+  dsh: "install DeepSeek Harness (npm i -g @deepseek-ai/dsh, or npx @deepseek-ai/dsh) and set DEEPSEEK_API_KEY",
+  droid: "npm i -g droid (or brew), then configure customModels or log in",
+  qwen: "npm i -g @qwen-code/qwen-code",
+  kimi: "curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash",
+  crush: "npm i -g @charmland/crush",
+  hermes: "install Hermes Agent (hermes-agent.nousresearch.com)",
+  junie: "curl -fsSL https://junie.jetbrains.com/install.sh | bash",
+  mini: "pip install mini-swe-agent",
+  openhands: "uv tool install openhands --python 3.12",
+  auggie: "npm i -g @augmentcode/auggie",
+  letta: "npm i -g @letta-ai/letta-code",
+  roo: "curl -fsSL https://raw.githubusercontent.com/RooCodeInc/Roo-Code/main/apps/cli/install.sh | sh",
   "local-llm": "set LLM_HUB_URL to an OpenAI-compatible /chat/completions base URL",
 };
 
