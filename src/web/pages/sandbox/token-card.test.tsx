@@ -31,6 +31,26 @@ function renderCard(metrics: Record<string, unknown>) {
   return render(<QueryClientProvider client={client}><TokenCard status={status} /></QueryClientProvider>);
 }
 
+describe("token warnings with repeated text", () => {
+  test("readTokenStatus lists each warning once", () => {
+    const status = readTokenStatus({ github: { account: "a", repositories: ["o/r", "o/r"], permissions: [], warnings: ["workflows is unexpectedly accessible.", "workflows is unexpectedly accessible.", "variables is unexpectedly accessible."] } });
+    expect(status?.warnings).toEqual(["workflows is unexpectedly accessible.", "variables is unexpectedly accessible."]);
+    expect(status?.repositories).toEqual(["o/r"]);
+  });
+
+  test("the card renders repeated entries without a React key error", () => {
+    const errors: unknown[][] = [];
+    const real = console.error;
+    console.error = (...args: unknown[]) => void errors.push(args);
+    try {
+      renderCard({ pat_valid: true, github: { account: "a", repositories: [], permissions: [{ name: "Contents", access: "write" }, { name: "Contents", access: "write" }], warnings: ["x unexpectedly accessible.", "x unexpectedly accessible."] } });
+    } finally {
+      console.error = real;
+    }
+    expect(errors.filter((args) => String(args[0]).includes("same key"))).toEqual([]);
+  });
+});
+
 describe("token status", () => {
   test("reads login, repositories, permissions and pat_valid", () => {
     expect(readTokenStatus(METRICS)).toMatchObject({ patValid: true, account: "barnuri", repositories: ["barnuri/agent-sandbox-scratch"] });

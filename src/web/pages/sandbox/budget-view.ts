@@ -22,3 +22,12 @@ export function usedFraction(window: BudgetWindow): number | null {
   if (window.limit === null || window.limit <= 0) return null;
   return Math.min(1, window.used / window.limit);
 }
+
+/** What `used` counts, said honestly: "used since 14:05" with the time of the last reset, or "no usage recorded" at zero. */
+export function usedCaption(window: BudgetWindow): string {
+  if (window.used === 0) return "none recorded";
+  if (window.since === undefined) return `${window.used} recorded`;
+  const time = new Date(window.since);
+  const when = time.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return `${window.used} since ${when}`;
+}

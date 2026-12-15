@@ -1,3 +1,4 @@
+import { suffixText, useShowKeySuffixes } from "./key-suffix";
 import { useState } from "react";
 import { Button, Chip, Disclosure, SecretField } from "../../components";
 import type { FreeKeyItem, FreeKeyRow as Row, FreeKeys, FreeKeySaved } from "../../../shared/dto/sandbox-free-keys";
@@ -56,6 +57,7 @@ function outcome(result: FreeKeySaved): string {
 /** One provider: logo, name, policy, state, how to get a key and a paste box that never shows the key again. */
 export function FreeKeyRow({ row, sources, save, remove, setEnabled, refresh, testState, onTest, onProbe, onTaskTest, taskTestBusy }: Props) {
   const guide = freeKeyGuide(row.provider);
+  const [showSuffix] = useShowKeySuffixes();
   const [key, setKey] = useState("");
   const [accountId, setAccountId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -167,7 +169,7 @@ export function FreeKeyRow({ row, sources, save, remove, setEnabled, refresh, te
             const keyChip = KEY_CHIP[item.state];
             return (
               <li key={item.last4} className="sbx-fk-key" data-last4={item.last4}>
-                <code>…{item.last4}</code>
+                <code>…{suffixText(item.last4, showSuffix)}</code>
                 {item.enabled && item.state === "ready" && (truth.word === "cooling" || truth.word === "quarantined") ? <Chip status={truthStatus(truth.word)}>{truthLabel(truth, Date.now())}</Chip> : <Chip status={keyChip.status}>{item.state === "cooling" && item.coolingSeconds !== null ? `Cooling ${item.coolingSeconds}s` : keyChip.label}</Chip>}
                 <Button disabled={busy} onClick={() => void change(() => setEnabled(row.provider, item.last4, !item.enabled))}>{item.enabled ? "Disable" : "Enable"}</Button>
                 <Button disabled={busy} onClick={() => void change(() => remove(row.provider, item.last4))}>Remove</Button>

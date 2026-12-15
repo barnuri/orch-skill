@@ -1,3 +1,4 @@
+import { useShowKeySuffixes } from "./key-suffix";
 import { useState } from "react";
 import { Button, Chip, EmptyState, SearchField } from "../../components";
 import { FREE_KEY_PROVIDERS } from "../../../shared/free-key-providers";
@@ -12,6 +13,7 @@ import { useFreeKeys } from "./use-free-keys";
 
 /** The free model keys of this host: filter, test, import, the chain order, and one row per free provider. */
 export function FreeKeysCard() {
+  const [showSuffix, setShowSuffix] = useShowKeySuffixes();
   const { enabled, keys, loading, refresh, save, remove, setEnabled, test, taskTest, probe, setOrder, importKeys } = useFreeKeys();
   const sources = useBudget().budget?.sources ?? [];
   const [filter, setFilter] = useState<FreeKeyFilter>("all");
@@ -66,6 +68,7 @@ export function FreeKeysCard() {
             </div>
             <Button disabled={testing} onClick={() => void testAll()}>{testing ? "Testing…" : "Test all"}</Button>
             <Button aria-label="Probe all providers" onClick={() => void runProbe()}>Probe all</Button>
+            <label className="sbx-repo-only"><input type="checkbox" checked={showSuffix} onChange={(event) => setShowSuffix(event.target.checked)} /> Show key suffixes</label>
           </div>
           {probeMessage === "" ? null : <p className="sbx-line sbx-muted" role="status">{probeMessage}</p>}
           <FreeKeysImport onImport={importKeys} />

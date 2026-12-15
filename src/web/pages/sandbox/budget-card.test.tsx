@@ -9,7 +9,7 @@ configure({ asyncUtilTimeout: 10_000 });
 setDefaultTimeout(15_000);
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { BudgetCard } = await import("./BudgetCard");
-const { resetsIn, usedFraction } = await import("./budget-view");
+const { resetsIn, usedFraction, usedCaption } = await import("./budget-view");
 const { selectHost, LOCAL_HOST } = await import("../../api/hosts");
 
 const started: string[] = [];
@@ -31,6 +31,13 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   globalThis.fetch = realFetch;
+});
+
+describe("usedCaption", () => {
+  const base = { window: "day", metric: "requests", limit: null, resets_at: null, exact: false } as const;
+  test("says none recorded at zero", () => expect(usedCaption({ ...base, used: 0 })).toBe("none recorded"));
+  test("names where the count starts", () => expect(usedCaption({ ...base, used: 4, since: Date.UTC(2026, 11, 15) })).toMatch(/^4 since /));
+  test("without a start it only says recorded", () => expect(usedCaption({ ...base, used: 4 })).toBe("4 recorded"));
 });
 
 describe("BudgetCard", () => {

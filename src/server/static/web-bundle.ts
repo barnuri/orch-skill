@@ -71,7 +71,7 @@ export async function assetResponse(req: Request, asset: Asset): Promise<Respons
     ...SECURITY,
     "Content-Type": asset.type,
     ETag: asset.etag,
-    "Cache-Control": asset.hashed ? "public, max-age=31536000, immutable" : "no-cache",
+    "Cache-Control": asset.hashed ? "public, max-age=31536000, immutable" : asset.type.startsWith("text/html") ? "no-store" : "no-cache",
     Vary: "Accept-Encoding",
   });
   if (req.headers.get("If-None-Match") === asset.etag) return new Response(null, { status: 304, headers });

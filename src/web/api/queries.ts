@@ -4,6 +4,7 @@ import type { DocumentKind } from "../../shared/types/document-kind";
 import { POLL_MS } from "../lib/constants";
 import { api } from "./client";
 import { hostQueryKey, LOCAL_HOST, selectedHostSnapshot } from "./hosts";
+import { readCachedCapabilities, writeCachedCapabilities } from "./capability-cache";
 import type { ApiResult, NonOk } from "./result";
 import { describeFailure } from "./result";
 import type { LoadedEnvelope } from "./schemas";
@@ -119,13 +120,23 @@ export function useSchedules() {
 
 /** `visible`: the Sandbox section is shown here. `install`: the owner may open the overview and its Install card, even before agent-sandbox is installed. Loading, an error or an older server all mean hidden. */
 export function useSandboxVisible(): { readonly visible: boolean; readonly install: boolean; readonly settled: boolean } {
+  const hostId = selectedHostSnapshot().id;
+  // Paint from the last answer of this host at once; the fresh answer replaces it. A slow or failing host keeps the cached one.
+  const stored = typeof localStorage === "undefined" ? undefined : readCachedCapabilities(localStorage, hostId);
+  // Only a "shown" answer is used early: a cached "hidden" must never redirect before the fresh answer arrives.
+  const cached = stored !== undefined && (stored.sandbox || stored.sandboxInstall) ? stored : undefined;
   const query = useQuery({
     queryKey: [scopedKey(keys.capabilities)],
     staleTime: 60_000,
     retry: false,
+    ...(cached === undefined ? {} : { initialData: cached, initialDataUpdatedAt: 0 }),
     queryFn: async () => {
       const result = await api.getCapabilities();
-      return result.kind === "ok" ? result.body : { sandbox: false, sandboxInstall: false };
+      if (result.kind === "ok") {
+        if (typeof localStorage !== "undefined") writeCachedCapabilities(localStorage, hostId, result.body);
+        return result.body;
+      }
+      return cached ?? { sandbox: false, sandboxInstall: false };
     },
   });
   return { visible: query.data?.sandbox === true, install: query.data?.sandboxInstall === true, settled: !query.isPending };
