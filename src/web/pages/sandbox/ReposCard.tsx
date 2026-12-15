@@ -14,6 +14,7 @@ function RepoRow({ repo, pending, onChange }: { readonly repo: SandboxRepoAccess
       <div className="sbx-repo-main">
         <strong>{repo.full_name}</strong>
         <small>{detail}{repo.allowed && repo.source !== null ? ` · ${SOURCE_LABEL[repo.source]}` : ""}</small>
+        {repo.policy_warning ? <small className="sbx-repo-warning" role="note" data-testid="policy-warning">{repo.policy_warning}</small> : null}
       </div>
       <div className="sbx-repo-chips">
         <Chip status={repo.privacy === "no-train" ? "done" : "skipped"}>{repo.privacy === "no-train" ? "no-train" : "may-train"}</Chip>
@@ -48,6 +49,7 @@ export function ReposCard({ github }: { readonly github: DispatcherReport["githu
       </ul>
     );
   }
+  const mayTrain = repos.state === "ready" ? repos.repos.filter((repo) => repo.allowed && repo.privacy === "any").map((repo) => repo.full_name) : [];
   return (
     <SetupCard
       title="Repositories"
@@ -59,6 +61,11 @@ export function ReposCard({ github }: { readonly github: DispatcherReport["githu
         <input className="sbx-repo-search" type="search" aria-label="Search repositories" placeholder="Search owner/name" value={repos.search} onChange={(event) => repos.setSearch(event.target.value)} />
         <label className="sbx-repo-only"><input type="checkbox" checked={repos.allowedOnly} onChange={(event) => repos.setAllowedOnly(event.target.checked)} /> Allowed only</label>
       </div>
+      {repos.state === "ready" ? (
+        <p className="sbx-line" data-testid="may-train-repos">
+          <span className="sbx-key">May-train repos (allowed, loaded)</span> {mayTrain.length === 0 ? "None: every allowed repo is no-train." : mayTrain.join(", ")}
+        </p>
+      ) : null}
       {repos.changeError === "" ? null : <p className="sbx-line" role="alert">{repos.changeError}</p>}
       {body}
       {repos.hasMore ? <Button disabled={repos.loadingMore} onClick={repos.loadMore}>{repos.loadingMore ? "Loading…" : "Load more"}</Button> : null}
