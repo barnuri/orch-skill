@@ -2,7 +2,6 @@ import { useEffect, useRef } from "react";
 import { Button, EmptyState, PageHead, SearchField, Select } from "../../components";
 import { PageLoader } from "../../components/Skeleton";
 import { RESULT_KINDS_UI } from "./results-tabs";
-import { ActivitySection } from "./ActivitySection";
 import { ResultRow } from "./ResultRow";
 import {
   EMPTY_RESULT_FILTERS,
@@ -150,7 +149,6 @@ export function ResultsPage() {
       {data.first === null ? null : (
         <p className="sbx-muted rs-stamp">Updated {rel(data.first.generated_at)}. Refreshes every minute.</p>
       )}
-      <ActivitySection />
     </div>
   );
 }

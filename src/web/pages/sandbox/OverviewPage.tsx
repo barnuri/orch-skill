@@ -5,6 +5,7 @@ import { selectedHostSnapshot } from "../../api/hosts";
 import { fmtTime, fmtTokens, rel } from "../../lib/format";
 import { type DispatcherStatus, failingChecks, readDispatcherReport, useDispatcherStatus } from "./dispatcher-status";
 import { SetupCard } from "./SetupCard";
+import { EMPTY_FILTERS, tasksHash } from "./task-filters";
 import { STAT_LINKS, weekStartDay } from "./results-view";
 import { useBudget } from "./use-budget";
 import { useSandboxOverview } from "./use-overview";
@@ -116,7 +117,7 @@ function Week({ data }: { readonly data: SandboxOverview }) {
             ))}
           </ol>
           <ul className="sbx-rows" aria-label="Tasks per repository">
-            {week.repos.map((repo) => <li key={repo.repo}><span>{repo.repo}</span><strong>{repo.tasks}</strong></li>)}
+            {week.repos.map((repo) => <li key={repo.repo}><a href={tasksHash("tasks", { ...EMPTY_FILTERS, repo: repo.repo })}>{repo.repo}</a><strong>{repo.tasks}</strong></li>)}
           </ul>
         </>
       )}

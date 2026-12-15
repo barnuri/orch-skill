@@ -90,13 +90,12 @@ describe("Sandbox guardrails page", () => {
 
 describe("Sandbox results page", () => {
   const mountResults = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><ConfirmProvider><SandboxPage screen="results" /></ConfirmProvider></ToastProvider></QueryClientProvider>);
-  test("an empty Commits tab says nothing is merged yet, and the needs-you panels moved here", async () => {
+  test("an empty Commits tab says nothing is merged yet", async () => {
     window.location.hash = "#/sandbox/results/commits";
     stub(() => json(overview()));
     mountResults();
     expect(await screen.findByText("Nothing merged yet")).toBeTruthy();
     expect(screen.getByRole("tab", { name: /Pull requests/ }).textContent).toContain("2");
-    expect(await screen.findByText("Nothing waits for you")).toBeTruthy();
     window.location.hash = "";
   });
 });
