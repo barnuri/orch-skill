@@ -5,6 +5,8 @@ import { fmtTime } from "../../lib/format";
 import type { FreeKeyProviderId } from "../../../shared/free-key-providers";
 import { TASK_TEST_MODELS } from "../../../shared/task-test";
 import { FREE_KEY_GUIDES } from "./free-keys-catalog";
+import type { BudgetSource } from "./budget-view";
+import { providerTruth, truthLabel, truthStatus, wordHelp } from "./source-truth";
 import type { TestState } from "./free-keys-test-state";
 
 const STATE_CHIP: Record<Row["state"], { readonly status: string; readonly label: string }> = {
@@ -29,6 +31,7 @@ const POLL_LIMIT = 30;
 
 interface Props {
   readonly row: Row;
+  readonly sources: readonly BudgetSource[];
   readonly save: (provider: string, input: { key: string; accountId?: string }) => Promise<FreeKeySaved | string>;
   readonly remove: (provider: string, last4: string) => Promise<FreeKeySaved | string>;
   readonly setEnabled: (provider: string, last4: string, enabled: boolean) => Promise<FreeKeySaved | string>;
@@ -48,13 +51,13 @@ function outcome(result: FreeKeySaved): string {
 }
 
 /** One provider: logo, name, policy, state, how to get a key and a paste box that never shows the key again. */
-export function FreeKeyRow({ row, save, remove, setEnabled, refresh, testState, onTest, onTaskTest, taskTestBusy }: Props) {
+export function FreeKeyRow({ row, sources, save, remove, setEnabled, refresh, testState, onTest, onTaskTest, taskTestBusy }: Props) {
   const guide = FREE_KEY_GUIDES[row.provider];
   const [key, setKey] = useState("");
   const [accountId, setAccountId] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const chip = STATE_CHIP[row.state];
+  const truth = providerTruth(row, sources);
   const ready = key.trim().length >= 8 && (!row.needsAccountId || accountId.trim() !== "");
 
   const submit = async (): Promise<void> => {
@@ -102,7 +105,7 @@ export function FreeKeyRow({ row, save, remove, setEnabled, refresh, testState, 
   };
   const task = row.taskTest;
   const testable = !row.needsKey || row.keys.length > 0;
-  const limit = row.state === "cooling" && row.cooledUntilMs !== null ? `Last limit: cooling until ${fmtTime(new Date(row.cooledUntilMs).toISOString())}${row.cooldownReason === "" ? "" : ` (${row.cooldownReason})`}.` : "";
+  const limit = truth.reason === "" ? "" : `${truth.word === "ready" ? "" : `${truth.word[0]?.toUpperCase() ?? ""}${truth.word.slice(1)}: `}${truth.reason}${truth.until === null ? "" : ` Next try ${fmtTime(new Date(truth.until).toISOString())}.`}`;
 
   return (
     <li className="sbx-fk-row" data-provider={row.provider}>
@@ -111,7 +114,7 @@ export function FreeKeyRow({ row, save, remove, setEnabled, refresh, testState, 
         <strong className="sbx-fk-name">{row.name}</strong>
         <span className="sbx-fk-chips">
           <Chip status={row.dataPolicy === "no-train" ? "done" : "waiting"} title={row.dataPolicy === "no-train" ? "Does not train on your prompts" : "May train on your prompts"}>{row.dataPolicy}</Chip>
-          <Chip status={chip.status}>{row.state === "cooling" && row.coolingSeconds !== null ? `Cooling ${row.coolingSeconds}s` : chip.label}</Chip>
+          <Chip status={truthStatus(truth.word)} title={wordHelp(truth.word) || truth.reason || undefined}>{truthLabel(truth, Date.now())}</Chip>
           {row.keySaved ? <Chip status="skipped">key file saved</Chip> : null}
         </span>
         {testable ? <Button disabled={testState === "running"} aria-label={`Test ${row.name}`} onClick={() => onTest(row.provider)}>{testState === "running" ? "Testing…" : "Test"}</Button> : null}
@@ -135,7 +138,7 @@ export function FreeKeyRow({ row, save, remove, setEnabled, refresh, testState, 
             return (
               <li key={item.last4} className="sbx-fk-key" data-last4={item.last4}>
                 <code>…{item.last4}</code>
-                <Chip status={keyChip.status}>{item.state === "cooling" && item.coolingSeconds !== null ? `Cooling ${item.coolingSeconds}s` : keyChip.label}</Chip>
+                {item.enabled && item.state === "ready" && (truth.word === "cooling" || truth.word === "quarantined") ? <Chip status={truthStatus(truth.word)}>{truthLabel(truth, Date.now())}</Chip> : <Chip status={keyChip.status}>{item.state === "cooling" && item.coolingSeconds !== null ? `Cooling ${item.coolingSeconds}s` : keyChip.label}</Chip>}
                 <Button disabled={busy} onClick={() => void change(() => setEnabled(row.provider, item.last4, !item.enabled))}>{item.enabled ? "Disable" : "Enable"}</Button>
                 <Button disabled={busy} onClick={() => void change(() => remove(row.provider, item.last4))}>Remove</Button>
               </li>

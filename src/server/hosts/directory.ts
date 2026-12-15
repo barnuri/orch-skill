@@ -63,9 +63,10 @@ export class HostDirectory {
   async list(fresh = false): Promise<HostRegistration[]> {
     const registered = this.registry.list();
     const entries: HostRegistration[] = [];
-    if (await this.localSandboxAnswers(fresh)) entries.push(this.local());
-    const owner = await this.isOwner();
+    // Local probe, owner check and every remote probe run together, so the slowest one sets the time, not their sum.
+    const [localAnswers, owner] = await Promise.all([this.localSandboxAnswers(fresh), this.isOwner()]);
     const remote = await Promise.all(registered.map(async (host) => (owner && (await this.hasSandbox(host)) ? this.derived(host) : null)));
+    if (localAnswers) entries.push(this.local());
     registered.forEach((host, index) => {
       entries.push(host);
       const sandbox = remote[index];

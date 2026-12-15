@@ -111,6 +111,11 @@
   .build-pill .build-pill-words { display: none; }
   /* The base header rule wraps under 900px; the topbar has a fixed height, so a wrapped row spilled over the page. */
   .topbar { flex-wrap: nowrap; gap: var(--s2); }
+  /* The icon buttons keep their size; the host switcher is the item that gives way (a shrunk button clipped its icon). */
+  .topbar > .icon-btn { flex: none; }
+  .topbar > .host-switcher { flex: 0 1 auto; min-width: 0; }
+  .topbar .host-badge { max-width: 100%; min-width: 0; }
+  .topbar .host-badge-label { min-width: 0; }
   /* The page title is in the nav, and the deploy badge fits on wider screens only: together they pushed the icon buttons off a 375 px screen. */
   .topbar .topbar-title, .topbar .deploy-badge-wrap { display: none; }
   /* On a phone the page title is in the nav and the deploy details live in the pill's popover on wider screens. */

@@ -45,7 +45,7 @@
 .host-menu-error { color: var(--er); }
 .host-menu-loading { min-height: 36px; flex-wrap: wrap; }
 .host-menu-loading .loader-slow { width: 100%; }
-.remote-host-banner { position: sticky; top: var(--hdr); z-index: 9; min-height: 36px; padding: 7px var(--s5); display: flex; align-items: center; gap: var(--s2); border-bottom: 1px solid var(--accb); background: var(--accs); color: var(--acct); font-size: var(--fs-meta); }
+.remote-host-banner { position: sticky; top: var(--hdr); z-index: 9; min-height: 36px; padding: 7px var(--s5); display: flex; align-items: center; gap: var(--s2); border-bottom: 1px solid var(--accb); background: linear-gradient(var(--accs), var(--accs)), var(--bg); color: var(--acct); font-size: var(--fs-meta); }
 .remote-host-banner a { margin-left: auto; }
 @media (max-width: 900px) { .hosts-layout { grid-template-columns: 1fr; } .host-add-panel { order: -1; } }
 @media (max-width: 600px) {

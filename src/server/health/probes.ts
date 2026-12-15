@@ -79,6 +79,7 @@ function ageSeconds(updatedAt: string | undefined, now: Date): number | null {
 export async function probeStatusSource(
   source: StatusSourceRegistration,
   clock: ProbeClock = defaultClock,
+  authorizationFallback = "",
 ): Promise<StatusSourceResult> {
   const now = clock.now();
   if (!source.enabled) {
@@ -100,6 +101,9 @@ export async function probeStatusSource(
       if (value !== undefined && value !== "") {
         headers.set(header, value);
       }
+    }
+    if (!headers.has("Authorization") && authorizationFallback !== "") {
+      headers.set("Authorization", authorizationFallback);
     }
     const response = await clock.fetch(source.url, { headers, signal: controller.signal, redirect: "error" });
     if (!response.ok) {

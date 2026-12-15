@@ -5,6 +5,8 @@ import { listHarnessesHandler } from "../routes/harnesses-routes";
 import type { ServerContext } from "../types/server-context";
 import { probeHarnessLogin, type LoginProbeResult } from "./login-probe";
 import { probeLlmHubProviders, probeStatusSource, type ProviderProbeResult } from "./probes";
+import { isDispatcherSourceId } from "../../shared/sandbox";
+import { statusTokenAuthorization } from "../sandbox/dispatcher-target";
 import { StatusSourceRegistry } from "./status-sources";
 
 export interface HealthDependencies {
@@ -49,7 +51,7 @@ export async function aggregateHealth(ctx: ServerContext, dependencies: HealthDe
   const [harnessEnvelope, providerResult, sources] = await Promise.all([
     (dependencies.harnesses ?? readHarnesses)(ctx),
     (dependencies.providers ?? probeLlmHubProviders)(admin?.base, admin?.apiKey),
-    Promise.all(registry.list().map((source) => (dependencies.source ?? probeStatusSource)(source))),
+    Promise.all(registry.list().map((source) => (dependencies.source ?? probeStatusSource)(source, undefined, isDispatcherSourceId(source.id) ? statusTokenAuthorization(ctx.paths.home) : ""))),
   ]);
   const harnesses = harnessEnvelope === null ? [] : await harnessHealth(harnessEnvelope, dependencies.login ?? probeHarnessLogin);
   const warnings: string[] = [];
