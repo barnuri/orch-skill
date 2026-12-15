@@ -1,6 +1,14 @@
 import type { z } from "zod";
 import { parseSse } from "../pages/sandbox/sse";
 import {
+  AutoMergeAuditSchema,
+  AutoMergeRevertSchema,
+  AutoMergeTokenSchema,
+  AutoMergeViewSchema,
+  type AutoMergeAudit,
+  type AutoMergeRevert,
+  type AutoMergeToken,
+  type AutoMergeView,
   SandboxAcceptedSchema,
   SandboxRepoAuditSchema,
   SandboxRepoScopeSchema,
@@ -102,6 +110,15 @@ export const sandboxApi = {
     if (query.allowedOnly) params.set("allowed", "1");
     return api.request("GET", `${base()}/repos/accessible?${params.toString()}`, repoAccessPageSchema, { quiet: true });
   },
+  autoMerge: (): Promise<ApiResult<AutoMergeView>> => api.request("GET", `${base()}/automerge`, typed<AutoMergeView>(AutoMergeViewSchema), { quiet: true }),
+  autoMergeSettings: (patch: { global?: "allow" | "deny"; max_changed_lines?: number; max_files?: number; method?: "squash" | "merge" | "rebase" }): Promise<ApiResult<AutoMergeView>> => api.request("PUT", `${base()}/automerge`, typed<AutoMergeView>(AutoMergeViewSchema), { body: patch }),
+  autoMergeRule: (rule: { pattern: string; mode: "inherit" | "allow" | "deny"; max_changed_lines?: number; max_files?: number; method?: "squash" | "merge" | "rebase" }): Promise<ApiResult<AutoMergeView>> => api.request("POST", `${base()}/automerge/rule`, typed<AutoMergeView>(AutoMergeViewSchema), { body: rule }),
+  autoMergeRemoveRule: (pattern: string): Promise<ApiResult<AutoMergeView>> => api.request("POST", `${base()}/automerge/rule/remove`, typed<AutoMergeView>(AutoMergeViewSchema), { body: { pattern } }),
+  autoMergeStop: (): Promise<ApiResult<AutoMergeView>> => api.request("POST", `${base()}/automerge/stop`, typed<AutoMergeView>(AutoMergeViewSchema), { body: {} }),
+  autoMergeResume: (): Promise<ApiResult<AutoMergeView>> => api.request("POST", `${base()}/automerge/resume`, typed<AutoMergeView>(AutoMergeViewSchema), { body: {} }),
+  autoMergeAudit: (): Promise<ApiResult<AutoMergeAudit>> => api.request("GET", `${base()}/automerge/audit`, typed<AutoMergeAudit>(AutoMergeAuditSchema), { quiet: true }),
+  autoMergeToken: (): Promise<ApiResult<AutoMergeToken>> => api.request("GET", `${base()}/automerge/token`, typed<AutoMergeToken>(AutoMergeTokenSchema), { quiet: true }),
+  autoMergeRevert: (taskId: string): Promise<ApiResult<AutoMergeRevert>> => api.request("POST", `${base()}/automerge/revert`, typed<AutoMergeRevert>(AutoMergeRevertSchema), { body: { task_id: taskId } }),
   repoScope: (): Promise<ApiResult<SandboxRepoScope>> => api.request("GET", `${base()}/repos/scope`, typed<SandboxRepoScope>(SandboxRepoScopeSchema), { quiet: true }),
   saveRepoScope: (patch: SandboxRepoScopeUpdate): Promise<ApiResult<SandboxRepoScope>> => api.request("PUT", `${base()}/repos/scope`, typed<SandboxRepoScope>(SandboxRepoScopeSchema), { body: patch }),
   denyRepo: (repo: string): Promise<ApiResult<SandboxRepoScope>> => api.request("POST", `${base()}/repos/deny`, typed<SandboxRepoScope>(SandboxRepoScopeSchema), { body: { repo } }),

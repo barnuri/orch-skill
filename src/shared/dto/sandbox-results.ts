@@ -19,6 +19,14 @@ export const SandboxResultsQuerySchema = z.object({
 });
 export type SandboxResultsQuery = z.infer<typeof SandboxResultsQuerySchema>;
 
+export const AutoMergeInfoSchema = z.object({
+  rule: z.string(),
+  merged_at: z.string().nullable(),
+  method: z.string().nullable(),
+  task_id: z.string(),
+  revert_pr: z.object({ number: z.number(), url: z.string() }).nullable(),
+});
+
 export const ResultItemSchema = z.object({
   task_id: z.string(),
   repo: z.string(),
@@ -39,6 +47,7 @@ export const ResultItemSchema = z.object({
   closed_at: z.string().nullable(),
   merged_by: z.string().nullable(),
   commit: z.object({ sha: z.string(), short: z.string(), message: z.string(), url: z.string() }).nullable(),
+  auto_merge: AutoMergeInfoSchema.nullable(),
 });
 
 export const ResultsPageSchema = z.object({

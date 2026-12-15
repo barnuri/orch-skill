@@ -6354,6 +6354,20 @@
                           "via": {
                             "type": "string",
                             "description": "The id of the registered host this one is reached through."
+                          },
+                          "sandbox_state": {
+                            "type": "string",
+                            "enum": [
+                              "up",
+                              "updating",
+                              "not_answering"
+                            ],
+                            "description": "Agent Sandbox hosts: up, updating (the stack updater runs) or not_answering (seen recently)."
+                          },
+                          "last_seen_at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "Agent Sandbox hosts: when the sandbox orch last answered."
                           }
                         },
                         "required": [
@@ -6510,6 +6524,20 @@
                     "via": {
                       "type": "string",
                       "description": "The id of the registered host this one is reached through."
+                    },
+                    "sandbox_state": {
+                      "type": "string",
+                      "enum": [
+                        "up",
+                        "updating",
+                        "not_answering"
+                      ],
+                      "description": "Agent Sandbox hosts: up, updating (the stack updater runs) or not_answering (seen recently)."
+                    },
+                    "last_seen_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Agent Sandbox hosts: when the sandbox orch last answered."
                     }
                   },
                   "required": [
@@ -8189,6 +8217,7 @@
                             "type": "string",
                             "enum": [
                               "queued",
+                              "waiting-quota",
                               "running"
                             ]
                           },
@@ -8359,6 +8388,433 @@
                     "running",
                     "week",
                     "pull_requests"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The agent-sandbox dispatcher did not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No agent-sandbox status source or token on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/results": {
+      "get": {
+        "summary": "Sandbox results",
+        "description": "What the sandbox produced: open pull requests, commits on default branches from merged PRs, and closed PRs. The dispatcher joins its tasks with GitHub; the token never leaves it.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "prs",
+                "commits",
+                "closed"
+              ]
+            },
+            "required": false,
+            "name": "kind",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "repo",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "source",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": false,
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "required": false,
+            "name": "to",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "nullable": true,
+              "minimum": 0
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of one tab, with the counts of all three tabs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "prs",
+                        "commits",
+                        "closed"
+                      ]
+                    },
+                    "generated_at": {
+                      "type": "string"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "task_id": {
+                            "type": "string"
+                          },
+                          "repo": {
+                            "type": "string"
+                          },
+                          "pr_number": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "exclusiveMinimum": true
+                          },
+                          "pr_url": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "branch": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "base": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "origin": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "task",
+                                  "chat"
+                                ]
+                              },
+                              "task_id": {
+                                "type": "string"
+                              },
+                              "chat_id": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "task_id",
+                              "chat_id"
+                            ]
+                          },
+                          "source": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "model": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "opened_at": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "object",
+                            "nullable": true,
+                            "properties": {
+                              "additions": {
+                                "type": "number"
+                              },
+                              "deletions": {
+                                "type": "number"
+                              },
+                              "files": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "additions",
+                              "deletions",
+                              "files"
+                            ]
+                          },
+                          "ci": {
+                            "type": "string",
+                            "enum": [
+                              "passing",
+                              "failing",
+                              "pending",
+                              "unknown"
+                            ]
+                          },
+                          "tests_passed": {
+                            "type": "boolean",
+                            "nullable": true
+                          },
+                          "subtasks": {
+                            "type": "integer",
+                            "nullable": true,
+                            "minimum": 0
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "open",
+                              "merged",
+                              "closed"
+                            ]
+                          },
+                          "closed_at": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "merged_by": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "commit": {
+                            "type": "object",
+                            "nullable": true,
+                            "properties": {
+                              "sha": {
+                                "type": "string"
+                              },
+                              "short": {
+                                "type": "string"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "sha",
+                              "short",
+                              "message",
+                              "url"
+                            ]
+                          },
+                          "auto_merge": {
+                            "type": "object",
+                            "nullable": true,
+                            "properties": {
+                              "rule": {
+                                "type": "string"
+                              },
+                              "merged_at": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "method": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "task_id": {
+                                "type": "string"
+                              },
+                              "revert_pr": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "number": {
+                                    "type": "number"
+                                  },
+                                  "url": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "number",
+                                  "url"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "rule",
+                              "merged_at",
+                              "method",
+                              "task_id",
+                              "revert_pr"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "task_id",
+                          "repo",
+                          "pr_number",
+                          "pr_url",
+                          "title",
+                          "branch",
+                          "base",
+                          "origin",
+                          "source",
+                          "model",
+                          "opened_at",
+                          "size",
+                          "ci",
+                          "tests_passed",
+                          "subtasks",
+                          "state",
+                          "closed_at",
+                          "merged_by",
+                          "commit",
+                          "auto_merge"
+                        ]
+                      }
+                    },
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "prs": {
+                          "type": "number"
+                        },
+                        "commits": {
+                          "type": "number"
+                        },
+                        "closed": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "prs",
+                        "commits",
+                        "closed"
+                      ]
+                    },
+                    "total": {
+                      "type": "number"
+                    },
+                    "next_cursor": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "unreadable": {
+                      "type": "number"
+                    },
+                    "repos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "generated_at",
+                    "items",
+                    "counts",
+                    "total",
+                    "next_cursor",
+                    "unreadable",
+                    "repos",
+                    "sources"
                   ]
                 }
               }
@@ -13219,6 +13675,1682 @@
           },
           "401": {
             "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/automerge/": {
+      "get": {
+        "summary": "Auto-merge policy",
+        "description": "The global switch, the kill switch, the repo rules and the effective policy of each repo.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "The policy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "global": {
+                      "type": "string",
+                      "enum": [
+                        "allow",
+                        "deny"
+                      ]
+                    },
+                    "stopped": {
+                      "type": "boolean"
+                    },
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "pattern": {
+                            "type": "string"
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "allow",
+                              "deny"
+                            ]
+                          },
+                          "maxChangedLines": {
+                            "type": "number"
+                          },
+                          "maxFiles": {
+                            "type": "number"
+                          },
+                          "method": {
+                            "type": "string",
+                            "enum": [
+                              "squash",
+                              "merge",
+                              "rebase"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "pattern",
+                          "mode"
+                        ]
+                      }
+                    },
+                    "limits": {
+                      "type": "object",
+                      "properties": {
+                        "maxChangedLines": {
+                          "type": "number"
+                        },
+                        "maxFiles": {
+                          "type": "number"
+                        },
+                        "method": {
+                          "type": "string",
+                          "enum": [
+                            "squash",
+                            "merge",
+                            "rebase"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "maxChangedLines",
+                        "maxFiles",
+                        "method"
+                      ]
+                    },
+                    "max_per_hour_per_repo": {
+                      "type": "number"
+                    },
+                    "max_per_day_global": {
+                      "type": "number"
+                    },
+                    "repos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "repo": {
+                            "type": "string"
+                          },
+                          "allowed": {
+                            "type": "boolean"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "limits": {
+                            "type": "object",
+                            "properties": {
+                              "maxChangedLines": {
+                                "type": "number"
+                              },
+                              "maxFiles": {
+                                "type": "number"
+                              },
+                              "method": {
+                                "type": "string",
+                                "enum": [
+                                  "squash",
+                                  "merge",
+                                  "rebase"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "maxChangedLines",
+                              "maxFiles",
+                              "method"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "repo",
+                          "allowed",
+                          "source",
+                          "rule",
+                          "reason",
+                          "limits"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "global",
+                    "stopped",
+                    "rules",
+                    "limits",
+                    "max_per_hour_per_repo",
+                    "max_per_day_global",
+                    "repos"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No agent-sandbox status source or token on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Change the auto-merge settings",
+        "description": "Global allow or deny, size caps, merge method and rate limits. Audited.",
+        "tags": [
+          "sandbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "global": {
+                    "type": "string",
+                    "enum": [
+                      "allow",
+                      "deny"
+                    ]
+                  },
+                  "max_changed_lines": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000
+                  },
+                  "max_files": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "squash",
+                      "merge",
+                      "rebase"
+                    ]
+                  },
+                  "max_per_hour_per_repo": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000
+                  },
+                  "max_per_day_global": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The policy after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "global": {
+                      "type": "string",
+                      "enum": [
+                        "allow",
+                        "deny"
+                      ]
+                    },
+                    "stopped": {
+                      "type": "boolean"
+                    },
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "pattern": {
+                            "type": "string"
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "allow",
+                              "deny"
+                            ]
+                          },
+                          "maxChangedLines": {
+                            "type": "number"
+                          },
+                          "maxFiles": {
+                            "type": "number"
+                          },
+                          "method": {
+                            "type": "string",
+                            "enum": [
+                              "squash",
+                              "merge",
+                              "rebase"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "pattern",
+                          "mode"
+                        ]
+                      }
+                    },
+                    "limits": {
+                      "type": "object",
+                      "properties": {
+                        "maxChangedLines": {
+                          "type": "number"
+                        },
+                        "maxFiles": {
+                          "type": "number"
+                        },
+                        "method": {
+                          "type": "string",
+                          "enum": [
+                            "squash",
+                            "merge",
+                            "rebase"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "maxChangedLines",
+                        "maxFiles",
+                        "method"
+                      ]
+                    },
+                    "max_per_hour_per_repo": {
+                      "type": "number"
+                    },
+                    "max_per_day_global": {
+                      "type": "number"
+                    },
+                    "repos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "repo": {
+                            "type": "string"
+                          },
+                          "allowed": {
+                            "type": "boolean"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "limits": {
+                            "type": "object",
+                            "properties": {
+                              "maxChangedLines": {
+                                "type": "number"
+                              },
+                              "maxFiles": {
+                                "type": "number"
+                              },
+                              "method": {
+                                "type": "string",
+                                "enum": [
+                                  "squash",
+                                  "merge",
+                                  "rebase"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "maxChangedLines",
+                              "maxFiles",
+                              "method"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "repo",
+                          "allowed",
+                          "source",
+                          "rule",
+                          "reason",
+                          "limits"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "global",
+                    "stopped",
+                    "rules",
+                    "limits",
+                    "max_per_hour_per_repo",
+                    "max_per_day_global",
+                    "repos"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/automerge/rule": {
+      "post": {
+        "summary": "Set a repo rule",
+        "description": "inherit, allow or deny for a repo or a pattern. Audited.",
+        "tags": [
+          "sandbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "pattern": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9._*-]+\\/[A-Za-z0-9._*-]+$"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "inherit",
+                      "allow",
+                      "deny"
+                    ]
+                  },
+                  "max_changed_lines": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "max_files": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "squash",
+                      "merge",
+                      "rebase"
+                    ]
+                  }
+                },
+                "required": [
+                  "pattern",
+                  "mode"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The policy after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "global": {
+                      "type": "string",
+                      "enum": [
+                        "allow",
+                        "deny"
+                      ]
+                    },
+                    "stopped": {
+                      "type": "boolean"
+                    },
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "pattern": {
+                            "type": "string"
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "allow",
+                              "deny"
+                            ]
+                          },
+                          "maxChangedLines": {
+                            "type": "number"
+                          },
+                          "maxFiles": {
+                            "type": "number"
+                          },
+                          "method": {
+                            "type": "string",
+                            "enum": [
+                              "squash",
+                              "merge",
+                              "rebase"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "pattern",
+                          "mode"
+                        ]
+                      }
+                    },
+                    "limits": {
+                      "type": "object",
+                      "properties": {
+                        "maxChangedLines": {
+                          "type": "number"
+                        },
+                        "maxFiles": {
+                          "type": "number"
+                        },
+                        "method": {
+                          "type": "string",
+                          "enum": [
+                            "squash",
+                            "merge",
+                            "rebase"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "maxChangedLines",
+                        "maxFiles",
+                        "method"
+                      ]
+                    },
+                    "max_per_hour_per_repo": {
+                      "type": "number"
+                    },
+                    "max_per_day_global": {
+                      "type": "number"
+                    },
+                    "repos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "repo": {
+                            "type": "string"
+                          },
+                          "allowed": {
+                            "type": "boolean"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "limits": {
+                            "type": "object",
+                            "properties": {
+                              "maxChangedLines": {
+                                "type": "number"
+                              },
+                              "maxFiles": {
+                                "type": "number"
+                              },
+                              "method": {
+                                "type": "string",
+                                "enum": [
+                                  "squash",
+                                  "merge",
+                                  "rebase"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "maxChangedLines",
+                              "maxFiles",
+                              "method"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "repo",
+                          "allowed",
+                          "source",
+                          "rule",
+                          "reason",
+                          "limits"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "global",
+                    "stopped",
+                    "rules",
+                    "limits",
+                    "max_per_hour_per_repo",
+                    "max_per_day_global",
+                    "repos"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/automerge/rule/remove": {
+      "post": {
+        "summary": "Remove a repo rule",
+        "description": "Audited.",
+        "tags": [
+          "sandbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "pattern": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9._*-]+\\/[A-Za-z0-9._*-]+$"
+                  }
+                },
+                "required": [
+                  "pattern"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The policy after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "global": {
+                      "type": "string",
+                      "enum": [
+                        "allow",
+                        "deny"
+                      ]
+                    },
+                    "stopped": {
+                      "type": "boolean"
+                    },
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "pattern": {
+                            "type": "string"
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "allow",
+                              "deny"
+                            ]
+                          },
+                          "maxChangedLines": {
+                            "type": "number"
+                          },
+                          "maxFiles": {
+                            "type": "number"
+                          },
+                          "method": {
+                            "type": "string",
+                            "enum": [
+                              "squash",
+                              "merge",
+                              "rebase"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "pattern",
+                          "mode"
+                        ]
+                      }
+                    },
+                    "limits": {
+                      "type": "object",
+                      "properties": {
+                        "maxChangedLines": {
+                          "type": "number"
+                        },
+                        "maxFiles": {
+                          "type": "number"
+                        },
+                        "method": {
+                          "type": "string",
+                          "enum": [
+                            "squash",
+                            "merge",
+                            "rebase"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "maxChangedLines",
+                        "maxFiles",
+                        "method"
+                      ]
+                    },
+                    "max_per_hour_per_repo": {
+                      "type": "number"
+                    },
+                    "max_per_day_global": {
+                      "type": "number"
+                    },
+                    "repos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "repo": {
+                            "type": "string"
+                          },
+                          "allowed": {
+                            "type": "boolean"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "limits": {
+                            "type": "object",
+                            "properties": {
+                              "maxChangedLines": {
+                                "type": "number"
+                              },
+                              "maxFiles": {
+                                "type": "number"
+                              },
+                              "method": {
+                                "type": "string",
+                                "enum": [
+                                  "squash",
+                                  "merge",
+                                  "rebase"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "maxChangedLines",
+                              "maxFiles",
+                              "method"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "repo",
+                          "allowed",
+                          "source",
+                          "rule",
+                          "reason",
+                          "limits"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "global",
+                    "stopped",
+                    "rules",
+                    "limits",
+                    "max_per_hour_per_repo",
+                    "max_per_day_global",
+                    "repos"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/automerge/stop": {
+      "post": {
+        "summary": "Stop all auto-merge now",
+        "description": "The kill switch. Nothing merges, also no waiting PR, until resumed.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "The policy after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "global": {
+                      "type": "string",
+                      "enum": [
+                        "allow",
+                        "deny"
+                      ]
+                    },
+                    "stopped": {
+                      "type": "boolean"
+                    },
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "pattern": {
+                            "type": "string"
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "allow",
+                              "deny"
+                            ]
+                          },
+                          "maxChangedLines": {
+                            "type": "number"
+                          },
+                          "maxFiles": {
+                            "type": "number"
+                          },
+                          "method": {
+                            "type": "string",
+                            "enum": [
+                              "squash",
+                              "merge",
+                              "rebase"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "pattern",
+                          "mode"
+                        ]
+                      }
+                    },
+                    "limits": {
+                      "type": "object",
+                      "properties": {
+                        "maxChangedLines": {
+                          "type": "number"
+                        },
+                        "maxFiles": {
+                          "type": "number"
+                        },
+                        "method": {
+                          "type": "string",
+                          "enum": [
+                            "squash",
+                            "merge",
+                            "rebase"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "maxChangedLines",
+                        "maxFiles",
+                        "method"
+                      ]
+                    },
+                    "max_per_hour_per_repo": {
+                      "type": "number"
+                    },
+                    "max_per_day_global": {
+                      "type": "number"
+                    },
+                    "repos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "repo": {
+                            "type": "string"
+                          },
+                          "allowed": {
+                            "type": "boolean"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "limits": {
+                            "type": "object",
+                            "properties": {
+                              "maxChangedLines": {
+                                "type": "number"
+                              },
+                              "maxFiles": {
+                                "type": "number"
+                              },
+                              "method": {
+                                "type": "string",
+                                "enum": [
+                                  "squash",
+                                  "merge",
+                                  "rebase"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "maxChangedLines",
+                              "maxFiles",
+                              "method"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "repo",
+                          "allowed",
+                          "source",
+                          "rule",
+                          "reason",
+                          "limits"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "global",
+                    "stopped",
+                    "rules",
+                    "limits",
+                    "max_per_hour_per_repo",
+                    "max_per_day_global",
+                    "repos"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/automerge/resume": {
+      "post": {
+        "summary": "Resume auto-merge",
+        "description": "Turns the kill switch off. The policy applies again.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "The policy after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "global": {
+                      "type": "string",
+                      "enum": [
+                        "allow",
+                        "deny"
+                      ]
+                    },
+                    "stopped": {
+                      "type": "boolean"
+                    },
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "pattern": {
+                            "type": "string"
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": [
+                              "inherit",
+                              "allow",
+                              "deny"
+                            ]
+                          },
+                          "maxChangedLines": {
+                            "type": "number"
+                          },
+                          "maxFiles": {
+                            "type": "number"
+                          },
+                          "method": {
+                            "type": "string",
+                            "enum": [
+                              "squash",
+                              "merge",
+                              "rebase"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "pattern",
+                          "mode"
+                        ]
+                      }
+                    },
+                    "limits": {
+                      "type": "object",
+                      "properties": {
+                        "maxChangedLines": {
+                          "type": "number"
+                        },
+                        "maxFiles": {
+                          "type": "number"
+                        },
+                        "method": {
+                          "type": "string",
+                          "enum": [
+                            "squash",
+                            "merge",
+                            "rebase"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "maxChangedLines",
+                        "maxFiles",
+                        "method"
+                      ]
+                    },
+                    "max_per_hour_per_repo": {
+                      "type": "number"
+                    },
+                    "max_per_day_global": {
+                      "type": "number"
+                    },
+                    "repos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "repo": {
+                            "type": "string"
+                          },
+                          "allowed": {
+                            "type": "boolean"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "limits": {
+                            "type": "object",
+                            "properties": {
+                              "maxChangedLines": {
+                                "type": "number"
+                              },
+                              "maxFiles": {
+                                "type": "number"
+                              },
+                              "method": {
+                                "type": "string",
+                                "enum": [
+                                  "squash",
+                                  "merge",
+                                  "rebase"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "maxChangedLines",
+                              "maxFiles",
+                              "method"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "repo",
+                          "allowed",
+                          "source",
+                          "rule",
+                          "reason",
+                          "limits"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "global",
+                    "stopped",
+                    "rules",
+                    "limits",
+                    "max_per_hour_per_repo",
+                    "max_per_day_global",
+                    "repos"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/automerge/audit": {
+      "get": {
+        "summary": "Auto-merge audit",
+        "description": "Who changed what and when, and every merge, refusal and revert.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "audit": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "type": "string"
+                          },
+                          "actor": {
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string"
+                          },
+                          "old": {
+                            "nullable": true
+                          },
+                          "new": {
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "actor",
+                          "action"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "audit"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/automerge/token": {
+      "get": {
+        "summary": "Can the token merge?",
+        "description": "Probes the token's permission on the repos. A warning says what to fix.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "repo",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The probe result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "login": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "classic",
+                        "fine-grained",
+                        "unknown"
+                      ]
+                    },
+                    "canMerge": {
+                      "type": "boolean",
+                      "nullable": true
+                    },
+                    "warning": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "login",
+                    "kind",
+                    "canMerge",
+                    "warning"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/automerge/preview": {
+      "get": {
+        "summary": "Effective policy of one repo",
+        "description": "What the policy does for a repo, and which rule decided.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "repo",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The effective policy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "repo": {
+                      "type": "string"
+                    },
+                    "allowed": {
+                      "type": "boolean"
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "rule": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "limits": {
+                      "type": "object",
+                      "properties": {
+                        "maxChangedLines": {
+                          "type": "number"
+                        },
+                        "maxFiles": {
+                          "type": "number"
+                        },
+                        "method": {
+                          "type": "string",
+                          "enum": [
+                            "squash",
+                            "merge",
+                            "rebase"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "maxChangedLines",
+                        "maxFiles",
+                        "method"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "repo",
+                    "allowed",
+                    "source",
+                    "rule",
+                    "reason",
+                    "limits"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/automerge/revert": {
+      "post": {
+        "summary": "Revert an auto-merged PR",
+        "description": "Opens a revert pull request. Never a force-push.",
+        "tags": [
+          "sandbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "task_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "task_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The merge record with the revert PR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "record": {
+                      "type": "object",
+                      "properties": {
+                        "revertPr": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "number": {
+                              "type": "number"
+                            },
+                            "url": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "url"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "revertPr"
+                      ],
+                      "additionalProperties": {
+                        "nullable": true
+                      }
+                    }
+                  },
+                  "required": [
+                    "record"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The PR was not auto-merged.",
             "content": {
               "application/json": {
                 "schema": {

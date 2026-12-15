@@ -102,7 +102,7 @@ export const OTHER_CREDENTIALS: readonly CredentialEntry[] = [
     name: "GitHub token",
     kind: "github-token",
     logo: "github",
-    usedFor: "Reads issues and opens pull requests as the owner. Never merges.",
+    usedFor: "Reads issues and opens pull requests as the owner. Merges only where you allowed auto-merge (default: never).",
     storedIn: "secrets file github-token (mode 600), Secret github-token. The installer passes it as GH_TOKEN and GITHUB_TOKEN.",
     policy: "Fine-grained token limited to the repositories you choose. Stored on this host only.",
     keyUrl: "https://github.com/settings/personal-access-tokens/new",

@@ -328,3 +328,65 @@ export const SplitSettingsSchema = z.object({
 export type SplitSettings = z.infer<typeof SplitSettingsSchema>;
 export const SplitSettingsPatchSchema = SplitSettingsSchema.partial();
 export const SplitApproveInputSchema = z.object({ plan: SplitPlanSchema.optional() });
+
+const mergeMethod = z.enum(["squash", "merge", "rebase"]);
+const mergeLimits = z.object({ maxChangedLines: z.number(), maxFiles: z.number(), method: mergeMethod });
+export const AutoMergeRuleSchema = z.object({
+  pattern: z.string(),
+  mode: z.enum(["inherit", "allow", "deny"]),
+  maxChangedLines: z.number().optional(),
+  maxFiles: z.number().optional(),
+  method: mergeMethod.optional(),
+});
+export const AutoMergePolicySchema = z.object({
+  repo: z.string(),
+  allowed: z.boolean(),
+  source: z.string(),
+  rule: z.string(),
+  reason: z.string(),
+  limits: mergeLimits,
+});
+/** `GET /automerge` of the dispatcher: the global switch, the kill switch, the rules and the effective policy of every repo. */
+export const AutoMergeViewSchema = z.object({
+  global: z.enum(["allow", "deny"]),
+  stopped: z.boolean(),
+  rules: z.array(AutoMergeRuleSchema),
+  limits: mergeLimits,
+  max_per_hour_per_repo: z.number(),
+  max_per_day_global: z.number(),
+  repos: z.array(AutoMergePolicySchema),
+});
+export type AutoMergeView = z.infer<typeof AutoMergeViewSchema>;
+export type AutoMergeRule = z.infer<typeof AutoMergeRuleSchema>;
+export const AutoMergeSettingsInputSchema = z.object({
+  global: z.enum(["allow", "deny"]).optional(),
+  max_changed_lines: z.number().int().min(1).max(100_000).optional(),
+  max_files: z.number().int().min(1).max(10_000).optional(),
+  method: mergeMethod.optional(),
+  max_per_hour_per_repo: z.number().int().min(1).max(1000).optional(),
+  max_per_day_global: z.number().int().min(1).max(10_000).optional(),
+});
+export const AutoMergeRuleInputSchema = z.object({
+  pattern: z.string().regex(/^[A-Za-z0-9._*-]+\/[A-Za-z0-9._*-]+$/, "pattern must be owner/name, * allowed"),
+  mode: z.enum(["inherit", "allow", "deny"]),
+  max_changed_lines: z.number().int().min(1).optional(),
+  max_files: z.number().int().min(1).optional(),
+  method: mergeMethod.optional(),
+});
+export const AutoMergePatternInputSchema = z.object({ pattern: AutoMergeRuleInputSchema.shape.pattern });
+export const AutoMergeAuditSchema = z.object({
+  audit: z.array(z.object({ at: z.string(), actor: z.string(), action: z.string(), old: z.unknown(), new: z.unknown() })),
+});
+export type AutoMergeAudit = z.infer<typeof AutoMergeAuditSchema>;
+export const AutoMergeTokenSchema = z.object({
+  login: z.string().nullable(),
+  kind: z.enum(["classic", "fine-grained", "unknown"]),
+  canMerge: z.boolean().nullable(),
+  warning: z.string().nullable(),
+});
+export type AutoMergeToken = z.infer<typeof AutoMergeTokenSchema>;
+export const AutoMergeRevertInputSchema = z.object({ task_id: z.string().min(1).max(200) });
+export const AutoMergeRevertSchema = z.object({
+  record: z.object({ revertPr: z.object({ number: z.number(), url: z.string() }).nullable() }).passthrough(),
+});
+export type AutoMergeRevert = z.infer<typeof AutoMergeRevertSchema>;

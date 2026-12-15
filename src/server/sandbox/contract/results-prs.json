@@ -29,7 +29,8 @@
       "state": "open",
       "closed_at": null,
       "merged_by": null,
-      "commit": null
+      "commit": null,
+      "auto_merge": null
     }
   ],
   "counts": {
@@ -40,6 +41,8 @@
   "total": 1,
   "next_cursor": null,
   "unreadable": 0,
-  "repos": ["barnuri/agent-sandbox"],
+  "repos": [
+    "barnuri/agent-sandbox"
+  ],
   "sources": []
 }
