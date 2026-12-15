@@ -1,14 +1,19 @@
 import type { TaskTest } from "../../../shared/dto/sandbox-free-keys";
 import { Button, Chip } from "../../components";
 import { sourceTaskTest } from "../../../shared/task-test";
-import { resetsIn, SOURCE_PALETTE, stateText, usedFraction, type BudgetSource } from "./budget-view";
+import { resetsIn, usedFraction, type BudgetSource } from "./budget-view";
+import { sourceTruth, truthLabel, truthStatus, wordHelp } from "./source-truth";
+import { useFreeKeys } from "./use-free-keys";
 import { SetupCard } from "./SetupCard";
 import { useBudget } from "./use-budget";
 import { useSourceTests } from "./use-source-tests";
 
 function Bars({ source, now }: { readonly source: BudgetSource; readonly now: number }) {
-  if (source.windows.length === 0) return <span className="sbx-muted">limits unknown</span>;
+  const totals = source.totals ?? { requests: 0, passed: 0, failed: 0 };
+  const seen = totals.requests === 0 ? "No requests yet." : `${totals.requests} requests so far (${totals.passed} passed, ${totals.failed} failed).`;
+  if (source.windows.length === 0) return <span className="sbx-muted">{source.citation ?? "No published limit."} {seen}</span>;
   return (
+    <>
     <ul className="bud-bars">
       {source.windows.map((w) => {
         const fraction = usedFraction(w);
@@ -20,11 +25,13 @@ function Bars({ source, now }: { readonly source: BudgetSource; readonly now: nu
               <span style={{ width: `${Math.round((fraction ?? 0) * 100)}%` }} />
             </span>
             <span className="bud-num">{w.used}{w.limit === null ? "" : ` / ${w.limit}`}</span>
-            <span className="sbx-muted">resets {resetsIn(w.resets_at, now)}</span>
+            <span className="sbx-muted">{w.resets_at === null ? `rolling ${w.window}` : `resets ${resetsIn(w.resets_at, now)}`}</span>
           </li>
         );
       })}
     </ul>
+    <span className="sbx-muted">{seen}</span>
+    </>
   );
 }
 
@@ -44,6 +51,8 @@ function SourceTest({ source, test, busy, start }: { readonly source: BudgetSour
 export function BudgetCard() {
   const { enabled, budget, loading } = useBudget();
   const { tests, start, busy } = useSourceTests(enabled);
+  const { keys } = useFreeKeys();
+  const rows = keys?.rows ?? [];
   if (!enabled) return null;
   return (
     <SetupCard title="Budget" hint="Every model source with its used and limit per window. The dispatcher picks the best source that still has quota." wide>
@@ -52,7 +61,9 @@ export function BudgetCard() {
       ) : (
         <>
           <div className="bud-table" role="table" aria-label="Sources">
-            {budget.sources.map((source) => (
+            {budget.sources.map((source) => {
+              const truth = sourceTruth(source, rows);
+              return (
               <div className="bud-row" role="row" key={source.id} data-serving={source.serving_now ? "" : undefined}>
                 <div className="bud-name" role="cell">
                   <strong>{source.label}</strong>
@@ -61,12 +72,14 @@ export function BudgetCard() {
                 <div role="cell"><Chip status={source.policy === "no-train" ? "done" : "partial"}>{source.policy}</Chip></div>
                 <div role="cell"><Bars source={source} now={budget.now} /></div>
                 <div role="cell">
-                  <Chip status={SOURCE_PALETTE[source.state]}>{stateText(source, budget.now)}</Chip>
+                  <Chip status={truthStatus(truth.word)} title={wordHelp(truth.word) || undefined}>{truthLabel(truth, budget.now)}</Chip>
+                  {truth.reason === "" ? null : <p className="sbx-muted bud-reason" data-testid={`src-reason-${source.id}`}>{truth.reason}{truth.until === null ? "" : ` Next try ${new Date(truth.until).toLocaleTimeString()}.`}</p>}
                   {source.serving_now ? <Chip status="waiting">serving now</Chip> : null}
                   {source.kind === "harness-login" || source.kind === "native-model" ? <SourceTest source={source} test={tests[source.id]} busy={busy} start={start} /> : null}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
           <h3 className="bud-h">Chain order</h3>
           <ol className="bud-chain">

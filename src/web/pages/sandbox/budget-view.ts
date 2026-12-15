@@ -3,15 +3,6 @@ import type { BudgetView } from "../../../shared/dto/sandbox";
 export type BudgetSource = BudgetView["sources"][number];
 export type BudgetWindow = BudgetSource["windows"][number];
 
-/** Status palette key for a source state. The state word stays visible text. */
-export const SOURCE_PALETTE: Readonly<Record<BudgetSource["state"], string>> = {
-  ready: "done",
-  cooling: "waiting",
-  quarantined: "error",
-  "needs-key": "skipped",
-  "needs-login": "skipped",
-};
-
 /** "in 2h 5m" for a future instant, "now" when it has passed. */
 export function resetsIn(at: number | null, now: number): string {
   if (at === null) return "unknown";
@@ -30,10 +21,4 @@ export function resetsIn(at: number | null, now: number): string {
 export function usedFraction(window: BudgetWindow): number | null {
   if (window.limit === null || window.limit <= 0) return null;
   return Math.min(1, window.used / window.limit);
-}
-
-export function stateText(source: BudgetSource, now: number): string {
-  if (source.state === "cooling") return `cooling ${resetsIn(source.until, now)}`;
-  if (source.state === "quarantined") return `quarantined ${resetsIn(source.until, now)}`;
-  return source.state.replace("-", " ");
 }

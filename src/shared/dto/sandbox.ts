@@ -214,7 +214,9 @@ export const BudgetSourceSchema = z.looseObject({
   until: z.number().nullable(),
   reason: z.string().nullable(),
   confidence: z.enum(["known", "estimated", "unknown"]),
+  citation: z.string().nullable().optional(),
   windows: z.array(budgetWindow),
+  totals: z.object({ requests: z.number(), tokens_in: z.number(), tokens_out: z.number(), passed: z.number(), failed: z.number() }).optional(),
   serving_now: z.boolean(),
 });
 

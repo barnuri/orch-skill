@@ -200,7 +200,7 @@ describe("FreeKeysCard", () => {
     serve((m, u, b) => (u.endsWith("/sandbox/free-keys") ? keys({ groq: { state: "cooling", coolingSeconds: 120, cooledUntilMs: Date.now() + 120_000, cooldownReason: "429 rate limited", keys: [{ last4: "1111", enabled: true, state: "cooling", coolingSeconds: 120 }] } }) : base(m, u, b)));
     renderCard();
     await waitFor(() => screen.getAllByText("Groq"));
-    expect(screen.getByTestId("fk-quota-groq").textContent).toContain("Last limit: cooling until");
+    expect(screen.getByTestId("fk-quota-groq").textContent).toContain("Next try");
     expect(screen.getByTestId("fk-quota-groq").textContent).toContain("429 rate limited");
   });
 });

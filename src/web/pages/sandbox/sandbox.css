@@ -96,8 +96,8 @@
 
 /* Free model keys card */
 .sbx-fk-card { --fk-tile: light-dark(#ffffff, #eceff3); }
-.sbx-fk-list { margin: 0; padding: 0; list-style: none; display: grid; }
-.sbx-fk-row { display: grid; gap: var(--s2); padding: var(--s3) 0; border-top: 1px solid var(--line); min-width: 0; }
+.sbx-fk-list { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); }
+.sbx-fk-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); padding: var(--s3) 0; border-top: 1px solid var(--line); min-width: 0; }
 .sbx-fk-row:first-child { border-top: 0; padding-top: 0; }
 .sbx-fk-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-width: 0; }
 .sbx-fk-logo { flex: none; display: grid; place-items: center; width: 36px; height: 36px; background: var(--fk-tile); border: 1px solid var(--border); border-radius: var(--r-md); }
@@ -109,8 +109,8 @@
 .sbx-fk-paste { display: grid; gap: var(--s2); }
 .sbx-fk-paste input { min-width: 0; }
 .sbx-fk-actions { display: flex; gap: var(--s2); }
-.sbx-fk-keys { list-style: none; margin: var(--s2) 0; padding: 0; display: grid; gap: var(--s1); }
-.sbx-fk-key { display: flex; align-items: center; gap: var(--s2); }
+.sbx-fk-keys { list-style: none; margin: var(--s2) 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
+.sbx-fk-key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 @media (max-width: 640px) { .sbx-fk-get { margin-left: 0; } }
 
 /* Setup sections and the repository list */

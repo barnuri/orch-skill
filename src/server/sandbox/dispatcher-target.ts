@@ -24,6 +24,13 @@ function readTokenFile(home: string): string {
   }
 }
 
+/** The Authorization value for the dispatcher status probe from the token file, or "" when there is none. */
+export function statusTokenAuthorization(home: string): string {
+  const raw = readTokenFile(home);
+  if (raw === "") return "";
+  return /^bearer\s/i.test(raw) ? raw : `Bearer ${raw}`;
+}
+
 export class SandboxNotConfiguredError extends Error {}
 
 /**

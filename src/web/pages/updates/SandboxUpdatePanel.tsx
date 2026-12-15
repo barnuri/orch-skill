@@ -96,7 +96,11 @@ export function SandboxUpdatePanel({ hostId, hostName }: { hostId: string; hostN
       {status?.state === "blocked" ? (
         <div className="updates-busy" role="alert" data-testid="sandbox-blocked"><strong>Not started.</strong> {status.message}{status.fix === null ? "" : ` ${status.fix}`}</div>
       ) : null}
-      {status?.state === "done" ? <div className="updates-busy" role="status" data-testid="sandbox-done"><strong>Updated.</strong> {status.message}</div> : null}
+      {status?.state === "done" ? (
+        <div className="updates-busy" role="status" data-testid="sandbox-done">
+          <strong>{status.plan?.rows.some((r) => r.state === "behind") ? "Last update finished." : "Updated."}</strong> {status.message}
+        </div>
+      ) : null}
       {status?.plan != null && status.plan.runningTasks.length > 0 ? (
         <p className="updates-busy" role="status"><strong>Busy.</strong> {status.plan.runningTasks.length} running: {status.plan.runningTasks.map((t) => t.name).join(", ")}. Update asks you to confirm.</p>
       ) : null}
@@ -106,7 +110,7 @@ export function SandboxUpdatePanel({ hostId, hostName }: { hostId: string; hostN
           <h3 className="updates-sub">Images</h3>
           {status.plan.rows.map((row) => (
             <div key={row.id} className="sandbox-image" data-state={row.state}>
-              <p><strong>{row.label}</strong> <code>{row.runningSha ?? row.runningRef}</code> → <code>{row.masterSha?.slice(0, 7) ?? "?"}</code> <span className="updates-meta">{row.state === "current" ? "Up to date" : row.state === "behind" ? `Behind by ${row.missingTotal}` : "Unknown version, rebuilt on update"}</span></p>
+              <p><strong>{row.label}</strong> <code>{row.runningSha ?? row.runningRef}</code> → <code>{row.masterSha?.slice(0, 7) ?? "?"}</code> <span className="updates-meta">{row.state === "current" ? "Up to date" : row.state === "behind" ? (row.missingTotal > 0 ? `Behind by ${row.missingTotal}` : "Behind master") : "Unknown version, rebuilt on update"}</span></p>
               {row.note === null ? null : <p className="hint">{row.note}</p>}
               {row.missing.length === 0 ? null : (
                 <ul className="updates-commits">

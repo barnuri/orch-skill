@@ -32,6 +32,19 @@ describe("health probes", () => {
     expect(bad.message).not.toContain("secret");
   });
 
+  test("sends the token-file fallback as Authorization when the env variable is unset", async () => {
+    let seen = "";
+    const result = await probeStatusSource(source, {
+      now: () => new Date(),
+      fetch: async (_url, init) => {
+        seen = new Headers(init?.headers).get("Authorization") ?? "";
+        return Response.json({ status: "ok" });
+      },
+    }, "Bearer from-file");
+    expect(seen).toBe("Bearer from-file");
+    expect(result.status).toBe("ok");
+  });
+
   test("reports disabled sources without making a request", async () => {
     let calls = 0;
     const result = await probeStatusSource(

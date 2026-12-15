@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import type { StackPlan } from "../../../shared/dto/sandbox-update";
 import { StackPlanSchema } from "../../../shared/dto/sandbox-update";
+import { readRunningRefs, reconcilePlan } from "./running-images";
 import { WindowsMinikubeKey } from "./windows-minikube-key";
 import { INSTALLER_DIR_ENV, INSTALLER_DIR_FILE, readGithubToken, type InstallerConfig } from "../installer/installer-config";
 
@@ -103,7 +104,13 @@ export class BunStackScript implements StackScript {
       throw new Error(`The plan did not return JSON (exit ${result.code}): ${(result.stderr || result.stdout).trim().slice(-300)}`);
     }
     if (typeof parsed === "object" && parsed !== null && "error" in parsed) throw new Error(String((parsed as { error: unknown }).error));
-    return StackPlanSchema.parse(parsed);
+    const plan = StackPlanSchema.parse(parsed);
+    try {
+      const deployments = await run(["kubectl", "--context", "minikube", "-n", "agent-system", "get", "deploy", "-o", "json"], this.options.config.dir, this.env, 30_000);
+      return deployments.code === 0 ? reconcilePlan(plan, readRunningRefs(JSON.parse(deployments.stdout))) : plan;
+    } catch {
+      return plan;
+    }
   }
 
   async apply(args: ApplyArgs, onEvent: (event: ScriptEvent) => void): Promise<{ code: number; stderr: string }> {

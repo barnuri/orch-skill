@@ -7,11 +7,13 @@ import { FreeKeysImport } from "./FreeKeysImport";
 import { SetupCard } from "./SetupCard";
 import { countFor, FILTER_LABEL, FREE_KEY_FILTERS, matchesFilter, matchesQuery, type FreeKeyFilter } from "./free-keys-filter";
 import type { TestState } from "./free-keys-test-state";
+import { useBudget } from "./use-budget";
 import { useFreeKeys } from "./use-free-keys";
 
 /** The free model keys of this host: filter, test, import, the chain order, and one row per free provider. */
 export function FreeKeysCard() {
   const { enabled, keys, loading, refresh, save, remove, setEnabled, test, taskTest, setOrder, importKeys } = useFreeKeys();
+  const sources = useBudget().budget?.sources ?? [];
   const [filter, setFilter] = useState<FreeKeyFilter>("all");
   const [query, setQuery] = useState("");
   const [tests, setTests] = useState<Readonly<Record<string, TestState>>>({});
@@ -47,7 +49,7 @@ export function FreeKeysCard() {
       {keys === null ? <p className="sbx-muted">{loading ? "Reading the llm-hub…" : "The orch server could not read the free providers. Reload the page. If it stays, check that this host runs the sandbox."}</p> : (
         <>
           {keys.hub === "down" ? <p className="sbx-line sbx-muted" role="alert">The in-cluster llm-hub does not answer, so states show Unknown. Start the sandbox cluster, then reload. You can still save keys.</p> : null}
-          <FreeKeysChain rows={keys.rows} order={keys.order} onReorder={setOrder} />
+          <FreeKeysChain sources={sources} rows={keys.rows} order={keys.order} onReorder={setOrder} />
           <div className="sbx-fk-toolbar">
             <SearchField label="Search providers" placeholder={`Search ${total} providers`} value={query} onChange={setQuery} />
             <div className="sbx-fk-filters" role="group" aria-label="Filter providers">
@@ -66,7 +68,7 @@ export function FreeKeysCard() {
             </EmptyState>
           ) : (
             <ul className="sbx-fk-list" aria-label="Free model providers">
-              {visible.map((row) => <FreeKeyRow key={row.provider} row={row} save={save} remove={remove} setEnabled={setEnabled} refresh={refresh} testState={tests[row.provider]} onTest={(provider) => void runTest(provider)} onTaskTest={taskTest} taskTestBusy={keys.rows.some((other) => other.taskTest?.status === "running")} />)}
+              {visible.map((row) => <FreeKeyRow key={row.provider} sources={sources} row={row} save={save} remove={remove} setEnabled={setEnabled} refresh={refresh} testState={tests[row.provider]} onTest={(provider) => void runTest(provider)} onTaskTest={taskTest} taskTestBusy={keys.rows.some((other) => other.taskTest?.status === "running")} />)}
             </ul>
           )}
         </>
