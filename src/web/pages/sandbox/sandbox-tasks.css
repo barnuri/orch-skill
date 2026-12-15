@@ -70,6 +70,7 @@
 /* The form column plus the 8-column table needs about 1100px of main width; below a 1600px window stack them. */
 @media (max-width: 1600px) {
   .sandbox-tasks-grid { grid-template-columns: minmax(0, 1fr); }
+  .sandbox-tasks-main { order: -1; }
 }
 @media (max-width: 900px) {
   .sandbox-task-head { display: none; }
