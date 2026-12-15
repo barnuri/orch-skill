@@ -30,6 +30,7 @@ import { gooseCommand } from "./goose.ts";
 import { kiloCommand } from "./kilo.ts";
 import { freehandCommand, freehandRefusal, FREEHAND_REFUSED_RC } from "./freehand.ts";
 import { clineCommand } from "./cline.ts";
+import { copilotFreeArgv, isCopilotFree } from "./copilot.ts";
 import { antigravityCommand } from "./antigravity.ts";
 
 export const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity freehand".split(" ");
@@ -484,6 +485,10 @@ export function opencodeSharedModelArgs(rest: string[], e: Env, served: ServiceM
 async function adapterCopilot(prompt: string, args: string[], e: Env): Promise<number> {
   const bin = await resolveBin("adapter_copilot", "copilot", e);
   if (!bin) return 127;
+  if (isCopilotFree(args, e)) {
+    delete e.COPILOT_PROVIDER_HEADERS;
+    return (await exec([bin, ...copilotFreeArgv(prompt, args)], e)).rc;
+  }
   const headers = mergeHeaderLines(e.COPILOT_PROVIDER_HEADERS, e.ORCH_SMART_AUTO_HUB_ROUTE === "1" ? smartAutoHeaders(e) : []);
   if (headers) { e.COPILOT_PROVIDER_HEADERS = headers; }
   else { delete e.COPILOT_PROVIDER_HEADERS; }

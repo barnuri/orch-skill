@@ -1,0 +1,30 @@
+import type { Env } from "./spawn.ts";
+
+/** The model value of the Copilot Free profile: the Free plan picks the model itself. */
+export const COPILOT_AUTO_MODEL = "auto";
+
+/**
+ * Copilot Free (the account-bound free plan, signed in by `copilot login --device-code`) takes
+ * automatic model selection only, so `--model auto` is dropped. The run is headless: `-s` prints the
+ * answer only, `--no-ask-user` stops questions, `--no-auto-update` keeps the pinned binary,
+ * `--allow-all-tools` lets it edit and run commands inside the cloned workspace (no
+ * `--allow-all-paths`: it stays in the working directory). Source: docs.github.com
+ * copilot-cli-programmatic-reference, read 2026-12-15. Text output, because the JSONL schema is unverified.
+ */
+export function isCopilotFree(args: readonly string[], env: Env): boolean {
+  if (env.ORCH_COPILOT_FREE === "1") return true;
+  const at = args.indexOf("--model");
+  return at >= 0 && args[at + 1] === COPILOT_AUTO_MODEL;
+}
+
+export function copilotFreeArgv(prompt: string, args: readonly string[]): string[] {
+  const rest: string[] = [];
+  for (let index = 0; index < args.length; index++) {
+    if (args[index] === "--model" && args[index + 1] === COPILOT_AUTO_MODEL) {
+      index += 1;
+      continue;
+    }
+    rest.push(args[index] as string);
+  }
+  return ["-p", prompt, "-s", "--no-ask-user", "--no-auto-update", "--allow-all-tools", ...rest];
+}
