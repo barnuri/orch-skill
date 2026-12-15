@@ -17,6 +17,8 @@ export class HostDto extends ZodDto {
   @ZodField(z.boolean().optional(), { description: "True for a host the server adds itself. It cannot be removed." }) builtin?: boolean;
   @ZodField(z.string().optional(), { description: "Where the host runs, for example inside the sandbox cluster." }) label?: string;
   @ZodField(z.string().optional(), { description: "The id of the registered host this one is reached through." }) via?: string;
+  @ZodField(z.enum(["up", "updating", "not_answering"]).optional(), { description: "Agent Sandbox hosts: up, updating (the stack updater runs) or not_answering (seen recently)." }) sandbox_state?: "up" | "updating" | "not_answering";
+  @ZodField(z.iso.datetime().optional(), { description: "Agent Sandbox hosts: when the sandbox orch last answered." }) last_seen_at?: string;
 }
 
 export class HostInputDto extends ZodDto {

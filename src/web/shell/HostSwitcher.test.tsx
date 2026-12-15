@@ -129,6 +129,18 @@ describe("HostSwitcher", () => {
     expect(screen.getAllByRole("menuitemradio").map((node) => node.querySelector("strong")?.textContent)).toEqual(["This PC", "Remote Mac", "Agent Sandbox", "Remote Mac Agent Sandbox"]);
   });
 
+  test("a sandbox host that stops answering stays listed with a badge", async () => {
+    const base: HostRegistration = { ...REMOTE, id: "windows-pc--agent-sandbox", name: "Windows PC - Agent Sandbox", builtin: true };
+    list.mockImplementation(async () => ({ items: [REMOTE, { ...base, sandbox_state: "updating" }, { ...base, id: "x--agent-sandbox", name: "X - Agent Sandbox", sandbox_state: "not_answering", last_seen_at: "2026-12-15T10:05:00Z" }, { ...base, id: "y--agent-sandbox", name: "Y - Agent Sandbox", sandbox_state: "up" }] }));
+    render(wrap(<HostSwitcher />));
+    fireEvent.click(await screen.findByRole("button", { name: "This PC" }, { timeout: UI_WAIT_TIMEOUT }));
+    await screen.findByText("Windows PC - Agent Sandbox", {}, { timeout: UI_WAIT_TIMEOUT });
+    const badges = screen.getAllByTestId("host-state").map((node) => node.textContent);
+    expect(badges).toHaveLength(2);
+    expect(badges[0]).toBe("updating…");
+    expect(badges[1]).toMatch(/^not answering since /);
+  });
+
   test("shows loading and turns a slow host list into a retryable state", async () => {
     let resolve: ((value: { items: HostRegistration[] }) => void) | undefined;
     list.mockImplementation(

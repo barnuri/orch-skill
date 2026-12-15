@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { HostRegistration } from "../../shared/types/hosts";
 import { hostsApi, LOCAL_HOST } from "../api/hosts";
+import { sandboxBadge } from "./sandbox-host-state";
 import { switchHost } from "./switch-host";
 import { useSelectedHost } from "../api/host-store";
 import { Button } from "../components/Button";
@@ -55,7 +56,7 @@ export function HostSwitcher() {
           {hosts.isPending ? <div className="host-menu-loading" role="status" aria-busy="true"><span>Loading hosts…</span>{slow ? <SlowLoadNote onRetry={() => void hosts.refetch()} /> : null}</div> : null}
           {(hosts.data?.items ?? []).map((host) => (
             <button key={host.id} type="button" role="menuitemradio" aria-checked={selected.id === host.id} onClick={() => choose(host)}>
-              <span className="host-dot is-remote" aria-hidden="true" /><span><strong>{host.name}</strong><small>{host.label ?? host.url.replace(/^https:\/\//, "")}</small></span>{selected.id === host.id ? <span aria-hidden="true">✓</span> : null}
+              <span className={`host-dot ${host.sandbox_state === undefined || host.sandbox_state === "up" ? "is-remote" : "is-pending"}`} aria-hidden="true" /><span><strong>{host.name}</strong><small>{host.label ?? host.url.replace(/^https:\/\//, "")}</small>{sandboxBadge(host) === null ? null : <em className="host-state" data-testid="host-state">{sandboxBadge(host)}</em>}</span>{selected.id === host.id ? <span aria-hidden="true">✓</span> : null}
             </button>
           ))}
           {hosts.isError ? <div className="host-menu-error" role="alert"><span>Hosts could not be loaded.</span><Button onClick={() => void hosts.refetch()}>Retry</Button></div> : null}

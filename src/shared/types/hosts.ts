@@ -12,6 +12,10 @@ export interface HostRegistration {
   label?: string;
   /** For a host reached through another host: the id of that first hop. */
   via?: string;
+  /** Agent Sandbox hosts only: `up` answers, `updating` the stack updater runs, `not_answering` was seen recently. */
+  sandbox_state?: "up" | "updating" | "not_answering";
+  /** Agent Sandbox hosts only: when the sandbox orch last answered (UTC). */
+  last_seen_at?: string;
 }
 
 export interface HostInput {

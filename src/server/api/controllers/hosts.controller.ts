@@ -5,8 +5,10 @@ import { ErrorDto, OkDto } from "../../../shared/dto/common";
 import { HostDto, HostInputDto, HostsEnvelopeDto, HostTestDto } from "../../../shared/dto/hosts";
 import type { HostInput } from "../../../shared/types/hosts";
 import { HostConflictError, HostNotFoundError, HostRegistry, HostStorageError, HostValidationError } from "../../../../skills/orch/core/state/hosts.ts";
-import { probeHost, probeRemoteSandbox, proxyHostRequest, RemoteResponseTooLargeError } from "../../hosts/client";
+import { probeHost, probeRemoteSandbox, probeRemoteUpdating, proxyHostRequest, RemoteResponseTooLargeError } from "../../hosts/client";
 import { HostDirectory } from "../../hosts/directory";
+import { FileLastSeen } from "../../hosts/sandbox-last-seen";
+import { sharedStackUpdater } from "../../sandbox/update/stack-update-registry";
 import { HostTargetError } from "../../hosts/target-policy";
 import { isSandboxHostId, SANDBOX_HOST_ID, SANDBOX_UNREACHABLE_FIX } from "../../../shared/sandbox-host";
 import { jsonResponse } from "../../http/responses";
@@ -23,7 +25,11 @@ export class HostsController {
 
   constructor(ctx: ServerContext) {
     this.registry = new HostRegistry(ctx.paths.home);
-    this.directory = new HostDirectory(this.registry, ctx.sandboxAccess, probeRemoteSandbox);
+    this.directory = new HostDirectory(this.registry, ctx.sandboxAccess, probeRemoteSandbox, undefined, undefined, {
+      lastSeen: new FileLastSeen(ctx.paths.home),
+      localUpdating: async () => (ctx.sandboxUpdater ?? sharedStackUpdater(ctx.paths.home)).running,
+      remoteUpdating: probeRemoteUpdating,
+    });
   }
 
   @Get("/hosts", {

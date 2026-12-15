@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Button, EmptyState } from "../../components";
+import { useSandboxReconnecting } from "../../shell/SandboxReconnect";
 import { PageLoader } from "../../components/Skeleton";
 
 export type SandboxLoadState = "loading" | "error" | "empty" | "ready";
@@ -14,6 +15,8 @@ interface SandboxGateProps {
 
 /** One place for the loading, slow (8 s), error and empty states of a sandbox screen. */
 export function SandboxGate({ state, label, message, onRetry, children }: SandboxGateProps) {
+  const reconnecting = useSandboxReconnecting();
+  if (reconnecting && (state === "error" || state === "loading")) return <p className="hint" role="status">Waiting for the sandbox…</p>;
   if (state === "loading") {
     return <PageLoader label={`Loading ${label}…`} {...(onRetry === undefined ? {} : { onRetry })} />;
   }
