@@ -302,8 +302,39 @@ export const BudgetChainEntrySchema = z.looseObject({
   serving_now: z.boolean(),
 });
 
+/** One zero-config native model (opencode or Kilo free model): state, usage, learned limit, terms and last probe. */
+export const BudgetNativeRowSchema = z.looseObject({
+  key: z.string(),
+  source: z.enum(["opencode", "kilo"]),
+  model: z.string(),
+  label: z.string(),
+  state: z.enum(["ready", "cooling", "probe-failed", "gone"]),
+  reason: z.string().nullable(),
+  used_today: z.number(),
+  used_total: z.number(),
+  learned_limit: z.number().nullable(),
+  resets_at: z.number().nullable(),
+  probe_at: z.number().nullable(),
+  terms: z.enum(["may-train", "no-train"]),
+  terms_basis: z.string(),
+  terms_citation: z.string(),
+  context_tokens: z.number().nullable(),
+  max_output_tokens: z.number().nullable(),
+  tool_calling: z.boolean().nullable(),
+  last_probe: z.object({ at: z.number(), outcome: z.string(), reason: z.string(), latency_ms: z.number() }).nullable(),
+  discovered_at: z.number(),
+});
+export const BudgetNativesSchema = z.object({
+  rows: z.array(BudgetNativeRowSchema),
+  usable: z.number(),
+  total: z.number(),
+  last_discovery: z.number().nullable(),
+  fallback: z.boolean(),
+});
+
 /** `GET /budget` on the dispatcher: every source with its limits, plus the selection chain. */
 export const BudgetViewSchema = z.object({
+  natives: BudgetNativesSchema.optional(),
   now: z.number(),
   sources: z.array(BudgetSourceSchema),
   chain: z.array(BudgetChainEntrySchema),

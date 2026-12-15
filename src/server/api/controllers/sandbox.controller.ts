@@ -87,6 +87,14 @@ export class SandboxController {
     return this.forward(c, "GET", "/budget");
   }
 
+  @Post("/budget/natives/probe", { summary: "Probe native models now", description: "Runs one tiny request against every free opencode and Kilo model and returns the refreshed budget view." })
+  @ResponseSchema(BudgetViewSchema, { description: "The budget view after the probe." })
+  @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
+  @ResponseSchema(ErrorDto.schema, { status: 502, description: UNREACHABLE })
+  probeNatives(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", "/budget/natives/probe", {});
+  }
+
   @Get("/split/settings", { summary: "Split settings", description: "Workers that run at once, the size above which a task is split by itself, the token budget and the subtask limit." })
   @ResponseSchema(SplitSettingsSchema, { description: "The settings." })
   @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })

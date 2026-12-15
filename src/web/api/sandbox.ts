@@ -133,6 +133,8 @@ export const sandboxApi = {
   disallowRepo: (repo: string): Promise<ApiResult<SandboxRepoAccess>> => api.request("POST", `${base()}/repos/allowed/remove`, repoAccessSchema, { body: { repo } }),
   /** Whether the in-cluster llm-hub UI answers on this host's loopback forward. Always asks this server, never a remote host. */
   budget: (): Promise<ApiResult<BudgetView>> => api.request("GET", `${base()}/budget`, budgetSchema, { quiet: true }),
+  /** Probes every native free model now; the answer is the refreshed budget view. */
+  probeNatives: (): Promise<ApiResult<BudgetView>> => api.request("POST", `${base()}/budget/natives/probe`, budgetSchema, { body: {} }),
   /** The split of a task (plan, subtasks, sources). 404 when the task is not split. */
   split: (id: string): Promise<ApiResult<SplitView>> => api.request("GET", `${base()}/split/${encodeURIComponent(id)}`, splitSchema, { quiet: true }),
   startSplit: (id: string): Promise<ApiResult<SplitView>> => api.request("POST", `${base()}/split/${encodeURIComponent(id)}`, splitSchema, { body: {} }),

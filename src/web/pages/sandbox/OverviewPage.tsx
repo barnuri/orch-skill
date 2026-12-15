@@ -69,6 +69,7 @@ function StatusStrip({ status, overview }: { readonly status: DispatcherStatus; 
     { key: "failed", label: "Failed today", value: num(failedToday), href: STAT_LINKS.failed, ...(failedToday === null || failedToday === 0 ? {} : { tone: "error" as const }) },
     { key: "prs", label: "PRs opened this week", value: opened.first === null ? "—" : String(opened.first.counts.prs + opened.first.counts.commits + opened.first.counts.closed), href: "#/sandbox/results" },
     { key: "needs", label: "Need you", value: num(needs), href: STAT_LINKS.needs },
+    { key: "free-models", label: "Free models usable", value: budget?.natives ? `${budget.natives.usable} of ${budget.natives.total}` : "—", href: "#/sandbox/setup" },
     { key: "serving", label: "Serving now", value: serving === null ? "—" : serving.length === 0 ? "none" : serving.join(", "), href: "#/sandbox/setup" },
   ];
   return (
