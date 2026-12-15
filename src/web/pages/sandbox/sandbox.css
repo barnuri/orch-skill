@@ -214,3 +214,12 @@
 /* On a remote host the "Viewing ..." banner is sticky under the top bar: the strip sits under both. */
 body:has(.remote-host-banner) .sbx-tabs { top: calc(var(--nav-h, 52px) + 36px); }
 @media (max-width: 719px) { .sbx-tabs { top: calc(var(--nav-h, 52px) + env(safe-area-inset-top)); } body:has(.remote-host-banner) .sbx-tabs { top: calc(var(--nav-h, 52px) + env(safe-area-inset-top) + 36px); } }
+
+/* Sub-tabs: a compact pill strip under the tab strip. Scrolls sideways on a narrow screen. */
+.sbx-subtabs { display: flex; gap: var(--s1); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding-bottom: 2px; }
+.sbx-subtab { flex: none; min-height: 32px; padding: 0 var(--s3); font: inherit; font-size: var(--fs-ctl); color: var(--tx2); background: transparent; border: 1px solid var(--border); border-radius: 999px; cursor: pointer; white-space: nowrap; }
+.sbx-subtab:hover { background: var(--hover); color: var(--tx); }
+.sbx-subtab[aria-selected="true"] { color: var(--tx); background: var(--accs); border-color: var(--acc); font-weight: 600; }
+.sbx-subtab:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sbx-subpanel > :only-child { grid-column: 1 / -1; }
+.sbx-tabpanel .sbx-card-body { max-height: max(200px, calc(100vh - 570px)); }

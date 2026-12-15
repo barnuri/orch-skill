@@ -24,6 +24,10 @@ import { ReposCard } from "./ReposCard";
 import { RepoScopeCard } from "./RepoScopeCard";
 import { TokenCard } from "./TokenCard";
 import { SharedFoldersCard } from "./SharedFoldersCard";
+import { SubTabs } from "./SubTabs";
+import { SUB_TAB_LABEL, subTabsOf } from "./setup-subtabs";
+import { useSubTab } from "./use-sub-tab";
+import { AutoMergeSection } from "./AutoMergeSection";
 import "./sandbox.css";
 
 /** One page for the sandbox setup. A sticky tab strip shows one section at a time: install, dispatcher, GitHub, models, budget, folders, egress. */
@@ -93,22 +97,8 @@ function FullSetup() {
             <DispatcherCard status={status} />
           </Section>
         ) : null}
-        {tab === "github" ? (
-          <Section id="github" title="GitHub token and repositories" hint="What the token reaches and what tasks may use.">
-            <TokenCard status={status} />
-            <RepoScopeCard />
-            <ReposCard github={report.github} />
-          </Section>
-        ) : null}
-        {tab === "models" ? (
-          <Section id="models" title="Models" hint="Which models each repository may use, free provider keys, ranking data and harness logins.">
-            <ModelPolicyCard />
-            <FreeKeysCard />
-            <RankingCard />
-            <HarnessLoginsCard />
-            <LlmHubCard />
-          </Section>
-        ) : null}
+        {tab === "github" ? <GitHubTab status={status} github={report.github} /> : null}
+        {tab === "models" ? <ModelsTab /> : null}
         {tab === "budget" ? (
           <Section id="budget" title="Budget" hint="Limits and use of every source, and the order tasks take.">
             <BudgetCard />
@@ -127,6 +117,40 @@ function FullSetup() {
         ) : null}
       </div>
     </div>
+  );
+}
+
+function GitHubTab({ status, github }: { readonly status: ReturnType<typeof useDispatcherStatus>; readonly github: ReturnType<typeof readDispatcherReport>["github"] }) {
+  const { sub, select } = useSubTab("github");
+  return (
+    <SubSection tab="github" title="GitHub token and repositories" sub={sub} onSelect={select}>
+      {sub === "token" ? <TokenCard status={status} /> : null}
+      {sub === "repositories" ? <><RepoScopeCard /><ReposCard github={github} /></> : null}
+      {sub === "auto-merge" ? <AutoMergeSection /> : null}
+    </SubSection>
+  );
+}
+
+function ModelsTab() {
+  const { sub, select } = useSubTab("models");
+  return (
+    <SubSection tab="models" title="Models" sub={sub} onSelect={select}>
+      {sub === "policy" ? <ModelPolicyCard /> : null}
+      {sub === "keys" ? <><FreeKeysCard /><LlmHubCard /></> : null}
+      {sub === "ranking" ? <RankingCard /> : null}
+      {sub === "logins" ? <HarnessLoginsCard /> : null}
+    </SubSection>
+  );
+}
+
+/** A Setup tab with a pill strip of sub-tabs. The strip names the section, so the section heading is hidden. */
+function SubSection({ tab, title, sub, onSelect, children }: { readonly tab: "github" | "models"; readonly title: string; readonly sub: string; readonly onSelect: (sub: string) => void; readonly children: ReactNode }) {
+  return (
+    <section className="sbx-section" aria-labelledby={`sbx-sec-${tab}`} data-section={tab} data-sub={sub}>
+      <header className="sbx-section-head"><h2 id={`sbx-sec-${tab}`}>{title}</h2><p>{SUB_TAB_LABEL[sub]}</p></header>
+      <SubTabs label={`${title} sections`} subs={subTabsOf(tab)} active={sub} onSelect={onSelect} />
+      <div className="sbx-grid sbx-subpanel" role="tabpanel" aria-labelledby={`sbx-sub-${sub}`}>{children}</div>
+    </section>
   );
 }
 
