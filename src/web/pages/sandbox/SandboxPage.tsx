@@ -1,6 +1,7 @@
 import { useNoLocalSandbox } from "../../api/queries";
 import { ErrorBoundary } from "../../components/ErrorBoundary";
 import type { SandboxScreen } from "../../router/route";
+import { SandboxReconnect } from "../../shell/SandboxReconnect";
 import { ChatPage } from "./ChatPage";
 import { NoLocalSandbox } from "./NoLocalSandbox";
 import { OverviewPage } from "./OverviewPage";
@@ -8,7 +9,7 @@ import { SetupPage } from "./SetupPage";
 import { TasksPage } from "./TasksPage";
 
 export function SandboxPage({ screen }: { screen: SandboxScreen }) {
-  return <ErrorBoundary resetKey={screen}><SandboxScreenView screen={screen} /></ErrorBoundary>;
+  return <ErrorBoundary resetKey={screen}><SandboxReconnect><SandboxScreenView screen={screen} /></SandboxReconnect></ErrorBoundary>;
 }
 
 function SandboxScreenView({ screen }: { screen: SandboxScreen }) {

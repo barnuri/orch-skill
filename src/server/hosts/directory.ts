@@ -8,11 +8,14 @@ import {
 } from "../../shared/sandbox-host";
 import type { HostRegistration } from "../../shared/types/hosts";
 import type { SandboxVisibility } from "../sandbox/sandbox-access";
+import { MemoryLastSeen, type SandboxLastSeen } from "./sandbox-last-seen";
 import { builtinSandboxOrigin } from "./target-policy";
 
 const DISCOVERY_TTL_MS = 20_000;
 const LOCAL_PROBE_TTL_MS = 30_000;
 const LOCAL_PROBE_TIMEOUT_MS = 2_000;
+/** A host that answered once stays listed this long after it stops (a helm update restarts the in-cluster orch). */
+export const SANDBOX_GRACE_MS = 30 * 60_000;
 const BUILT_AT = new Date().toISOString();
 
 /** Asks a registered host whether it has its own built-in Agent Sandbox host that answers. Null: no. */
@@ -30,6 +33,19 @@ export async function probeLocalSandbox(): Promise<boolean> {
   }
 }
 
+/** Is the sandbox stack updater of this PC running? */
+export type LocalUpdatingProbe = () => Promise<boolean>;
+
+/** Is the sandbox stack updater of a registered host running? */
+export type RemoteUpdatingProbe = (host: HostRegistration, token: string) => Promise<boolean>;
+
+export interface HostDirectoryOptions {
+  readonly lastSeen?: SandboxLastSeen;
+  readonly localUpdating?: LocalUpdatingProbe;
+  readonly remoteUpdating?: RemoteUpdatingProbe;
+  readonly graceMs?: number;
+}
+
 /** Where one host id leads: the registration used for the target policy, its token, and a path prefix on that host. */
 export interface HostRoute {
   readonly id: string;
@@ -45,6 +61,7 @@ export interface HostRoute {
 /** Registered hosts, plus the built-in Agent Sandbox hosts the server adds itself. */
 export class HostDirectory {
   private readonly found = new Map<string, { readonly present: boolean; readonly until: number }>();
+  private readonly lastSeen: SandboxLastSeen;
   private localProbe: { readonly present: boolean; readonly until: number } | null = null;
 
   constructor(
@@ -53,7 +70,10 @@ export class HostDirectory {
     private readonly probeRemote: RemoteSandboxProbe,
     private readonly now: () => number = Date.now,
     private readonly probeLocal: LocalSandboxProbe = probeLocalSandbox,
-  ) {}
+    private readonly options: HostDirectoryOptions = {},
+  ) {
+    this.lastSeen = options.lastSeen ?? new MemoryLastSeen();
+  }
 
   /**
    * "This PC - Agent Sandbox" comes first (the switcher draws "This PC" above it), then each registered host followed
@@ -65,8 +85,9 @@ export class HostDirectory {
     const entries: HostRegistration[] = [];
     // Local probe, owner check and every remote probe run together, so the slowest one sets the time, not their sum.
     const [localAnswers, owner] = await Promise.all([this.localSandboxAnswers(fresh), this.isOwner()]);
-    const remote = await Promise.all(registered.map(async (host) => (owner && (await this.hasSandbox(host)) ? this.derived(host) : null)));
-    if (localAnswers) entries.push(this.local());
+    const remote = await Promise.all(registered.map(async (host) => (owner ? this.remoteEntry(host) : null)));
+    const localEntry = owner ? await this.sticky(SANDBOX_HOST_ID, localAnswers, () => this.localUpdating(), this.local()) : null;
+    if (localEntry !== null) entries.push(localEntry);
     registered.forEach((host, index) => {
       entries.push(host);
       const sandbox = remote[index];
@@ -89,6 +110,45 @@ export class HostDirectory {
       return { id, host: parent, token: this.registry.token(parentId), pathPrefix: prefix, healthPath: `${prefix}/api/health` };
     }
     return { id, host: this.registry.get(id), token: this.registry.token(id), pathPrefix: "", healthPath: "/api/health" };
+  }
+
+  private async remoteEntry(host: HostRegistration): Promise<HostRegistration | null> {
+    if (isSandboxHostId(host.id)) return null;
+    const derived = this.derived(host);
+    return this.sticky(derived.id, await this.hasSandbox(host), () => this.remoteUpdating(host), derived);
+  }
+
+  /**
+   * The entry of a sandbox host. It answers: `up`, and the time is remembered. It does not: a host seen within the grace stays as
+   * `not_answering`, and while the stack updater runs it stays as `updating` for as long as the update runs. Never seen: no entry.
+   */
+  private async sticky(id: string, answers: boolean, updating: () => Promise<boolean>, entry: HostRegistration): Promise<HostRegistration | null> {
+    const now = this.now();
+    if (answers) {
+      this.lastSeen.set(id, now);
+      return { ...entry, sandbox_state: "up", last_seen_at: new Date(now).toISOString() };
+    }
+    const seen = this.lastSeen.get(id);
+    if (seen === null) return null;
+    const isUpdating = await updating();
+    if (!isUpdating && now - seen > (this.options.graceMs ?? SANDBOX_GRACE_MS)) return null;
+    return { ...entry, sandbox_state: isUpdating ? "updating" : "not_answering", last_seen_at: new Date(seen).toISOString() };
+  }
+
+  private async localUpdating(): Promise<boolean> {
+    try {
+      return (await this.options.localUpdating?.()) === true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async remoteUpdating(host: HostRegistration): Promise<boolean> {
+    try {
+      return (await this.options.remoteUpdating?.(host, this.registry.token(host.id))) === true;
+    } catch {
+      return false;
+    }
   }
 
   private async localSandboxAnswers(fresh: boolean): Promise<boolean> {

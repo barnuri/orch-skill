@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
-import type { UpdateHistoryItem } from "../../../shared/dto/sandbox-update";
+import type { UpdateHistoryItem, UpdateStatus } from "../../../shared/dto/sandbox-update";
 import { sandboxParentId } from "../../../shared/sandbox-host";
 import { LOCAL_HOST, selectHost } from "../../api/hosts";
 import { updateApi } from "../../api/sandbox";
@@ -48,10 +48,13 @@ export function SandboxUpdatePanel({ hostId, hostName }: { hostId: string; hostN
       return body?.state === "running" || body?.state === "checking" ? POLL_BUSY_MS : POLL_IDLE_MS;
     },
   });
+  const lastOk = useRef<UpdateStatus | null>(null);
   const result = query.data;
-  const status = result?.kind === "ok" ? result.body : null;
+  if (result?.kind === "ok") lastOk.current = result.body;
+  const reconnecting = result !== undefined && result.kind !== "ok" && lastOk.current !== null;
+  const status = result?.kind === "ok" ? result.body : lastOk.current;
   const unsupported = result?.kind === "error" && result.status === 404;
-  const problem = result !== undefined && result.kind !== "ok" && !unsupported ? describeFailure(result, "Could not read the update state") : null;
+  const problem = result !== undefined && result.kind !== "ok" && !unsupported && !reconnecting ? describeFailure(result, "Could not read the update state") : null;
   const block = sandboxPressBlock(status, unsupported, hostName);
   const running = status?.state === "running" || starting;
   const log = useRef<HTMLPreElement>(null);
@@ -86,6 +89,7 @@ export function SandboxUpdatePanel({ hostId, hostName }: { hostId: string; hostN
       <p className="hint" data-testid="parent-orch-link">
         The sandbox update runs on the orch of {parentName}. {unsupported ? <Button variant="primary" onClick={openParent}>Update orch on {parentName}</Button> : <Button onClick={openParent}>Orch update of {parentName}</Button>}
       </p>
+      {reconnecting ? <p className="hint" role="status" data-testid="update-reconnecting">Reconnecting… showing the last progress.</p> : null}
       {problem === null ? null : <p className="updates-error" role="alert">{problem}</p>}
       {status?.state === "failed" ? (
         <div className="updates-fail" role="alert" data-testid="sandbox-failed">

@@ -60,3 +60,11 @@
 }
 .host-builtin { font-size: var(--fs-sm, 12px); color: var(--mute); margin-right: 8px; }
 .updates-host-label { display: block; font-size: var(--fs-sm, 12px); color: var(--mute); }
+
+.host-dot.is-pending { background: var(--status-stale, var(--wa)); }
+.host-menu .host-state { display: block; margin-top: 2px; color: var(--wa); font-size: var(--fs-micro); font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sandbox-reconnect { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s3); padding: var(--s2) var(--s3); border: 1px solid var(--wabd, var(--border)); border-radius: var(--r-md); background: var(--wabg, var(--panel)); color: var(--tx2); font-size: var(--fs-meta); }
+.sandbox-reconnect-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--wa); flex: none; animation: sandbox-reconnect-pulse 1.4s ease-in-out infinite; }
+@keyframes sandbox-reconnect-pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .sandbox-reconnect-dot { animation: none; } }
+@media (max-width: 480px) { .host-menu { left: 0; right: auto; width: min(300px, calc(100vw - 48px)); } }

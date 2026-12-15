@@ -212,6 +212,16 @@ export async function probeRemoteSandbox(host: HostRegistration, token: string):
   }
 }
 
+/** True when the registered host's sandbox stack updater reports a running update. */
+export async function probeRemoteUpdating(host: HostRegistration, token: string): Promise<boolean> {
+  try {
+    const status = await getJson(host, token, "/api/sandbox/update/status");
+    return status.ok && typeof status.body === "object" && status.body !== null && (status.body as { state?: unknown }).state === "running";
+  } catch {
+    return false;
+  }
+}
+
 export async function probeHost(directory: HostDirectory, hostId: string): Promise<HostTestResult> {
   const start = Date.now();
   let status: number | null = null;
