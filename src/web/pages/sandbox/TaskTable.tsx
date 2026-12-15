@@ -1,33 +1,73 @@
+import type { KeyboardEvent, MouseEvent } from "react";
 import type { SandboxTask } from "../../../shared/dto/sandbox";
 import { Chip } from "../../components";
-import { issueLabel, safeLink, shortModel, STATE_PALETTE } from "./task-view";
+import { ExternalLink, IssueLink, PrLink, repoUrl } from "./TaskLinkChips";
+import { policyOf, taskSource, type TaskFilters } from "./task-filters";
+import { shortModel, STATE_PALETTE } from "./task-view";
 import { TaskRowActions } from "./TaskRowActions";
 
-function Link({ url, label }: { readonly url: string | null | undefined; readonly label: string }) {
-  const href = safeLink(url);
-  return href === null ? <span className="muted">{label === "" ? "none" : label}</span> : <a href={href} target="_blank" rel="noopener noreferrer">{label === "" ? "open" : label}</a>;
+type Patch = Partial<TaskFilters>;
+
+function FilterButton({ label, active, onClick, children, title }: { readonly label: string; readonly title?: string | undefined; readonly active: boolean; readonly onClick: () => void; readonly children: React.ReactNode }) {
+  return <button type="button" className="tt-filter" aria-pressed={active} aria-label={label} title={title} onClick={onClick}>{children}</button>;
 }
 
-/** The live queue. Each row is a button that opens the row detail. */
-export function TaskTable({ tasks, selectedId, onSelect }: { readonly tasks: readonly SandboxTask[]; readonly selectedId: string | null; readonly onSelect: (id: string) => void }) {
+/** The task list. The row opens the task. Repo, state, source and policy chips filter the list, and issue and PR open GitHub in a new tab. */
+export function TaskTable({ tasks, selectedId, filters, onSelect, onFilter }: {
+  readonly tasks: readonly SandboxTask[];
+  readonly selectedId: string | null;
+  readonly filters: TaskFilters;
+  readonly onSelect: (id: string) => void;
+  readonly onFilter: (patch: Patch) => void;
+}) {
+  const open = (event: MouseEvent, id: string): void => {
+    if ((event.target as HTMLElement).closest("a, button, select, input")) return;
+    onSelect(id);
+  };
+  const key = (event: KeyboardEvent, id: string): void => {
+    if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      onSelect(id);
+    }
+  };
   return (
     <div className="sandbox-task-table" role="table" aria-label="Task queue">
       <div className="sandbox-task-head" role="row">
-        {["State", "Repo", "Issue", "PR", "Tries", "Model", "Policy", ""].map((label) => <span role="columnheader" key={label || "actions"} aria-label={label === "" ? "Actions" : undefined}>{label}</span>)}
+        {["State", "Repo", "Issue", "PR", "Tries", "Source", "Policy", ""].map((label) => <span role="columnheader" key={label || "actions"} aria-label={label === "" ? "Actions" : undefined}>{label}</span>)}
       </div>
-      {tasks.map((task) => (
-        <div className="sandbox-task-row" role="row" key={task.id} data-selected={task.id === selectedId}>
-          <span role="cell"><button type="button" className="sandbox-task-open" aria-label={`Open task ${task.id}`} onClick={() => onSelect(task.id)}><Chip status={STATE_PALETTE[task.state]}>{task.state}</Chip></button></span>
-          <strong role="cell" data-label="Repo">{task.repo}</strong>
-          <span role="cell" data-label="Issue"><Link url={task.issue_url} label={issueLabel(task)} /></span>
-          <span role="cell" data-label="PR"><Link url={task.pr_url} label={task.pr_url ? "PR" : ""} /></span>
-          <span role="cell" data-label="Tries" className="mono">{task.attempts}</span>
-          <span role="cell" data-label="Model" className="mono sandbox-model" title={task.model ?? undefined}>{shortModel(task.model)}</span>
-          <span role="cell" data-label="Policy"><Chip status={task.policy === "no-train" ? "done" : "waiting"}>{task.policy ?? "unknown"}</Chip></span>
-          <span role="cell" className="sandbox-task-actions"><TaskRowActions task={task} /></span>
-          {task.state === "failed" && task.reason ? <p className="sandbox-task-reason" role="note"><strong>Failed:</strong> {task.reason}</p> : null}
-        </div>
-      ))}
+      {tasks.map((task) => {
+        const source = taskSource(task);
+        const policy = policyOf(task);
+        return (
+          <div className="sandbox-task-row" role="row" key={task.id} data-selected={task.id === selectedId} tabIndex={0} onClick={(event) => open(event, task.id)} onKeyDown={(event) => key(event, task.id)}>
+            <span role="cell"><FilterButton label={`Filter by state ${task.state}`} active={filters.state === task.state} onClick={() => onFilter({ state: filters.state === task.state ? null : task.state })}><Chip status={STATE_PALETTE[task.state]}>{task.state}</Chip></FilterButton></span>
+            <span role="cell" data-label="Repo" className="tt-repo">
+              <FilterButton label={`Filter by repo ${task.repo}`} active={filters.repo === task.repo} onClick={() => onFilter({ repo: filters.repo === task.repo ? null : task.repo })}><strong>{task.repo}</strong></FilterButton>
+              <ExternalLink url={repoUrl(task.repo)} label={`Open ${task.repo} on GitHub`}>{""}</ExternalLink>
+            </span>
+            <IssuePrCells task={task} />
+            <span role="cell" data-label="Tries" className="mono">{task.attempts}</span>
+            <span role="cell" data-label="Source" className="mono sandbox-model" title={task.model ?? undefined}>
+              {source === null ? "not set" : <FilterButton label={`Filter by source ${source}`} title={task.model ?? undefined} active={filters.source === source} onClick={() => onFilter({ source: filters.source === source ? null : source })}>{source === task.model ? shortModel(source) : source}</FilterButton>}
+            </span>
+            <span role="cell" data-label="Policy"><FilterButton label={`Filter by policy ${policy}`} active={filters.policy === policy} onClick={() => onFilter({ policy: filters.policy === policy ? null : policy })}><Chip status={policy === "no-train" ? "done" : "waiting"}>{task.policy ?? "unknown"}</Chip></FilterButton></span>
+            <span role="cell" className="sandbox-task-actions">
+              <button type="button" className="btn sandbox-task-open" aria-label={`Open task ${task.id}`} onClick={() => onSelect(task.id)}>Open</button>
+              <TaskRowActions task={task} />
+            </span>
+            {task.state === "failed" && task.reason ? <p className="sandbox-task-reason" role="note"><strong>Failed:</strong> {task.reason}</p> : null}
+          </div>
+        );
+      })}
     </div>
+  );
+}
+
+function IssuePrCells({ task }: { readonly task: SandboxTask }) {
+  return (
+    <>
+      <span role="cell" data-label="Issue"><IssueLink task={task} /></span>
+      <span role="cell" data-label="PR"><PrLink task={task} /></span>
+    </>
   );
 }
