@@ -5,7 +5,7 @@ import { hostQueryKey } from "../../api/hosts";
 import { sandboxApi } from "../../api/sandbox";
 import type { NonOk } from "../../api/result";
 import type { ResultsPage } from "../../../shared/dto/sandbox-results";
-import { sandboxErrorText } from "./sandbox-error";
+import { RESULTS_OLDER_TEXT, sandboxErrorText } from "./sandbox-error";
 import { parseResultsHash, resultsHash, resultsQuery, type ResultsView } from "./results-view";
 
 const REFRESH_MS = 60_000;
@@ -61,10 +61,15 @@ export function useSandboxResults(view: ResultsView): ResultsState {
     first: pages[0] ?? null,
     loading: query.isPending,
     refreshing: query.isFetching && !query.isPending && !query.isFetchingNextPage,
-    error: query.error === null ? null : sandboxErrorText(query.error.message),
+    error: query.error === null ? null : resultsErrorText(query.error.message),
     hasMore: query.hasNextPage,
     loadingMore: query.isFetchingNextPage,
     loadMore: () => void query.fetchNextPage(),
     refresh: () => void query.refetch(),
   };
+}
+
+/** A 404 on the results route means the host runs an older sandbox than this page. */
+function resultsErrorText(message: string): string {
+  return sandboxErrorText(message) === message ? message : RESULTS_OLDER_TEXT;
 }
