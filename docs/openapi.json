@@ -8215,6 +8215,7 @@
                                   "type": "string",
                                   "enum": [
                                     "queued",
+                                    "waiting-quota",
                                     "running",
                                     "pr-open",
                                     "done",
@@ -8416,6 +8417,1385 @@
         }
       }
     },
+    "/api/sandbox/budget": {
+      "get": {
+        "summary": "Sandbox budget",
+        "description": "Every model source with its used and limit per window, its state and the selection chain.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "The budget view.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "now": {
+                      "type": "number"
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "provider-key",
+                              "native-model",
+                              "harness-login",
+                              "worker-slot"
+                            ]
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "group": {
+                            "type": "string"
+                          },
+                          "policy": {
+                            "type": "string",
+                            "enum": [
+                              "no-train",
+                              "may-train"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "ready",
+                              "cooling",
+                              "quarantined",
+                              "needs-key",
+                              "needs-login"
+                            ]
+                          },
+                          "until": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "confidence": {
+                            "type": "string",
+                            "enum": [
+                              "known",
+                              "estimated",
+                              "unknown"
+                            ]
+                          },
+                          "citation": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "windows": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "window": {
+                                  "type": "string",
+                                  "enum": [
+                                    "minute",
+                                    "hour",
+                                    "day",
+                                    "month"
+                                  ]
+                                },
+                                "metric": {
+                                  "type": "string",
+                                  "enum": [
+                                    "requests",
+                                    "tokens"
+                                  ]
+                                },
+                                "used": {
+                                  "type": "number"
+                                },
+                                "limit": {
+                                  "type": "number",
+                                  "nullable": true
+                                },
+                                "resets_at": {
+                                  "type": "number",
+                                  "nullable": true
+                                },
+                                "exact": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "window",
+                                "metric",
+                                "used",
+                                "limit",
+                                "resets_at",
+                                "exact"
+                              ]
+                            }
+                          },
+                          "totals": {
+                            "type": "object",
+                            "properties": {
+                              "requests": {
+                                "type": "number"
+                              },
+                              "tokens_in": {
+                                "type": "number"
+                              },
+                              "tokens_out": {
+                                "type": "number"
+                              },
+                              "passed": {
+                                "type": "number"
+                              },
+                              "failed": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "requests",
+                              "tokens_in",
+                              "tokens_out",
+                              "passed",
+                              "failed"
+                            ]
+                          },
+                          "serving_now": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "label",
+                          "group",
+                          "policy",
+                          "state",
+                          "until",
+                          "reason",
+                          "confidence",
+                          "windows",
+                          "serving_now"
+                        ],
+                        "additionalProperties": {
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "chain": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "position": {
+                            "type": "number"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "usable": {
+                            "type": "boolean"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "eta": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "serving_now": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "position",
+                          "id",
+                          "label",
+                          "model",
+                          "usable",
+                          "reason",
+                          "eta",
+                          "serving_now"
+                        ],
+                        "additionalProperties": {
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "waiting": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "task_id": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "eta": {
+                            "type": "number",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "task_id",
+                          "reason",
+                          "eta"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "now",
+                    "sources",
+                    "chain",
+                    "waiting"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The agent-sandbox dispatcher did not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No agent-sandbox status source or token on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/split/settings": {
+      "get": {
+        "summary": "Split settings",
+        "description": "Workers that run at once, the size above which a task is split by itself, the token budget and the subtask limit.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "The settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "worker_limit": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "threshold_tokens": {
+                      "type": "integer"
+                    },
+                    "token_budget": {
+                      "type": "integer"
+                    },
+                    "max_subtasks": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "worker_limit",
+                    "threshold_tokens",
+                    "token_budget",
+                    "max_subtasks"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No agent-sandbox status source or token on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Change split settings",
+        "description": "Changes the given settings. `worker_limit` takes effect on the next scheduling pass.",
+        "tags": [
+          "sandbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "worker_limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  },
+                  "threshold_tokens": {
+                    "type": "integer"
+                  },
+                  "token_budget": {
+                    "type": "integer"
+                  },
+                  "max_subtasks": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The settings after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "worker_limit": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 12
+                    },
+                    "threshold_tokens": {
+                      "type": "integer"
+                    },
+                    "token_budget": {
+                      "type": "integer"
+                    },
+                    "max_subtasks": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "worker_limit",
+                    "threshold_tokens",
+                    "token_budget",
+                    "max_subtasks"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No agent-sandbox status source or token on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/split/{id}": {
+      "get": {
+        "summary": "Read the split of a task",
+        "description": "The plan, the subtasks with source, tokens and time, and the pull request.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The split.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "task_id": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "planning",
+                        "awaiting-approval",
+                        "running",
+                        "integrating",
+                        "succeeded",
+                        "partial",
+                        "failed",
+                        "cancelled"
+                      ]
+                    },
+                    "plan": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "summary": {
+                          "type": "string"
+                        },
+                        "subtasks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "goal": {
+                                "type": "string"
+                              },
+                              "files": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "dependsOn": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "testCommand": {
+                                "type": "string"
+                              },
+                              "size": {
+                                "type": "string",
+                                "enum": [
+                                  "s",
+                                  "m",
+                                  "l"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "goal",
+                              "files",
+                              "dependsOn",
+                              "size"
+                            ],
+                            "additionalProperties": {
+                              "nullable": true
+                            }
+                          }
+                        }
+                      },
+                      "required": [
+                        "summary",
+                        "subtasks"
+                      ]
+                    },
+                    "added_dependencies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "subtask": {
+                            "type": "string"
+                          },
+                          "after": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "subtask",
+                          "after"
+                        ]
+                      }
+                    },
+                    "review_required": {
+                      "type": "boolean"
+                    },
+                    "token_budget": {
+                      "type": "number"
+                    },
+                    "tokens_used": {
+                      "type": "number"
+                    },
+                    "pull_request": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "note": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "children": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "subtask": {
+                            "type": "string"
+                          },
+                          "task_id": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "queued",
+                              "running",
+                              "succeeded",
+                              "failed",
+                              "cancelled",
+                              "skipped"
+                            ]
+                          },
+                          "attempts": {
+                            "type": "number"
+                          },
+                          "source": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "model": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "tokens": {
+                            "type": "number"
+                          },
+                          "started": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "finished": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "duration_ms": {
+                            "type": "number",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "subtask",
+                          "task_id",
+                          "state",
+                          "attempts",
+                          "source",
+                          "model",
+                          "tokens",
+                          "started",
+                          "finished",
+                          "duration_ms"
+                        ],
+                        "additionalProperties": {
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "task_id",
+                    "state",
+                    "plan",
+                    "added_dependencies",
+                    "review_required",
+                    "token_budget",
+                    "tokens_used",
+                    "pull_request",
+                    "note",
+                    "children",
+                    "sources"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The task is not split.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Split a queued task",
+        "description": "Plans the task into parallel subtasks. Only a queued task that is not a subtask can be split.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The split, in planning.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "task_id": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "planning",
+                        "awaiting-approval",
+                        "running",
+                        "integrating",
+                        "succeeded",
+                        "partial",
+                        "failed",
+                        "cancelled"
+                      ]
+                    },
+                    "plan": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "summary": {
+                          "type": "string"
+                        },
+                        "subtasks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "goal": {
+                                "type": "string"
+                              },
+                              "files": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "dependsOn": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "testCommand": {
+                                "type": "string"
+                              },
+                              "size": {
+                                "type": "string",
+                                "enum": [
+                                  "s",
+                                  "m",
+                                  "l"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "goal",
+                              "files",
+                              "dependsOn",
+                              "size"
+                            ],
+                            "additionalProperties": {
+                              "nullable": true
+                            }
+                          }
+                        }
+                      },
+                      "required": [
+                        "summary",
+                        "subtasks"
+                      ]
+                    },
+                    "added_dependencies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "subtask": {
+                            "type": "string"
+                          },
+                          "after": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "subtask",
+                          "after"
+                        ]
+                      }
+                    },
+                    "review_required": {
+                      "type": "boolean"
+                    },
+                    "token_budget": {
+                      "type": "number"
+                    },
+                    "tokens_used": {
+                      "type": "number"
+                    },
+                    "pull_request": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "note": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "children": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "subtask": {
+                            "type": "string"
+                          },
+                          "task_id": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "queued",
+                              "running",
+                              "succeeded",
+                              "failed",
+                              "cancelled",
+                              "skipped"
+                            ]
+                          },
+                          "attempts": {
+                            "type": "number"
+                          },
+                          "source": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "model": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "tokens": {
+                            "type": "number"
+                          },
+                          "started": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "finished": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "duration_ms": {
+                            "type": "number",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "subtask",
+                          "task_id",
+                          "state",
+                          "attempts",
+                          "source",
+                          "model",
+                          "tokens",
+                          "started",
+                          "finished",
+                          "duration_ms"
+                        ],
+                        "additionalProperties": {
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "task_id",
+                    "state",
+                    "plan",
+                    "added_dependencies",
+                    "review_required",
+                    "token_budget",
+                    "tokens_used",
+                    "pull_request",
+                    "note",
+                    "children",
+                    "sources"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The task cannot be split.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/split/{id}/approve": {
+      "post": {
+        "summary": "Approve a plan",
+        "description": "Starts the subtasks of a plan that waits for review. A body with `plan` replaces the plan first.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "plan": {
+                    "type": "object",
+                    "properties": {
+                      "summary": {
+                        "type": "string"
+                      },
+                      "subtasks": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "goal": {
+                              "type": "string"
+                            },
+                            "files": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "dependsOn": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "testCommand": {
+                              "type": "string"
+                            },
+                            "size": {
+                              "type": "string",
+                              "enum": [
+                                "s",
+                                "m",
+                                "l"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "goal",
+                            "files",
+                            "dependsOn",
+                            "size"
+                          ],
+                          "additionalProperties": {
+                            "nullable": true
+                          }
+                        }
+                      }
+                    },
+                    "required": [
+                      "summary",
+                      "subtasks"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The split, running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "task_id": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "planning",
+                        "awaiting-approval",
+                        "running",
+                        "integrating",
+                        "succeeded",
+                        "partial",
+                        "failed",
+                        "cancelled"
+                      ]
+                    },
+                    "plan": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "summary": {
+                          "type": "string"
+                        },
+                        "subtasks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "goal": {
+                                "type": "string"
+                              },
+                              "files": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "dependsOn": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "testCommand": {
+                                "type": "string"
+                              },
+                              "size": {
+                                "type": "string",
+                                "enum": [
+                                  "s",
+                                  "m",
+                                  "l"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "goal",
+                              "files",
+                              "dependsOn",
+                              "size"
+                            ],
+                            "additionalProperties": {
+                              "nullable": true
+                            }
+                          }
+                        }
+                      },
+                      "required": [
+                        "summary",
+                        "subtasks"
+                      ]
+                    },
+                    "added_dependencies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "subtask": {
+                            "type": "string"
+                          },
+                          "after": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "subtask",
+                          "after"
+                        ]
+                      }
+                    },
+                    "review_required": {
+                      "type": "boolean"
+                    },
+                    "token_budget": {
+                      "type": "number"
+                    },
+                    "tokens_used": {
+                      "type": "number"
+                    },
+                    "pull_request": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "note": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "children": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "subtask": {
+                            "type": "string"
+                          },
+                          "task_id": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "queued",
+                              "running",
+                              "succeeded",
+                              "failed",
+                              "cancelled",
+                              "skipped"
+                            ]
+                          },
+                          "attempts": {
+                            "type": "number"
+                          },
+                          "source": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "model": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "tokens": {
+                            "type": "number"
+                          },
+                          "started": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "finished": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "duration_ms": {
+                            "type": "number",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "subtask",
+                          "task_id",
+                          "state",
+                          "attempts",
+                          "source",
+                          "model",
+                          "tokens",
+                          "started",
+                          "finished",
+                          "duration_ms"
+                        ],
+                        "additionalProperties": {
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "task_id",
+                    "state",
+                    "plan",
+                    "added_dependencies",
+                    "review_required",
+                    "token_budget",
+                    "tokens_used",
+                    "pull_request",
+                    "note",
+                    "children",
+                    "sources"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The plan is not waiting for approval.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sandbox/tasks": {
       "get": {
         "summary": "List sandbox tasks",
@@ -8429,6 +9809,7 @@
               "type": "string",
               "enum": [
                 "queued",
+                "waiting-quota",
                 "running",
                 "pr-open",
                 "done",
@@ -8491,6 +9872,7 @@
                             "type": "string",
                             "enum": [
                               "queued",
+                              "waiting-quota",
                               "running",
                               "pr-open",
                               "done",
@@ -8525,6 +9907,42 @@
                           "reason": {
                             "type": "string",
                             "nullable": true
+                          },
+                          "sources": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string"
+                                },
+                                "source": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "model": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "reason": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "until": {
+                                  "type": "number",
+                                  "nullable": true
+                                },
+                                "at": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "kind"
+                              ],
+                              "additionalProperties": {
+                                "nullable": true
+                              }
+                            }
                           }
                         },
                         "required": [
@@ -8836,6 +10254,7 @@
                                   "type": "string",
                                   "enum": [
                                     "queued",
+                                    "waiting-quota",
                                     "running",
                                     "pr-open",
                                     "done",
@@ -9047,6 +10466,7 @@
                             "type": "string",
                             "enum": [
                               "queued",
+                              "waiting-quota",
                               "running",
                               "pr-open",
                               "done",
@@ -9259,6 +10679,7 @@
                             "type": "string",
                             "enum": [
                               "queued",
+                              "waiting-quota",
                               "running",
                               "pr-open",
                               "done",
@@ -9461,6 +10882,7 @@
                             "type": "string",
                             "enum": [
                               "queued",
+                              "waiting-quota",
                               "running",
                               "pr-open",
                               "done",
@@ -9609,6 +11031,7 @@
                       "type": "string",
                       "enum": [
                         "queued",
+                        "waiting-quota",
                         "running",
                         "pr-open",
                         "done",
@@ -9643,6 +11066,42 @@
                     "reason": {
                       "type": "string",
                       "nullable": true
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string"
+                          },
+                          "source": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "model": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "until": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "at": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": {
+                          "nullable": true
+                        }
+                      }
                     }
                   },
                   "required": [
@@ -12944,19 +14403,7 @@
                             "properties": {
                               "provider": {
                                 "type": "string",
-                                "enum": [
-                                  "groq",
-                                  "gemini",
-                                  "cloudflare",
-                                  "zen",
-                                  "cerebras",
-                                  "mistral",
-                                  "openrouter",
-                                  "kilo",
-                                  "zai",
-                                  "nvidia",
-                                  "cohere"
-                                ]
+                                "minLength": 1
                               },
                               "model": {
                                 "type": "string"
@@ -13054,6 +14501,213 @@
           },
           "401": {
             "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/source-tests": {
+      "get": {
+        "summary": "Last task test per model source",
+        "description": "The last task test of each harness or native source, by budget source id (`login:kilo`, `native:<model>`).",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "A map from source id to its last test.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "model": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "running",
+                          "pr_opened",
+                          "failed"
+                        ]
+                      },
+                      "at": {
+                        "type": "string"
+                      },
+                      "seconds": {
+                        "type": "number",
+                        "nullable": true,
+                        "minimum": 0
+                      },
+                      "prUrl": {
+                        "type": "string",
+                        "nullable": true
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "model",
+                      "status",
+                      "at",
+                      "seconds",
+                      "prUrl",
+                      "message"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/source-tests/:source": {
+      "post": {
+        "summary": "Run a task test on a harness source",
+        "description": "Opens one issue in the public test repository (barnuri/agent-sandbox-scratch) pinned to this source (kilo, cline or an opencode native model). The PR is never merged. Returns at once with status `running`: poll GET /source-tests.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "source",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The test started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "provider": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "running",
+                        "pr_opened",
+                        "failed"
+                      ]
+                    },
+                    "at": {
+                      "type": "string"
+                    },
+                    "seconds": {
+                      "type": "number",
+                      "nullable": true,
+                      "minimum": 0
+                    },
+                    "prUrl": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "provider",
+                    "model",
+                    "status",
+                    "at",
+                    "seconds",
+                    "prUrl",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A source without a test.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another task test is running.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13284,19 +14938,7 @@
                                 "properties": {
                                   "provider": {
                                     "type": "string",
-                                    "enum": [
-                                      "groq",
-                                      "gemini",
-                                      "cloudflare",
-                                      "zen",
-                                      "cerebras",
-                                      "mistral",
-                                      "openrouter",
-                                      "kilo",
-                                      "zai",
-                                      "nvidia",
-                                      "cohere"
-                                    ]
+                                    "minLength": 1
                                   },
                                   "model": {
                                     "type": "string"
@@ -13635,19 +15277,7 @@
                             "properties": {
                               "provider": {
                                 "type": "string",
-                                "enum": [
-                                  "groq",
-                                  "gemini",
-                                  "cloudflare",
-                                  "zen",
-                                  "cerebras",
-                                  "mistral",
-                                  "openrouter",
-                                  "kilo",
-                                  "zai",
-                                  "nvidia",
-                                  "cohere"
-                                ]
+                                "minLength": 1
                               },
                               "model": {
                                 "type": "string"
@@ -13872,19 +15502,7 @@
                   "properties": {
                     "provider": {
                       "type": "string",
-                      "enum": [
-                        "groq",
-                        "gemini",
-                        "cloudflare",
-                        "zen",
-                        "cerebras",
-                        "mistral",
-                        "openrouter",
-                        "kilo",
-                        "zai",
-                        "nvidia",
-                        "cohere"
-                      ]
+                      "minLength": 1
                     },
                     "model": {
                       "type": "string"
@@ -14158,19 +15776,7 @@
                                 "properties": {
                                   "provider": {
                                     "type": "string",
-                                    "enum": [
-                                      "groq",
-                                      "gemini",
-                                      "cloudflare",
-                                      "zen",
-                                      "cerebras",
-                                      "mistral",
-                                      "openrouter",
-                                      "kilo",
-                                      "zai",
-                                      "nvidia",
-                                      "cohere"
-                                    ]
+                                    "minLength": 1
                                   },
                                   "model": {
                                     "type": "string"
@@ -14473,19 +16079,7 @@
                                 "properties": {
                                   "provider": {
                                     "type": "string",
-                                    "enum": [
-                                      "groq",
-                                      "gemini",
-                                      "cloudflare",
-                                      "zen",
-                                      "cerebras",
-                                      "mistral",
-                                      "openrouter",
-                                      "kilo",
-                                      "zai",
-                                      "nvidia",
-                                      "cohere"
-                                    ]
+                                    "minLength": 1
                                   },
                                   "model": {
                                     "type": "string"
@@ -14803,19 +16397,7 @@
                                 "properties": {
                                   "provider": {
                                     "type": "string",
-                                    "enum": [
-                                      "groq",
-                                      "gemini",
-                                      "cloudflare",
-                                      "zen",
-                                      "cerebras",
-                                      "mistral",
-                                      "openrouter",
-                                      "kilo",
-                                      "zai",
-                                      "nvidia",
-                                      "cohere"
-                                    ]
+                                    "minLength": 1
                                   },
                                   "model": {
                                     "type": "string"
@@ -14912,6 +16494,1123 @@
           },
           "400": {
             "description": "Unknown provider or no saved key with these last 4 characters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/ranking": {
+      "get": {
+        "summary": "Ranking data",
+        "description": "One row per ranking source with status, last fetch, models matched and licence, plus the refresh state.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "Rows and refresh state. No key is returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "enum": [
+                              "artificial-analysis",
+                              "lmarena",
+                              "bridgebench",
+                              "swe-bench",
+                              "aider-polyglot"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "ranking-source-key",
+                              "ranking-source-file",
+                              "ranking-source-public"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "needs_key",
+                              "needs_export",
+                              "invalid_key",
+                              "failed",
+                              "not_fetched"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "lastFetch": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "modelsMatched": {
+                            "type": "integer",
+                            "nullable": true,
+                            "minimum": 0
+                          },
+                          "licence": {
+                            "type": "string"
+                          },
+                          "stored": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "kind",
+                          "status",
+                          "reason",
+                          "lastFetch",
+                          "modelsMatched",
+                          "licence",
+                          "stored"
+                        ]
+                      }
+                    },
+                    "generated": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "models": {
+                      "type": "integer",
+                      "nullable": true,
+                      "minimum": 0
+                    },
+                    "hub": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "embedded",
+                            "override",
+                            "old_image",
+                            "down"
+                          ]
+                        },
+                        "generated": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "models": {
+                          "type": "integer",
+                          "nullable": true,
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "generated",
+                        "models"
+                      ]
+                    },
+                    "refresh": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "idle",
+                            "running",
+                            "done",
+                            "failed"
+                          ]
+                        },
+                        "startedAt": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "finishedAt": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "summary": {
+                          "type": "string"
+                        },
+                        "command": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "startedAt",
+                        "finishedAt",
+                        "summary",
+                        "command"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "rows",
+                    "generated",
+                    "models",
+                    "hub",
+                    "refresh"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/ranking/refresh": {
+      "post": {
+        "summary": "Refresh rankings now",
+        "description": "Starts the fetch and the push to llm-hub. Returns at once: poll GET for `refresh`.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "202": {
+            "description": "The refresh started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "idle",
+                        "running",
+                        "done",
+                        "failed"
+                      ]
+                    },
+                    "startedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "finishedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "summary": {
+                      "type": "string"
+                    },
+                    "command": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "startedAt",
+                    "finishedAt",
+                    "summary",
+                    "command"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/ranking/:source/key": {
+      "put": {
+        "summary": "Save a ranking source key",
+        "description": "Writes the key to the secrets directory (mode 600). Never echoed.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "source",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 512,
+                    "pattern": "^[\\x21-\\x7e]+$"
+                  }
+                },
+                "required": [
+                  "key"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "saved": {
+                      "type": "boolean"
+                    },
+                    "rows": {
+                      "type": "integer",
+                      "nullable": true,
+                      "minimum": 0
+                    },
+                    "ranking": {
+                      "type": "object",
+                      "properties": {
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "enum": [
+                                  "artificial-analysis",
+                                  "lmarena",
+                                  "bridgebench",
+                                  "swe-bench",
+                                  "aider-polyglot"
+                                ]
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "ranking-source-key",
+                                  "ranking-source-file",
+                                  "ranking-source-public"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "ok",
+                                  "needs_key",
+                                  "needs_export",
+                                  "invalid_key",
+                                  "failed",
+                                  "not_fetched"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string"
+                              },
+                              "lastFetch": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "modelsMatched": {
+                                "type": "integer",
+                                "nullable": true,
+                                "minimum": 0
+                              },
+                              "licence": {
+                                "type": "string"
+                              },
+                              "stored": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "kind",
+                              "status",
+                              "reason",
+                              "lastFetch",
+                              "modelsMatched",
+                              "licence",
+                              "stored"
+                            ]
+                          }
+                        },
+                        "generated": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "models": {
+                          "type": "integer",
+                          "nullable": true,
+                          "minimum": 0
+                        },
+                        "hub": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "embedded",
+                                "override",
+                                "old_image",
+                                "down"
+                              ]
+                            },
+                            "generated": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "models": {
+                              "type": "integer",
+                              "nullable": true,
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "generated",
+                            "models"
+                          ]
+                        },
+                        "refresh": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "idle",
+                                "running",
+                                "done",
+                                "failed"
+                              ]
+                            },
+                            "startedAt": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "finishedAt": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "summary": {
+                              "type": "string"
+                            },
+                            "command": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "startedAt",
+                            "finishedAt",
+                            "summary",
+                            "command"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "rows",
+                        "generated",
+                        "models",
+                        "hub",
+                        "refresh"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "saved",
+                    "rows",
+                    "ranking"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown source or a source without a key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/ranking/:source/export": {
+      "put": {
+        "summary": "Save a ranking export",
+        "description": "Stores a pasted or uploaded export in the secrets directory after parsing it.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "source",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000000
+                  }
+                },
+                "required": [
+                  "text"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved, with the rows read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "saved": {
+                      "type": "boolean"
+                    },
+                    "rows": {
+                      "type": "integer",
+                      "nullable": true,
+                      "minimum": 0
+                    },
+                    "ranking": {
+                      "type": "object",
+                      "properties": {
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "enum": [
+                                  "artificial-analysis",
+                                  "lmarena",
+                                  "bridgebench",
+                                  "swe-bench",
+                                  "aider-polyglot"
+                                ]
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "ranking-source-key",
+                                  "ranking-source-file",
+                                  "ranking-source-public"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "ok",
+                                  "needs_key",
+                                  "needs_export",
+                                  "invalid_key",
+                                  "failed",
+                                  "not_fetched"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string"
+                              },
+                              "lastFetch": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "modelsMatched": {
+                                "type": "integer",
+                                "nullable": true,
+                                "minimum": 0
+                              },
+                              "licence": {
+                                "type": "string"
+                              },
+                              "stored": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "kind",
+                              "status",
+                              "reason",
+                              "lastFetch",
+                              "modelsMatched",
+                              "licence",
+                              "stored"
+                            ]
+                          }
+                        },
+                        "generated": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "models": {
+                          "type": "integer",
+                          "nullable": true,
+                          "minimum": 0
+                        },
+                        "hub": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "embedded",
+                                "override",
+                                "old_image",
+                                "down"
+                              ]
+                            },
+                            "generated": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "models": {
+                              "type": "integer",
+                              "nullable": true,
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "generated",
+                            "models"
+                          ]
+                        },
+                        "refresh": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "idle",
+                                "running",
+                                "done",
+                                "failed"
+                              ]
+                            },
+                            "startedAt": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "finishedAt": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "summary": {
+                              "type": "string"
+                            },
+                            "command": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "startedAt",
+                            "finishedAt",
+                            "summary",
+                            "command"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "rows",
+                        "generated",
+                        "models",
+                        "hub",
+                        "refresh"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "saved",
+                    "rows",
+                    "ranking"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown source or an unreadable export.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/ranking/:source/stored": {
+      "delete": {
+        "summary": "Remove a stored key or export",
+        "description": "Deletes the file from the secrets directory.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "source",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "saved": {
+                      "type": "boolean"
+                    },
+                    "rows": {
+                      "type": "integer",
+                      "nullable": true,
+                      "minimum": 0
+                    },
+                    "ranking": {
+                      "type": "object",
+                      "properties": {
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "enum": [
+                                  "artificial-analysis",
+                                  "lmarena",
+                                  "bridgebench",
+                                  "swe-bench",
+                                  "aider-polyglot"
+                                ]
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "ranking-source-key",
+                                  "ranking-source-file",
+                                  "ranking-source-public"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "ok",
+                                  "needs_key",
+                                  "needs_export",
+                                  "invalid_key",
+                                  "failed",
+                                  "not_fetched"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string"
+                              },
+                              "lastFetch": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "modelsMatched": {
+                                "type": "integer",
+                                "nullable": true,
+                                "minimum": 0
+                              },
+                              "licence": {
+                                "type": "string"
+                              },
+                              "stored": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "kind",
+                              "status",
+                              "reason",
+                              "lastFetch",
+                              "modelsMatched",
+                              "licence",
+                              "stored"
+                            ]
+                          }
+                        },
+                        "generated": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "models": {
+                          "type": "integer",
+                          "nullable": true,
+                          "minimum": 0
+                        },
+                        "hub": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "embedded",
+                                "override",
+                                "old_image",
+                                "down"
+                              ]
+                            },
+                            "generated": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "models": {
+                              "type": "integer",
+                              "nullable": true,
+                              "minimum": 0
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "generated",
+                            "models"
+                          ]
+                        },
+                        "refresh": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "idle",
+                                "running",
+                                "done",
+                                "failed"
+                              ]
+                            },
+                            "startedAt": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "finishedAt": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "summary": {
+                              "type": "string"
+                            },
+                            "command": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "startedAt",
+                            "finishedAt",
+                            "summary",
+                            "command"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "rows",
+                        "generated",
+                        "models",
+                        "hub",
+                        "refresh"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "saved",
+                    "rows",
+                    "ranking"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown source or nothing stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/ranking/:source/test": {
+      "post": {
+        "summary": "Test a ranking source",
+        "description": "One small request to the source. Always 200: a failure is a state with the fix in `message`.",
+        "tags": [
+          "sandbox"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "source",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The test result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "enum": [
+                        "artificial-analysis",
+                        "lmarena",
+                        "bridgebench",
+                        "swe-bench",
+                        "aider-polyglot"
+                      ]
+                    },
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "ok",
+                        "invalid_key",
+                        "rate_limited",
+                        "needs_key",
+                        "needs_export",
+                        "bad_export",
+                        "unreachable"
+                      ]
+                    },
+                    "detail": {
+                      "type": "string"
+                    },
+                    "rows": {
+                      "type": "integer",
+                      "nullable": true,
+                      "minimum": 0
+                    },
+                    "checkedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "ok",
+                    "state",
+                    "detail",
+                    "rows",
+                    "checkedAt"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown source.",
             "content": {
               "application/json": {
                 "schema": {

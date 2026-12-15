@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -26,6 +26,12 @@ export class SecretsDirectory {
   read(name: string): string | null {
     const path = join(this.dir, name);
     return existsSync(path) ? readFileSync(path, "utf8").trim() : null;
+  }
+
+  /** When the file was last written, in ms since the epoch, or null when it does not exist. */
+  modifiedMs(name: string): number | null {
+    const path = join(this.dir, name);
+    return existsSync(path) ? statSync(path).mtimeMs : null;
   }
 
   remove(name: string): void {

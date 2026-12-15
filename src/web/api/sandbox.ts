@@ -35,6 +35,7 @@ import {
 import type { SharedFolderInput, SharedFolderList, SharedFolderValidation } from "../../shared/dto/shared-folders";
 import { SandboxLlmHubSchema, type SandboxLlmHub } from "../../shared/dto/sandbox-llm-hub";
 import { InstallStatusSchema, type InstallStatus } from "../../shared/dto/sandbox-install";
+import { RankingRefreshSchema, RankingSavedSchema, RankingSchema, RankingTestSchema, type Ranking, type RankingRefresh, type RankingSaved, type RankingTest } from "../../shared/dto/sandbox-ranking";
 import { FreeKeyImportedSchema, FreeKeysSchema, FreeKeySavedSchema, SourceTestsSchema, type SourceTests, FreeKeyTestSchema, TaskTestSchema, type TaskTest, type FreeKeyImportInput, type FreeKeyImported, type FreeKeyInput, type FreeKeys, type FreeKeySaved, type FreeKeyTest } from "../../shared/dto/sandbox-free-keys";
 import { UpdateStatusSchema, type UpdateInput, type UpdateStatus } from "../../shared/dto/sandbox-update";
 import { api } from "./client";
@@ -294,4 +295,19 @@ export const freeKeysApi = {
   save: (hostId: string, provider: string, input: FreeKeyInput): Promise<ApiResult<FreeKeySaved>> => api.request("PUT", `${updateBase(hostId)}/sandbox/free-keys/${encodeURIComponent(provider)}`, freeKeySavedSchema, { body: input }),
   remove: (hostId: string, provider: string, last4: string): Promise<ApiResult<FreeKeySaved>> => api.request("DELETE", `${updateBase(hostId)}/sandbox/free-keys/${encodeURIComponent(provider)}/${encodeURIComponent(last4)}`, freeKeySavedSchema),
   setEnabled: (hostId: string, provider: string, last4: string, enabled: boolean): Promise<ApiResult<FreeKeySaved>> => api.request("PATCH", `${updateBase(hostId)}/sandbox/free-keys/${encodeURIComponent(provider)}/${encodeURIComponent(last4)}`, freeKeySavedSchema, { body: { enabled } }),
+};
+
+const rankingSchema = typed<Ranking>(RankingSchema);
+const rankingSavedSchema = typed<RankingSaved>(RankingSavedSchema);
+const rankingTestSchema = typed<RankingTest>(RankingTestSchema);
+const rankingRefreshSchema = typed<RankingRefresh>(RankingRefreshSchema);
+
+/** The typed client of `/api/sandbox/ranking`, on the orch of the machine that owns the sandbox. Only the owner reaches it. A key or export leaves in the body and is never returned. */
+export const rankingApi = {
+  list: (hostId: string): Promise<ApiResult<Ranking>> => api.request("GET", `${updateBase(hostId)}/sandbox/ranking`, rankingSchema, { quiet: true }),
+  refresh: (hostId: string): Promise<ApiResult<RankingRefresh>> => api.request("POST", `${updateBase(hostId)}/sandbox/ranking/refresh`, rankingRefreshSchema),
+  test: (hostId: string, id: string): Promise<ApiResult<RankingTest>> => api.request("POST", `${updateBase(hostId)}/sandbox/ranking/${encodeURIComponent(id)}/test`, rankingTestSchema, { quiet: true }),
+  saveKey: (hostId: string, id: string, key: string): Promise<ApiResult<RankingSaved>> => api.request("PUT", `${updateBase(hostId)}/sandbox/ranking/${encodeURIComponent(id)}/key`, rankingSavedSchema, { body: { key } }),
+  saveExport: (hostId: string, id: string, text: string): Promise<ApiResult<RankingSaved>> => api.request("PUT", `${updateBase(hostId)}/sandbox/ranking/${encodeURIComponent(id)}/export`, rankingSavedSchema, { body: { text } }),
+  removeStored: (hostId: string, id: string): Promise<ApiResult<RankingSaved>> => api.request("DELETE", `${updateBase(hostId)}/sandbox/ranking/${encodeURIComponent(id)}/stored`, rankingSavedSchema),
 };
