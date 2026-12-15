@@ -93,3 +93,27 @@ describe("Setup page tabs", () => {
     expect(await screen.findByText("No sandbox on this PC")).toBeTruthy();
   });
 });
+
+describe("Setup sub-tabs", () => {
+  test("GitHub opens on Token and shows the Auto-merge card on its pill", async () => {
+    stub(null);
+    window.location.hash = "#/sandbox/setup/github";
+    mount();
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Token" }).getAttribute("aria-selected")).toBe("true"));
+    expect(screen.getAllByRole("tab", { name: /Token|Repositories|Auto-merge/ }).length).toBe(3);
+    expect(screen.queryByRole("heading", { name: /Auto-merge/ })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Auto-merge" }));
+    expect(window.location.hash).toBe("#/sandbox/setup/github/auto-merge");
+    await waitFor(() => expect(screen.getAllByRole("heading", { name: /Auto-merge/ }).length).toBeGreaterThan(0));
+  });
+
+  test("Models deep link opens that sub-tab, and the main tab click returns to the default", async () => {
+    stub(null);
+    window.location.hash = "#/sandbox/setup/models/logins";
+    mount();
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Harness logins" }).getAttribute("aria-selected")).toBe("true"));
+    expect(screen.getAllByRole("tab", { name: /Policy|Keys|Ranking data|Harness logins/ }).length).toBe(4);
+    fireEvent.click(screen.getByRole("tab", { name: /^Models/ }));
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Policy" }).getAttribute("aria-selected")).toBe("true"));
+  });
+});
