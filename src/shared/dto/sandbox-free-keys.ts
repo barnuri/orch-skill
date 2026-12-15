@@ -2,7 +2,25 @@ import { z } from "zod";
 
 import { FREE_KEY_PROVIDER_IDS } from "../free-key-providers";
 
-export const FREE_KEY_STATES = ["no_key", "ready", "cooling", "exhausted", "unhealthy", "unknown"] as const;
+export const FREE_KEY_STATES = ["no_key", "ready", "cooling", "exhausted", "unhealthy", "no_working_model", "unknown"] as const;
+
+export const VERIFIED_MODEL_STATES = ["works", "balance", "not_entitled", "auth", "timeout", "rate_limited", "overloaded", "error"] as const;
+
+/** One candidate model and the result of the last tiny probe llm-hub sent to it. */
+export const VerifiedModelSchema = z.object({
+  model: z.string(),
+  state: z.enum(VERIFIED_MODEL_STATES),
+  /** The hub's routing standing: verified, unprobed, no_tools or unusable. */
+  standing: z.string(),
+  latencyMs: z.number().nonnegative().nullable(),
+  tools: z.boolean().nullable(),
+  /** Epoch ms of the last probe, or null when never probed. */
+  probedAtMs: z.number().nonnegative().nullable(),
+  /** Short cause from the provider, or an empty string. */
+  detail: z.string(),
+});
+
+export const VERIFICATIONS = ["verified", "unprobed", "no_working_model", "unknown"] as const;
 
 export const KEY_STATES = ["ready", "cooling", "invalid", "disabled", "unknown"] as const;
 
@@ -54,6 +72,15 @@ export const FreeKeyRowSchema = z.object({
   cooldownReason: z.string(),
   /** When the cooldown ends (epoch ms), or null. */
   cooledUntilMs: z.number().nonnegative().nullable(),
+  /** `unknown` when the hub is too old to probe models. */
+  verification: z.enum(VERIFICATIONS).default("unknown"),
+  candidateCount: z.number().int().nonnegative().default(0),
+  verifiedCount: z.number().int().nonnegative().default(0),
+  /** A probe pass runs now. */
+  probing: z.boolean().default(false),
+  /** Why no model works, in the hub's words, or an empty string. */
+  verificationReason: z.string().default(""),
+  models_verified: z.array(VerifiedModelSchema).default([]),
   /** The last task test of this provider, or null. */
   taskTest: TaskTestSchema.nullable().optional(),
 });
@@ -108,6 +135,7 @@ export type FreeKeyImported = z.infer<typeof FreeKeyImportedSchema>;
 export type FreeKeyTest = z.infer<typeof FreeKeyTestSchema>;
 export type FreeKeyOrderInput = z.infer<typeof FreeKeyOrderInputSchema>;
 export type FreeKeyImportInput = z.infer<typeof FreeKeyImportInputSchema>;
+export type VerifiedModel = z.infer<typeof VerifiedModelSchema>;
 export type FreeKeyItem = z.infer<typeof FreeKeyItemSchema>;
 export type FreeKeyRow = z.infer<typeof FreeKeyRowSchema>;
 export type FreeKeys = z.infer<typeof FreeKeysSchema>;

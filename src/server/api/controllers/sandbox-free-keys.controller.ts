@@ -70,6 +70,25 @@ export class SandboxFreeKeysController {
     }
   }
 
+  @Post("/free-keys/probe", { summary: "Probe all free models now", description: "Starts a forced probe pass in the llm-hub for every keyed free provider. Returns at once: poll GET /free-keys for `models_verified`." })
+  @ResponseSchema(z.object({ started: z.literal(true) }), { status: 202, description: "The pass started." })
+  @ResponseSchema(ErrorDto.schema, { status: 400, description: "The llm-hub refused or does not answer." })
+  async probeAll(): Promise<Response> {
+    const error = await this.service.probe();
+    return error === null ? jsonResponse(202, { started: true }) : jsonResponse(400, { error });
+  }
+
+  @Post("/free-keys/:provider/probe", { summary: "Probe one provider now", description: "Starts a forced probe pass in the llm-hub for this provider." })
+  @Param(PROVIDER_PARAMS)
+  @ResponseSchema(z.object({ started: z.literal(true) }), { status: 202, description: "The pass started." })
+  @ResponseSchema(ErrorDto.schema, { status: 400, description: "Unknown provider, or the llm-hub refused or does not answer." })
+  async probeOne(c: ApiContext): Promise<Response> {
+    const { provider } = valid<{ provider: string }>(c, "param");
+    if (!isFreeKeyProviderId(provider)) return jsonResponse(400, { error: "unknown provider" });
+    const error = await this.service.probe(provider);
+    return error === null ? jsonResponse(202, { started: true }) : jsonResponse(400, { error });
+  }
+
   @Post("/free-keys/:provider/test", { summary: "Test a free provider", description: "Sends one tiny request through the llm-hub and returns whether it was answered." })
   @Param(PROVIDER_PARAMS)
   @ResponseSchema(FreeKeyTestSchema, { description: "Always 200: a failure is `ok: false` with the fix in `message`." })

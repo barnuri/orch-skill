@@ -71,6 +71,24 @@ export class FreeKeysService {
     }
   }
 
+  /** Starts a forced probe pass in the hub for one provider, or all. Returns an error sentence or null. */
+  async probe(id?: FreeKeyProviderId): Promise<string | null> {
+    const provider = id === undefined ? undefined : FREE_KEY_PROVIDERS.find((candidate) => candidate.id === id);
+    try {
+      const res = await (this.options.request ?? fetch)(`${this.options.hubUrl()}/api/free/probe`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(provider === undefined ? {} : { provider: provider.hub }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (res.status === 404 || res.status === 405) return "The llm-hub is too old to probe models. Update the llm-hub image.";
+      if (!res.ok) return `The llm-hub refused the probe (${res.status}).`;
+      return null;
+    } catch {
+      return "The llm-hub does not answer, so no probe started.";
+    }
+  }
+
   /** Saves the order the free groups try providers in, in the hub. */
   async setOrder(order: readonly FreeKeyProviderId[]): Promise<FreeKeys> {
     const names = order.map((id) => FREE_KEY_PROVIDERS.find((candidate) => candidate.id === id)?.hub ?? id);
@@ -208,6 +226,12 @@ export class FreeKeysService {
       coolingSeconds: state === "cooling" ? (hub?.coolingSeconds ?? null) : null,
       note: NOTES[provider.id] ?? "",
       taskTest: this.options.taskTests?.get(provider.id) ?? null,
+      verification: hub?.verification ?? "unknown",
+      candidateCount: hub?.candidateCount ?? 0,
+      verifiedCount: hub?.verifiedCount ?? 0,
+      probing: hub?.probing ?? false,
+      verificationReason: hub?.verificationReason ?? "",
+      models_verified: hub?.models_verified ?? [],
       cooldownReason: state === "cooling" ? (hub?.cooldownReason ?? "") : "",
       cooledUntilMs: state === "cooling" ? (hub?.cooledUntilMs ?? null) : null,
     };

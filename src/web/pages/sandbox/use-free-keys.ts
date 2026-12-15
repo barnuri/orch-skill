@@ -22,6 +22,8 @@ export interface FreeKeysView {
   readonly setEnabled: (provider: string, last4: string, enabled: boolean) => Promise<FreeKeySaved | string>;
   /** One real tiny request to the provider through the hub. */
   readonly test: (provider: string) => Promise<FreeKeyTest>;
+  /** Starts a forced probe pass for one provider, or all. Returns an error sentence or null. */
+  readonly probe: (provider?: string) => Promise<string | null>;
   /** Starts one task test in the public test repository. Returns an error sentence or null. */
   readonly taskTest: (provider: string) => Promise<string | null>;
   /** Saves the order the free groups try providers in. Returns an error sentence or null. */
@@ -40,7 +42,7 @@ export function useFreeKeys(): FreeKeysView {
     queryKey,
     enabled,
     staleTime: REFRESH_MS,
-    refetchInterval: (state) => (state.state.data?.rows.some((row) => row.taskTest?.status === "running") ? 5_000 : REFRESH_MS),
+    refetchInterval: (state) => (state.state.data?.rows.some((row) => row.taskTest?.status === "running" || row.probing) ? 5_000 : REFRESH_MS),
     retry: false,
     queryFn: async (): Promise<FreeKeys | null> => {
       const result = await freeKeysApi.list(host.id);
@@ -65,6 +67,12 @@ export function useFreeKeys(): FreeKeysView {
     await query.refetch();
     return null;
   };
+  const probe = async (provider?: string): Promise<string | null> => {
+    const result = await freeKeysApi.probe(host.id, provider);
+    if (result.kind !== "ok") return "The probe did not start. Update the llm-hub image or check that it answers.";
+    await query.refetch();
+    return null;
+  };
   const setOrder = async (order: readonly string[]): Promise<string | null> => {
     const result = await freeKeysApi.setOrder(host.id, order);
     if (result.kind !== "ok") return "The order was not saved. Update the llm-hub image (it needs /api/free/order), then try again.";
@@ -85,6 +93,7 @@ export function useFreeKeys(): FreeKeysView {
     refresh,
     test,
     taskTest,
+    probe,
     setOrder,
     importKeys,
     save: (provider, input) => mutation.mutateAsync(() => freeKeysApi.save(host.id, provider, input)),

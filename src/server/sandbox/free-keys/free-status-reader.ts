@@ -1,8 +1,8 @@
 import { FREE_KEY_PROVIDERS, type FreeKeyPolicy } from "../../../shared/free-key-providers";
-import type { FreeKeyRow } from "../../../shared/dto/sandbox-free-keys";
+import { VERIFIED_MODEL_STATES, type FreeKeyRow, type VerifiedModel } from "../../../shared/dto/sandbox-free-keys";
 
 const TIMEOUT_MS = 5_000;
-const STATES = new Set(["no_key", "ready", "cooling", "exhausted", "unhealthy"]);
+const STATES = new Set(["no_key", "ready", "cooling", "exhausted", "unhealthy", "no_working_model"]);
 
 interface HubRow {
   readonly provider?: unknown;
@@ -13,6 +13,12 @@ interface HubRow {
   readonly enabled?: unknown;
   readonly keys?: unknown;
   readonly cooldown_reason?: unknown;
+  readonly models_verified?: unknown;
+  readonly candidate_count?: unknown;
+  readonly verified_count?: unknown;
+  readonly verification?: unknown;
+  readonly probing?: unknown;
+  readonly reason?: unknown;
 }
 
 export interface HubKey {
@@ -21,7 +27,7 @@ export interface HubKey {
   readonly coolingSeconds: number | null;
 }
 
-export type HubStatusRow = Pick<FreeKeyRow, "dataPolicy" | "state" | "models" | "coolingSeconds" | "cooldownReason" | "cooledUntilMs"> & { readonly enabled: boolean; readonly keys: HubKey[] };
+export type HubStatusRow = Pick<FreeKeyRow, "dataPolicy" | "state" | "models" | "coolingSeconds" | "cooldownReason" | "cooledUntilMs" | "verification" | "candidateCount" | "verifiedCount" | "probing" | "verificationReason" | "models_verified"> & { readonly enabled: boolean; readonly keys: HubKey[] };
 
 export interface HubRows {
   readonly hub: "ready" | "down";
@@ -52,6 +58,12 @@ export async function readFreeStatus(baseUrl: string, request: typeof fetch = fe
         cooledUntilMs: typeof row.cooled_until_ms === "number" && row.cooled_until_ms > 1e12 ? row.cooled_until_ms : null,
         enabled: row.enabled === true,
         keys: hubKeys(row.keys),
+        verification: row.verification === "verified" || row.verification === "unprobed" || row.verification === "no_working_model" ? row.verification : "unknown",
+        candidateCount: count(row.candidate_count),
+        verifiedCount: count(row.verified_count),
+        probing: row.probing === true,
+        verificationReason: reasonText(row.reason),
+        models_verified: verifiedModels(row.models_verified),
       });
     }
     return { hub: "ready", rows, order };
@@ -81,5 +93,32 @@ function hubKeys(value: unknown): HubKey[] {
     const state = item.state === "cooling" || item.state === "invalid" ? item.state : "ready";
     const seconds = typeof item.cooling_seconds === "number" ? Math.max(0, Math.ceil(item.cooling_seconds)) : null;
     return [{ last4: item.last4, state, coolingSeconds: state === "cooling" ? seconds : null } satisfies HubKey];
+  });
+}
+
+const MODEL_STATES = new Set<string>(VERIFIED_MODEL_STATES);
+
+function count(value: unknown): number {
+  return typeof value === "number" && value >= 0 ? Math.floor(value) : 0;
+}
+
+function reasonText(value: unknown): string {
+  const text = (value as { text?: unknown } | null)?.text;
+  return typeof text === "string" ? text.slice(0, 300) : "";
+}
+
+function verifiedModels(value: unknown): VerifiedModel[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item: Record<string, unknown>) => {
+    if (typeof item.model !== "string" || typeof item.state !== "string" || !MODEL_STATES.has(item.state)) return [];
+    return [{
+      model: item.model,
+      state: item.state as VerifiedModel["state"],
+      standing: typeof item.standing === "string" ? item.standing : "",
+      latencyMs: typeof item.latency_ms === "number" ? item.latency_ms : null,
+      tools: typeof item.tools === "boolean" ? item.tools : null,
+      probedAtMs: typeof item.probed_at_ms === "number" ? item.probed_at_ms : null,
+      detail: typeof item.detail === "string" ? item.detail.slice(0, 200) : "",
+    } satisfies VerifiedModel];
   });
 }

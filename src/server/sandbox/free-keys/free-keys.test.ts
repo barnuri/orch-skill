@@ -126,6 +126,21 @@ describe("state mapping", () => {
     expect(by.cloudflare).toMatchObject({ state: "unknown", dataPolicy: "no-train", needsAccountId: true });
   });
 
+  test("verification fields come through and a model-less provider is not Ready", async () => {
+    hubBody = () => hubRows([row("zai", { state: "no_working_model", verification: "no_working_model", candidate_count: 2, verified_count: 0, reason: { state: "balance", text: "needs a paid balance" }, models_verified: [{ model: "glm-5", state: "balance", standing: "unusable", latency_ms: null, tools: null, probed_at_ms: 1, detail: "1113" }, { model: "x", state: "bogus" }] })]);
+    const zai = (await service().list()).rows.find((entry) => entry.provider === "zai");
+    expect(zai).toMatchObject({ state: "no_working_model", verification: "no_working_model", candidateCount: 2, verifiedCount: 0, verificationReason: "needs a paid balance" });
+    expect(zai?.models_verified.map((model) => model.model)).toEqual(["glm-5"]);
+  });
+
+  test("probe posts to the hub with the hub's provider name", async () => {
+    const seen: string[] = [];
+    const svc = new FreeKeysService({ secrets: new SecretsDirectory(dir), cluster: new ClusterKeys(new SecretsDirectory(dir), runner), hubUrl: () => "http://hub", request: (async (url: string, init: RequestInit) => { seen.push(`${url} ${String(init.body)}`); return new Response("{}", { status: 202 }); }) as unknown as typeof fetch });
+    expect(await svc.probe("zai")).toBeNull();
+    expect(await svc.probe()).toBeNull();
+    expect(seen).toEqual(['http://hub/api/free/probe {"provider":"zai"}', "http://hub/api/free/probe {}"]);
+  });
+
   test("openrouter reads the hub's openrouter-free row", async () => {
     hubBody = () => hubRows([row("openrouter-free", { state: "ready", data_policy: "may-train" })]);
     expect((await service().list()).rows.find((entry) => entry.provider === "openrouter")?.state).toBe("ready");
