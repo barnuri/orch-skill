@@ -497,6 +497,11 @@ export class ApiClient {
     return this.request("POST", `${apiBase()}/harnesses/login`, loginStatusSchema, { body: { harness } });
   }
 
+  /** Copilot only: the login Job for one action (sign in, read the account and plan, sign out). */
+  startCopilotLogin(action: "login" | "status" | "logout"): Promise<ApiResult<HarnessLoginStatus>> {
+    return this.request("POST", `${apiBase()}/harnesses/login`, loginStatusSchema, { body: { harness: "copilot", action } });
+  }
+
   getHarnessLogin(id: string): Promise<ApiResult<HarnessLoginStatus>> {
     return this.request("GET", `${apiBase()}/harnesses/login/${encodeURIComponent(id)}`, loginStatusSchema, {
       quiet: true,

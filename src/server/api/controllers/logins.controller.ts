@@ -3,6 +3,7 @@ import { Body, Controller, Get, Param, Post, Response as ResponseSchema } from "
 import { ErrorDto, OkDto } from "../../../shared/dto/common";
 import { LoginIdParamsDto, LoginStartDto, LoginStatusDto } from "../../../shared/dto/logins";
 import { jsonResponse } from "../../http/responses";
+import { COPILOT_LOGIN_DIR, COPILOT_LOGIN_HARNESS, copilotLoginCommand, type CopilotLoginAction } from "../../logins/copilot-login";
 import { LoginRunner } from "../../logins/login-runner";
 import { KubectlLoginRuntime } from "../../logins/kubectl-login-runtime";
 import type { ServerContext } from "../../types/server-context";
@@ -23,12 +24,19 @@ export class LoginsController {
   @ResponseSchema(ErrorDto.schema, { status: 409, description: "A login Job is already running for the harness." })
   async start(c: ApiContext): Promise<Response> {
     try {
-      const body = valid<{ harness: string; command?: string; config_path?: string }>(c, "json");
-      const status = await this.runner.start({
-        harness: body.harness,
-        ...(body.command === undefined ? {} : { command: body.command }),
-        ...(body.config_path === undefined ? {} : { configPath: body.config_path }),
-      });
+      const body = valid<{ harness: string; command?: string; config_path?: string; action?: CopilotLoginAction }>(c, "json");
+      if (body.action !== undefined && body.harness !== COPILOT_LOGIN_HARNESS) {
+        throw new Error("action is only for the copilot harness");
+      }
+      const status = await this.runner.start(
+        body.action === undefined
+          ? {
+              harness: body.harness,
+              ...(body.command === undefined ? {} : { command: body.command }),
+              ...(body.config_path === undefined ? {} : { configPath: body.config_path }),
+            }
+          : { harness: body.harness, command: copilotLoginCommand(body.action), configPath: COPILOT_LOGIN_DIR },
+      );
       return jsonResponse(201, status);
     } catch (err) {
       return jsonResponse( err instanceof Error && err.message.includes("already running") ? 409 : 400, {

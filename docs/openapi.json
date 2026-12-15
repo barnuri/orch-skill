@@ -26381,6 +26381,15 @@
                     "maxLength": 200,
                     "description": "Login command. Defaults to `<harness> login`."
                   },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "login",
+                      "status",
+                      "logout"
+                    ],
+                    "description": "Copilot only: sign in with the device flow, read the signed-in account and plan, or delete the token. Sets the command and config path."
+                  },
                   "config_path": {
                     "type": "string",
                     "maxLength": 200,
