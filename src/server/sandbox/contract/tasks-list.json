@@ -12,7 +12,9 @@
       "model": null,
       "policy": "no-train",
       "reason": null,
-      "sources": []
+      "sources": [],
+      "test_repo": false,
+      "dismissed": null
     }
   ]
 }

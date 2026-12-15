@@ -49,6 +49,7 @@ import { DOCS_HTML } from "./docs-page";
 import { DOCS_PATH, OPENAPI_PATH } from "./openapi-path";
 import { augmentDocument, registerDtoSchemas } from "./openapi-doc";
 import { SandboxAutoMergeController } from "./controllers/sandbox-automerge.controller";
+import { SandboxNeedsYouController } from "./controllers/sandbox-needs-you.controller";
 import { SandboxRepoAccessController } from "./controllers/sandbox-repo-access.controller";
 import { SandboxFreeKeysController } from "./controllers/sandbox-free-keys.controller";
 import { SandboxRankingController } from "./controllers/sandbox-ranking.controller";
@@ -78,6 +79,7 @@ export function buildApi(ctx: ServerContext, loginRunner?: LoginRunner): OpenAPI
   registerController(api, new SandboxController(ctx), { middleware: [gate, sandboxGuard(ctx) as unknown as MiddlewareHandler] });
   registerController(api, new SandboxLlmHubController(ctx, ctx.llmHubProbe ?? new LlmHubProbe()), { middleware: [gate, sandboxGuard(ctx) as unknown as MiddlewareHandler] });
   registerController(api, new SandboxRepoAccessController(ctx), { middleware: [gate, sandboxGuard(ctx, "owner") as unknown as MiddlewareHandler] });
+  registerController(api, new SandboxNeedsYouController(ctx), { middleware: [gate, sandboxGuard(ctx, "owner") as unknown as MiddlewareHandler] });
   registerController(api, new SandboxAutoMergeController(ctx), { middleware: [gate, sandboxGuard(ctx, "owner") as unknown as MiddlewareHandler] });
   registerController(api, new SharedFoldersController(), { middleware: [gate, sandboxGuard(ctx, "owner") as unknown as MiddlewareHandler] });
   registerController(api, new SandboxInstallerController(ctx), { middleware: [gate, sandboxGuard(ctx, "owner") as unknown as MiddlewareHandler] });

@@ -3,7 +3,7 @@ import { EMPTY_RESULT_FILTERS, ciBadge, emptyMeaning, emptyTitle, originHref, pa
 
 describe("results hash", () => {
   test("tabs and filters survive a round trip", () => {
-    const view = { kind: "commits" as const, filters: { repo: "o/a", source: "gemini", from: "2026-12-01", to: "2026-12-09", q: "fix cache" } };
+    const view = { kind: "commits" as const, filters: { repo: "o/a", source: "gemini", from: "2026-12-01", to: "2026-12-09", q: "fix cache", test: "only" as const } };
     expect(parseResultsHash(resultsHash(view))).toEqual(view);
     expect(resultsHash({ kind: "prs", filters: EMPTY_RESULT_FILTERS })).toBe("#/sandbox/results");
     expect(resultsHash({ kind: "closed", filters: EMPTY_RESULT_FILTERS })).toBe("#/sandbox/results/closed");

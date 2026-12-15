@@ -16,6 +16,10 @@ import {
   type SandboxRepoScope,
   type SandboxRepoScopeUpdate,
   SandboxOverviewSchema,
+  SandboxTestReposSchema,
+  SandboxDismissFailedResultSchema,
+  type SandboxTestRepos,
+  type SandboxDismissFailedResult,
   SandboxGroupCreatedSchema,
   SandboxGroupListSchema,
   SandboxGroupSchema,
@@ -138,6 +142,12 @@ export const sandboxApi = {
   llmHub: (): Promise<ApiResult<SandboxLlmHub>> => api.request("GET", `${base()}/llm-hub`, llmHubSchema, { quiet: true }),
   /** The aggregate behind the Overview page. `offset` is the viewer's minutes ahead of UTC. */
   overview: (offset: number): Promise<ApiResult<SandboxOverview>> => api.request("GET", `${base()}/overview?offset=${offset}`, overviewSchema, { quiet: true }),
+  testRepos: (): Promise<ApiResult<SandboxTestRepos>> => api.request("GET", `${base()}/test-repos`, typed<SandboxTestRepos>(SandboxTestReposSchema), { quiet: true }),
+  saveTestRepos: (patterns: readonly string[]): Promise<ApiResult<SandboxTestRepos>> => api.request("PUT", `${base()}/test-repos`, typed<SandboxTestRepos>(SandboxTestReposSchema), { body: { patterns } }),
+  dismissTask: (id: string): Promise<ApiResult<SandboxTask>> => api.request("POST", `${taskPath(id)}/dismiss`, taskSchema, { body: {} }),
+  undismissTask: (id: string): Promise<ApiResult<SandboxTask>> => api.request("POST", `${taskPath(id)}/undismiss`, taskSchema, { body: {} }),
+  dismissFailed: (olderThanDays: number): Promise<ApiResult<SandboxDismissFailedResult>> =>
+    api.request("POST", `${base()}/tasks/dismiss-failed`, typed<SandboxDismissFailedResult>(SandboxDismissFailedResultSchema), { body: { older_than_days: olderThanDays } }),
   /** One page of one Results tab: open PRs, merged commits or closed PRs, joined with GitHub by the dispatcher. */
   results: (query: SandboxResultsQuery): Promise<ApiResult<ResultsPage>> => {
     const params = new URLSearchParams();

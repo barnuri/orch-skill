@@ -5,7 +5,7 @@ import { streamChat } from "../../web/api/sandbox";
 import { newChatId } from "../../web/pages/sandbox/chat-id";
 import { ResultsPageSchema } from "../../shared/dto/sandbox-results";
 import { SplitSettingsSchema, SplitViewSchema, BudgetViewSchema, CHAT_ID_PATTERN, SandboxOverviewSchema, SandboxRepoAccessPageSchema, SandboxRepoAccessSchema, SandboxRepoListSchema,
-  SandboxRepoScopeSchema,
+  SandboxRepoScopeSchema, SandboxTestReposSchema, SandboxDismissFailedResultSchema, SandboxTaskSchema,
   SandboxRepoAuditSchema, SandboxTaskCreatedSchema, SandboxTaskListSchema, taskItems } from "../../shared/dto/sandbox";
 
 /**
@@ -60,6 +60,12 @@ describe("ui-api contract: orch client schemas accept the real handler output", 
     const overview = SandboxOverviewSchema.parse(fixture("overview"));
     expect(overview.week.days).toHaveLength(7);
     expect(overview.pull_requests.merged_by_sandbox).toBe(0);
+  });
+  test("test repos, dismiss and dismiss-failed", () => {
+    expect(SandboxTestReposSchema.parse(fixture("test-repos-saved")).configured).toBe(true);
+    expect(SandboxTestReposSchema.parse(fixture("test-repos-empty")).patterns).toEqual([]);
+    expect(SandboxTaskSchema.parse(fixture("task-dismissed")).dismissed).not.toBeNull();
+    expect(SandboxDismissFailedResultSchema.parse(fixture("dismiss-failed")).dismissed).toBeGreaterThanOrEqual(0);
   });
   test("POST /tasks", () => {
     expect(SandboxTaskCreatedSchema.parse(fixture("task-created")).issue_url).toContain("/issues/");
