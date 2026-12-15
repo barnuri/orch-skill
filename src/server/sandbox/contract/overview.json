@@ -1,6 +1,7 @@
 {
   "generated_at": "2026-12-12T10:00:00.000Z",
   "worker_limit": 3,
+  "capacity": null,
   "needs_you": {
     "pull_requests": [
       {

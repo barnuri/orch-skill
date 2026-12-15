@@ -146,10 +146,24 @@ export const SandboxAcceptedSchema = z.looseObject({});
 const overviewState = z.enum(["queued", "waiting-quota", "running", "pr-open", "done", "failed", "cancelled"]);
 const count = z.number().int().nonnegative();
 
+/** Worker capacity the dispatcher reads from the node (`workers.limit: auto`). */
+export const SandboxWorkerCapacitySchema = z.looseObject({
+  mode: z.enum(["auto", "manual"]),
+  limit: z.number().int().positive(),
+  reason: z.string(),
+  node: z.looseObject({ cpu_cores: z.number(), memory_gib: z.number() }).nullable(),
+  per_worker: z.looseObject({ cpu_cores: z.number(), memory_gib: z.number() }),
+  reserved: z.looseObject({ cpu_cores: z.number(), memory_gib: z.number() }),
+  running: z.number().int().nonnegative(),
+  used: z.looseObject({ cpu_cores: z.number(), memory_gib: z.number() }),
+});
+export type SandboxWorkerCapacity = z.infer<typeof SandboxWorkerCapacitySchema>;
+
 /** `GET /overview` on the dispatcher: everything the Sandbox Overview page shows, aggregated in one call. */
 export const SandboxOverviewSchema = z.object({
   generated_at: z.string(),
   worker_limit: z.number().int().positive(),
+  capacity: SandboxWorkerCapacitySchema.nullish(),
   needs_you: z.object({
     pull_requests: z.array(z.object({ task_id: z.string(), repo: z.string(), title: z.string(), pr_url: z.string(), updated: z.string() })),
     failed: z.array(z.object({ task_id: z.string(), repo: z.string(), title: z.string(), reason: z.string().nullable(), attempts: count, updated: z.string() })),
@@ -341,12 +355,15 @@ export type SplitView = z.infer<typeof SplitViewSchema>;
 /** `GET /split/settings`: how many workers run at once and when a task is split by itself. */
 export const SplitSettingsSchema = z.object({
   worker_limit: z.number().int().min(1).max(12),
+  worker_limit_mode: z.enum(["auto", "manual"]).optional(),
+  effective_limit: z.number().int().positive().optional(),
+  capacity: SandboxWorkerCapacitySchema.nullish(),
   threshold_tokens: z.number().int(),
   token_budget: z.number().int(),
   max_subtasks: z.number().int(),
 });
 export type SplitSettings = z.infer<typeof SplitSettingsSchema>;
-export const SplitSettingsPatchSchema = SplitSettingsSchema.partial();
+export const SplitSettingsPatchSchema = SplitSettingsSchema.omit({ effective_limit: true, capacity: true }).partial();
 export const SplitApproveInputSchema = z.object({ plan: SplitPlanSchema.optional() });
 
 const mergeMethod = z.enum(["squash", "merge", "rebase"]);
