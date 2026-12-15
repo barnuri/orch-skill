@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { z } from "zod";
 import { parseSse } from "../pages/sandbox/sse";
 import {
   AutoMergeAuditSchema,
@@ -333,6 +333,7 @@ export const sourceTestsApi = {
 /** The typed client of `/api/sandbox/free-keys`, on the orch of the machine that owns the sandbox (the same hop rule as the update panel). Only the owner reaches it. */
 export const freeKeysApi = {
   taskTest: (hostId: string, provider: string): Promise<ApiResult<TaskTest>> => api.request("POST", `${updateBase(hostId)}/sandbox/free-keys/${encodeURIComponent(provider)}/task-test`, taskTestSchema, { quiet: true }),
+  probe: (hostId: string, provider?: string): Promise<ApiResult<{ started: true }>> => api.request("POST", `${updateBase(hostId)}/sandbox/free-keys/${provider === undefined ? "probe" : `${encodeURIComponent(provider)}/probe`}`, z.object({ started: z.literal(true) }), { quiet: true }),
   test: (hostId: string, provider: string): Promise<ApiResult<FreeKeyTest>> => api.request("POST", `${updateBase(hostId)}/sandbox/free-keys/${encodeURIComponent(provider)}/test`, freeKeyTestSchema, { quiet: true }),
   setOrder: (hostId: string, order: readonly string[]): Promise<ApiResult<FreeKeys>> => api.request("PUT", `${updateBase(hostId)}/sandbox/free-keys-order`, freeKeysSchema, { body: { order } }),
   importKeys: (hostId: string, input: FreeKeyImportInput): Promise<ApiResult<FreeKeyImported>> => api.request("POST", `${updateBase(hostId)}/sandbox/free-keys/import`, freeKeyImportedSchema, { body: input }),
