@@ -4,7 +4,9 @@ import type { SandboxScreen } from "../../router/route";
 import { SandboxReconnect } from "../../shell/SandboxReconnect";
 import { ChatPage } from "./ChatPage";
 import { NoLocalSandbox } from "./NoLocalSandbox";
+import { GuardrailsPage } from "./GuardrailsPage";
 import { OverviewPage } from "./OverviewPage";
+import { ResultsPage } from "./ResultsPage";
 import { SetupPage } from "./SetupPage";
 import { TasksPage } from "./TasksPage";
 
@@ -18,6 +20,8 @@ function SandboxScreenView({ screen }: { screen: SandboxScreen }) {
   switch (screen) {
     case "overview": return <OverviewPage />;
     case "tasks": return <TasksPage />;
+    case "results": return <ResultsPage />;
+    case "guardrails": return <GuardrailsPage />;
     case "chat": return <ChatPage />;
     case "setup": return <SetupPage none={none} />;
   }

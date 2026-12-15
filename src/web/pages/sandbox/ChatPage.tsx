@@ -18,7 +18,14 @@ export { newChatId } from "./chat-id";
 
 const SELECTED_KEY = "orch.sandbox.chat.session";
 
+function hashChatId(): string | null {
+  const id = new URLSearchParams(window.location.hash.split("?")[1] ?? "").get("chat");
+  return id === null || id === "" ? null : id;
+}
+
 function storedId(): string | null {
+  const linked = hashChatId();
+  if (linked !== null) return linked;
   try {
     return sessionStorage.getItem(SELECTED_KEY);
   } catch {

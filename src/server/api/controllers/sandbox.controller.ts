@@ -28,6 +28,7 @@ import {
   SplitSettingsSchema,
   SplitViewSchema,
 } from "../../../shared/dto/sandbox";
+import { ResultsPageSchema, SandboxResultsQuerySchema } from "../../../shared/dto/sandbox-results";
 import { forwardToDispatcher } from "../../sandbox/proxy";
 import type { ServerContext } from "../../types/server-context";
 import type { ApiContext } from "../pipeline";
@@ -61,6 +62,21 @@ export class SandboxController {
   overview(c: ApiContext): Promise<Response> {
     const { offset } = valid<{ offset?: number }>(c, "query");
     return this.forward(c, "GET", `/overview${offset === undefined ? "" : `?offset=${offset}`}`);
+  }
+
+  @Get("/results", { summary: "Sandbox results", description: "What the sandbox produced: open pull requests, commits on default branches from merged PRs, and closed PRs. The dispatcher joins its tasks with GitHub; the token never leaves it." })
+  @Query(SandboxResultsQuerySchema)
+  @ResponseSchema(ResultsPageSchema, { description: "One page of one tab, with the counts of all three tabs." })
+  @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
+  @ResponseSchema(ErrorDto.schema, { status: 502, description: UNREACHABLE })
+  results(c: ApiContext): Promise<Response> {
+    const query = valid<Record<string, string | number | undefined>>(c, "query");
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined && value !== "") params.set(key, String(value));
+    }
+    const suffix = params.toString();
+    return this.forward(c, "GET", `/results${suffix === "" ? "" : `?${suffix}`}`);
   }
 
   @Get("/budget", { summary: "Sandbox budget", description: "Every model source with its used and limit per window, its state and the selection chain." })

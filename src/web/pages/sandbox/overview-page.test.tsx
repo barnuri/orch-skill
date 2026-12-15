@@ -21,6 +21,7 @@ const overview = (over: Record<string, unknown> = {}) => ({
   pull_requests: { opened: 0, merged_by_sandbox: 0 },
   ...over,
 });
+const RESULTS = { kind: "prs", generated_at: "2026-12-12T10:00:00.000Z", items: [], counts: { prs: 2, commits: 1, closed: 0 }, total: 0, next_cursor: null, unreadable: 0, repos: [], sources: [] };
 let posts: string[] = [];
 
 function stub(body: () => Response): void {
@@ -32,6 +33,8 @@ function stub(body: () => Response): void {
     if (path === "/api/health/sources") return Promise.resolve(json({ items: [SOURCE] }));
     if (path === "/api/sandbox/repos") return Promise.resolve(json({ repos: [{ full_name: "a/b", privacy: "no-train" }] }));
     if (path === "/api/sandbox/shared-folders") return Promise.resolve(json({ allowedRoots: [], strategy: "x", maxMiB: 1, folders: [] }));
+    if (path === "/api/sandbox/budget") return Promise.resolve(json({ now: 1, sources: [], chain: [], waiting: [{ task_id: "t", reason: "quota", eta: null }] }));
+    if (path === "/api/sandbox/results") return Promise.resolve(json(RESULTS));
     if (path.endsWith("/retry")) return Promise.resolve(json({}, 202));
     return Promise.resolve(json({ error: "not stubbed" }, 404));
   }) as unknown as typeof fetch;
@@ -46,29 +49,19 @@ beforeEach(() => { posts = []; });
 afterEach(() => { cleanup(); globalThis.fetch = realFetch; });
 
 describe("Sandbox overview", () => {
-  test("an empty install shows the empty week and the 0 merged guardrail", async () => {
-    stub(() => json(overview()));
+  test("shows only the week card and clickable live counts", async () => {
+    stub(() => json(overview({ needs_you: { pull_requests: [], failed: [{ task_id: "t-2", repo: "a/b", title: "Add cache", reason: null, attempts: 1, updated: new Date().toISOString() }], chats: [] } })));
     mount();
     expect(await screen.findByText("No task in the last 7 days")).toBeTruthy();
-    expect(screen.getByText("The sandbox never merges. You review and merge every pull request.")).toBeTruthy();
-    expect(screen.queryByText("Live work")).toBeNull();
     expect(screen.queryByText("Needs you")).toBeNull();
-    expect(screen.queryByText(/need you/)).toBeNull();
-  });
-
-  test("count cards link to the filtered Tasks view and a badge links to Needs you", async () => {
-    stub(() => json(overview({
-      needs_you: {
-        pull_requests: [{ task_id: "t-1", repo: "a/b", title: "Fix login", pr_url: "https://github.com/a/b/pull/3", updated: "2026-12-12T10:00:00.000Z" }],
-        failed: [{ task_id: "t-2", repo: "a/b", title: "Add cache", reason: "tests failed", attempts: 2, updated: "2026-12-12T10:00:00.000Z" }],
-        chats: [],
-      },
-    })));
-    mount();
-    expect((await screen.findByRole("link", { name: /2 need you/ })).getAttribute("href")).toBe("#/sandbox/tasks/needs");
-    expect(screen.getByRole("link", { name: /Failed 1/ }).getAttribute("href")).toBe("#/sandbox/tasks?state=failed");
-    expect(screen.getByRole("link", { name: /Queue/ }).getAttribute("href")).toBe("#/sandbox/tasks?state=queued");
-    expect(screen.getByRole("link", { name: /Workers/ }).getAttribute("href")).toBe("#/sandbox/tasks?state=running");
+    expect(screen.queryByText("Guardrails")).toBeNull();
+    const links = await screen.findByRole("list", { name: "Live counts" });
+    const hrefs = Array.from(links.querySelectorAll("a")).map((a) => a.getAttribute("href"));
+    expect(hrefs).toContain("#/sandbox/tasks?state=running");
+    expect(hrefs).toContain("#/sandbox/tasks?state=waiting-quota");
+    expect(hrefs).toContain("#/sandbox/tasks/needs");
+    expect(links.textContent).toContain("Failed today1");
+    await waitFor(() => expect(links.textContent).toContain("PRs opened this week3"));
   });
 
   test("a dispatcher error shows the message with a Retry button", async () => {
@@ -82,5 +75,27 @@ describe("Sandbox overview", () => {
     mount();
     expect((await screen.findByRole("link", { name: "Start a chat" })).getAttribute("href")).toBe("#/sandbox/chat");
     expect(screen.getByRole("link", { name: "New task" }).getAttribute("href")).toBe("#/sandbox/tasks");
+  });
+});
+
+describe("Sandbox guardrails page", () => {
+  test("explains each guardrail with its live state", async () => {
+    stub(() => json(overview()));
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><ConfirmProvider><SandboxPage screen="guardrails" /></ConfirmProvider></ToastProvider></QueryClientProvider>);
+    for (const title of ["Never merges", "Branch-only writes", "Data policy", "Egress allow-list", "Per-repository rules", "Rate limits"]) expect(await screen.findByText(title)).toBeTruthy();
+    expect(await screen.findByText("0 merged by the sandbox")).toBeTruthy();
+    expect(await screen.findByText("1 no-train, 0 may train")).toBeTruthy();
+  });
+});
+
+describe("Sandbox results page", () => {
+  const mountResults = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><ConfirmProvider><SandboxPage screen="results" /></ConfirmProvider></ToastProvider></QueryClientProvider>);
+  test("an empty Commits tab says nothing is merged yet", async () => {
+    window.location.hash = "#/sandbox/results/commits";
+    stub(() => json(overview()));
+    mountResults();
+    expect(await screen.findByText("Nothing merged yet")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Pull requests/ }).textContent).toContain("2");
+    window.location.hash = "";
   });
 });

@@ -42,6 +42,12 @@ describe("/api/sandbox", () => {
     expect(last().path).toBe("/tasks?state=running&repo=barnuri%2Fdemo");
   });
 
+  test("results forward the filters, drop empty ones and reject a bad kind", async () => {
+    await srv.api("/api/sandbox/results?kind=commits&repo=barnuri%2Fdemo&q=&cursor=30");
+    expect(last().path).toBe("/results?kind=commits&repo=barnuri%2Fdemo&cursor=30");
+    expect((await srv.api("/api/sandbox/results?kind=bogus")).status).toBe(400);
+  });
+
   test("repository access: pages with the query, allows and removes, validates", async () => {
     const page = await srv.api("/api/sandbox/repos/accessible?q=demo&page=2&per_page=25&allowed=1");
     expect(page.status).toBe(200);

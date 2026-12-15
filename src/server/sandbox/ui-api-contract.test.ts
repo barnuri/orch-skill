@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { streamChat } from "../../web/api/sandbox";
 import { newChatId } from "../../web/pages/sandbox/chat-id";
+import { ResultsPageSchema } from "../../shared/dto/sandbox-results";
 import { SplitSettingsSchema, SplitViewSchema, BudgetViewSchema, CHAT_ID_PATTERN, SandboxOverviewSchema, SandboxRepoAccessPageSchema, SandboxRepoAccessSchema, SandboxRepoListSchema,
   SandboxRepoScopeSchema,
   SandboxRepoAuditSchema, SandboxTaskCreatedSchema, SandboxTaskListSchema, taskItems } from "../../shared/dto/sandbox";
@@ -21,6 +22,13 @@ describe("ui-api contract: orch client schemas accept the real handler output", 
   test("GET /tasks, with a task", () => {
     const [task] = taskItems(SandboxTaskListSchema.parse(fixture("tasks-list")));
     expect(task?.state).toBe("pr-open");
+  });
+  test("GET /results, three tabs", () => {
+    expect(ResultsPageSchema.parse(fixture("results-prs")).items[0]?.state).toBe("open");
+    const commits = ResultsPageSchema.parse(fixture("results-commits"));
+    expect(commits.items[0]?.commit?.short).toBe("0123456");
+    expect(commits.items[0]?.origin.chat_id).toBe("abcd1234-ef56");
+    expect(ResultsPageSchema.parse(fixture("results-closed")).items[0]?.commit).toBeNull();
   });
   test("GET /budget", () => {
     const view = BudgetViewSchema.parse(fixture("budget"));
