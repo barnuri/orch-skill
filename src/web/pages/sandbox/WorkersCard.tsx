@@ -27,6 +27,16 @@ export function WorkersCard() {
   const [draft, setDraft] = useState<number | null>(null);
   if (settings.data === null || settings.data === undefined) return null;
   const value = draft ?? settings.data.worker_limit;
+  const mode = settings.data.worker_limit_mode ?? "manual";
+  const capacity = settings.data.capacity;
+  const setMode = async (next: "auto" | "manual"): Promise<void> => {
+    const result = await sandboxApi.saveSplitSettings({ worker_limit_mode: next });
+    if (result.kind !== "ok") {
+      push("error", describeFailure(result, "Saving the worker limit mode failed"));
+      return;
+    }
+    await queryClient.invalidateQueries({ queryKey: [key] });
+  };
   const save = async (): Promise<void> => {
     const result = await sandboxApi.saveSplitSettings({ worker_limit: value });
     if (result.kind !== "ok") {
@@ -40,7 +50,19 @@ export function WorkersCard() {
   return (
     <SetupCard title="Parallel workers" hint="A big task is split into subtasks that run on different free sources at the same time. Each worker uses CPU and memory of the cluster.">
       <label className="sandbox-field">
-        <span>Max parallel workers (1 to {MAX_WORKERS})</span>
+        <span>Worker limit</span>
+        <select className="sandbox-input" value={mode} onChange={(event) => { void setMode(event.target.value === "auto" ? "auto" : "manual"); }}>
+          <option value="auto">Auto (from the node size)</option>
+          <option value="manual">Manual</option>
+        </select>
+      </label>
+      <p className="sbx-line" data-testid="effective-limit">
+        <span className="sbx-key">Effective limit</span> <strong>{settings.data.effective_limit ?? settings.data.worker_limit}</strong>
+        {capacity ? <> · <span className="sbx-key">In use</span> {capacity.running} workers, up to {capacity.used.cpu_cores} CPU and {capacity.used.memory_gib} GiB{capacity.node ? <> of {capacity.node.cpu_cores} CPU and {capacity.node.memory_gib} GiB</> : null}</> : null}
+      </p>
+      {capacity ? <p className="sbx-muted">{capacity.reason}</p> : null}
+      <label className="sandbox-field">
+        <span>Manual override (1 to {MAX_WORKERS})</span>
         <input className="sandbox-input" type="number" min={1} max={MAX_WORKERS} value={value} onChange={(event) => setDraft(Number(event.target.value))} />
       </label>
       <Button variant="primary" disabled={draft === null || draft === settings.data.worker_limit || draft < 1 || draft > MAX_WORKERS} onClick={() => { void save(); }}>Save</Button>

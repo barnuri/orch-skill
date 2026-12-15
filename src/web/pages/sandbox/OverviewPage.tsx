@@ -43,6 +43,7 @@ interface StatItem {
   readonly value: string;
   readonly href: string;
   readonly tone?: "error";
+  readonly title?: string;
 }
 
 /** Running, queued, waiting for quota, failed today, PRs this week, needs you, serving now. Each links to its filtered view. */
@@ -62,6 +63,7 @@ function StatusStrip({ status, overview }: { readonly status: DispatcherStatus; 
   const serving = budget === null ? null : budget.sources.filter((source) => source.serving_now).map((source) => source.label);
   const items: readonly StatItem[] = [
     { key: "running", label: "Running", value: num(running), href: STAT_LINKS.running },
+    { key: "workers", label: "Workers", value: running === null || overview === null ? "—" : `${running} of ${overview.worker_limit}`, href: "#/sandbox/setup", ...(overview?.capacity ? { title: overview.capacity.reason } : {}) },
     { key: "queued", label: "Queued", value: num(queued), href: STAT_LINKS.queued },
     { key: "waiting", label: "Waiting for quota", value: num(waiting), href: STAT_LINKS.waiting },
     { key: "failed", label: "Failed today", value: num(failedToday), href: STAT_LINKS.failed, ...(failedToday === null || failedToday === 0 ? {} : { tone: "error" as const }) },
@@ -79,7 +81,7 @@ function StatusStrip({ status, overview }: { readonly status: DispatcherStatus; 
       <ul className="ov-stats" aria-label="Live counts">
         {items.map((item) => (
           <li key={item.key} data-tone={item.tone}>
-            <a href={item.href}><span className="sbx-key">{item.label}</span><strong>{item.value}</strong></a>
+            <a href={item.href} title={item.title}><span className="sbx-key">{item.label}</span><strong>{item.value}</strong></a>
           </li>
         ))}
       </ul>

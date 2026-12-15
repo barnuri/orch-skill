@@ -1,6 +1,9 @@
 {
   "worker_limit": 3,
+  "worker_limit_mode": "manual",
   "threshold_tokens": 600000,
   "token_budget": 1500000,
-  "max_subtasks": 6
+  "max_subtasks": 6,
+  "effective_limit": 3,
+  "capacity": null
 }
