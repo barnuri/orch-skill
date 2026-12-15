@@ -12,6 +12,7 @@ const excluded = new Map([
   ["antigravity.test.ts", "uses fakeBin POSIX shell executables and PATH shims"],
   ["classify-adapters.test.ts", "uses POSIX mkdir and executable PATH shims"],
   ["codex-aider-goose.test.ts", "uses fakeBin POSIX shell executables and PATH shims"],
+  ["freehand.test.ts", "uses fakeBin POSIX shell executables and PATH shims"],
   ["herdr-runner-jobs.test.ts", "requires Unix sockets, process groups, and Herdr"],
   ["herdr-runner-lost.test.ts", "requires Unix signals, process groups, pgrep, and Herdr"],
   ["herdr-runner-server.test.ts", "requires Unix sockets, process groups, and Herdr"],
