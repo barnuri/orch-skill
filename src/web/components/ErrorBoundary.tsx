@@ -1,5 +1,6 @@
 import { Component } from "react";
 import type { ErrorInfo, ReactNode } from "react";
+import { reloadOnceForChunkError } from "../lib/chunk-reload";
 
 interface Props {
   /** Changing this (the route) clears a caught error, so navigating away recovers the page. */
@@ -29,6 +30,8 @@ export class ErrorBoundary extends Component<Props, State> {
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error("page crashed:", error, info.componentStack);
+    // A chunk of an older build is gone after a redeploy: reload once (guarded) instead of showing the error.
+    reloadOnceForChunkError(error, window.sessionStorage, () => window.location.reload(), Date.now());
   }
 
   override render(): ReactNode {

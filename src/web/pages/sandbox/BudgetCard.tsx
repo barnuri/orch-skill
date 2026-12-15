@@ -1,7 +1,8 @@
+import { maskKeyLabel, useShowKeySuffixes } from "./key-suffix";
 import type { TaskTest } from "../../../shared/dto/sandbox-free-keys";
 import { Button, Chip } from "../../components";
 import { sourceTaskTest } from "../../../shared/task-test";
-import { resetsIn, usedFraction, type BudgetSource } from "./budget-view";
+import { resetsIn, usedCaption, usedFraction, type BudgetSource } from "./budget-view";
 import { sourceTruth, truthLabel, truthStatus, wordHelp } from "./source-truth";
 import { useFreeKeys } from "./use-free-keys";
 import { SetupCard } from "./SetupCard";
@@ -24,8 +25,8 @@ function Bars({ source, now }: { readonly source: BudgetSource; readonly now: nu
             <span className="bud-bar" role="img" aria-label={label}>
               <span style={{ width: `${Math.round((fraction ?? 0) * 100)}%` }} />
             </span>
-            <span className="bud-num">{w.used}{w.limit === null ? "" : ` / ${w.limit}`}</span>
-            <span className="sbx-muted">{w.resets_at === null ? `rolling ${w.window}` : `resets ${resetsIn(w.resets_at, now)}`}</span>
+            <span className="bud-num" title={usedCaption(w)}>{w.used}{w.limit === null ? "" : ` / ${w.limit}`}</span>
+            <span className="sbx-muted">{usedCaption(w)}, {w.resets_at === null ? `rolling ${w.window}` : `resets ${resetsIn(w.resets_at, now)}`}</span>
           </li>
         );
       })}
@@ -52,6 +53,7 @@ export function BudgetCard() {
   const { enabled, budget, loading } = useBudget();
   const { tests, start, busy } = useSourceTests(enabled);
   const { keys } = useFreeKeys();
+  const [showSuffix] = useShowKeySuffixes();
   const rows = keys?.rows ?? [];
   if (!enabled) return null;
   return (
@@ -66,7 +68,7 @@ export function BudgetCard() {
               return (
               <div className="bud-row" role="row" key={source.id} data-serving={source.serving_now ? "" : undefined}>
                 <div className="bud-name" role="cell">
-                  <strong>{source.label}</strong>
+                  <strong>{maskKeyLabel(source.label, showSuffix)}</strong>
                   <code>{source.id}</code>
                 </div>
                 <div role="cell"><Chip status={source.policy === "no-train" ? "done" : "partial"}>{source.policy}</Chip></div>

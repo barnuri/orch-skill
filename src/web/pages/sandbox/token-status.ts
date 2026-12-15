@@ -21,7 +21,7 @@ function record(value: unknown): Record<string, unknown> | null {
 }
 
 function strings(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+  return Array.isArray(value) ? [...new Set(value.filter((item): item is string => typeof item === "string"))] : [];
 }
 
 /** The dispatcher token as `/status` reports it: login, visible repositories, permissions and pat_valid. */

@@ -28,8 +28,8 @@ function Findings({ account, repositories, permissions, warnings }: { readonly a
       <p className="sbx-line"><span className="sbx-key">Login</span> {account ?? "unknown"}</p>
       <p className="sbx-line"><span className="sbx-key">Visible repositories</span> {repositories.length === 0 ? "none" : repositories.join(", ")}</p>
       <ul className="sbx-rows" aria-label="Token permissions">
-        {permissions.map((permission) => (
-          <li key={permission.name}><div><strong>{permission.name}</strong></div><Chip status={permission.access === "write" || permission.access === "read" ? "done" : "error"}>{accessLabel(permission)}</Chip></li>
+        {permissions.map((permission, index) => (
+          <li key={`${permission.name}:${index}`}><div><strong>{permission.name}</strong></div><Chip status={permission.access === "write" || permission.access === "read" ? "done" : "error"}>{accessLabel(permission)}</Chip></li>
         ))}
       </ul>
       <ul className="sbx-rows" aria-label="Forbidden access checks">
@@ -37,7 +37,7 @@ function Findings({ account, repositories, permissions, warnings }: { readonly a
           <li key={endpoint}><div><strong>{endpoint}</strong><small>must answer 403</small></div><Chip status={proofsPassed ? "done" : "skipped"}>{proofsPassed ? "403 as required" : "see warnings"}</Chip></li>
         ))}
       </ul>
-      {warnings.length === 0 ? null : <ul className="sbx-rows" aria-label="Token warnings">{warnings.map((warning) => <li key={warning}><span>{warning}</span></li>)}</ul>}
+      {warnings.length === 0 ? null : <ul className="sbx-rows" aria-label="Token warnings">{warnings.map((warning, index) => <li key={`${warning}:${index}`}><span>{warning}</span></li>)}</ul>}
     </>
   );
 }

@@ -158,16 +158,17 @@
 @media (max-width: 640px) { .sbx-chain-move { margin-left: 0; } }
 
 /* Budget board */
-.bud-table { display: grid; gap: var(--s2); }
-.bud-row { display: grid; grid-template-columns: minmax(10rem, 1.2fr) 6rem minmax(16rem, 2fr) 11rem; gap: var(--s3); align-items: center; padding: var(--s2) 0; border-top: 1px solid var(--border); }
+.bud-table { display: grid; gap: var(--s2); min-width: 0; container-type: inline-size; }
+.bud-row { display: grid; grid-template-columns: minmax(0, 1.2fr) 5.5rem minmax(0, 2.4fr) minmax(0, 1.2fr); min-width: 0; gap: var(--s3); align-items: center; padding: var(--s2) 0; border-top: 1px solid var(--border); }
 .bud-row[data-serving] { box-shadow: inset 3px 0 0 var(--acc); }
 .bud-name { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .bud-name code { color: var(--tx2); font-size: var(--fs-meta); }
 .bud-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.bud-bars li { display: grid; font-weight: 400; grid-template-columns: 7rem 1fr auto auto; gap: var(--s2); align-items: center; font-size: var(--fs-meta); }
+.bud-bars li { display: grid; font-weight: 400; grid-template-columns: minmax(0, 6.5rem) minmax(2rem, 1fr) auto minmax(0, auto); min-width: 0; overflow-wrap: anywhere; gap: var(--s2); align-items: center; font-size: var(--fs-meta); }
 .bud-bar { height: 6px; border-radius: 3px; background: var(--border-strong); overflow: hidden; display: block; min-width: 3rem; }
 .bud-bar > span { display: block; height: 100%; background: var(--status-waiting); }
 .bud-num { font-variant-numeric: tabular-nums; }
+@container (max-width: 720px) { .bud-row { grid-template-columns: 1fr; gap: var(--s1); } .bud-bars li { grid-template-columns: 6rem 1fr auto; } .bud-bars li > :last-child { grid-column: 1 / -1; } }
 .bud-h { margin: var(--s3) 0 var(--s1); }
 .bud-chain { margin: 0; padding-left: var(--s4); display: grid; gap: 2px; font-size: var(--fs-ctl); }
 @media (max-width: 800px) {

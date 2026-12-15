@@ -270,6 +270,8 @@ const budgetWindow = z.object({
   used: z.number(),
   limit: z.number().nullable(),
   resets_at: z.number().nullable(),
+  /** Epoch ms the used count starts from (the last reset). Absent from dispatchers older than the ledger view. */
+  since: z.number().optional(),
   exact: z.boolean(),
 });
 

@@ -1,3 +1,4 @@
+import { suffixText, useShowKeySuffixes } from "./key-suffix";
 import { useState } from "react";
 import { Button, Disclosure } from "../../components";
 import type { FreeKeyImported, FreeKeyImportInput } from "../../../shared/dto/sandbox-free-keys";
@@ -20,6 +21,7 @@ const NAME = new Map(FREE_KEY_PROVIDERS.map((provider) => [provider.id, provider
 
 /** Paste a .env-style block or a list. It is parsed in the browser, shown by provider and last 4 characters, and never echoed back. */
 export function FreeKeysImport({ onImport }: Props) {
+  const [showSuffix] = useShowKeySuffixes();
   const [text, setText] = useState("");
   const [parsed, setParsed] = useState<ParsedImport | null>(null);
   const [busy, setBusy] = useState(false);
@@ -63,7 +65,7 @@ export function FreeKeysImport({ onImport }: Props) {
               <>
                 <p className="sbx-line">Found {parsed.lines.length} key{parsed.lines.length === 1 ? "" : "s"}. Check the providers, then confirm.{parsed.unknown > 0 ? ` ${parsed.unknown} line${parsed.unknown === 1 ? "" : "s"} named no known provider and will be skipped.` : ""}</p>
                 <ul className="sbx-import-list">
-                  {parsed.lines.map((line, index) => <li key={`${line.provider}-${index}`}><strong>{NAME.get(line.provider) ?? line.provider}</strong> <code>…{line.last4}</code></li>)}
+                  {parsed.lines.map((line, index) => <li key={`${line.provider}-${index}`}><strong>{NAME.get(line.provider) ?? line.provider}</strong> <code>…{suffixText(line.last4, showSuffix)}</code></li>)}
                 </ul>
                 <div className="sbx-fk-actions">
                   <Button variant="primary" disabled={busy} onClick={() => void confirm()}>Import {parsed.lines.length} key{parsed.lines.length === 1 ? "" : "s"}</Button>

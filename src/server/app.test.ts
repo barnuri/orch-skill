@@ -228,6 +228,17 @@ describe("health", () => {
 });
 
 describe("compression and caching", () => {
+  test("index.html is never cached, so it never points to a deleted chunk", async () => {
+    const res = await fetch(srv.url);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  test("a chunk that no longer exists answers 404, never the html page", async () => {
+    const res = await fetch(new URL("/chunk-deadbeef0000.js", srv.url));
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type") ?? "").not.toContain("text/html");
+  });
+
   test("chunks are code-split, gzip-encoded and cached forever", async () => {
     const html = await (await fetch(srv.url)).text();
     const js = [...html.matchAll(ASSET_ATTR)].map((m) => m[1] ?? "").find((h) => h.endsWith(".js"));

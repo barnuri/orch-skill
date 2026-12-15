@@ -12,7 +12,17 @@
       "reason": null,
       "confidence": "unknown",
       "citation": null,
-      "windows": [],
+      "windows": [
+        {
+          "window": "day",
+          "metric": "requests",
+          "used": 0,
+          "limit": null,
+          "resets_at": 1797292800000,
+          "since": 1797206400000,
+          "exact": false
+        }
+      ],
       "consecutive_failures": 0,
       "totals": {
         "requests": 0,
@@ -34,7 +44,17 @@
       "reason": null,
       "confidence": "unknown",
       "citation": "opencode.ai/zen free models: no published limit (2026-12-14)",
-      "windows": [],
+      "windows": [
+        {
+          "window": "day",
+          "metric": "requests",
+          "used": 0,
+          "limit": null,
+          "resets_at": 1797292800000,
+          "since": 1797206400000,
+          "exact": false
+        }
+      ],
       "consecutive_failures": 0,
       "totals": {
         "requests": 0,
@@ -56,7 +76,17 @@
       "reason": null,
       "confidence": "unknown",
       "citation": null,
-      "windows": [],
+      "windows": [
+        {
+          "window": "day",
+          "metric": "requests",
+          "used": 0,
+          "limit": null,
+          "resets_at": 1797292800000,
+          "since": 1797206400000,
+          "exact": false
+        }
+      ],
       "consecutive_failures": 0,
       "totals": {
         "requests": 0,
@@ -78,7 +108,17 @@
       "reason": null,
       "confidence": "unknown",
       "citation": null,
-      "windows": [],
+      "windows": [
+        {
+          "window": "day",
+          "metric": "requests",
+          "used": 0,
+          "limit": null,
+          "resets_at": 1797292800000,
+          "since": 1797206400000,
+          "exact": false
+        }
+      ],
       "consecutive_failures": 0,
       "totals": {
         "requests": 0,
@@ -106,7 +146,8 @@
           "metric": "tokens",
           "used": 0,
           "limit": 8000,
-          "resets_at": null,
+          "resets_at": 1797249660000,
+          "since": 1797249540000,
           "exact": false
         },
         {
@@ -114,7 +155,8 @@
           "metric": "requests",
           "used": 0,
           "limit": 30,
-          "resets_at": null,
+          "resets_at": 1797249660000,
+          "since": 1797249540000,
           "exact": false
         }
       ],
@@ -139,7 +181,17 @@
       "reason": null,
       "confidence": "unknown",
       "citation": "free Experiment tier, no number published on the page we read (2026-12-14)",
-      "windows": [],
+      "windows": [
+        {
+          "window": "day",
+          "metric": "requests",
+          "used": 0,
+          "limit": null,
+          "resets_at": 1797292800000,
+          "since": 1797206400000,
+          "exact": false
+        }
+      ],
       "consecutive_failures": 0,
       "totals": {
         "requests": 0,

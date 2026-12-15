@@ -77,6 +77,8 @@ interface RequestOptions {
   body?: unknown;
   /** A failure must not turn the freshness dot red (side fetches may 4xx on purpose); a success still counts as live. */
   quiet?: boolean;
+  /** Ends a GET sooner than GET_TIMEOUT_MS: for small calls that gate a page. */
+  timeoutMs?: number;
 }
 
 /**
@@ -190,7 +192,7 @@ export class ApiClient {
   }
 
   getCapabilities(): Promise<ApiResult<CapabilitiesDto>> {
-    return this.request("GET", `${sandboxBase()}/capabilities`, capabilitiesSchema, { quiet: true });
+    return this.request("GET", `${sandboxBase()}/capabilities`, capabilitiesSchema, { quiet: true, timeoutMs: 6_000 });
   }
 
   getServerInfo(): Promise<ApiResult<ServerInfoDto>> {
@@ -589,7 +591,7 @@ export class ApiClient {
     const isGet = method === "GET";
     if (isGet) {
       // A request that never answers must end as an error the page can show, not a loader that never stops.
-      init.signal = AbortSignal.timeout(GET_TIMEOUT_MS);
+      init.signal = AbortSignal.timeout(options.timeoutMs ?? GET_TIMEOUT_MS);
     }
     const watch = isGet && options.quiet !== true;
     let res: Response;
