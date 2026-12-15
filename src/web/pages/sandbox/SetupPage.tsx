@@ -15,6 +15,7 @@ import { HarnessLoginsCard } from "./HarnessLoginsCard";
 import { RankingCard } from "./RankingCard";
 import { ModelPolicyCard } from "./ModelPolicyCard";
 import { ReposCard } from "./ReposCard";
+import { RepoScopeCard } from "./RepoScopeCard";
 import { TokenCard } from "./TokenCard";
 import { SharedFoldersCard } from "./SharedFoldersCard";
 import "./sandbox.css";
@@ -56,6 +57,7 @@ function FullSetup() {
       </Section>
       <Section id="github" title="GitHub token and repositories" hint="What the token reaches and what tasks may use.">
         <TokenCard status={status} />
+        <RepoScopeCard />
         <ReposCard github={report.github} />
       </Section>
       <Section id="models" title="Models" hint="Which models each repository may use, free provider keys and the in-cluster hub.">

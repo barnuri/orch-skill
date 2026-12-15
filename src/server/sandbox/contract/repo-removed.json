@@ -6,5 +6,7 @@
   "policy_source": "visibility",
   "allowed": false,
   "source": null,
-  "accessible": true
+  "accessible": true,
+  "push": false,
+  "reason": "not-in-allow-list"
 }

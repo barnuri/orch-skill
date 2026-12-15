@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { streamChat } from "../../web/api/sandbox";
 import { newChatId } from "../../web/pages/sandbox/chat-id";
-import { SplitSettingsSchema, SplitViewSchema, BudgetViewSchema, CHAT_ID_PATTERN, SandboxOverviewSchema, SandboxRepoAccessPageSchema, SandboxRepoAccessSchema, SandboxRepoListSchema, SandboxTaskCreatedSchema, SandboxTaskListSchema, taskItems } from "../../shared/dto/sandbox";
+import { SplitSettingsSchema, SplitViewSchema, BudgetViewSchema, CHAT_ID_PATTERN, SandboxOverviewSchema, SandboxRepoAccessPageSchema, SandboxRepoAccessSchema, SandboxRepoListSchema,
+  SandboxRepoScopeSchema,
+  SandboxRepoAuditSchema, SandboxTaskCreatedSchema, SandboxTaskListSchema, taskItems } from "../../shared/dto/sandbox";
 
 /**
  * Contract: the files in ./contract are the output of the real agent-sandbox ui-api handler
@@ -39,6 +41,12 @@ describe("ui-api contract: orch client schemas accept the real handler output", 
     expect(page.repos[0]?.privacy).toBe("no-train");
     expect(SandboxRepoAccessSchema.parse(fixture("repo-allowed")).allowed).toBe(true);
     expect(SandboxRepoAccessSchema.parse(fixture("repo-removed")).allowed).toBe(false);
+  });
+  test("GET/PUT /repos/scope, /repos/deny, /repos/audit", () => {
+    expect(SandboxRepoScopeSchema.parse(fixture("repos-scope")).mode).toBe("token");
+    expect(SandboxRepoScopeSchema.parse(fixture("repos-scope-denied")).deny.length).toBeGreaterThan(0);
+    expect(SandboxRepoScopeSchema.parse(fixture("repos-scope-updated")).allow).toEqual(["barnuri/*"]);
+    expect(SandboxRepoAuditSchema.parse(fixture("repos-audit")).repos).toEqual([]);
   });
   test("GET /overview", () => {
     const overview = SandboxOverviewSchema.parse(fixture("overview"));

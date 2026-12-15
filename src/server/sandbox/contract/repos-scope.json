@@ -1,0 +1,25 @@
+{
+  "mode": "token",
+  "effective": 2,
+  "reachable": 2,
+  "writable": 0,
+  "deny": [],
+  "allow": [],
+  "last_refresh": "2026-12-12T10:00:00.000Z",
+  "refresh_error": null,
+  "exclude_archived": true,
+  "exclude_forks": true,
+  "exclude_disabled": true,
+  "tasks_per_repo_per_hour": 20,
+  "warning": null,
+  "rate": {
+    "windows": [],
+    "blocked_until": null
+  },
+  "search": {
+    "calls": 0,
+    "not_modified": 0,
+    "rate_limited": 0,
+    "last_search": null
+  }
+}

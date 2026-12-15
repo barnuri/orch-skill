@@ -11823,11 +11823,18 @@
                             "enum": [
                               "configured",
                               "added",
+                              "token",
                               null
                             ]
                           },
                           "accessible": {
                             "type": "boolean"
+                          },
+                          "push": {
+                            "type": "boolean"
+                          },
+                          "reason": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -11991,11 +11998,18 @@
                       "enum": [
                         "configured",
                         "added",
+                        "token",
                         null
                       ]
                     },
                     "accessible": {
                       "type": "boolean"
+                    },
+                    "push": {
+                      "type": "boolean"
+                    },
+                    "reason": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -12132,11 +12146,18 @@
                       "enum": [
                         "configured",
                         "added",
+                        "token",
                         null
                       ]
                     },
                     "accessible": {
                       "type": "boolean"
+                    },
+                    "push": {
+                      "type": "boolean"
+                    },
+                    "reason": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -12152,6 +12173,1036 @@
                   "additionalProperties": {
                     "nullable": true
                   }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/repos/scope": {
+      "get": {
+        "summary": "Repo scope",
+        "description": "The repo mode (token or allowlist), the effective count, deny list, allow filter, write-access warning and rate budget.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "The scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "token",
+                        "allowlist"
+                      ]
+                    },
+                    "effective": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "reachable": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "writable": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "deny": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "allow": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "last_refresh": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "refresh_error": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "exclude_archived": {
+                      "type": "boolean"
+                    },
+                    "exclude_forks": {
+                      "type": "boolean"
+                    },
+                    "exclude_disabled": {
+                      "type": "boolean"
+                    },
+                    "tasks_per_repo_per_hour": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "warning": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "rate": {
+                      "type": "object",
+                      "properties": {
+                        "blocked_until": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "blocked_until"
+                      ],
+                      "additionalProperties": {
+                        "nullable": true
+                      }
+                    },
+                    "search": {
+                      "type": "object",
+                      "properties": {
+                        "calls": {
+                          "type": "number"
+                        },
+                        "not_modified": {
+                          "type": "number"
+                        },
+                        "rate_limited": {
+                          "type": "number"
+                        },
+                        "last_search": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "calls",
+                        "not_modified",
+                        "rate_limited",
+                        "last_search"
+                      ],
+                      "additionalProperties": {
+                        "nullable": true
+                      }
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "effective",
+                    "reachable",
+                    "writable",
+                    "deny",
+                    "allow",
+                    "last_refresh",
+                    "refresh_error",
+                    "exclude_archived",
+                    "exclude_forks",
+                    "exclude_disabled",
+                    "tasks_per_repo_per_hour",
+                    "warning",
+                    "rate",
+                    "search"
+                  ],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No agent-sandbox status source or token on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Change the repo scope",
+        "description": "Sets the mode, the allow filter and the archived, fork and disabled exclusions. Kept on the dispatcher volume.",
+        "tags": [
+          "sandbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "token",
+                      "allowlist"
+                    ]
+                  },
+                  "allow": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "maxItems": 200
+                  },
+                  "exclude_archived": {
+                    "type": "boolean"
+                  },
+                  "exclude_forks": {
+                    "type": "boolean"
+                  },
+                  "exclude_disabled": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The scope after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "token",
+                        "allowlist"
+                      ]
+                    },
+                    "effective": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "reachable": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "writable": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "deny": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "allow": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "last_refresh": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "refresh_error": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "exclude_archived": {
+                      "type": "boolean"
+                    },
+                    "exclude_forks": {
+                      "type": "boolean"
+                    },
+                    "exclude_disabled": {
+                      "type": "boolean"
+                    },
+                    "tasks_per_repo_per_hour": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "warning": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "rate": {
+                      "type": "object",
+                      "properties": {
+                        "blocked_until": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "blocked_until"
+                      ],
+                      "additionalProperties": {
+                        "nullable": true
+                      }
+                    },
+                    "search": {
+                      "type": "object",
+                      "properties": {
+                        "calls": {
+                          "type": "number"
+                        },
+                        "not_modified": {
+                          "type": "number"
+                        },
+                        "rate_limited": {
+                          "type": "number"
+                        },
+                        "last_search": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "calls",
+                        "not_modified",
+                        "rate_limited",
+                        "last_search"
+                      ],
+                      "additionalProperties": {
+                        "nullable": true
+                      }
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "effective",
+                    "reachable",
+                    "writable",
+                    "deny",
+                    "allow",
+                    "last_refresh",
+                    "refresh_error",
+                    "exclude_archived",
+                    "exclude_forks",
+                    "exclude_disabled",
+                    "tasks_per_repo_per_hour",
+                    "warning",
+                    "rate",
+                    "search"
+                  ],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/repos/deny": {
+      "post": {
+        "summary": "Deny a repository",
+        "description": "One click deny. The deny list wins over the token and the allow filter. Patterns with * are accepted.",
+        "tags": [
+          "sandbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "repo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The scope after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "token",
+                        "allowlist"
+                      ]
+                    },
+                    "effective": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "reachable": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "writable": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "deny": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "allow": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "last_refresh": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "refresh_error": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "exclude_archived": {
+                      "type": "boolean"
+                    },
+                    "exclude_forks": {
+                      "type": "boolean"
+                    },
+                    "exclude_disabled": {
+                      "type": "boolean"
+                    },
+                    "tasks_per_repo_per_hour": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "warning": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "rate": {
+                      "type": "object",
+                      "properties": {
+                        "blocked_until": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "blocked_until"
+                      ],
+                      "additionalProperties": {
+                        "nullable": true
+                      }
+                    },
+                    "search": {
+                      "type": "object",
+                      "properties": {
+                        "calls": {
+                          "type": "number"
+                        },
+                        "not_modified": {
+                          "type": "number"
+                        },
+                        "rate_limited": {
+                          "type": "number"
+                        },
+                        "last_search": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "calls",
+                        "not_modified",
+                        "rate_limited",
+                        "last_search"
+                      ],
+                      "additionalProperties": {
+                        "nullable": true
+                      }
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "effective",
+                    "reachable",
+                    "writable",
+                    "deny",
+                    "allow",
+                    "last_refresh",
+                    "refresh_error",
+                    "exclude_archived",
+                    "exclude_forks",
+                    "exclude_disabled",
+                    "tasks_per_repo_per_hour",
+                    "warning",
+                    "rate",
+                    "search"
+                  ],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/repos/deny/remove": {
+      "post": {
+        "summary": "Remove a deny entry",
+        "description": "Takes a repository or pattern off the deny list.",
+        "tags": [
+          "sandbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "repo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The scope after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "token",
+                        "allowlist"
+                      ]
+                    },
+                    "effective": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "reachable": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "writable": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "deny": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "allow": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "last_refresh": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "refresh_error": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "exclude_archived": {
+                      "type": "boolean"
+                    },
+                    "exclude_forks": {
+                      "type": "boolean"
+                    },
+                    "exclude_disabled": {
+                      "type": "boolean"
+                    },
+                    "tasks_per_repo_per_hour": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "warning": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "rate": {
+                      "type": "object",
+                      "properties": {
+                        "blocked_until": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "blocked_until"
+                      ],
+                      "additionalProperties": {
+                        "nullable": true
+                      }
+                    },
+                    "search": {
+                      "type": "object",
+                      "properties": {
+                        "calls": {
+                          "type": "number"
+                        },
+                        "not_modified": {
+                          "type": "number"
+                        },
+                        "rate_limited": {
+                          "type": "number"
+                        },
+                        "last_search": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "calls",
+                        "not_modified",
+                        "rate_limited",
+                        "last_search"
+                      ],
+                      "additionalProperties": {
+                        "nullable": true
+                      }
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "effective",
+                    "reachable",
+                    "writable",
+                    "deny",
+                    "allow",
+                    "last_refresh",
+                    "refresh_error",
+                    "exclude_archived",
+                    "exclude_forks",
+                    "exclude_disabled",
+                    "tasks_per_repo_per_hour",
+                    "warning",
+                    "rate",
+                    "search"
+                  ],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/repos/refresh": {
+      "post": {
+        "summary": "Refresh the reachable repos",
+        "description": "Re-reads the repository list the token reaches now instead of waiting for the timer.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "The scope after the refresh.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "token",
+                        "allowlist"
+                      ]
+                    },
+                    "effective": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "reachable": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "writable": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "deny": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "allow": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "last_refresh": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "refresh_error": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "exclude_archived": {
+                      "type": "boolean"
+                    },
+                    "exclude_forks": {
+                      "type": "boolean"
+                    },
+                    "exclude_disabled": {
+                      "type": "boolean"
+                    },
+                    "tasks_per_repo_per_hour": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "warning": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "rate": {
+                      "type": "object",
+                      "properties": {
+                        "blocked_until": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "blocked_until"
+                      ],
+                      "additionalProperties": {
+                        "nullable": true
+                      }
+                    },
+                    "search": {
+                      "type": "object",
+                      "properties": {
+                        "calls": {
+                          "type": "number"
+                        },
+                        "not_modified": {
+                          "type": "number"
+                        },
+                        "rate_limited": {
+                          "type": "number"
+                        },
+                        "last_search": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "calls",
+                        "not_modified",
+                        "rate_limited",
+                        "last_search"
+                      ],
+                      "additionalProperties": {
+                        "nullable": true
+                      }
+                    }
+                  },
+                  "required": [
+                    "mode",
+                    "effective",
+                    "reachable",
+                    "writable",
+                    "deny",
+                    "allow",
+                    "last_refresh",
+                    "refresh_error",
+                    "exclude_archived",
+                    "exclude_forks",
+                    "exclude_disabled",
+                    "tasks_per_repo_per_hour",
+                    "warning",
+                    "rate",
+                    "search"
+                  ],
+                  "additionalProperties": {
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/repos/audit": {
+      "get": {
+        "summary": "Repos tasks touched",
+        "description": "Every repository a task touched, with the task count, last state and pull requests.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "The audit list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "repos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "repo": {
+                            "type": "string"
+                          },
+                          "tasks": {
+                            "type": "number"
+                          },
+                          "last_task": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "last_state": {
+                            "type": "string"
+                          },
+                          "pull_requests": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "repo",
+                          "tasks",
+                          "last_task",
+                          "last_state",
+                          "pull_requests"
+                        ],
+                        "additionalProperties": {
+                          "nullable": true
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "repos"
+                  ]
                 }
               }
             }

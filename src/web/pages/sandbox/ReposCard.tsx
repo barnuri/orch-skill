@@ -5,7 +5,7 @@ import type { DispatcherReport } from "./dispatcher-status";
 import { SetupCard } from "./SetupCard";
 import { useRepoAccess } from "./use-repo-access";
 
-const SOURCE_LABEL = { configured: "set by Helm", added: "added here" } as const;
+const SOURCE_LABEL = { configured: "set by Helm", added: "added here", token: "token scope" } as const;
 
 function RepoRow({ repo, pending, onChange }: { readonly repo: SandboxRepoAccess; readonly pending: boolean; readonly onChange: (allowed: boolean) => void }) {
   const detail = repo.policy_source === "override" ? "policy override" : repo.visibility === "unknown" ? "visibility unknown" : `${repo.visibility} repository`;

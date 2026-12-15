@@ -2,6 +2,11 @@ import type { z } from "zod";
 import { parseSse } from "../pages/sandbox/sse";
 import {
   SandboxAcceptedSchema,
+  SandboxRepoAuditSchema,
+  SandboxRepoScopeSchema,
+  type SandboxRepoAudit,
+  type SandboxRepoScope,
+  type SandboxRepoScopeUpdate,
   SandboxOverviewSchema,
   SandboxGroupCreatedSchema,
   SandboxGroupListSchema,
@@ -96,6 +101,12 @@ export const sandboxApi = {
     if (query.allowedOnly) params.set("allowed", "1");
     return api.request("GET", `${base()}/repos/accessible?${params.toString()}`, repoAccessPageSchema, { quiet: true });
   },
+  repoScope: (): Promise<ApiResult<SandboxRepoScope>> => api.request("GET", `${base()}/repos/scope`, typed<SandboxRepoScope>(SandboxRepoScopeSchema), { quiet: true }),
+  saveRepoScope: (patch: SandboxRepoScopeUpdate): Promise<ApiResult<SandboxRepoScope>> => api.request("PUT", `${base()}/repos/scope`, typed<SandboxRepoScope>(SandboxRepoScopeSchema), { body: patch }),
+  denyRepo: (repo: string): Promise<ApiResult<SandboxRepoScope>> => api.request("POST", `${base()}/repos/deny`, typed<SandboxRepoScope>(SandboxRepoScopeSchema), { body: { repo } }),
+  undenyRepo: (repo: string): Promise<ApiResult<SandboxRepoScope>> => api.request("POST", `${base()}/repos/deny/remove`, typed<SandboxRepoScope>(SandboxRepoScopeSchema), { body: { repo } }),
+  refreshRepoScope: (): Promise<ApiResult<SandboxRepoScope>> => api.request("POST", `${base()}/repos/refresh`, typed<SandboxRepoScope>(SandboxRepoScopeSchema), { body: {} }),
+  repoAudit: (): Promise<ApiResult<SandboxRepoAudit>> => api.request("GET", `${base()}/repos/audit`, typed<SandboxRepoAudit>(SandboxRepoAuditSchema), { quiet: true }),
   allowRepo: (repo: string): Promise<ApiResult<SandboxRepoAccess>> => api.request("POST", `${base()}/repos/allowed`, repoAccessSchema, { body: { repo } }),
   disallowRepo: (repo: string): Promise<ApiResult<SandboxRepoAccess>> => api.request("POST", `${base()}/repos/allowed/remove`, repoAccessSchema, { body: { repo } }),
   /** Whether the in-cluster llm-hub UI answers on this host's loopback forward. Always asks this server, never a remote host. */

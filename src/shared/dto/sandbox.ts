@@ -68,8 +68,10 @@ export const SandboxRepoAccessSchema = z.looseObject({
   privacy: z.enum(["no-train", "any"]),
   policy_source: z.enum(["override", "visibility"]),
   allowed: z.boolean(),
-  source: z.enum(["configured", "added"]).nullable(),
+  source: z.enum(["configured", "added", "token"]).nullable(),
   accessible: z.boolean(),
+  push: z.boolean().optional(),
+  reason: z.string().optional(),
 });
 export const SandboxRepoAccessPageSchema = z.object({
   repos: z.array(SandboxRepoAccessSchema),
@@ -85,6 +87,39 @@ export const SandboxRepoAccessQuerySchema = z.object({
   allowed: z.enum(["1", "0"]).optional(),
 });
 export const SandboxRepoAllowInputSchema = z.object({ repo: repoName });
+/** `GET/PUT /repos/scope` and the deny, undeny and refresh routes on the dispatcher. */
+export const SandboxScopeModeSchema = z.enum(["token", "allowlist"]);
+export const SandboxRepoScopeSchema = z.looseObject({
+  mode: SandboxScopeModeSchema,
+  effective: z.number().int().nonnegative(),
+  reachable: z.number().int().nonnegative(),
+  writable: z.number().int().nonnegative(),
+  deny: z.array(z.string()),
+  allow: z.array(z.string()),
+  last_refresh: z.string().nullable(),
+  refresh_error: z.string().nullable(),
+  exclude_archived: z.boolean(),
+  exclude_forks: z.boolean(),
+  exclude_disabled: z.boolean(),
+  tasks_per_repo_per_hour: z.number().int().nonnegative(),
+  warning: z.string().nullable(),
+  rate: z.looseObject({ blocked_until: z.string().nullable() }),
+  search: z.looseObject({ calls: z.number(), not_modified: z.number(), rate_limited: z.number(), last_search: z.string().nullable() }),
+});
+export const SandboxRepoScopeUpdateSchema = z.object({
+  mode: SandboxScopeModeSchema.optional(),
+  allow: z.array(z.string().min(1).max(200)).max(200).optional(),
+  exclude_archived: z.boolean().optional(),
+  exclude_forks: z.boolean().optional(),
+  exclude_disabled: z.boolean().optional(),
+});
+export const SandboxRepoPatternInputSchema = z.object({ repo: z.string().min(1).max(200) });
+export const SandboxRepoAuditSchema = z.object({
+  repos: z.array(z.looseObject({ repo: z.string(), tasks: z.number(), last_task: z.string().nullable(), last_state: z.string(), pull_requests: z.array(z.string()) })),
+});
+export type SandboxRepoScope = z.infer<typeof SandboxRepoScopeSchema>;
+export type SandboxRepoScopeUpdate = z.infer<typeof SandboxRepoScopeUpdateSchema>;
+export type SandboxRepoAudit = z.infer<typeof SandboxRepoAuditSchema>;
 export type SandboxRepoAccess = z.infer<typeof SandboxRepoAccessSchema>;
 export type SandboxRepoAccessPage = z.infer<typeof SandboxRepoAccessPageSchema>;
 export const SandboxTaskCreatedSchema = z.looseObject({ id: z.string(), issue_url: z.string().nullable().optional() });
