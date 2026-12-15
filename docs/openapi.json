@@ -8104,6 +8104,117 @@
                       "minimum": 0,
                       "exclusiveMinimum": true
                     },
+                    "capacity": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "auto",
+                            "manual"
+                          ]
+                        },
+                        "limit": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "exclusiveMinimum": true
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "node": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "cpu_cores": {
+                              "type": "number"
+                            },
+                            "memory_gib": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "cpu_cores",
+                            "memory_gib"
+                          ],
+                          "additionalProperties": {
+                            "nullable": true
+                          }
+                        },
+                        "per_worker": {
+                          "type": "object",
+                          "properties": {
+                            "cpu_cores": {
+                              "type": "number"
+                            },
+                            "memory_gib": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "cpu_cores",
+                            "memory_gib"
+                          ],
+                          "additionalProperties": {
+                            "nullable": true
+                          }
+                        },
+                        "reserved": {
+                          "type": "object",
+                          "properties": {
+                            "cpu_cores": {
+                              "type": "number"
+                            },
+                            "memory_gib": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "cpu_cores",
+                            "memory_gib"
+                          ],
+                          "additionalProperties": {
+                            "nullable": true
+                          }
+                        },
+                        "running": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "used": {
+                          "type": "object",
+                          "properties": {
+                            "cpu_cores": {
+                              "type": "number"
+                            },
+                            "memory_gib": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "cpu_cores",
+                            "memory_gib"
+                          ],
+                          "additionalProperties": {
+                            "nullable": true
+                          }
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "limit",
+                        "reason",
+                        "node",
+                        "per_worker",
+                        "reserved",
+                        "running",
+                        "used"
+                      ],
+                      "additionalProperties": {
+                        "nullable": true
+                      }
+                    },
                     "needs_you": {
                       "type": "object",
                       "properties": {
@@ -8922,6 +9033,162 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "natives": {
+                      "type": "object",
+                      "properties": {
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "opencode",
+                                  "kilo"
+                                ]
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "ready",
+                                  "cooling",
+                                  "probe-failed",
+                                  "gone"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "used_today": {
+                                "type": "number"
+                              },
+                              "used_total": {
+                                "type": "number"
+                              },
+                              "learned_limit": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "resets_at": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "probe_at": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "terms": {
+                                "type": "string",
+                                "enum": [
+                                  "may-train",
+                                  "no-train"
+                                ]
+                              },
+                              "terms_basis": {
+                                "type": "string"
+                              },
+                              "terms_citation": {
+                                "type": "string"
+                              },
+                              "context_tokens": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "max_output_tokens": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "tool_calling": {
+                                "type": "boolean",
+                                "nullable": true
+                              },
+                              "last_probe": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "at": {
+                                    "type": "number"
+                                  },
+                                  "outcome": {
+                                    "type": "string"
+                                  },
+                                  "reason": {
+                                    "type": "string"
+                                  },
+                                  "latency_ms": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "at",
+                                  "outcome",
+                                  "reason",
+                                  "latency_ms"
+                                ]
+                              },
+                              "discovered_at": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "source",
+                              "model",
+                              "label",
+                              "state",
+                              "reason",
+                              "used_today",
+                              "used_total",
+                              "learned_limit",
+                              "resets_at",
+                              "probe_at",
+                              "terms",
+                              "terms_basis",
+                              "terms_citation",
+                              "context_tokens",
+                              "max_output_tokens",
+                              "tool_calling",
+                              "last_probe",
+                              "discovered_at"
+                            ],
+                            "additionalProperties": {
+                              "nullable": true
+                            }
+                          }
+                        },
+                        "usable": {
+                          "type": "number"
+                        },
+                        "total": {
+                          "type": "number"
+                        },
+                        "last_discovery": {
+                          "type": "number",
+                          "nullable": true
+                        },
+                        "fallback": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "rows",
+                        "usable",
+                        "total",
+                        "last_discovery",
+                        "fallback"
+                      ]
+                    },
                     "now": {
                       "type": "number"
                     },
@@ -9016,6 +9283,474 @@
                                 "resets_at": {
                                   "type": "number",
                                   "nullable": true
+                                },
+                                "since": {
+                                  "type": "number"
+                                },
+                                "exact": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "window",
+                                "metric",
+                                "used",
+                                "limit",
+                                "resets_at",
+                                "exact"
+                              ]
+                            }
+                          },
+                          "totals": {
+                            "type": "object",
+                            "properties": {
+                              "requests": {
+                                "type": "number"
+                              },
+                              "tokens_in": {
+                                "type": "number"
+                              },
+                              "tokens_out": {
+                                "type": "number"
+                              },
+                              "passed": {
+                                "type": "number"
+                              },
+                              "failed": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "requests",
+                              "tokens_in",
+                              "tokens_out",
+                              "passed",
+                              "failed"
+                            ]
+                          },
+                          "serving_now": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "label",
+                          "group",
+                          "policy",
+                          "state",
+                          "until",
+                          "reason",
+                          "confidence",
+                          "windows",
+                          "serving_now"
+                        ],
+                        "additionalProperties": {
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "chain": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "position": {
+                            "type": "number"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "usable": {
+                            "type": "boolean"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "eta": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "serving_now": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "position",
+                          "id",
+                          "label",
+                          "model",
+                          "usable",
+                          "reason",
+                          "eta",
+                          "serving_now"
+                        ],
+                        "additionalProperties": {
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "waiting": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "task_id": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "eta": {
+                            "type": "number",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "task_id",
+                          "reason",
+                          "eta"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "now",
+                    "sources",
+                    "chain",
+                    "waiting"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The agent-sandbox dispatcher did not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No agent-sandbox status source or token on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/budget/natives/probe": {
+      "post": {
+        "summary": "Probe native models now",
+        "description": "Runs one tiny request against every free opencode and Kilo model and returns the refreshed budget view.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "The budget view after the probe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "natives": {
+                      "type": "object",
+                      "properties": {
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "opencode",
+                                  "kilo"
+                                ]
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "ready",
+                                  "cooling",
+                                  "probe-failed",
+                                  "gone"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "used_today": {
+                                "type": "number"
+                              },
+                              "used_total": {
+                                "type": "number"
+                              },
+                              "learned_limit": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "resets_at": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "probe_at": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "terms": {
+                                "type": "string",
+                                "enum": [
+                                  "may-train",
+                                  "no-train"
+                                ]
+                              },
+                              "terms_basis": {
+                                "type": "string"
+                              },
+                              "terms_citation": {
+                                "type": "string"
+                              },
+                              "context_tokens": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "max_output_tokens": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "tool_calling": {
+                                "type": "boolean",
+                                "nullable": true
+                              },
+                              "last_probe": {
+                                "type": "object",
+                                "nullable": true,
+                                "properties": {
+                                  "at": {
+                                    "type": "number"
+                                  },
+                                  "outcome": {
+                                    "type": "string"
+                                  },
+                                  "reason": {
+                                    "type": "string"
+                                  },
+                                  "latency_ms": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "at",
+                                  "outcome",
+                                  "reason",
+                                  "latency_ms"
+                                ]
+                              },
+                              "discovered_at": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "source",
+                              "model",
+                              "label",
+                              "state",
+                              "reason",
+                              "used_today",
+                              "used_total",
+                              "learned_limit",
+                              "resets_at",
+                              "probe_at",
+                              "terms",
+                              "terms_basis",
+                              "terms_citation",
+                              "context_tokens",
+                              "max_output_tokens",
+                              "tool_calling",
+                              "last_probe",
+                              "discovered_at"
+                            ],
+                            "additionalProperties": {
+                              "nullable": true
+                            }
+                          }
+                        },
+                        "usable": {
+                          "type": "number"
+                        },
+                        "total": {
+                          "type": "number"
+                        },
+                        "last_discovery": {
+                          "type": "number",
+                          "nullable": true
+                        },
+                        "fallback": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "rows",
+                        "usable",
+                        "total",
+                        "last_discovery",
+                        "fallback"
+                      ]
+                    },
+                    "now": {
+                      "type": "number"
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "provider-key",
+                              "native-model",
+                              "harness-login",
+                              "worker-slot"
+                            ]
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "group": {
+                            "type": "string"
+                          },
+                          "policy": {
+                            "type": "string",
+                            "enum": [
+                              "no-train",
+                              "may-train"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "ready",
+                              "cooling",
+                              "quarantined",
+                              "needs-key",
+                              "needs-login"
+                            ]
+                          },
+                          "until": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "confidence": {
+                            "type": "string",
+                            "enum": [
+                              "known",
+                              "estimated",
+                              "unknown"
+                            ]
+                          },
+                          "citation": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "windows": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "window": {
+                                  "type": "string",
+                                  "enum": [
+                                    "minute",
+                                    "hour",
+                                    "day",
+                                    "month"
+                                  ]
+                                },
+                                "metric": {
+                                  "type": "string",
+                                  "enum": [
+                                    "requests",
+                                    "tokens"
+                                  ]
+                                },
+                                "used": {
+                                  "type": "number"
+                                },
+                                "limit": {
+                                  "type": "number",
+                                  "nullable": true
+                                },
+                                "resets_at": {
+                                  "type": "number",
+                                  "nullable": true
+                                },
+                                "since": {
+                                  "type": "number"
                                 },
                                 "exact": {
                                   "type": "boolean"
@@ -9233,6 +9968,129 @@
                       "minimum": 1,
                       "maximum": 12
                     },
+                    "worker_limit_mode": {
+                      "type": "string",
+                      "enum": [
+                        "auto",
+                        "manual"
+                      ]
+                    },
+                    "effective_limit": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "exclusiveMinimum": true
+                    },
+                    "capacity": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "auto",
+                            "manual"
+                          ]
+                        },
+                        "limit": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "exclusiveMinimum": true
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "node": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "cpu_cores": {
+                              "type": "number"
+                            },
+                            "memory_gib": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "cpu_cores",
+                            "memory_gib"
+                          ],
+                          "additionalProperties": {
+                            "nullable": true
+                          }
+                        },
+                        "per_worker": {
+                          "type": "object",
+                          "properties": {
+                            "cpu_cores": {
+                              "type": "number"
+                            },
+                            "memory_gib": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "cpu_cores",
+                            "memory_gib"
+                          ],
+                          "additionalProperties": {
+                            "nullable": true
+                          }
+                        },
+                        "reserved": {
+                          "type": "object",
+                          "properties": {
+                            "cpu_cores": {
+                              "type": "number"
+                            },
+                            "memory_gib": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "cpu_cores",
+                            "memory_gib"
+                          ],
+                          "additionalProperties": {
+                            "nullable": true
+                          }
+                        },
+                        "running": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "used": {
+                          "type": "object",
+                          "properties": {
+                            "cpu_cores": {
+                              "type": "number"
+                            },
+                            "memory_gib": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "cpu_cores",
+                            "memory_gib"
+                          ],
+                          "additionalProperties": {
+                            "nullable": true
+                          }
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "limit",
+                        "reason",
+                        "node",
+                        "per_worker",
+                        "reserved",
+                        "running",
+                        "used"
+                      ],
+                      "additionalProperties": {
+                        "nullable": true
+                      }
+                    },
                     "threshold_tokens": {
                       "type": "integer"
                     },
@@ -9312,6 +10170,13 @@
                     "minimum": 1,
                     "maximum": 12
                   },
+                  "worker_limit_mode": {
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "manual"
+                    ]
+                  },
                   "threshold_tokens": {
                     "type": "integer"
                   },
@@ -9338,6 +10203,129 @@
                       "type": "integer",
                       "minimum": 1,
                       "maximum": 12
+                    },
+                    "worker_limit_mode": {
+                      "type": "string",
+                      "enum": [
+                        "auto",
+                        "manual"
+                      ]
+                    },
+                    "effective_limit": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "exclusiveMinimum": true
+                    },
+                    "capacity": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "auto",
+                            "manual"
+                          ]
+                        },
+                        "limit": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "exclusiveMinimum": true
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "node": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "cpu_cores": {
+                              "type": "number"
+                            },
+                            "memory_gib": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "cpu_cores",
+                            "memory_gib"
+                          ],
+                          "additionalProperties": {
+                            "nullable": true
+                          }
+                        },
+                        "per_worker": {
+                          "type": "object",
+                          "properties": {
+                            "cpu_cores": {
+                              "type": "number"
+                            },
+                            "memory_gib": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "cpu_cores",
+                            "memory_gib"
+                          ],
+                          "additionalProperties": {
+                            "nullable": true
+                          }
+                        },
+                        "reserved": {
+                          "type": "object",
+                          "properties": {
+                            "cpu_cores": {
+                              "type": "number"
+                            },
+                            "memory_gib": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "cpu_cores",
+                            "memory_gib"
+                          ],
+                          "additionalProperties": {
+                            "nullable": true
+                          }
+                        },
+                        "running": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "used": {
+                          "type": "object",
+                          "properties": {
+                            "cpu_cores": {
+                              "type": "number"
+                            },
+                            "memory_gib": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "cpu_cores",
+                            "memory_gib"
+                          ],
+                          "additionalProperties": {
+                            "nullable": true
+                          }
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "limit",
+                        "reason",
+                        "node",
+                        "per_worker",
+                        "reserved",
+                        "running",
+                        "used"
+                      ],
+                      "additionalProperties": {
+                        "nullable": true
+                      }
                     },
                     "threshold_tokens": {
                       "type": "integer"
@@ -18263,7 +19251,10 @@
                               "kilo",
                               "zai",
                               "nvidia",
-                              "cohere"
+                              "cohere",
+                              "ovh",
+                              "regolo",
+                              "freeinference"
                             ]
                           },
                           "name": {
@@ -18515,7 +19506,10 @@
                           "kilo",
                           "zai",
                           "nvidia",
-                          "cohere"
+                          "cohere",
+                          "ovh",
+                          "regolo",
+                          "freeinference"
                         ]
                       }
                     }
@@ -18810,7 +19804,10 @@
                             "kilo",
                             "zai",
                             "nvidia",
-                            "cohere"
+                            "cohere",
+                            "ovh",
+                            "regolo",
+                            "freeinference"
                           ]
                         }
                       },
@@ -18881,7 +19878,10 @@
                                   "kilo",
                                   "zai",
                                   "nvidia",
-                                  "cohere"
+                                  "cohere",
+                                  "ovh",
+                                  "regolo",
+                                  "freeinference"
                                 ]
                               },
                               "name": {
@@ -19133,7 +20133,10 @@
                               "kilo",
                               "zai",
                               "nvidia",
-                              "cohere"
+                              "cohere",
+                              "ovh",
+                              "regolo",
+                              "freeinference"
                             ]
                           }
                         }
@@ -19162,7 +20165,10 @@
                               "kilo",
                               "zai",
                               "nvidia",
-                              "cohere"
+                              "cohere",
+                              "ovh",
+                              "regolo",
+                              "freeinference"
                             ]
                           },
                           "status": {
@@ -19256,11 +20262,14 @@
                         "kilo",
                         "zai",
                         "nvidia",
-                        "cohere"
+                        "cohere",
+                        "ovh",
+                        "regolo",
+                        "freeinference"
                       ]
                     },
                     "minItems": 1,
-                    "maxItems": 11
+                    "maxItems": 14
                   }
                 },
                 "required": [
@@ -19303,7 +20312,10 @@
                               "kilo",
                               "zai",
                               "nvidia",
-                              "cohere"
+                              "cohere",
+                              "ovh",
+                              "regolo",
+                              "freeinference"
                             ]
                           },
                           "name": {
@@ -19555,7 +20567,10 @@
                           "kilo",
                           "zai",
                           "nvidia",
-                          "cohere"
+                          "cohere",
+                          "ovh",
+                          "regolo",
+                          "freeinference"
                         ]
                       }
                     }
@@ -20019,7 +21034,10 @@
                                   "kilo",
                                   "zai",
                                   "nvidia",
-                                  "cohere"
+                                  "cohere",
+                                  "ovh",
+                                  "regolo",
+                                  "freeinference"
                                 ]
                               },
                               "name": {
@@ -20271,7 +21289,10 @@
                               "kilo",
                               "zai",
                               "nvidia",
-                              "cohere"
+                              "cohere",
+                              "ovh",
+                              "regolo",
+                              "freeinference"
                             ]
                           }
                         }
@@ -20405,7 +21426,10 @@
                                   "kilo",
                                   "zai",
                                   "nvidia",
-                                  "cohere"
+                                  "cohere",
+                                  "ovh",
+                                  "regolo",
+                                  "freeinference"
                                 ]
                               },
                               "name": {
@@ -20657,7 +21681,10 @@
                               "kilo",
                               "zai",
                               "nvidia",
-                              "cohere"
+                              "cohere",
+                              "ovh",
+                              "regolo",
+                              "freeinference"
                             ]
                           }
                         }
@@ -20806,7 +21833,10 @@
                                   "kilo",
                                   "zai",
                                   "nvidia",
-                                  "cohere"
+                                  "cohere",
+                                  "ovh",
+                                  "regolo",
+                                  "freeinference"
                                 ]
                               },
                               "name": {
@@ -21058,7 +22088,10 @@
                               "kilo",
                               "zai",
                               "nvidia",
-                              "cohere"
+                              "cohere",
+                              "ovh",
+                              "regolo",
+                              "freeinference"
                             ]
                           }
                         }
