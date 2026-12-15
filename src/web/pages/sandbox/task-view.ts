@@ -18,6 +18,13 @@ export function issueLabel(task: { readonly issue?: number | string | null | und
   return task.issue === null || task.issue === undefined ? "" : `#${String(task.issue).replace(/^#/, "")}`;
 }
 
+/** `last activity 4m ago`, for a running task. Null when the task shows no activity time. */
+export function activityLabel(task: { readonly state: string; readonly last_activity?: string | null | undefined }, now: number = Date.now()): string | null {
+  if (task.state !== "running" || !task.last_activity) return null;
+  const minutes = Math.max(0, Math.floor((now - Date.parse(task.last_activity)) / 60_000));
+  return `last activity ${minutes}m ago`;
+}
+
 /** Only https links from the dispatcher become anchors. */
 export function safeLink(url: string | null | undefined): string | null {
   return typeof url === "string" && url.startsWith("https://") ? url : null;

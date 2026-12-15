@@ -48,6 +48,9 @@ export const SandboxTaskSchema = z.looseObject({
   attempts: z.number().int().nonnegative(),
   started: z.string().nullable().optional(),
   updated: z.string().nullable().optional(),
+  /** Last worker output of a running task. `stale`: none for the idle limit (default 10 min). */
+  last_activity: z.string().nullable().optional(),
+  stale: z.boolean().optional(),
   model: z.string().nullable().optional(),
   policy: z.string().nullable().optional(),
   reason: z.string().nullable().optional(),

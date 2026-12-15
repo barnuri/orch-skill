@@ -3,7 +3,7 @@ import type { SandboxTask } from "../../../shared/dto/sandbox";
 import { Chip } from "../../components";
 import { ExternalLink, IssueLink, PrLink, repoUrl } from "./TaskLinkChips";
 import { policyOf, taskSource, type TaskFilters } from "./task-filters";
-import { shortModel, STATE_PALETTE } from "./task-view";
+import { activityLabel, shortModel, STATE_PALETTE } from "./task-view";
 import { TaskRowActions } from "./TaskRowActions";
 
 type Patch = Partial<TaskFilters>;
@@ -40,7 +40,7 @@ export function TaskTable({ tasks, selectedId, filters, onSelect, onFilter }: {
         const policy = policyOf(task);
         return (
           <div className="sandbox-task-row" role="row" key={task.id} data-selected={task.id === selectedId} tabIndex={0} onClick={(event) => open(event, task.id)} onKeyDown={(event) => key(event, task.id)}>
-            <span role="cell"><FilterButton label={`Filter by state ${task.state}`} active={filters.state === task.state} onClick={() => onFilter({ state: filters.state === task.state ? null : task.state })}><Chip status={STATE_PALETTE[task.state]}>{task.state}</Chip></FilterButton>{task.dismissed ? <Chip status="skipped" title={`Dismissed by ${task.dismissed.by}`}>dismissed</Chip> : null}</span>
+            <span role="cell"><FilterButton label={`Filter by state ${task.state}`} active={filters.state === task.state} onClick={() => onFilter({ state: filters.state === task.state ? null : task.state })}><Chip status={STATE_PALETTE[task.state]}>{task.state}</Chip></FilterButton>{task.stale ? <Chip status="blocked-user">Stale</Chip> : null}{activityLabel(task) ? <small className="muted sandbox-activity">{activityLabel(task)}</small> : null}{task.dismissed ? <Chip status="skipped" title={`Dismissed by ${task.dismissed.by}`}>dismissed</Chip> : null}</span>
             <span role="cell" data-label="Repo" className="tt-repo">
               <FilterButton label={`Filter by repo ${task.repo}`} active={filters.repo === task.repo} onClick={() => onFilter({ repo: filters.repo === task.repo ? null : task.repo })}><strong>{task.repo}</strong></FilterButton>
               <ExternalLink kind="repo" url={repoUrl(task.repo)} label={`Open ${task.repo} on GitHub`}>{""}</ExternalLink>
