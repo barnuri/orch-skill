@@ -36,7 +36,7 @@ unknown ids. A `finished` event sets the node `done` with `auto`, `unverified` a
 | kilo | replay | none | none | none |
 | cline | replay | none | none | none |
 | antigravity | replay | none | none | none |
-| freehand | runs only (`settings.harness_usage.freehand = ["runs"]`); `-c` / `--resume <id>` would resume a session in the same directory | none | none | none |
+| freehand | runs only (`settings.harness_usage.freehand = ["runs"]`); `$ORCH_RESUME_SESSION` adds `--resume <id>` (the last part of the `result` event's `session` path); `$ORCH_CHAT_EFFORT` adds `--effort <level>` | none | none | none |
 
 Codex reads its thread id from JSON lines. The other listed replay adapters send chat history in the prompt because they do not resume sessions.
 
@@ -49,7 +49,7 @@ When a coordinator gives free-text owners ("agent ses_x (spawned)", or none), `n
 | Field | Value |
 |---|---|
 | Binary / install | `freehand`; `uv tool install freehand-ai` (Python 3.10+; Linux, macOS, WSL2). Availability shows on the Harnesses page. |
-| Headless | `freehand -p <task> --json`; exit 0 ok, 1 error or usage limit, 2 cannot start, 130 interrupted |
+| Headless | `freehand -p <task> --json [--resume <id>] [--effort none\|low\|medium\|high\|xhigh\|max]`; exit 0 ok, 1 error or usage limit, 2 cannot start, 130 interrupted |
 | Providers | OpenAI (default), Anthropic, `openai-chat` for any compatible API such as llm-hub |
 | Profiles | `freehand-hub` (through llm-hub, `--provider openai-chat`) and `freehand` (its own keys: `OPENAI_API_KEY`, ChatGPT sign-in) |
 | Routing | strengths: long-horizon terminal tasks with a frontier model. avoid_for: free or weak models, tasks that need approval, host runs. risk: high. `min_complexity: medium`, `parallel_ok: false` |

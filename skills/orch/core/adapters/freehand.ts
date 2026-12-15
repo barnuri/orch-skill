@@ -33,11 +33,26 @@ export function freehandResult(stdout: string): FreehandResult | null {
   return found;
 }
 
+/** The session id `--resume` takes: the `result` event's `session` is the session folder path, the id is its last part. */
+export function freehandSessionId(session: string): string {
+  return session.split(/[\\/]/).filter(Boolean).pop() ?? session;
+}
+
+export const FREEHAND_EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"] as const;
+
+/** `--resume <id>` from `$ORCH_RESUME_SESSION` and `--effort <level>` from `$ORCH_CHAT_EFFORT`, unless the caller passes them. */
+function sessionArgs(args: string[], env: Env): string[] {
+  const resume = env.ORCH_RESUME_SESSION && !args.includes("--resume") && !args.includes("-c") ? ["--resume", freehandSessionId(env.ORCH_RESUME_SESSION)] : [];
+  const effort = env.ORCH_CHAT_EFFORT;
+  const known = effort && (FREEHAND_EFFORTS as readonly string[]).includes(effort) && !args.includes("--effort");
+  return [...resume, ...(known ? ["--effort", effort] : [])];
+}
+
 /** Headless run: `freehand -p <task> --json`. stdout is reduced to the final summary; the raw events go to the stream file. */
 export function freehandCommand(prompt: string, args: string[], env: Env): AdapterCommand {
   return {
     binary: "freehand",
-    argv: ["-p", prompt, "--json", ...hubArgs(args, env), ...args],
+    argv: ["-p", prompt, "--json", ...hubArgs(args, env), ...sessionArgs(args, env), ...args],
     env,
     capture: true,
     transformOutput: (stdout) => freehandResult(stdout)?.summary ?? stdout,

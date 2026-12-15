@@ -1,6 +1,6 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { autoCleanup, fakeBin, orch, pathWithout, seedHome } from "../helpers";
-import { freehandCommand, freehandRefusal, freehandResult } from "../../core/adapters/freehand.ts";
+import { freehandCommand, freehandRefusal, freehandResult, freehandSessionId } from "../../core/adapters/freehand.ts";
 import { join } from "node:path";
 
 autoCleanup();
@@ -55,6 +55,15 @@ describe("Freehand adapter", () => {
     expect(freehandCommand("t", [], inContainer).argv).toEqual(["-p", "t", "--json"]);
     const argv = freehandCommand("t", ["--provider", "anthropic"], { LLM_HUB_V1_URL: "http://hub/v1" }).argv;
     expect(argv).toEqual(["-p", "t", "--json", "--provider", "anthropic"]);
+  });
+
+  test("resume session and effort come from the env; caller flags win", () => {
+    const env = { ORCH_RESUME_SESSION: "abc123", ORCH_CHAT_EFFORT: "high" };
+    expect(freehandCommand("t", [], env).argv).toEqual(["-p", "t", "--json", "--resume", "abc123", "--effort", "high"]);
+    expect(freehandCommand("t", ["--effort", "low", "-c"], env).argv).toEqual(["-p", "t", "--json", "--effort", "low", "-c"]);
+    expect(freehandCommand("t", [], { ORCH_CHAT_EFFORT: "ultra" }).argv).toEqual(["-p", "t", "--json"]);
+    expect(freehandCommand("t", [], { ORCH_RESUME_SESSION: "/home/u/.freehand/sessions/20261215-193208-80b77a" }).argv).toEqual(["-p", "t", "--json", "--resume", "20261215-193208-80b77a"]);
+    expect(freehandSessionId("C:\\u\\.freehand\\sessions\\abc")).toBe("abc");
   });
 
   test("refusal depends only on the container flag", () => {
