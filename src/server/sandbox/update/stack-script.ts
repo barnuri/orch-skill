@@ -105,12 +105,17 @@ export class BunStackScript implements StackScript {
     }
     if (typeof parsed === "object" && parsed !== null && "error" in parsed) throw new Error(String((parsed as { error: unknown }).error));
     const plan = StackPlanSchema.parse(parsed);
-    try {
-      const deployments = await run(["kubectl", "--context", "minikube", "-n", "agent-system", "get", "deploy", "-o", "json"], this.options.config.dir, this.env, 30_000);
-      return deployments.code === 0 ? reconcilePlan(plan, readRunningRefs(JSON.parse(deployments.stdout))) : plan;
-    } catch {
-      return plan;
+    const get = ["--context", "minikube", "-n", "agent-system", "get", "deploy", "-o", "json"];
+    // Windows has no standalone kubectl: minikube ships one.
+    for (const argv of [["kubectl", ...get], ["minikube", "kubectl", "--", ...get]]) {
+      try {
+        const deployments = await run(argv, this.options.config.dir, this.env, 30_000);
+        if (deployments.code === 0) return reconcilePlan(plan, readRunningRefs(JSON.parse(deployments.stdout)));
+      } catch {
+        // try the next command
+      }
     }
+    return plan;
   }
 
   async apply(args: ApplyArgs, onEvent: (event: ScriptEvent) => void): Promise<{ code: number; stderr: string }> {
