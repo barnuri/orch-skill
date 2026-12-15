@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Query, Response as ResponseSchema } from "@barnuri/hono-decorators";
+import { Body, Controller, Get, Post, Put, Query, Response as ResponseSchema } from "@barnuri/hono-decorators";
 
 import { ErrorDto } from "../../../shared/dto/common";
 import {
@@ -6,6 +6,10 @@ import {
   SandboxRepoAccessQuerySchema,
   SandboxRepoAccessSchema,
   SandboxRepoAllowInputSchema,
+  SandboxRepoAuditSchema,
+  SandboxRepoPatternInputSchema,
+  SandboxRepoScopeSchema,
+  SandboxRepoScopeUpdateSchema,
 } from "../../../shared/dto/sandbox";
 import { forwardToDispatcher } from "../../sandbox/proxy";
 import type { ServerContext } from "../../types/server-context";
@@ -49,7 +53,47 @@ export class SandboxRepoAccessController {
     return this.forward(c, "POST", "/repos/allowed/remove", valid(c, "json"));
   }
 
-  private forward(c: ApiContext, method: "GET" | "POST", path: string, body?: unknown): Promise<Response> {
+  @Get("/scope", { summary: "Repo scope", description: "The repo mode (token or allowlist), the effective count, deny list, allow filter, write-access warning and rate budget." })
+  @ResponseSchema(SandboxRepoScopeSchema, { description: "The scope." })
+  @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
+  scope(c: ApiContext): Promise<Response> {
+    return this.forward(c, "GET", "/repos/scope");
+  }
+
+  @Put("/scope", { summary: "Change the repo scope", description: "Sets the mode, the allow filter and the archived, fork and disabled exclusions. Kept on the dispatcher volume." })
+  @Body(SandboxRepoScopeUpdateSchema)
+  @ResponseSchema(SandboxRepoScopeSchema, { description: "The scope after the change." })
+  updateScope(c: ApiContext): Promise<Response> {
+    return this.forward(c, "PUT", "/repos/scope", valid(c, "json"));
+  }
+
+  @Post("/deny", { summary: "Deny a repository", description: "One click deny. The deny list wins over the token and the allow filter. Patterns with * are accepted." })
+  @Body(SandboxRepoPatternInputSchema)
+  @ResponseSchema(SandboxRepoScopeSchema, { description: "The scope after the change." })
+  deny(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", "/repos/deny", valid(c, "json"));
+  }
+
+  @Post("/deny/remove", { summary: "Remove a deny entry", description: "Takes a repository or pattern off the deny list." })
+  @Body(SandboxRepoPatternInputSchema)
+  @ResponseSchema(SandboxRepoScopeSchema, { description: "The scope after the change." })
+  undeny(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", "/repos/deny/remove", valid(c, "json"));
+  }
+
+  @Post("/refresh", { summary: "Refresh the reachable repos", description: "Re-reads the repository list the token reaches now instead of waiting for the timer." })
+  @ResponseSchema(SandboxRepoScopeSchema, { description: "The scope after the refresh." })
+  refresh(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", "/repos/refresh");
+  }
+
+  @Get("/audit", { summary: "Repos tasks touched", description: "Every repository a task touched, with the task count, last state and pull requests." })
+  @ResponseSchema(SandboxRepoAuditSchema, { description: "The audit list." })
+  audit(c: ApiContext): Promise<Response> {
+    return this.forward(c, "GET", "/repos/audit");
+  }
+
+  private forward(c: ApiContext, method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<Response> {
     return forwardToDispatcher({ home: this.ctx.paths.home, method, path, ...(body === undefined ? {} : { body }), signal: c.req.raw.signal });
   }
 }
