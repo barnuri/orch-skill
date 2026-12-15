@@ -93,3 +93,11 @@ describe("ui-api contract: orch client schemas accept the real handler output", 
     }
   });
 });
+
+describe("auto_merge on results", () => {
+  test("every fixture item carries the auto_merge field", () => {
+    for (const name of ["results-prs", "results-commits", "results-closed"]) {
+      for (const item of ResultsPageSchema.parse(fixture(name)).items) expect(item.auto_merge).toBeNull();
+    }
+  });
+});

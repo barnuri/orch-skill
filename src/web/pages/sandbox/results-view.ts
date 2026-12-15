@@ -74,7 +74,7 @@ export function emptyTitle(kind: ResultKind, filtered: boolean): string {
 export function emptyMeaning(kind: ResultKind, filtered: boolean): string {
   if (filtered) return "Clear a filter to see more. The tab counts already follow the filters.";
   if (kind === "prs") return "The sandbox has no pull request that is still open. A new one appears here when a task finishes.";
-  if (kind === "commits") return "You have not merged a pull request that the sandbox opened. The sandbox never pushes to a default branch itself.";
+  if (kind === "commits") return "No pull request that the sandbox opened has been merged yet. The sandbox never pushes to a default branch itself. It merges only where you allowed auto-merge.";
   return "No pull request of the sandbox was closed without a merge.";
 }
 

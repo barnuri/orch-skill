@@ -34,7 +34,8 @@
         "short": "0123456",
         "message": "Add the thing (#4)",
         "url": "https://github.com/barnuri/agent-sandbox/commit/0123456789abcdef"
-      }
+      },
+      "auto_merge": null
     }
   ],
   "counts": {
@@ -45,6 +46,8 @@
   "total": 1,
   "next_cursor": null,
   "unreadable": 0,
-  "repos": ["barnuri/agent-sandbox"],
+  "repos": [
+    "barnuri/agent-sandbox"
+  ],
   "sources": []
 }

@@ -12,6 +12,7 @@ import { EgressCard } from "./EgressCard";
 import { LlmHubCard } from "./LlmHubCard";
 import { InstallView } from "./InstallCard";
 import { useInstaller } from "./use-installer";
+import { AutoMergeCard } from "./AutoMergeCard";
 import { SetupTabs } from "./SetupTabs";
 import { SETUP_TABS, type SetupTab, type TabStates } from "./setup-tabs";
 import { useSetupTab } from "./use-setup-tab";
@@ -97,6 +98,7 @@ function FullSetup() {
           <Section id="github" title="GitHub token and repositories" hint="What the token reaches and what tasks may use.">
             <TokenCard status={status} />
             <RepoScopeCard />
+            <AutoMergeCard />
             <ReposCard github={report.github} />
           </Section>
         ) : null}
