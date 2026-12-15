@@ -40,7 +40,7 @@ test("serve and ui lifecycle against a fake server", async () => {
   r = fo("ui");
   expect(r.rc).toBe(0); expect(r.out).toMatch(new RegExp(`^http:\\/\\/127\\.0\\.0\\.1:${PORT}\\/$`, "m"));
   const argv = readText(join(home, "serve/argv")).split("\n");
-  for (const a of ["--home", home, "0.0.0.0", "6724", "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity", "success failure partial"]) expect(argv).toContain(a);
+  for (const a of ["--home", home, "0.0.0.0", "6724", "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity freehand", "success failure partial"]) expect(argv).toContain(a);
   expect((statSync(join(home, "serve")).mode & 0o777).toString(8)).toBe("700");
   expect((statSync(join(home, "serve/log")).mode & 0o777).toString(8)).toBe("600");
   const firstPid = readText(join(home, "serve/pid"));

@@ -29,7 +29,12 @@
       "recency_days": 30,
       "dismiss_ttl_days": 30
     },
-    "disabled_harnesses": []
+    "disabled_harnesses": [],
+    "harness_usage": {
+      "freehand": [
+        "runs"
+      ]
+    }
   },
   "models": {
     "claude-opus": {
@@ -247,6 +252,34 @@
         "free",
         "may-train",
         "hub"
+      ]
+    },
+    "hub-frontier": {
+      "slug": "copilot/claude-opus-5-5",
+      "harnesses": [
+        "freehand"
+      ],
+      "description": "A frontier model through llm-hub. Freehand needs one: its authors say weaker models do better in a traditional harness.",
+      "cost": "high",
+      "quality": "best",
+      "speed": "slow",
+      "tags": [
+        "frontier",
+        "hub"
+      ]
+    },
+    "freehand-gpt": {
+      "slug": "gpt-6.1-sol",
+      "harnesses": [
+        "freehand"
+      ],
+      "description": "Freehand's default OpenAI model (docs/config.md, read 2026-12-15). Needs OPENAI_API_KEY or a ChatGPT sign-in.",
+      "cost": "high",
+      "quality": "best",
+      "speed": "slow",
+      "tags": [
+        "frontier",
+        "native"
       ]
     }
   },
@@ -844,6 +877,84 @@
       "auth": [],
       "allowed_models": [
         "antigravity-native-free"
+      ]
+    },
+    "freehand-hub": {
+      "harness": "freehand",
+      "model": "hub-frontier",
+      "allowed_models": [
+        "hub-frontier"
+      ],
+      "description": "Microsoft Freehand through llm-hub (openai-chat) with a frontier model. No sandbox: runs only inside a container (ORCH_FREEHAND_CONTAINER=1).",
+      "route": "hub",
+      "source": "llm-hub",
+      "data_policy": "may-train",
+      "env": {
+        "LLM_HUB_URL": "${LLM_HUB_URL}",
+        "LLM_HUB_V1_URL": "${LLM_HUB_V1_URL}"
+      },
+      "strengths": [
+        "long-horizon",
+        "terminal",
+        "frontier",
+        "multi-step"
+      ],
+      "avoid_for": [
+        "free-models",
+        "weak-models",
+        "approval-needed",
+        "host-run",
+        "trivial"
+      ],
+      "min_complexity": "medium",
+      "parallel_ok": false,
+      "usage": [
+        "runs"
+      ],
+      "cost": "high",
+      "quality": "best",
+      "speed": "slow",
+      "risk": "high",
+      "enabled": true,
+      "priority": 3,
+      "flags": [],
+      "auth": []
+    },
+    "freehand": {
+      "harness": "freehand",
+      "model": "freehand-gpt",
+      "allowed_models": [
+        "freehand-gpt"
+      ],
+      "description": "Microsoft Freehand with its own provider keys (OpenAI by default). No sandbox: runs only inside a container (ORCH_FREEHAND_CONTAINER=1).",
+      "env": {},
+      "strengths": [
+        "long-horizon",
+        "terminal",
+        "frontier",
+        "multi-step"
+      ],
+      "avoid_for": [
+        "free-models",
+        "weak-models",
+        "approval-needed",
+        "host-run",
+        "trivial"
+      ],
+      "min_complexity": "medium",
+      "parallel_ok": false,
+      "usage": [
+        "runs"
+      ],
+      "cost": "high",
+      "quality": "best",
+      "speed": "slow",
+      "risk": "high",
+      "enabled": true,
+      "priority": 3,
+      "flags": [],
+      "auth": [
+        "OPENAI_API_KEY"
       ]
     }
   }

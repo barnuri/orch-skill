@@ -65,6 +65,7 @@ adapter_<name> <prompt> [pass-through args...]
 | `kilo` | Kilo CLI | `kilo run --auto "<prompt>" [args…]`. |
 | `cline` | Cline CLI | `cline --json --auto-approve true "<prompt>" [args…]`. |
 | `antigravity` | Google Antigravity CLI (`agy`) | `agy -p "<prompt>" --output-format json [args…]`. Harness-native only; do not route it through llm-hub. |
+| `freehand` | Microsoft Freehand (`freehand`) | `freehand -p "<prompt>" --json [--provider openai-chat --api-base $LLM_HUB_V1_URL --api-key-env LLM_HUB_KEY when the hub is set] [args…]`. Stdout is reduced to the `result` event's `summary`; the raw JSON events go to `$ORCH_ADAPTER_STREAM_FILE` (tokens and cost in `usage`). **Refuses (exit 126) unless `ORCH_FREEHAND_CONTAINER=1`**: Freehand has no sandbox and no approval prompt. Frontier models only. Source: Freehand `docs/usage.md` "Headless runs", read 2026-12-15. |
 
 Use `dispatch.ts harness list --json` to check the adapters in the running checkout. A model or profile in the template does not guarantee that its harness is installed.
 
@@ -80,7 +81,7 @@ profile's `env` and checks its `auth` names), then invokes `adapter_dispatch` wi
 
 | Harness | Model flag when `model` is non-empty |
 |---|---|
-| `claude`, `cursor-agent`, `copilot`, `codex`, `aider`, `goose`, `kilo`, `cline`, `antigravity` | `--model <model>` |
+| `claude`, `cursor-agent`, `copilot`, `codex`, `aider`, `goose`, `kilo`, `cline`, `antigravity`, `freehand` | `--model <model>` |
 | `opencode` | `-m <model>` |
 | `local-llm`, `pi` | none — exported as `LLM_HUB_MODEL=<model>` instead (`pi` turns it into `--model hub/<model>` plus a `models.json` entry) |
 

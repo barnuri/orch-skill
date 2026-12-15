@@ -11,7 +11,7 @@ import { USAGE_CHOICES, harnessUsage, usageFromChoice, type Use, type UsageChoic
 
 export const HARNESS_LIST_USAGE = "dispatch.ts harness list [--json] | set-usage <id> chat|runs|both";
 const HARNESS_SET_USAGE_USAGE = "dispatch.ts harness set-usage <id> chat|runs|both";
-const HARNESS_IDS = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity".split(" ");
+const HARNESS_IDS = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity freehand".split(" ");
 const DETECTED_CLI_IDS = "gemini".split(" ");
 type Env = Record<string, string | undefined>;
 
@@ -51,6 +51,7 @@ const META: Record<string, { kind: string; binary: string | null; wired: boolean
   kilo: { kind: "cli", binary: "kilo", wired: true, description: "Kilo Code CLI coding agent.", needs: [] },
   cline: { kind: "cli", binary: "cline", wired: true, description: "Cline CLI coding agent.", needs: [] },
   antigravity: { kind: "cli", binary: "agy", wired: true, description: "Google Antigravity CLI coding agent.", needs: [] },
+  freehand: { kind: "cli", binary: "freehand", wired: true, description: "Microsoft Freehand: one bash tool, no sandbox. Frontier models only; runs only inside a container (ORCH_FREEHAND_CONTAINER=1).", needs: [] },
   gemini: { kind: "cli", binary: "gemini", wired: false, description: "Google Gemini CLI.", needs: [] },
 };
 
@@ -65,6 +66,7 @@ const HINTS: Record<string, string> = {
   goose: "install the goose CLI and ensure it is on PATH",
   kilo: "install the Kilo CLI and ensure it is on PATH",
   cline: "install the Cline CLI and ensure it is on PATH",
+  freehand: "install Freehand with `uv tool install freehand-ai` (Python 3.10+), and run it only inside a container",
   antigravity: "install the Antigravity CLI as agy, authenticate interactively, and ensure it is on PATH",
   gemini: "install the gemini CLI — not wired as an orch adapter yet",
   "local-llm": "set LLM_HUB_URL to an OpenAI-compatible /chat/completions base URL",
