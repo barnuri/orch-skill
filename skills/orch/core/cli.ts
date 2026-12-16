@@ -106,6 +106,7 @@ export const COMMANDS: Record<string, Handler> = {
   "run resume": L(pause, (m) => m.runResume),
   "run stop": L(pause, (m) => m.runStop),
   "run set": L(pause, (m) => m.runSet),
+  "run autopilot": L(() => import("./commands/idle-autopilot.ts"), (m) => m.runAutopilot),
   "run guard": L(pause, (m) => m.runGuard),
   "limits show": L(() => import("./commands/limits.ts"), (m) => m.limitsShow),
   "limits set": L(() => import("./commands/limits.ts"), (m) => m.limitsSet),

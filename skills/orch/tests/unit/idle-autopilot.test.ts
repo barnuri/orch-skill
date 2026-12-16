@@ -1,0 +1,147 @@
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tempDir } from "../helpers/index.ts";
+import { classify, fastFailedGapNodes, idleWithOpenWork, plan, planSignature, verifierProfileFor, type AutopilotConfig, type IdleNode, type IdleReq } from "../../core/runs/idle-autopilot.ts";
+import { autopilotEnabled, builderProfile, gapDispatchArgs } from "../../core/commands/idle-autopilot.ts";
+import { jobChildBusy } from "../../core/runs/stuck-after-result.ts";
+
+const cfg = (o: Partial<AutopilotConfig> = {}): AutopilotConfig => ({ builderProfile: "build", verifyProfile: "check", profiles: ["build", "check", "other"], maxFixNodes: 4, maxAttempts: 3, nodeRules: "RULES", ...o });
+
+function fixture(out: string): { nodes: IdleNode[]; reqs: IdleReq[] } {
+  mkdirSync(join(out, "verify-R3"), { recursive: true });
+  writeFileSync(join(out, "verify-R3", "evidence.md"), "# Verdict\nfail\n## Gaps\n- the export button is missing\n## Tests\nnone\n");
+  const nodes: IdleNode[] = [
+    { id: "impl-a", status: "done", profile: "build", result: { verdict: "full" } },
+    { id: "impl-b", status: "done", profile: "check", result: { verdict: "full" } },
+    { id: "verify-R3", status: "done", profile: "check", result: { verdict: "partial", follow_up: "x" } },
+    { id: "ask-node", status: "done", profile: "build" },
+    { id: "blk", status: "blocked-user", profile: "build" },
+  ];
+  const reqs: IdleReq[] = [
+    { id: "R1", text: "one", status: "open", nodes: [], evidence: [] },
+    { id: "R2", text: "two", status: "implemented", nodes: ["impl-b"], implemented_by: ["impl-b"] },
+    { id: "R3", text: "three", status: "in_progress", nodes: ["impl-a", "verify-R3"], implemented_by: ["impl-a"], verifier: "verify-R3", evidence: [{ note: "verifier verify-R3 fail: gaps" }] },
+    { id: "R4", text: "four", status: "open", nodes: ["blk"] },
+    { id: "R5", text: "five", status: "open", nodes: ["ask-node"] },
+    { id: "R6", text: "six", status: "open", nodes: [], needs_user: { reason: "pick a vendor" } },
+    { id: "R7", text: "seven", status: "in_progress", nodes: ["impl-a"], implemented_by: ["impl-a"], evidence: [{ note: "verifier verify-R3 fail: other" }] },
+    { id: "R8", text: "done", status: "done", nodes: [] },
+  ];
+  return { nodes, reqs };
+}
+
+describe("idle autopilot classes", () => {
+  test("every class from data", () => {
+    const out = tempDir();
+    const { nodes, reqs } = fixture(out);
+    const c = Object.fromEntries(classify(nodes, reqs, new Set(["ask-node"]), out).map((x) => [x.id, x]));
+    expect(c.R1!.cls).toBe("needs-implementer");
+    expect(c.R2!.cls).toBe("needs-verifier");
+    expect(c.R3!.cls).toBe("needs-fix");
+    expect(c.R3!.gaps).toBe("- the export button is missing");
+    expect(c.R4!.cls).toBe("waiting-input");
+    expect(c.R5!.cls).toBe("waiting-input");
+    expect(c.R6!.cls).toBe("waiting-input");
+    expect(c.R7!.cls).toBe("needs-fix");
+    expect(c.R8).toBeUndefined();
+  });
+
+  test("idle detection: any running, waiting or dispatching node means not idle", () => {
+    const reqs: IdleReq[] = [{ id: "R1", text: "", status: "open" }];
+    expect(idleWithOpenWork({ status: "running", nodes: [{ id: "a", status: "done" }] }, reqs)).toBe(true);
+    for (const s of ["running", "waiting", "dispatching"]) expect(idleWithOpenWork({ status: "running", nodes: [{ id: "a", status: s }] }, reqs)).toBe(false);
+    expect(idleWithOpenWork({ status: "running", nodes: [] }, [{ id: "R1", text: "", status: "done" }])).toBe(false);
+    expect(idleWithOpenWork({ status: "running", paused: true, nodes: [] }, reqs)).toBe(false);
+  });
+});
+
+describe("idle autopilot plan", () => {
+  test("B verifies, A and C group by implementer, D is the only message", () => {
+    const out = tempDir();
+    const { nodes, reqs } = fixture(out);
+    const classes = classify(nodes, reqs, new Set(["ask-node"]), out);
+    const a = plan("run1", nodes, reqs, classes, {}, cfg());
+    expect(a.find((x) => x.kind === "verify")).toEqual({ kind: "verify", req: "R2", profile: "other" });
+    const fixes = a.filter((x) => x.kind === "fix");
+    expect(fixes.map((f: any) => [f.node, f.reqs])).toEqual([["fix-R1-a1", ["R1"]], ["fix-impl-a-a1", ["R3", "R7"]]].sort((x, y) => String(x[0]).localeCompare(String(y[0]))) as any);
+    const fx = fixes.find((f: any) => f.node === "fix-impl-a-a1") as any;
+    expect(fx.profile).toBe("build");
+    expect(fx.prompt).toContain("RULES");
+    expect(fx.prompt).toContain("the export button is missing");
+    expect(fx.prompt).toContain('"three"');
+    const msgs = a.filter((x) => x.kind === "message") as any[];
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].reqs).toEqual(["R4", "R5", "R6"]);
+    expect(msgs[0].text).not.toContain("R1");
+  });
+
+  test("cap queues the rest; attempts cap marks needs-user; existing node is never added twice", () => {
+    const nodes: IdleNode[] = [];
+    const reqs: IdleReq[] = ["R1", "R2", "R3"].map((id) => ({ id, text: id, status: "open", evidence: [] }));
+    const classes = classify(nodes, reqs, new Set(), tempDir());
+    const a = plan("run1", nodes, reqs, classes, { R3: 3 }, cfg({ maxFixNodes: 1 }));
+    expect(a.map((x) => x.kind)).toEqual(["needs-user", "fix", "queue"]);
+    const again = plan("run1", [{ id: "fix-R1-a1", status: "done" }], reqs, classes, { R1: 0 }, cfg({ maxFixNodes: 1 }));
+    expect(planSignature(again)).not.toContain("fix:fix-R1-a1");
+    // Same inputs, same plan: the pass is deterministic.
+    expect(planSignature(plan("run1", nodes, reqs, classes, { R3: 3 }, cfg({ maxFixNodes: 1 })))).toBe(planSignature(a));
+  });
+
+  test("verifier profile never fails when the configured one was used", () => {
+    const nodes: IdleNode[] = [{ id: "i", profile: "check" }];
+    const r: IdleReq = { id: "R1", text: "", status: "implemented", implemented_by: ["i"] };
+    expect(verifierProfileFor(r, nodes, cfg())).toBe("other");
+    expect(verifierProfileFor(r, [{ id: "i", profile: "build" }], cfg())).toBe("check");
+  });
+
+  test("gap node that failed in under 60 s is covered by the verifier", () => {
+    const nodes: IdleNode[] = [
+      { id: "gap-R1-1", status: "error", started_at: "2026-12-15T10:00:00Z", finished_at: "2026-12-15T10:00:07Z" },
+      { id: "gap-R1-2", status: "error", started_at: "2026-12-15T10:00:00Z", finished_at: "2026-12-15T10:05:00Z" },
+      { id: "verify-R1", status: "done" },
+    ];
+    const reqs: IdleReq[] = [{ id: "R1", text: "", status: "in_progress", nodes: ["gap-R1-1", "gap-R1-2"], verifier: "verify-R1" }];
+    expect(fastFailedGapNodes(nodes, reqs)).toEqual([{ node: "gap-R1-1", by: "verify-R1" }]);
+  });
+});
+
+describe("builder profile and gap dispatch", () => {
+  const doc = { settings: { default_profile: "smart" }, profiles: { smart: { model: "hub-free-auto" }, exec: { model: "hub-copilot-mai-code-2" }, off: { model: "m", enabled: false } } };
+  test("gap node dispatch carries the implementers' builder profile, not the default smart alias", () => {
+    const run = { nodes: [{ id: "impl", status: "done", profile: "exec" }, { id: "gap-R1-1", status: "error", profile: "smart" }] };
+    const p = builderProfile(run, doc, ["impl"]);
+    expect(p).toBe("exec");
+    const args = gapDispatchArgs("run1", "gap-R1-2", p, "do it");
+    expect(args.slice(0, 7)).toEqual(["node", "dispatch", "run1", "gap-R1-2", "--force", "--profile", "exec"]);
+    expect(doc.profiles[args[6] as "exec"].model).not.toBe("hub-free-auto");
+  });
+  test("run setting wins; disabled profiles never count; default is the last resort", () => {
+    expect(builderProfile({ builder_profile: "exec", nodes: [] }, doc)).toBe("exec");
+    expect(builderProfile({ builder_profile: "off", nodes: [] }, doc)).toBe("smart");
+  });
+  test("kill switch: on with a goal file, off otherwise, explicit setting wins", () => {
+    expect(autopilotEnabled({})).toBe(false);
+    expect(autopilotEnabled({ goal_file: "/g.md" })).toBe(true);
+    expect(autopilotEnabled({ goal_file: "/g.md", idle_autopilot: false })).toBe(false);
+    expect(autopilotEnabled({ idle_autopilot: true })).toBe(true);
+  });
+});
+
+describe("finished but alive: busy child suppresses the report", () => {
+  test("a busy descendant or a fresh out file is busy; an idle tree is not", () => {
+    const home = tempDir();
+    mkdirSync(join(home, "jobs", "j1"), { recursive: true });
+    writeFileSync(join(home, "jobs", "j1", "pid"), "100\n");
+    const n = { id: "n1", job_id: "j1" };
+    const now = Date.now();
+    expect(jobChildBusy(home, "r", n, now, [{ pid: 101, ppid: 100, cpu: 0, stat: "S" }])).toBe(false);
+    expect(jobChildBusy(home, "r", n, now, [{ pid: 101, ppid: 100, cpu: 0, stat: "S" }, { pid: 102, ppid: 101, cpu: 40, stat: "S" }])).toBe(true);
+    expect(jobChildBusy(home, "r", n, now, [{ pid: 101, ppid: 100, cpu: 90, stat: "R+" }])).toBe(false);
+    expect(jobChildBusy(home, "r", n, now, [{ pid: 101, ppid: 100, cpu: 0, stat: "S" }, { pid: 102, ppid: 101, cpu: 0, stat: "R+" }])).toBe(true);
+    mkdirSync(join(home, "runs", "r", "out", "n1"), { recursive: true });
+    writeFileSync(join(home, "runs", "r", "out", "n1", "build.log"), "x");
+    expect(jobChildBusy(home, "r", n, now, [])).toBe(true);
+    expect(jobChildBusy(home, "r", n, now + 6 * 60_000, [])).toBe(false);
+  });
+});

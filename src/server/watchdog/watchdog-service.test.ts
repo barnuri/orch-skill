@@ -248,6 +248,32 @@ describe("watchdog", () => {
     f.home.dispose();
   });
 
+  test("idle autopilot: run-idle-with-open-work runs `run autopilot` once on the 2nd tick, and replaces requirements-waiting", async () => {
+    const f = fixture();
+    f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: [{ id: "R4", status: "in_progress", text: "need R4", nodes: ["a"] }] }));
+    f.set([{ id: "a", status: "done" }], { goal_file: "/goal.md" });
+    const autopilot = (): string[] => goalCalls(f).filter((x) => x.startsWith("run autopilot"));
+    await f.tick();
+    expect(autopilot()).toEqual([]);
+    await advanceBy(f, [30_000]);
+    expect(autopilot()).toHaveLength(1);
+    await advanceBy(f, [30_000, 121_000, 121_000, 3_600_000]);
+    expect(autopilot()).toHaveLength(1);
+    expect(tells(f, "requirements-waiting")).toEqual([]);
+    f.home.dispose();
+  });
+
+  test("idle autopilot: off without a goal file or with idle_autopilot false", async () => {
+    for (const patch of [{}, { goal_file: "/goal.md", idle_autopilot: false }]) {
+      const f = fixture();
+      f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: [{ id: "R4", status: "open", text: "x", nodes: [] }] }));
+      f.set([{ id: "a", status: "done" }], patch);
+      await advanceBy(f, [0, 30_000, 30_000]);
+      expect(goalCalls(f).filter((x) => x.startsWith("run autopilot"))).toEqual([]);
+      f.home.dispose();
+    }
+  });
+
   test("goal loop: unowned requirements are healed once per signature, then told once as requirements-waiting, then silent", async () => {
     const f = fixture();
     const reqs = (ids: string[]): void => f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: ids.map((id) => ({ id, status: "partial", text: `need ${id}`, nodes: [`gap-${id}`] })) }));

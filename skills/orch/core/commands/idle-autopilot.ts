@@ -1,0 +1,182 @@
+// `run autopilot <run> [--dry-run]`: the idle autopilot pass (runs/idle-autopilot.ts). Classifies every open
+// requirement by data and acts with no human or LLM in the loop: B gets `req verify`, A and C get one fix node per
+// implementer group (capped by run.max_fix_nodes, the rest queued), D is the only class that sends a message.
+// Every action goes to events.jsonl with kind `idle-autopilot`. The watchdog calls it after 2 idle ticks.
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { orchHome, paths } from "../state/home.ts";
+import { loadRun, writeJsonAtomic, type RunState } from "../state/store.ts";
+import { loadProfilesDoc } from "../state/settings.ts";
+import { acquireLock } from "../state/lock.ts";
+import { ev } from "../runs/node.ts";
+import { classify, DEFAULT_MAX_ATTEMPTS, DEFAULT_MAX_FIX_NODES, fastFailedGapNodes, idleWithOpenWork, plan, planSignature, type Action, type AutopilotConfig, type IdleNode, type IdleReq } from "../runs/idle-autopilot.ts";
+import { errLine, mutateRun, resolveRun } from "./node.ts";
+import { loadLedger, reqFile } from "./req.ts";
+
+export const RUN_AUTOPILOT_USAGE = "dispatch.ts run autopilot <run-id> [--dry-run] [--force]";
+const BIN = join(import.meta.dir, "..", "..", "scripts", "dispatch.ts");
+
+/** On when the run says so; otherwise on only for a run that opted in with a goal file. */
+export function autopilotEnabled(run: Record<string, any>): boolean {
+  if (typeof run.idle_autopilot === "boolean") return run.idle_autopilot;
+  return typeof run.goal_file === "string" && run.goal_file !== "";
+}
+
+/**
+ * The builder profile for fix and gap nodes: run.builder_profile, settings.builder_profile, the profile most used by
+ * the requirement's implementer nodes that finished done, then settings.default_profile. Only an enabled profile with a model counts.
+ */
+export function builderProfile(run: Record<string, any>, doc: Record<string, any>, implementers: string[] = []): string {
+  const ok = (p: unknown): p is string => typeof p === "string" && p !== "" && doc.profiles?.[p]?.enabled !== false && typeof doc.profiles?.[p]?.model === "string" && doc.profiles[p].model !== "";
+  const settings = doc.settings ?? {};
+  if (ok(run.builder_profile)) return run.builder_profile;
+  if (ok(settings.builder_profile)) return settings.builder_profile;
+  const count = new Map<string, number>();
+  const nodes = (run.nodes ?? []) as IdleNode[];
+  const pool = implementers.length ? nodes.filter((n) => implementers.includes(n.id)) : nodes.filter((n) => !/^(verify|gap|fix)-/.test(n.id));
+  for (const n of pool) if (n.status === "done" && ok(n.profile)) count.set(n.profile!, (count.get(n.profile!) ?? 0) + 1);
+  const best = [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0];
+  if (best) return best;
+  return ok(settings.default_profile) ? settings.default_profile : "";
+}
+
+/** The dispatch argv of a gap or fix node: always an explicit, valid builder profile. */
+export function gapDispatchArgs(runId: string, node: string, profile: string, prompt: string): string[] {
+  return ["node", "dispatch", runId, node, "--force", ...(profile ? ["--profile", profile] : []), prompt];
+}
+
+export function autopilotConfig(run: Record<string, any>, doc: Record<string, any>): AutopilotConfig {
+  const profiles = Object.entries<any>(doc.profiles ?? {}).filter(([, p]) => p.enabled !== false && (p.usage ?? ["runs"]).includes("runs")).map(([k]) => k).sort();
+  const settings = doc.settings ?? {};
+  const rules = [
+    `Read ${join(import.meta.dir, "..", "..", "references", "agent-rules.md")} first and follow it (no git commit, merge, rebase, stash, checkout or reset in the shared checkout).`,
+    ...((run.rules ?? []) as Array<{ text?: string }>).map((r) => `Run rule: ${String(r.text ?? "")}`),
+  ].join("\n");
+  const verify = [run.verify_profile, settings.verify_profile].find((p) => typeof p === "string" && profiles.includes(p)) ?? profiles[0] ?? "";
+  return {
+    builderProfile: builderProfile(run, doc),
+    verifyProfile: verify,
+    profiles,
+    maxFixNodes: Number.isInteger(run.max_fix_nodes) && run.max_fix_nodes > 0 ? run.max_fix_nodes : DEFAULT_MAX_FIX_NODES,
+    maxAttempts: DEFAULT_MAX_ATTEMPTS,
+    nodeRules: rules,
+  };
+}
+
+/** Node ids with a pending orchestrator ask (inbox/orch kind ask, unanswered). */
+export function pendingAskNodes(home: string, runId: string): Set<string> {
+  const dir = join(paths.runs(home), runId, "inbox", "orch");
+  const from = new Set<string>();
+  if (!existsSync(dir)) return from;
+  for (const name of readdirSync(dir).filter((n) => n.endsWith(".json"))) {
+    try {
+      const m = JSON.parse(readFileSync(join(dir, name), "utf8"));
+      const answered = typeof m.answer === "string" ? m.answer !== "" : m.answer != null;
+      if (m.kind === "ask" && !answered && (m.answered_at ?? null) === null) from.add(String(m.from ?? ""));
+    } catch { /* malformed entry */ }
+  }
+  return from;
+}
+
+async function cli(home: string, args: string[]): Promise<{ rc: number; out: string }> {
+  const env = { ...process.env, HARNESS_ORCH_HOME: home, ORCH_AUTO_DISPATCH: "1" };
+  const p = Bun.spawn([process.execPath, BIN, ...args], { stdin: "ignore", stdout: "pipe", stderr: "pipe", env });
+  const [o, e] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
+  return { rc: await p.exited, out: (o + e).trim() };
+}
+
+async function logEvent(home: string, runId: string, note: string, mutate?: (r: RunState) => void): Promise<void> {
+  await mutateRun(home, runId, (r, ctx) => {
+    mutate?.(r);
+    ev(ctx, "idle-autopilot", "", "", "", note);
+  });
+}
+
+async function markNeedsUser(home: string, runId: string, id: string, reason: string, at: string): Promise<void> {
+  const lock = await acquireLock(home, `req-${runId}`, 400, 50);
+  if (!lock) return;
+  try {
+    const l = await loadLedger(home, runId);
+    const r = l.requirements.find((x) => x.id === id) as any;
+    if (r && !r.needs_user) { r.needs_user = { reason, at }; await writeJsonAtomic(reqFile(home, runId), l); }
+  } finally {
+    await lock.release();
+  }
+}
+
+export function describe(a: Action): string {
+  switch (a.kind) {
+    case "verify": return `verify ${a.req} --profile ${a.profile}`;
+    case "fix": return `fix ${a.node} (${a.reqs.join(",")}) --profile ${a.profile} attempt ${a.attempt}`;
+    case "queue": return `queue ${a.node} (${a.reqs.join(",")}): fix-node cap reached`;
+    case "needs-user": return `needs-user ${a.req}: ${a.reason}`;
+    case "message": return `message: ${a.text}`;
+  }
+}
+
+export async function runAutopilot(args: string[]): Promise<number> {
+  const dry = args.includes("--dry-run");
+  const force = args.includes("--force");
+  const pos = args.filter((a) => !a.startsWith("--"));
+  const bad = args.find((a) => a.startsWith("--") && a !== "--dry-run" && a !== "--force");
+  if (bad || pos.length !== 1) return (errLine(`usage: ${RUN_AUTOPILOT_USAGE}`), 2);
+  const home = orchHome();
+  const runId = await resolveRun(home, pos[0]!);
+  if (runId === null) return 1;
+  const run = (await loadRun(home, runId)) as Record<string, any> | null;
+  if (!run) return (errLine(`run ${runId}: unknown run`), 2);
+  const doc = (await loadProfilesDoc(home)) as Record<string, any>;
+  const reqs = (await loadLedger(home, runId)).requirements as unknown as IdleReq[];
+  const nodes = (run.nodes ?? []) as IdleNode[];
+  const w = (s: string) => void process.stdout.write(s + "\n");
+  if (!autopilotEnabled(run) && !force && !dry) return (w(`idle-autopilot: off for ${runId} (run set ${runId} idle_autopilot true)`), 0);
+  const covers = fastFailedGapNodes(nodes, reqs);
+  const idle = idleWithOpenWork(run, reqs);
+  const classes = classify(nodes, reqs, pendingAskNodes(home, runId), join(paths.runs(home), runId, "out"));
+  for (const c of classes) w(`class ${c.id} ${c.cls}: ${c.reason}${c.gaps ? ` | gaps: ${c.gaps.split("\n")[0]!.slice(0, 160)}` : ""}`);
+  const state = (run.idle_autopilot_state ?? {}) as { attempts?: Record<string, number>; last_message?: string };
+  const cfg = autopilotConfig(run, doc);
+  const actions = idle || force ? plan(runId, nodes, reqs, classes, state.attempts ?? {}, cfg) : [];
+  // Each fix node builds with its own group's implementer profile (run or settings builder_profile still win).
+  for (const a of actions) {
+    if (a.kind !== "fix") continue;
+    const group = classes.find((c) => c.id === a.reqs[0])?.group ?? "";
+    a.profile = builderProfile(run, doc, nodes.some((n) => n.id === group) ? [group] : []) || a.profile;
+  }
+  if (!idle && !force) w(`idle-autopilot: ${runId} is not idle with open work; no action`);
+  for (const c of covers) w(`${dry ? "dry-run " : ""}action: cover ${c.node} by ${c.by} (gap dispatch failed in under 60 s)`);
+  for (const a of actions) w(`${dry ? "dry-run " : ""}action: ${describe(a)}`);
+  if (dry) return 0;
+  for (const c of covers) {
+    const r = await cli(home, ["node", "update", runId, c.node, "--status", "covered", "--by", c.by]);
+    await logEvent(home, runId, `cover ${c.node} by ${c.by}: gap dispatch failed fast${r.rc ? ` (failed: ${r.out.split("\n").pop()})` : ""}`);
+  }
+  for (const a of actions) {
+    if (a.kind === "verify") {
+      const r = await cli(home, ["req", "verify", runId, a.req, "--profile", a.profile]);
+      await logEvent(home, runId, `${describe(a)}${r.rc ? ` failed: ${r.out.split("\n").pop()}` : ""}`);
+    } else if (a.kind === "fix") {
+      const add = await cli(home, ["node", "add", runId, a.node, `Fix ${a.reqs.join(",")}`.slice(0, 120), "--profile", a.profile, "--role", "implementation"]);
+      if (add.rc !== 0) { await logEvent(home, runId, `${describe(a)} node add failed: ${add.out.split("\n").pop()}`); continue; }
+      for (const id of a.reqs) await cli(home, ["req", "link", runId, id, "--node", a.node]);
+      await logEvent(home, runId, describe(a), (r: any) => {
+        const st = (r.idle_autopilot_state ??= {});
+        const att = (st.attempts ??= {});
+        for (const id of a.reqs) att[id] = Math.max(att[id] ?? 0, a.attempt);
+      });
+      const d = await cli(home, gapDispatchArgs(runId, a.node, a.profile, a.prompt));
+      if (d.rc !== 0) await logEvent(home, runId, `dispatch ${a.node} failed: ${d.out.split("\n").pop()}`);
+    } else if (a.kind === "queue") {
+      await logEvent(home, runId, describe(a));
+    } else if (a.kind === "needs-user") {
+      await markNeedsUser(home, runId, a.req, a.reason, new Date().toISOString());
+      await logEvent(home, runId, describe(a));
+    } else if (a.kind === "message") {
+      if (state.last_message === a.text) continue;
+      await cli(home, ["node", "tell", runId, "coordinator", a.text, "--from", "watchdog"]);
+      await logEvent(home, runId, describe(a), (r: any) => { (r.idle_autopilot_state ??= {}).last_message = a.text; });
+    }
+  }
+  if (actions.length || covers.length) w(`idle-autopilot: ${planSignature(actions) || "covers only"}`);
+  return 0;
+}

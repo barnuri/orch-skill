@@ -140,6 +140,8 @@ interface WatchRun {
   nodes?: WatchNode[];
   edges?: [string, string][];
   coordinator?: { session_id?: unknown; unreachable?: unknown } | null;
+  idle_autopilot?: boolean;
+  goal_file?: string;
 }
 
 export interface WatchdogOptions {
@@ -1004,11 +1006,15 @@ export class WatchdogService {
       return this.now().getTime() - Math.max(Date.parse(n.updated ?? "") || 0, Date.parse(n.started_at ?? "") || 0) >= stallMinutes(this.home) * 60_000;
     });
     if (stalled.length > 0) found.push({ kind: "running-idle", signature: stalled.map((n) => n.id).sort().join(","), since: Math.min(...stalled.map((n) => Math.max(Date.parse(n.updated ?? "") || now, Date.parse(n.started_at ?? "") || now))), message: `running nodes exceeded idle limit: ${stalled.map((n) => n.id).join(",")}. Inspect and wake them: dispatch.ts run status ${runId}, then dispatch.ts node tell ${runId} <node> "continue your goal and report progress"` });
+    const autopilot = typeof state.idle_autopilot === "boolean" ? state.idle_autopilot : typeof state.goal_file === "string" && state.goal_file !== "";
     const active = new Set(nodes.filter((n) => ["waiting", "running", "blocked-user"].includes(n.status ?? "")).map((n) => n.id));
     const unowned = this.readRequirements(runId).filter((r) => !["done", "superseded", "waived"].includes(r.status) && !r.nodes.some((id) => active.has(id)));
     if (unowned.length > 0) {
-      found.push(this.unownedStall(runId, unowned, file, next, now));
+      const stall = this.unownedStall(runId, unowned, file, next, now);
+      // With the idle autopilot on, `run autopilot` owns open requirements and messages only the class D (waiting-input) items.
+      if (!(autopilot && stall.kind === "requirements-waiting")) found.push(stall);
     }
+    this.checkIdleAutopilot(runId, nodes, file, next, now, autopilot);
     const asksOpen = this.pendingAskFiles(runId).length > 0;
     // Nothing is waiting, running or blocked and every requirement is closed: the run is over. Name the exact close command and skip the watch nudge, because a run with no active node needs no watch.
     const finishable = active.size === 0 && unowned.length === 0 && !asksOpen && nodes.length > 0;
@@ -1033,6 +1039,26 @@ export class WatchdogService {
       this.goalAct(runId, stall, current.count + 1);
     }
     writeGoalStalls(dir, next);
+  }
+
+  /** run-idle-with-open-work: no node running, waiting or dispatching and an open requirement. Counted per tick in
+   * goal-loop.json; on the 2nd consecutive tick with the same signature the watchdog runs `run autopilot` once
+   * (deterministic: classes and actions in commands/idle-autopilot.ts). Off when the run's idle autopilot is off. */
+  private checkIdleAutopilot(runId: string, nodes: WatchNode[], file: GoalStalls, next: GoalStalls, now: number, enabled: boolean): void {
+    if (!enabled) return;
+    if (nodes.some((n) => ["running", "waiting", "dispatching"].includes(n.status ?? ""))) return;
+    const open = this.readRequirements(runId).filter((r) => !["done", "superseded", "waived"].includes(r.status));
+    if (open.length === 0) return;
+    const signature = open.map((r) => `${r.id}:${r.status}`).sort().join(",") + "|" + nodes.length;
+    const old = file.stalls["run-idle-with-open-work"];
+    const ticks = old?.signature === signature ? (old.ticks ?? 1) + 1 : 1;
+    const current: GoalStallState = old?.signature === signature ? { ...old, ticks } : { signature, since: now, lastNudged: null, count: 0, ticks };
+    next.stalls["run-idle-with-open-work"] = current;
+    if (ticks < 2 || current.count > 0) return;
+    next.stalls["run-idle-with-open-work"] = { ...current, count: 1, lastNudged: now };
+    this.chain(runId, "idle-autopilot", async () => {
+      await this.act(runId, null, "goal", ["run", "autopilot", runId], `run-idle-with-open-work: ${open.length} open requirement(s), no active node for ${ticks} ticks`);
+    });
   }
 
   /** requirements-unowned until this signature was healed, then requirements-waiting (a decision or external input).

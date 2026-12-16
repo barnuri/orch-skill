@@ -1,7 +1,7 @@
 // Finished-but-alive nodes: the node recorded its result (or wrote its handoff) but its job process still lives and
 // its log stopped growing. Typical cause: the agent started a background shell job (`--watch`), and the harness does
 // not exit while that job lives. Detection only reads files; `run sync` records it and `node reap` ends it.
-import { readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { paths } from "../state/home.ts";
 import { jobStatus } from "../state/proc.ts";
@@ -88,3 +88,54 @@ export function findStuckAfterResult(home: string, runId: string, run: { nodes: 
 }
 
 export const reapCommand = (runId: string, node: string): string => `dispatch.ts node reap ${runId} ${node}`;
+
+/** One process line: pid, parent pid, CPU percent and state letters. */
+export interface ProcRow { pid: number; ppid: number; cpu: number; stat: string }
+
+function psRows(): ProcRow[] {
+  if (process.platform === "win32") return [];
+  const r = Bun.spawnSync(["ps", "-A", "-o", "pid=,ppid=,%cpu=,stat="], { stdout: "pipe", stderr: "ignore" });
+  if (r.exitCode !== 0) return [];
+  return r.stdout.toString().split("\n").flatMap((line) => {
+    const m = /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(\S+)/.exec(line);
+    return m ? [{ pid: Number(m[1]), ppid: Number(m[2]), cpu: Number(m[3]), stat: m[4]! }] : [];
+  });
+}
+
+function newestMtime(dir: string): number {
+  let best = 0;
+  try {
+    // The node's own reports are not activity: only another file (a build or rollout log) counts.
+    for (const name of readdirSync(dir).filter((f) => !/^(handoff|evidence|result|goal)[.\w-]*$/i.test(f))) {
+      try { best = Math.max(best, statSync(join(dir, name)).mtimeMs); } catch { /* gone */ }
+    }
+  } catch { /* no dir */ }
+  return best;
+}
+
+/**
+ * A finished-but-alive job that still does real work: a descendant of the job process below the harness is busy (CPU >= 5% or running),
+ * or a file in the node's out dir grew in the last 5 minutes (a build or rollout writing its own log). The report is
+ * suppressed while this holds.
+ */
+export function jobChildBusy(home: string, runId: string, n: Record<string, any>, nowMs: number, rows: ProcRow[] = psRows()): boolean {
+  if (nowMs - newestMtime(paths.runOutDir(home, runId, String(n.id))) < 5 * 60_000) return true;
+  let pid = 0;
+  try { pid = Number(readFileSync(join(paths.jobs(home), String(n.job_id ?? ""), "pid"), "utf8").trim()) || 0; } catch { /* no pid */ }
+  if (!pid) return false;
+  const kids = new Map<number, ProcRow[]>();
+  for (const r of rows) kids.set(r.ppid, [...(kids.get(r.ppid) ?? []), r]);
+  // Depth 1 is the harness itself; a background command (build, rollout) runs below it.
+  const queue: Array<[number, number]> = [[pid, 0]];
+  const seen = new Set<number>([pid]);
+  while (queue.length) {
+    const [cur, depth] = queue.shift()!;
+    for (const k of kids.get(cur) ?? []) {
+      if (seen.has(k.pid)) continue;
+      seen.add(k.pid);
+      if (depth + 1 >= 2 && (k.cpu >= 5 || k.stat.startsWith("R"))) return true;
+      queue.push([k.pid, depth + 1]);
+    }
+  }
+  return false;
+}

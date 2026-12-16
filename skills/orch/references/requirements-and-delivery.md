@@ -36,6 +36,25 @@ A run cannot end on a false done. The ledger `<run>/requirements.json` holds eve
 
 `run start` adds no gate node. A persistent goal is met only when every requirement is done, superseded or waived and `run verify <run>` passes. When every node settles, the orchestrator runs `run verify <run>`, then `run finish <run>`. Auto-dispatch runs `run gate <run>`, which verifies and checks gaps before it finishes. The watchdog keeps an open run alive: after 2 minutes it wakes the coordinator for ready nodes left undispatched, idle running nodes, open requirements without ready/running work, a missing live `run watch`, or unanswered asks. Each stall message contains the exact command to run. Nudges repeat at 2, 5, 15, then 30 minute intervals, persist across service restarts, and stop when the stall resolves, the run finishes or the run is muted. Old runs with an unrun `done-gate` node read it as skipped.
 
+### Idle autopilot (`run autopilot`)
+
+A run is **idle with open work** when it is `running`, no node is `running`, `waiting` or `dispatching`, and a requirement is not done, superseded or waived. When the watchdog sees the same idle signature on 2 consecutive ticks, it runs `dispatch.ts run autopilot <run>` once. No LLM decides: the classes come from the ledger and node state only.
+
+| Class | Data | Action |
+| --- | --- | --- |
+| A `needs-implementer` | `open` with no evidence, or `in_progress` with every node settled and no failed verifier | one fix node per implementer group |
+| B `needs-verifier` | `implemented` with no live verifier | `req verify --profile P`: the run's `verify_profile`, or the next profile by name that no implementer used |
+| C `needs-fix` | `in_progress`/`verifying`, every node settled, last verifier failed | one fix node per implementer group; the prompt embeds the requirement text, the verifier gaps (`out/<verifier>/evidence.md`, else the ledger fail note, else the handoff Gaps section) and the run rules |
+| D `waiting-input` | a linked node `blocked-user`, a pending ask from a linked node, or the requirement marked `needs_user` | the only message: it lists only class D items |
+
+- Fix nodes are `fix-<group>-a<attempt>` on the builder profile (`builder_profile` of the run, then of settings, then the profile most used by the group's implementers that finished done, then `default_profile`). At most `max_fix_nodes` (default 4) start per pass; the rest are logged as queued. Gap nodes (`gap-R*`) use the same builder profile.
+- Each requirement gets at most 3 fix rounds (`idle_autopilot_state.attempts` on the run). Then it is marked `needs_user` with the reason and becomes class D.
+- A node id that exists is never added again. Every action is an `idle-autopilot` event in `events.jsonl`.
+- A `gap-R*` node that ended in `error` less than 60 s after it started is set `covered` by the requirement's verifier (`run advance` and `run autopilot`).
+- Kill switch: `run set <run> idle_autopilot true|false`. Default: on for a run with `goal_file` set (`run set <run> goal_file <path>`), off otherwise. With it on, the watchdog no longer sends `requirements-waiting`. Other keys: `max_fix_nodes N`, `builder_profile P`, `verify_profile P`.
+- `run autopilot <run> --dry-run` prints the class of every open requirement and the actions it would take, and changes nothing.
+- The `finished but alive` report (`stuck-after-result`) is skipped while a child of the job is busy (CPU at least 5% or running, below the harness process) or a file in the node's out dir changed in the last 5 minutes.
+
 ## Delivery at safe points
 
 Implementation is not done until it reaches the repository state that its own rules require.

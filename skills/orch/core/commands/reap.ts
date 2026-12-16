@@ -7,7 +7,7 @@ import { nowIso } from "../state/clock.ts";
 import { loadProfilesDoc } from "../state/settings.ts";
 import { captured, out } from "../io.ts";
 import { doneVerify, ev, findNode, setStatus } from "../runs/node.ts";
-import { findStuckAfterResult, reapAfterResultMinutes, reapCommand, stuckAfterResultMinutes, stuckAfterResultOf } from "../runs/stuck-after-result.ts";
+import { findStuckAfterResult, jobChildBusy, reapAfterResultMinutes, reapCommand, stuckAfterResultMinutes, stuckAfterResultOf } from "../runs/stuck-after-result.ts";
 import { hubNodeSettle } from "../adapters/hub.ts";
 import { errLine, mutateRun, resolveRun } from "./node.ts";
 import { stopKillJob } from "./pause.ts";
@@ -80,7 +80,8 @@ export async function syncStuckAfterResult(home: string, runId: string): Promise
   if (!run) return [];
   const now = Date.now();
   const detect = reapMin > 0 ? Math.min(minutes > 0 ? minutes : reapMin, reapMin) : minutes;
-  const stuck = findStuckAfterResult(home, runId, run, now, detect);
+  // A job whose child still works (a build, a rollout) is not stuck: no mark, no message, no reap.
+  const stuck = findStuckAfterResult(home, runId, run, now, detect).filter((s) => !jobChildBusy(home, runId, run.nodes.find((n) => String(n.id) === s.node) ?? {}, now));
   const ids = new Set(stuck.map((s) => s.node));
   const cleared = run.nodes.filter((n) => n.stuck_after_result && n.status === "running" && !ids.has(String(n.id))).map((n) => String(n.id));
   if (cleared.length) {

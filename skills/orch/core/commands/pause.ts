@@ -14,7 +14,7 @@ import { healthMonitorAutostart } from "./health.ts";
 const RUN_PAUSE_USAGE = "dispatch.ts run pause <run-id>";
 const RUN_RESUME_USAGE = "dispatch.ts run resume <run-id> [--stopped]";
 const RUN_STOP_USAGE = "dispatch.ts run stop <run-id>";
-const RUN_SET_USAGE = "dispatch.ts run set <run-id> (auto_dispatch true|false|max_parallel N|-1)";
+const RUN_SET_USAGE = "dispatch.ts run set <run-id> (auto_dispatch true|false|max_parallel N|-1|idle_autopilot true|false|max_fix_nodes N|builder_profile P|verify_profile P|goal_file PATH)";
 const COORD_USAGE = "dispatch.ts run set <run-id> orchestrator   (run in the orchestrator pane: HERDR_PANE_ID, HERDR_SOCKET_PATH set)\ndispatch.ts run set <run-id> coordinator   (alias)";
 const NODE_CANCEL_USAGE = "dispatch.ts node cancel <run-id> <node-id>";
 const STOP_GRACE = () => Number(process.env.RUN_STOP_GRACE ?? 5);
@@ -90,6 +90,7 @@ export async function runSet(args: string[]): Promise<number> {
     if (!(await requireRun(home, run))) return 2;
     return coordinatorRecord(home, run);
   }
+  if (args.length === 3 && ["idle_autopilot", "max_fix_nodes", "builder_profile", "verify_profile", "goal_file"].includes(key)) return runSetAutopilot(home, run, key, value);
   if (args.length !== 3 || !["auto_dispatch", "max_parallel"].includes(key)) return (err(`run set: unknown key ${key}\n  usage: ${RUN_SET_USAGE}\n`), 2);
   if (key === "auto_dispatch" && value !== "true" && value !== "false") return (err("run set: auto_dispatch must be true or false\n"), 2);
   if (key === "max_parallel" && value !== "-1" && (!/^[0-9]+$/.test(value) || Number(value) < 1 || Number(value) > 30)) return (err("run set: max_parallel must be -1 or an integer 1-30\n"), 2);
@@ -97,6 +98,22 @@ export async function runSet(args: string[]): Promise<number> {
   const rc = await mutateRun(home, run, (r, ctx) => {
     if (key === "auto_dispatch") r.auto_dispatch = value === "true";
     else r.max_parallel = Number(value);
+    note(ctx, `${key} ${value}`);
+  });
+  if (rc === 0) out(`${key}: ${run} ${value}\n`);
+  return rc;
+}
+
+// Idle autopilot settings (commands/idle-autopilot.ts). An empty profile or goal_file value clears the key.
+async function runSetAutopilot(home: string, run: string, key: string, value: string): Promise<number> {
+  if (key === "idle_autopilot" && value !== "true" && value !== "false") return (err("run set: idle_autopilot must be true or false\n"), 2);
+  if (key === "max_fix_nodes" && (!/^[0-9]+$/.test(value) || Number(value) < 1 || Number(value) > 30)) return (err("run set: max_fix_nodes must be an integer 1-30\n"), 2);
+  if (!(await requireRun(home, run))) return 2;
+  const rc = await mutateRun(home, run, (r, ctx) => {
+    if (key === "idle_autopilot") r.idle_autopilot = value === "true";
+    else if (key === "max_fix_nodes") r.max_fix_nodes = Number(value);
+    else if (value === "") delete r[key];
+    else r[key] = value;
     note(ctx, `${key} ${value}`);
   });
   if (rc === 0) out(`${key}: ${run} ${value}\n`);

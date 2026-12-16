@@ -10,7 +10,8 @@ export type GoalStall =
   | "requirements-waiting"
   | "watch-missing"
   | "ask-unanswered"
-  | "run-finishable";
+  | "run-finishable"
+  | "run-idle-with-open-work";
 
 export interface GoalStallState {
   signature: string;
@@ -21,6 +22,8 @@ export interface GoalStallState {
   healedSignature?: string | null;
   /** When that heal ran (epoch ms). */
   healedAt?: number | null;
+  /** run-idle-with-open-work: consecutive watchdog ticks that saw the same idle signature. */
+  ticks?: number;
 }
 
 export interface GoalStalls {
@@ -37,6 +40,7 @@ export const GOAL_ACTION_LIMIT: Readonly<Record<GoalStall, number | null>> = {
   "watch-missing": 2,
   "ask-unanswered": 2,
   "run-finishable": 2,
+  "run-idle-with-open-work": 1,
 };
 
 function readJson(path: string): unknown {

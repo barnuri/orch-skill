@@ -103,7 +103,10 @@ export async function createRequirementGaps(home: string, runId: string, r: Req,
       });
     }
     const { AGENT_RULES_LINE } = await import("./gaps.ts");
-    await cli(home, ["node", "dispatch", runId, id, "--force", `${AGENT_RULES_LINE}Requirement ${r.id} ("${r.text}") was checked by an independent verifier, who found this gap: ${gap}\nClose exactly this gap in this repository, prove it with a test or evidence, write handoff.md into $ORCH_NODE_OUT, then record a result. Do not verify your own work as final: a different node verifies ${r.id} again.`], r.nodes ?? [], r.repo ?? "");
+    // An explicit builder profile: the default profile's Smart Auto alias made gap nodes die in seconds on an invalid model.
+    const { builderProfile, gapDispatchArgs } = await import("./idle-autopilot.ts");
+    const profile = builderProfile((run ?? {}) as any, (await loadProfilesDoc(home)) as any, r.implemented_by ?? []);
+    await cli(home, gapDispatchArgs(runId, id, profile, `${AGENT_RULES_LINE}Requirement ${r.id} ("${r.text}") was checked by an independent verifier, who found this gap: ${gap}\nClose exactly this gap in this repository, prove it with a test or evidence, write handoff.md into $ORCH_NODE_OUT, then record a result. Do not verify your own work as final: a different node verifies ${r.id} again.`), r.nodes ?? [], r.repo ?? "");
     made.push(id);
   }
   return made;
@@ -193,6 +196,11 @@ export async function advanceRequirements(home: string, runId: string): Promise<
   const did: string[] = [];
   const run = await loadRun(home, runId);
   if (!run) return did;
+  // A gap node whose dispatch died in under 60 s (bad model, missing binary) is covered by the requirement's verifier, not left in error.
+  const { fastFailedGapNodes } = await import("../runs/idle-autopilot.ts");
+  for (const c of fastFailedGapNodes(run.nodes as any, (await loadLedger(home, runId)).requirements as any)) {
+    if ((await cli(home, ["node", "update", runId, c.node, "--status", "covered", "--by", c.by])).rc === 0) did.push(`${c.node} covered by ${c.by}`);
+  }
   for (const r of (await loadLedger(home, runId)).requirements) {
     if (REQ_OK.includes(r.status)) continue;
     const linked = r.nodes.map((n) => (run.nodes as any[]).find((x) => x.id === n));
