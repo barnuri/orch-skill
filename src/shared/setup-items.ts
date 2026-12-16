@@ -26,6 +26,7 @@ export interface SetupItem {
 export const SETUP_ITEMS: readonly SetupItem[] = [
   { id: "zai", name: "Z.ai API key", kind: "key", unlocks: "The free GLM Flash models in llm-hub.", match: ["\\bz\\.?ai\\b", "zai[- ]api[- ]key", "\\bglm\\b"], secretFile: "zai-api-key", save: "free-key" },
   { id: "nvidia", name: "NVIDIA NIM API key", kind: "key", unlocks: "Hosted open models from build.nvidia.com in llm-hub.", match: ["\\bnvidia\\b", "\\bnvapi\\b", "\\bnim\\b"], secretFile: "nvidia-api-key", save: "free-key" },
+  { id: "openrouter", name: "OpenRouter API key", kind: "key", unlocks: "OpenRouter :free models in llm-hub.", match: ["\\bopen ?router\\b"], secretFile: "openrouter-api-key", save: "free-key" },
   { id: "artificial-analysis", name: "Artificial Analysis API key", kind: "key", unlocks: "The Intelligence Index ranking input for Smart Auto.", match: ["artificial[- ]?analysis"], secretFile: "artificial-analysis-api-key", save: "ranking-key" },
   { id: "jules", name: "Google Jules API key", kind: "key", unlocks: "Jules as an opt-in source for public repositories.", match: ["\\bjules\\b"], save: "jules-key" },
   { id: "kiro", name: "Amazon Kiro login", kind: "login", unlocks: "Kiro as an opt-in may-train source.", match: ["\\bkiro\\b"], harness: "kiro" },

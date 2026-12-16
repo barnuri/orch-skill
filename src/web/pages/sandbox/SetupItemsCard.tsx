@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Chip } from "../../components";
 import { api } from "../../api/client";
 import { useSelectedHost } from "../../api/host-store";
-import { freeKeysApi, rankingApi, setupItemsApi } from "../../api/sandbox";
+import { freeKeysApi, rankingApi, setupItemsApi, type CredentialRun } from "../../api/sandbox";
 import { SETUP_ITEMS, type SetupItem, type SetupItemState } from "../../../shared/setup-items";
 import type { FreeKeyProviderId } from "../../../shared/free-key-providers";
 import { SetupCard } from "./SetupCard";
+import { AGENT_LOGIN, CredentialAgentBar, GetKeyButton, RunLine } from "./CredentialAgent";
 
 const REFRESH_MS = 30_000;
 const STATUS_CHIP = { ok: "done", missing: "waiting", unknown: "skipped" } as const;
@@ -28,20 +29,26 @@ export function SetupItemsCard() {
   const key = [`${host.id}:setup-items`];
   const query = useQuery({ queryKey: key, queryFn: async () => { const r = await setupItemsApi.list(host.id); if (r.kind !== "ok") throw new Error("setup items unavailable"); return r.body.items; }, refetchInterval: REFRESH_MS, retry: false });
   const byId = new Map((query.data ?? []).map((s) => [s.id, s]));
+  const runsKey = [`${host.id}:setup-cred-runs`];
+  const runsQuery = useQuery({ queryKey: runsKey, queryFn: async () => { const r = await setupItemsApi.runs(host.id); if (r.kind !== "ok") throw new Error("runs unavailable"); return r.body; }, refetchInterval: (q) => (q.state.data?.runs.some((r) => r.status === "running" || r.status === "needs-you") ? 2000 : REFRESH_MS), retry: false });
+  const runBy = new Map((runsQuery.data?.runs ?? []).map((r) => [r.provider, r]));
+  const accounts = new Set(runsQuery.data?.accounts ?? []);
+  const refreshRuns = (): void => { void client.invalidateQueries({ queryKey: runsKey }); refresh(); };
   const refresh = (): void => void client.invalidateQueries({ queryKey: key });
   const linked = linkedItem(typeof window === "undefined" ? "" : window.location.hash);
   const missing = (query.data ?? []).filter((s) => s.status === "missing").length;
   return (
     <SetupCard title="Owner items" hint="Keys, logins and host prerequisites only you can supply. Work that needs one waits here as waiting-setup and resumes by itself when the card turns OK." wide aside={query.data ? <Chip status={missing ? "waiting" : "done"}>{missing ? `${missing} missing` : "All set"}</Chip> : null}>
       {query.isError ? <p role="alert">Could not read the item status on {host.name}.</p> : null}
+      {runsQuery.data ? <CredentialAgentBar hostId={host.id} data={runsQuery.data} onChange={refreshRuns} /> : null}
       <ul className="sbx-fk-list" aria-label="Owner items">
-        {SETUP_ITEMS.map((item) => <ItemRow key={item.id} item={item} state={byId.get(item.id)} linked={linked === item.id} onChange={refresh} hostId={host.id} />)}
+        {SETUP_ITEMS.map((item) => <ItemRow key={item.id} item={item} state={byId.get(item.id)} linked={linked === item.id} onChange={refreshRuns} hostId={host.id} run={runBy.get(item.id)} agent={runsQuery.data !== undefined && AGENT_LOGIN[item.id] !== undefined} account={accounts.has(AGENT_LOGIN[item.id] ?? "")} />)}
       </ul>
     </SetupCard>
   );
 }
 
-function ItemRow({ item, state, linked, onChange, hostId }: { readonly item: SetupItem; readonly state: SetupItemState | undefined; readonly linked: boolean; readonly onChange: () => void; readonly hostId: string }) {
+function ItemRow({ item, state, linked, onChange, hostId, run, agent, account }: { readonly item: SetupItem; readonly state: SetupItemState | undefined; readonly linked: boolean; readonly onChange: () => void; readonly hostId: string; readonly run?: CredentialRun | undefined; readonly agent: boolean; readonly account: boolean }) {
   const ref = useRef<HTMLLIElement | null>(null);
   useEffect(() => { if (linked) ref.current?.scrollIntoView({ block: "center" }); }, [linked]);
   const status = state?.status ?? "unknown";
@@ -50,10 +57,11 @@ function ItemRow({ item, state, linked, onChange, hostId }: { readonly item: Set
       <div className="sbx-fk-head">
         <strong className="sbx-fk-name">{item.name}</strong>
         <span className="sbx-fk-chips"><Chip status={STATUS_CHIP[status]}>{STATUS_LABEL[status]}</Chip></span>
-        <span className="sbx-fk-actions">{item.kind === "key" ? <KeyInput item={item} hostId={hostId} onSaved={onChange} /> : item.kind === "login" ? <LoginButton item={item} onDone={onChange} /> : <code>{item.command}</code>}</span>
+        <span className="sbx-fk-actions">{item.kind === "key" ? <KeyInput item={item} hostId={hostId} onSaved={onChange} /> : item.kind === "login" ? <LoginButton item={item} onDone={onChange} /> : <code>{item.command}</code>}{agent ? <GetKeyButton item={item} hostId={hostId} run={run} account={account} onStarted={onChange} /> : null}</span>
       </div>
       <p className="sbx-muted sbx-fk-note">Unlocks: {item.unlocks}</p>
       {state ? <p className="sbx-muted sbx-fk-note" data-testid={`setup-detail-${item.id}`}>{state.detail}</p> : null}
+      {run ? <RunLine run={run} hostId={hostId} onChange={onChange} /> : null}
     </li>
   );
 }

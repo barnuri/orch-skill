@@ -110,6 +110,10 @@
 .sbx-fk-paste { display: grid; gap: var(--s2); }
 .sbx-fk-paste input { min-width: 0; }
 .sbx-fk-actions { display: flex; gap: var(--s2); }
+.sbx-cred-agent { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-bottom: var(--s2); }
+.sbx-cred-run { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: var(--s1); }
+.sbx-cred-need { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); width: 100%; padding: var(--s2); border: 1px solid var(--warning, #c90); border-radius: 6px; }
+.sbx-cred-need p { margin: 0; width: 100%; }
 .sbx-fk-keys { list-style: none; margin: var(--s2) 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
 .sbx-fk-key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 @media (max-width: 640px) { .sbx-fk-get { margin-left: 0; } }

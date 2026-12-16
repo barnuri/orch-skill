@@ -30,6 +30,33 @@ describe("Owner items card", () => {
     expect((document.querySelector("[data-setup-item=nvidia] input") as HTMLInputElement).type).toBe("password");
   });
 
+  test("shows Get key, a needs-you OTP box, and sends the answer", async () => {
+    const posts: { path: string; body: string }[] = [];
+    const run = { id: "openrouter-x1", provider: "openrouter", status: "needs-you", step: "waiting: otp", need: { kind: "otp", prompt: "Enter the GitHub 2-step code.", input: true }, saved: null, error: null, started_at: "t", updated_at: "t" };
+    globalThis.fetch = ((input: string, init?: RequestInit) => {
+      const path = String(input).replace(/^https?:\/\/[^/]+/, "");
+      const json = (v: unknown): Promise<Response> => Promise.resolve(new Response(JSON.stringify(v), { headers: { "content-type": "application/json" } }));
+      if (init?.method === "POST") { posts.push({ path, body: String(init.body) }); return json({ ok: true }); }
+      if (path.endsWith("/sandbox/setup-items")) return json({ items: SETUP_ITEMS.map((i) => ({ id: i.id, status: "missing", detail: "d", checked_at: "t" })) });
+      if (path.endsWith("/sandbox/setup-items/runs")) return json({ runs: [run], accounts: ["github"], auto: false });
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    }) as unknown as typeof fetch;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><SetupItemsCard /></QueryClientProvider>);
+    await waitFor(() => expect(document.querySelector("[data-testid=cred-run-openrouter]")?.getAttribute("data-run-status")).toBe("needs-you"));
+    expect(document.querySelector("[data-testid=cred-agent-bar]")!.textContent).toContain("GitHub stored");
+    const buttons = [...document.querySelectorAll("[data-setup-item=zai] button")].map((b) => b.textContent);
+    expect(buttons).toContain("Get key");
+    expect([...document.querySelectorAll("[data-setup-item=kiro] button")].map((b) => b.textContent)).toContain("Sign in with agent");
+    expect(document.querySelector("[data-setup-item=minikube]")!.textContent).not.toContain("Get key");
+    const box = document.querySelector("[data-testid=cred-run-openrouter] input") as HTMLInputElement;
+    expect(box.type).toBe("password");
+    const { fireEvent } = await import("@testing-library/react");
+    fireEvent.change(box, { target: { value: "123456" } });
+    fireEvent.click([...document.querySelectorAll("[data-testid=cred-run-openrouter] button")].find((b) => b.textContent === "Submit")!);
+    await waitFor(() => expect(posts.some((p) => p.path.endsWith("/runs/openrouter-x1/answer") && p.body.includes("123456"))).toBeTrue());
+  });
+
   test("reads the item deep link", () => {
     expect(linkedItem("#/sandbox/setup/items?item=nvidia")).toBe("nvidia");
     expect(linkedItem("#/sandbox/setup/items")).toBeNull();
