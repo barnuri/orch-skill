@@ -43,6 +43,24 @@ describe("settings.active_harness", () => {
     expect(r.out).not.toContain("--pure");
   });
 
+  test("an unmapped model is never passed: dispatch fails early", () => {
+    const home = swapHome();
+    editJson(join(home, "profiles.json"), (p) => {
+      p.models["cl-sonnet"] = { slug: "sonnet", harnesses: ["claude"] };
+      p.profiles["cl"] = { harness: "claude", model: "cl-sonnet", flags: [], env: {}, auth: [], usage: ["runs"] };
+      delete p.models["hub-free-auto"]; p.profiles["cl-auto"] = { harness: "claude", model: "hub-free-auto", flags: [], env: {}, auth: [], usage: ["runs"] };
+    });
+    const o = orch(home, { PATH: `${freehandBin()}:${process.env.PATH}`, ORCH_FREEHAND_CONTAINER: "" });
+    const r = o("run", "--profile", "cl", "x");
+    expect(r.rc).toBe(2);
+    expect(r.err).toContain("no hub mapping");
+    editJson(join(home, "profiles.json"), (p) => { p.settings.llm_hub = { mode: "smart-auto" }; });
+    const a = o("run", "--profile", "cl-auto", "x");
+    expect(a.rc).toBe(0);
+    expect(a.out).toContain("--model hub/smart-auto-balance");
+    expect(a.out).not.toContain("hub-free-auto");
+  });
+
   test("a pinned profile keeps its harness and stays disabled", () => {
     const r = orch(swapHome())("run", "--profile", "pinned-op", "x");
     expect(r.rc).toBe(2);

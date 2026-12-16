@@ -315,3 +315,21 @@ export async function budgetVerdict(cat: Catalog): Promise<{ ok: boolean; reason
   }
   return { ok: true, reason: `all windows below ${threshold}%` };
 }
+
+// swappedModel: the model a swapped harness gets for a profile. A swapped harness talks only to the hub,
+// so it gets the hub slug of a served hub model, else (llm_hub.mode smart-auto) hub/smart-auto-<tier>.
+// It never gets the profile's own model when the hub does not serve it. `served` (hub model ids) narrows the check.
+export function swappedModel(cat: Catalog, prof: any, modelId: string, tier: string, served?: Set<string>): { model: string; error: string } {
+  const harness = effectiveHarness(cat, prof);
+  const m: any = cat.models?.[modelId];
+  const tags: string[] = Array.isArray(m?.tags) ? m.tags : [];
+  const slug = String(m?.slug ?? "");
+  const hubSlug = tags.includes("hub") && !tags.includes("hub-unserved") && slug.includes("/");
+  if (hubSlug && (!served || served.has(slug))) return { model: slug, error: "" };
+  if ((cat.settings?.llm_hub?.mode ?? "") === "smart-auto") {
+    const t = ["efficiency", "balance", "intelligence", "fast"].includes(tier) ? tier : String(prof?.smart_auto?.tier ?? "") || "balance";
+    const model = `hub/smart-auto-${t}`;
+    if (!served || served.has(model)) return { model, error: "" };
+  }
+  return { model: "", error: `model ${modelId || String(prof?.model ?? "") || "(none)"} has no hub mapping for swapped harness ${harness} (profile harness ${prof?.harness}); pin the profile (harness_pin: true), give it a hub model, or set settings.llm_hub.mode smart-auto` };
+}

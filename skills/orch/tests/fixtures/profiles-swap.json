@@ -1,0 +1,441 @@
+{
+ "settings": {
+  "active_harness": "freehand",
+  "llm_hub": {
+   "mode": "smart-auto",
+   "harness": "freehand",
+   "role_tiers": {
+    "planning": "intelligence",
+    "investigation": "balance",
+    "implementation": "balance",
+    "validation": "efficiency",
+    "conversation": "fast"
+   }
+  }
+ },
+ "profiles": {
+  "opencode-opus-plan": {
+   "harness": "opencode",
+   "model": "hub-claude-opus-5-5"
+  },
+  "opencode-sonnet-verify": {
+   "harness": "opencode",
+   "model": "hub-claude-sonnet-5-5"
+  },
+  "claude-llm-hub": {
+   "harness": "claude",
+   "model": "local-qwen3.6-35b"
+  },
+  "claude-llm-hub-planner": {
+   "harness": "claude",
+   "model": "local-ornith-1.5-35b"
+  },
+  "copilot-llm-hub": {
+   "harness": "copilot",
+   "model": "local-qwen3.6-35b"
+  },
+  "opencode-llm-hub": {
+   "harness": "opencode",
+   "model": "local-qwen3-coder-next"
+  },
+  "claude-smart-auto": {
+   "harness": "claude",
+   "model": "hub-free-auto"
+  },
+  "copilot-smart-auto": {
+   "harness": "copilot",
+   "model": "hub-free-auto"
+  },
+  "opencode-smart-auto": {
+   "harness": "opencode",
+   "model": "hub-free-auto"
+  },
+  "pi-smart-auto": {
+   "harness": "pi",
+   "model": "hub-free-auto"
+  },
+  "pi-llm-hub": {
+   "harness": "pi",
+   "model": "local-ornith-1.5-35b"
+  },
+  "local-llm-fast": {
+   "harness": "local-llm",
+   "model": "local-ornith-1.5-9b"
+  },
+  "cursor-default": {
+   "harness": "cursor-agent",
+   "model": "cursor-auto"
+  },
+  "copilot-default": {
+   "harness": "copilot",
+   "model": "copilot-auto"
+  },
+  "copilot-planner": {
+   "harness": "copilot",
+   "model": "copilot-opus-5.5"
+  },
+  "claude-default": {
+   "harness": "claude",
+   "model": "claude-sonnet"
+  },
+  "claude-planner": {
+   "harness": "claude",
+   "model": "claude-opus-1m"
+  },
+  "claude-haiku": {
+   "harness": "claude",
+   "model": "claude-haiku"
+  },
+  "llm-hub-chat-profile": {
+   "harness": "opencode",
+   "model": "hub-smart-auto-balance"
+  },
+  "llm-hub-chat-all": {
+   "harness": "opencode",
+   "model": "hub-smart-auto-balance"
+  },
+  "opencode-mai-flash-exec": {
+   "harness": "opencode",
+   "model": "hub-copilot-mai-code-2-flash"
+  },
+  "opencode-chip-exec": {
+   "harness": "opencode",
+   "model": "hub-copilot-mai-code-2"
+  },
+  "gw-opus": {
+   "harness": "opencode",
+   "model": "hub-llmgw-bedrock-claude-opus-5-5"
+  },
+  "gw-sonnet": {
+   "harness": "opencode",
+   "model": "hub-llmgw-bedrock-claude-sonnet-5-5"
+  },
+  "gw-haiku": {
+   "harness": "opencode",
+   "model": "hub-llmgw-bedrock-claude-haiku-5-5"
+  },
+  "gw-gpt": {
+   "harness": "opencode",
+   "model": "hub-llmgw-azure-gpt-6.2-sol"
+  },
+  "gw-smart": {
+   "harness": "opencode",
+   "model": "hub-smart-auto-balance",
+   "smart_auto": {
+    "include": [
+     "llmgw/*"
+    ]
+   }
+  },
+  "freehand-sonnet-build": {
+   "harness": "freehand",
+   "model": "hub-claude-sonnet-5-5"
+  },
+  "freehand-opus-plan": {
+   "harness": "freehand",
+   "model": "hub-claude-opus-5-5"
+  }
+ },
+ "models": {
+  "local-qwen3-coder-next": {
+   "slug": "local/qwen3-coder-next",
+   "harnesses": [
+    "opencode",
+    "claude",
+    "copilot",
+    "local-llm",
+    "pi"
+   ],
+   "behaves_as": "claude-haiku-4-5-20251001",
+   "description": "Local coder: 14/14 in the 2026-10-04 local-llm benchmark final matrix, 60 s median; best opencode pair. Not fit for non-coding work.",
+   "cost": "free",
+   "quality": "standard",
+   "speed": "balanced",
+   "max_complexity": "medium",
+   "tags": [
+    "local",
+    "local",
+    "bench-winner",
+    "coding"
+   ]
+  },
+  "claude-opus-1m": {
+   "slug": "opus[1m]",
+   "harnesses": [
+    "claude"
+   ],
+   "description": "Claude Opus with the 1M context window; the planner tier.",
+   "cost": "high",
+   "quality": "best",
+   "speed": "slow",
+   "max_complexity": "large",
+   "tags": [
+    "planning",
+    "architecture",
+    "long-context"
+   ]
+  },
+  "copilot-auto": {
+   "slug": "auto",
+   "harnesses": [
+    "copilot"
+   ],
+   "description": "Copilot CLI picks the model per request (auto routing).",
+   "cost": "subscription",
+   "quality": "standard",
+   "speed": "fast",
+   "tags": [
+    "copilot",
+    "auto"
+   ]
+  },
+  "hub-smart-auto-balance": {
+   "slug": "hub/smart-auto-balance",
+   "harnesses": [
+    "claude",
+    "copilot",
+    "opencode",
+    "pi"
+   ],
+   "behaves_as": "claude-haiku-4-5-20251001",
+   "description": "llm-hub Smart Auto, Balance tier: a role-fit solver picked per request, with bounded review.",
+   "cost": "low",
+   "quality": "standard",
+   "speed": "balanced",
+   "max_complexity": "large",
+   "tags": [
+    "hub",
+    "smart-auto"
+   ],
+   "context_window": 200000
+  },
+  "hub-copilot-mai-code-2": {
+   "slug": "copilot/mai-code-2",
+   "harnesses": [
+    "opencode"
+   ],
+   "description": "llm-hub copilot/mai-code-2",
+   "tags": [
+    "hub",
+    "hub-discovered"
+   ],
+   "context_window": 200000
+  },
+  "cursor-auto": {
+   "slug": "auto",
+   "harnesses": [
+    "cursor-agent"
+   ],
+   "description": "Cursor picks the model per request (Auto).",
+   "cost": "metered",
+   "quality": "standard",
+   "speed": "fast",
+   "tags": [
+    "cursor",
+    "auto"
+   ]
+  },
+  "hub-llmgw-bedrock-claude-opus-5-5": {
+   "slug": "llmgw/bedrock/claude-opus-5-5",
+   "harnesses": [
+    "opencode"
+   ],
+   "description": "llm-hub llmgw/bedrock/claude-opus-5-5",
+   "tags": [
+    "hub",
+    "hub-discovered"
+   ],
+   "context_window": 200000
+  },
+  "claude-haiku": {
+   "slug": "haiku",
+   "harnesses": [
+    "claude"
+   ],
+   "description": "Claude Haiku 5.5: fast small tasks \u2014 scoped edits, docs, tests for one function, boilerplate.",
+   "cost": "subscription",
+   "quality": "standard",
+   "speed": "fast",
+   "max_complexity": "small",
+   "tags": [
+    "trivial",
+    "format",
+    "docs"
+   ]
+  },
+  "local-ornith-1.5-35b": {
+   "slug": "local/ornith-1.5-35b",
+   "harnesses": [
+    "claude",
+    "copilot",
+    "local-llm",
+    "pi"
+   ],
+   "behaves_as": "claude-haiku-4-5-20251001",
+   "description": "Local planning/general: 15/15 in the 2026-10-04 local-llm benchmark final matrix, 59 s median; with pi the fastest pair (17/40/32 s).",
+   "cost": "free",
+   "quality": "standard",
+   "speed": "balanced",
+   "max_complexity": "large",
+   "tags": [
+    "local",
+    "local",
+    "bench-winner",
+    "planning"
+   ]
+  },
+  "local-ornith-1.5-9b": {
+   "slug": "local/ornith-1.5-9b",
+   "harnesses": [
+    "local-llm",
+    "claude",
+    "copilot",
+    "pi"
+   ],
+   "behaves_as": "claude-haiku-4-5-20251001",
+   "description": "Smallest local model to pass 16/16 in the 2026-10-04 local-llm benchmark final matrix (143 s median); trivial text only.",
+   "cost": "free",
+   "quality": "draft",
+   "speed": "slow",
+   "max_complexity": "small",
+   "tags": [
+    "local",
+    "local",
+    "bench-winner",
+    "small"
+   ]
+  },
+  "local-qwen3.6-35b": {
+   "slug": "local/qwen3.6-35b",
+   "harnesses": [
+    "claude",
+    "copilot",
+    "local-llm",
+    "pi"
+   ],
+   "behaves_as": "claude-haiku-4-5-20251001",
+   "description": "Local default: 15/15 in the 2026-10-04 local-llm benchmark final matrix, 44 s median; fastest Claude and Copilot pair.",
+   "cost": "free",
+   "quality": "standard",
+   "speed": "balanced",
+   "max_complexity": "medium",
+   "tags": [
+    "local",
+    "local",
+    "bench-winner"
+   ]
+  },
+  "hub-llmgw-bedrock-claude-sonnet-5-5": {
+   "slug": "llmgw/bedrock/claude-sonnet-5-5",
+   "harnesses": [
+    "opencode"
+   ],
+   "description": "llm-hub llmgw/bedrock/claude-sonnet-5-5",
+   "tags": [
+    "hub",
+    "hub-discovered"
+   ],
+   "context_window": 200000
+  },
+  "hub-claude-opus-5-5": {
+   "slug": "copilot/claude-opus-5-5",
+   "harnesses": [
+    "opencode"
+   ],
+   "behaves_as": "claude-opus-4-8",
+   "description": "Pinned claude-opus-5-5 through llm-hub",
+   "cost": "high",
+   "quality": "best",
+   "speed": "balanced",
+   "max_complexity": "large",
+   "tags": [
+    "hub",
+    "pinned"
+   ]
+  },
+  "hub-llmgw-azure-gpt-6.2-sol": {
+   "slug": "llmgw/azure/gpt-6.2-sol",
+   "harnesses": [
+    "opencode"
+   ],
+   "description": "llm-hub llmgw/azure/gpt-6.2-sol",
+   "tags": [
+    "hub",
+    "hub-discovered"
+   ],
+   "context_window": 200000
+  },
+  "hub-claude-sonnet-5-5": {
+   "slug": "copilot/claude-sonnet-5-5",
+   "harnesses": [
+    "opencode"
+   ],
+   "behaves_as": "claude-sonnet-5",
+   "description": "Pinned claude-sonnet-5-5 through llm-hub",
+   "cost": "low",
+   "quality": "best",
+   "speed": "balanced",
+   "max_complexity": "large",
+   "tags": [
+    "hub",
+    "pinned"
+   ]
+  },
+  "claude-sonnet": {
+   "slug": "sonnet",
+   "harnesses": [
+    "claude"
+   ],
+   "description": "Default workhorse: implement, review, most coding tasks.",
+   "cost": "subscription",
+   "quality": "standard",
+   "speed": "balanced",
+   "max_complexity": "medium",
+   "tags": [
+    "implement",
+    "review"
+   ]
+  },
+  "copilot-opus-5.5": {
+   "slug": "claude-opus-5.5",
+   "harnesses": [
+    "copilot"
+   ],
+   "description": "Claude Opus 5.5 through Copilot CLI; pair with --context long_context for the 1M window.",
+   "cost": "high",
+   "quality": "best",
+   "speed": "slow",
+   "max_complexity": "large",
+   "tags": [
+    "copilot",
+    "planning",
+    "architecture",
+    "long-context"
+   ]
+  },
+  "hub-llmgw-bedrock-claude-haiku-5-5": {
+   "slug": "llmgw/bedrock/claude-haiku-5-5",
+   "harnesses": [
+    "opencode"
+   ],
+   "description": "llm-hub llmgw/bedrock/claude-haiku-5-5",
+   "tags": [
+    "hub",
+    "hub-discovered"
+   ],
+   "context_window": 200000
+  },
+  "hub-copilot-mai-code-2-flash": {
+   "slug": "copilot/mai-code-2-flash",
+   "harnesses": [
+    "opencode"
+   ],
+   "description": "llm-hub copilot/mai-code-2-flash",
+   "tags": [
+    "hub",
+    "hub-discovered"
+   ],
+   "context_window": 200000
+  }
+ }
+}

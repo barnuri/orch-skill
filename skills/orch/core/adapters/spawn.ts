@@ -11,6 +11,7 @@ import {
   freeOnly,
   hasHarnessDisabled,
   effectiveHarness,
+  swappedModel,
   modelIdAllowed,
   modelIdResolve,
   modelSlugResolve,
@@ -127,6 +128,12 @@ export async function loadProfile(home: string, name: string, e: Env): Promise<P
   if (modelId !== "") {
     model = modelSlugResolve(cat, name, modelId) ?? "";
     behavesAs = behavesAsOf(cat, name, modelId);
+  }
+  if (harness !== (prof.harness ?? "")) {
+    const sw = swappedModel(cat, prof, modelId, e.ORCH_NODE_TIER ?? "");
+    if (sw.error !== "") return fail(2, `profile ${name}: ${sw.error}\n`);
+    model = sw.model;
+    if (cat.models?.[modelId]?.slug !== model) { modelId = ""; behavesAs = ""; }
   }
   if (!VALID_HARNESSES.includes(harness)) return fail(2, `profile ${name}: harness "${harness}" must be one of: ${VALID_HARNESSES.join(" ")}\n`);
   if (hasHarnessDisabled(cat, harness)) return fail(2, `profile ${name}: harness "${harness}" is disabled (settings.disabled_harnesses); enable it on the Harnesses page first\n`);
@@ -681,7 +688,7 @@ export async function dispatchWithProfile(home: string, name: string, prompt: st
     e.ORCH_MODEL_SLUG = p.model;
   }
   if (model !== "") {
-    if (p.harness === "copilot" || p.harness === "pi") model = hubTierModel(model, e.ORCH_NODE_TIER ?? "");
+    if (p.harness === "copilot" || p.harness === "pi" || p.harness === "freehand") model = hubTierModel(model, e.ORCH_NODE_TIER ?? "");
     if (["claude", "cursor-agent", "copilot", "codex", "aider", "goose", "kilo", "cline", "antigravity", "freehand", "gemini", "grok", "droid", "qwen", "kimi", "hermes", "letta", "mini", "roo", "crush", "openhands"].includes(p.harness)) modelArgs.push("--model", model);
     else if (p.harness === "opencode") modelArgs.push("-m", model);
     else if (p.harness === "local-llm" || p.harness === "pi") e.LLM_HUB_MODEL = model;
