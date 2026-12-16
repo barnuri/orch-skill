@@ -23,7 +23,7 @@ function repo(): string {
   mkdirSync(join(dir, "skills/orch/scripts"), { recursive: true });
   writeFileSync(join(dir, "src/a.ts"), "a\n");
   writeFileSync(join(dir, "skills/orch/scripts/s.ts"), "s\n");
-  git(dir, "init", "-q");
+  git(dir, "init", "-q", "-b", "master");
   git(dir, "add", ".");
   git(dir, "commit", "-q", "-m", "first");
   return dir;

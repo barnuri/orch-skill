@@ -21,6 +21,7 @@ const probe = mock(async (_id: string): Promise<HostTestResult> => ({
 mock.module("../api/hosts", () => ({
   LOCAL_HOST: LOCAL,
   apiBase: () => "/api",
+  sandboxApiBase: () => "/api",
   hostQueryKey: () => "local",
   selectedHostSnapshot: () => LOCAL,
   subscribeSelectedHost: () => () => undefined,

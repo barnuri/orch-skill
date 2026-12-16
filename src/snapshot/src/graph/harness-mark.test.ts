@@ -25,7 +25,8 @@ describe("harness glyph coverage", () => {
   // A zero-length scan would make the assertions below pass vacuously.
   test("the shell lists were actually parsed", () => {
     expect(adapters.length).toBeGreaterThan(2);
-    expect(detected.length).toBeGreaterThan(0);
+    // Every detected CLI is wired now, so the detected list may be empty; its declaration must still exist.
+    expect(harnessSh).toMatch(/DETECTED_CLI_IDS: string\[\] = \[/);
   });
 
   // Adding a harness to the CLI without a glyph silently falls back to the generic ring; this
