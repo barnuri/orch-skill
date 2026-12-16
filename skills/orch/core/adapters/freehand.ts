@@ -1,3 +1,7 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import type { Env } from "./spawn.ts";
 import type { AdapterCommand } from "./codex.ts";
 
@@ -59,4 +63,37 @@ export function freehandCommand(prompt: string, args: string[], env: Env): Adapt
     capture: true,
     transformOutput: (stdout) => freehandResult(stdout)?.summary ?? stdout,
   };
+}
+
+/** The folder Freehand records trust for: the git root of cwd, else cwd itself (freehand/session.py project_key). */
+export function freehandProjectKey(cwd: string): string {
+  const r = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" });
+  const top = r.status === 0 ? r.stdout.trim() : "";
+  return top || resolve(cwd);
+}
+
+/**
+ * Mark the node's folder trusted in ~/.freehand/config.json `projects`, so a headless run loads its AGENTS.md
+ * and project skills (Freehand 0.1.5 leaves them out of untrusted folders and has no trust-all setting).
+ * Keeps every other key. Does nothing when the config does not exist, is not valid JSON, or already trusts it.
+ */
+export function trustFreehandFolder(cwd: string, env: Env): boolean {
+  const home = env.HOME ?? env.USERPROFILE ?? homedir();
+  const file = join(home, ".freehand", "config.json");
+  if (!existsSync(file)) return false;
+  let cfg: Record<string, unknown>;
+  try {
+    cfg = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return false;
+  }
+  const key = freehandProjectKey(cwd);
+  const projects = cfg.projects && typeof cfg.projects === "object" ? { ...(cfg.projects as Record<string, unknown>) } : {};
+  if (projects[key] === "trusted") return false;
+  projects[key] = "trusted";
+  cfg.projects = projects;
+  const tmp = `${file}.orch-${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(cfg, null, 1) + "\n");
+  renameSync(tmp, file);
+  return true;
 }

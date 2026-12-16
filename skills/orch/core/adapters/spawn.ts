@@ -30,7 +30,7 @@ import { codexCommand, type AdapterCommand } from "./codex.ts";
 import { aiderCommand } from "./aider.ts";
 import { gooseCommand } from "./goose.ts";
 import { kiloCommand } from "./kilo.ts";
-import { freehandCommand, freehandRefusal, FREEHAND_REFUSED_RC } from "./freehand.ts";
+import { freehandCommand, freehandRefusal, trustFreehandFolder, FREEHAND_REFUSED_RC } from "./freehand.ts";
 import { clineCommand } from "./cline.ts";
 import { copilotFreeArgv, isCopilotFree } from "./copilot.ts";
 import { cursorHeadlessFlags, devinArgv, kiroArgv } from "./external-agents.ts";
@@ -660,6 +660,7 @@ export async function adapterDispatch(adapter: string, prompt: string, argsIn: s
     case "freehand": {
       const refusal = freehandRefusal(e);
       if (refusal !== null) return (err(refusal), FREEHAND_REFUSED_RC);
+      trustFreehandFolder(process.cwd(), e);
       return adapterCommand(freehandCommand(prompt, args, e), "adapter_freehand");
     }
     default:
