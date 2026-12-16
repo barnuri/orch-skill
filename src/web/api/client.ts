@@ -501,6 +501,10 @@ export class ApiClient {
     });
   }
 
+  saveJulesKey(key: string): Promise<ApiResult<OkDto>> {
+    return this.request("POST", `${apiBase()}/harnesses/jules/key`, okSchema, { body: { key } });
+  }
+
   startHarnessLogin(harness: string): Promise<ApiResult<HarnessLoginStatus>> {
     return this.request("POST", `${apiBase()}/harnesses/login`, loginStatusSchema, { body: { harness } });
   }
