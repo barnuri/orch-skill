@@ -220,7 +220,7 @@ async function resolveBin(caller: string, name: string, e: Env): Promise<string 
 async function adapterCommand(command: AdapterCommand, caller: string): Promise<number> {
   const bin = await resolveBin(caller, command.binary, command.env);
   if (!bin) return 127;
-  const result = await exec([bin, ...command.argv], command.env, command.capture === true);
+  const result = await exec([bin, ...command.argv], command.env, command.capture === true, command.liveLines);
   if (command.capture === true) {
     if (command.env.ORCH_ADAPTER_STREAM_FILE) {
       try { writeFileSync(command.env.ORCH_ADAPTER_STREAM_FILE, result.stdout); } catch {}
@@ -233,9 +233,18 @@ async function adapterCommand(command: AdapterCommand, caller: string): Promise<
 }
 
 // Runs argv, stdout inherited unless `capture`. Returns the exit code (and stdout when captured).
-async function exec(argv: string[], e: Env, capture = false): Promise<{ rc: number; stdout: string }> {
+async function exec(argv: string[], e: Env, capture = false, live?: (chunk: string) => string[]): Promise<{ rc: number; stdout: string }> {
   const proc = Bun.spawn(argv, { env: e as Record<string, string>, stdin: "ignore", stdout: capture ? "pipe" : "inherit", stderr: "inherit" });
-  const stdout = capture ? await new Response(proc.stdout as ReadableStream).text() : "";
+  let stdout = "";
+  if (capture && live) {
+    const decoder = new TextDecoder();
+    for await (const part of proc.stdout as ReadableStream<Uint8Array>) {
+      const chunk = decoder.decode(part, { stream: true });
+      stdout += chunk;
+      for (const line of live(chunk)) err(`${line}\n`);
+    }
+    for (const line of live("")) err(`${line}\n`);
+  } else if (capture) stdout = await new Response(proc.stdout as ReadableStream).text();
   return { rc: await proc.exited, stdout };
 }
 

@@ -6,6 +6,8 @@ export interface AdapterCommand {
   env: Env;
   capture?: boolean;
   transformOutput?: (stdout: string) => string;
+  /** Called with each stdout chunk while the process runs; returned lines go to stderr (the node log) at once. */
+  liveLines?: (chunk: string) => string[];
   errorOnOutput?: (stdout: string) => boolean;
 }
 

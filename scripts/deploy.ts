@@ -22,6 +22,7 @@
 // ORCH_SERVICE_SH (service script), ORCH_DEPLOY_HEALTH_URL, ORCH_DEPLOY_HEALTH_TIMEOUT_MS, ORCH_DEPLOY_HOST_OS (macos|windows|linux),
 // ORCH_DEPLOY_PENDING_TIMEOUT_MS, ORCH_DEPLOY_LOG_CMD and ORCH_DEPLOY_RERUN_CMD (sh -c "<cmd> <job id>").
 // ORCH_DEPLOY_CHECKS_CMD may print a JSON array of {name,status,conclusion,id} instead of a state word.
+import { announceDeploy } from "./lib/deploy-notice";
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -392,6 +393,7 @@ writeFileSync(join(DIR, "current.json"), JSON.stringify(cur, null, 2) + "\n");
 try { unlinkSync(WAITING); } catch {}
 history({ ok: true, sha: target, tests: "passed", ...(skipped ? { skipped_checks: SKIPPED_NOTE, skipped_detail: gate.detail } : {}) });
 log(`deployed ${target.slice(0, 7)} (${ref})`);
+try { log(`notice: ${announceDeploy(HOME, CHECKOUT, join(CHECKOUT, "skills/orch/scripts/dispatch.ts"), target, prev?.sha ?? null, DIR)}`); } catch {}
 unlock();
 process.exit(0);
 

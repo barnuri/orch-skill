@@ -8,9 +8,22 @@ export const DEPLOY_WATCH_MS: number = 2 * 60_000;
 
 export type SpawnDeploy = () => void;
 
+/**
+ * `settings.deploy_gate` in profiles.json: "local" (default) runs the local typecheck and tests instead of the GitHub
+ * checks (`deploy.ts --skip-checks`), so red CI from billing never blocks an update; "github" waits for the checks.
+ */
+export function deployGateArgs(home: string): string[] {
+  try {
+    const doc = JSON.parse(readFileSync(join(home, "profiles.json"), "utf8")) as { settings?: { deploy_gate?: string } };
+    return doc.settings?.deploy_gate === "github" ? [] : ["--skip-checks"];
+  } catch {
+    return ["--skip-checks"];
+  }
+}
+
 const defaultSpawn: SpawnDeploy = () => {
   const home = process.env["HARNESS_ORCH_HOME"] ?? "";
-  const p = Bun.spawn([process.execPath, join(REPO_ROOT, "scripts/deploy.ts")], { stdout: "ignore", stderr: "ignore", env: { ...process.env, ...(home ? { HARNESS_ORCH_HOME: home } : {}) } });
+  const p = Bun.spawn([process.execPath, join(REPO_ROOT, "scripts/deploy.ts"), ...deployGateArgs(home || join(process.env["HOME"] ?? "", ".harness-orch"))], { stdout: "ignore", stderr: "ignore", env: { ...process.env, ...(home ? { HARNESS_ORCH_HOME: home } : {}) } });
   p.unref();
 };
 

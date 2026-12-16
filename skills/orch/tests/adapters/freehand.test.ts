@@ -131,3 +131,20 @@ describe("trustFreehandFolder", () => {
     rmSync(home, { recursive: true });
   });
 });
+
+describe("freehandLive", () => {
+  const { freehandLive } = require("../../core/adapters/freehand.ts");
+  test("joins text deltas and shows tool calls while the stream arrives", () => {
+    const live = freehandLive();
+    const ev = (o: object) => JSON.stringify(o) + "\n";
+    expect(live(ev({ type: "text", delta: "Hel" }) + ev({ type: "text", delta: "lo" }))).toEqual([]);
+    const lines = live(ev({ type: "tool_start", name: "bash", args: { command: "ls" } }) + ev({ type: "tool_end", name: "bash", result: "a\nb" }));
+    expect(lines).toEqual(["▸ Hello", "$ bash: ls", "  a b"]);
+  });
+  test("splits an event across chunks and ends with usage", () => {
+    const live = freehandLive();
+    const e = JSON.stringify({ type: "result", status: "done", summary: "x", usage: { model_calls: 2, tool_calls: 1, input_tokens: 10, output_tokens: 3 } });
+    expect(live(e.slice(0, 20))).toEqual([]);
+    expect(live(e.slice(20) + "\n")).toEqual(["done (done): 2 model calls, 1 tool calls, 10 in, 3 out"]);
+  });
+});
