@@ -358,9 +358,18 @@ const rankingRefreshSchema = typed<RankingRefresh>(RankingRefreshSchema);
 /** The typed client of `/api/sandbox/ranking`, on the orch of the machine that owns the sandbox. Only the owner reaches it. A key or export leaves in the body and is never returned. */
 const setupItemsSchema = z.object({ items: z.array(z.object({ id: z.string(), status: z.enum(["ok", "missing", "unknown"]), detail: z.string(), checked_at: z.string() })) });
 
+const credentialRunSchema = z.object({ id: z.string(), provider: z.string(), status: z.enum(["running", "needs-you", "done", "failed"]), step: z.string(), need: z.object({ kind: z.string(), prompt: z.string(), input: z.boolean() }).nullable(), saved: z.string().nullable(), error: z.string().nullable(), started_at: z.string(), updated_at: z.string() });
+export type CredentialRun = z.infer<typeof credentialRunSchema>;
+const credentialRunsSchema = z.object({ runs: z.array(credentialRunSchema), accounts: z.array(z.string()), auto: z.boolean() });
+export type CredentialRuns = z.infer<typeof credentialRunsSchema>;
+
 /** Owner setup items: one status per key, login and host prerequisite. No value is returned. */
 export const setupItemsApi = {
   list: (hostId: string): Promise<ApiResult<z.infer<typeof setupItemsSchema>>> => api.request("GET", `${updateBase(hostId)}/sandbox/setup-items`, setupItemsSchema, { quiet: true }),
+  runs: (hostId: string): Promise<ApiResult<CredentialRuns>> => api.request("GET", `${updateBase(hostId)}/sandbox/setup-items/runs`, credentialRunsSchema, { quiet: true }),
+  getKey: (hostId: string, id: string, device: { url?: string; code?: string } = {}): Promise<ApiResult<CredentialRun>> => api.request("POST", `${updateBase(hostId)}/sandbox/setup-items/${encodeURIComponent(id)}/get-key`, credentialRunSchema, { body: device }),
+  answer: (hostId: string, run: string, value: string): Promise<ApiResult<{ ok: boolean }>> => api.request("POST", `${updateBase(hostId)}/sandbox/setup-items/runs/${encodeURIComponent(run)}/answer`, z.object({ ok: z.boolean() }), { body: { value } }),
+  auto: (hostId: string, body: { enabled?: boolean; run?: boolean }): Promise<ApiResult<{ auto: boolean; started: CredentialRun[] }>> => api.request("POST", `${updateBase(hostId)}/sandbox/setup-items/auto`, z.object({ auto: z.boolean(), started: z.array(credentialRunSchema) }), { body }),
 };
 
 export const rankingApi = {
