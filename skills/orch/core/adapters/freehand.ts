@@ -61,6 +61,7 @@ export function freehandCommand(prompt: string, args: string[], env: Env): Adapt
     env,
     capture: true,
     transformOutput: (stdout) => freehandResult(stdout)?.summary ?? stdout,
+    liveLines: freehandLive(),
   };
 }
 
@@ -121,4 +122,52 @@ export function freehandTrust(cwd: string, env: Env): string | null {
   if (r.exitCode !== 0) return `adapter_freehand: could not trust ${root}: ${r.stderr.toString().trim()}\n`;
   const said = r.stdout.toString().trim();
   return said ? `adapter_freehand: ${said} in ${join(home, "config.json")}\n` : null;
+}
+
+const clip = (text: string, max: number): string => {
+  const one = text.replace(/\s+/g, " ").trim();
+  return one.length > max ? `${one.slice(0, max - 1)}…` : one;
+};
+
+/**
+ * Turns the `freehand -p --json` event stream into readable node-log lines while it runs: the model text, each tool call
+ * and the start of its result, and the final usage. Text deltas are joined and flushed at the next tool, turn or end.
+ * Without it a captured run shows nothing until the process exits.
+ */
+export function freehandLive(): (chunk: string) => string[] {
+  let buffer = "";
+  let text = "";
+  const flush = (out: string[]): void => {
+    if (text.trim() !== "") out.push(`▸ ${text.trim()}`);
+    text = "";
+  };
+  return (chunk) => {
+    const out: string[] = [];
+    buffer += chunk;
+    const lines = buffer.split("\n");
+    buffer = chunk === "" ? "" : (lines.pop() ?? "");
+    if (chunk === "" && lines.length === 0) flush(out);
+    for (const line of lines) {
+      let event: { type?: string; delta?: string; name?: string; args?: Record<string, unknown>; result?: string; summary?: string; status?: string; usage?: Record<string, number> };
+      try {
+        event = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (event.type === "text") text += event.delta ?? "";
+      else if (event.type === "tool_start") {
+        flush(out);
+        const args = event.args ?? {};
+        const what = String(args.command ?? args.path ?? args.file_path ?? args.pattern ?? args.description ?? JSON.stringify(args));
+        out.push(`$ ${event.name ?? "tool"}: ${clip(what, 200)}`);
+      } else if (event.type === "tool_end") out.push(`  ${clip(String(event.result ?? ""), 160)}`);
+      else if (event.type === "result") {
+        flush(out);
+        const u = event.usage ?? {};
+        out.push(`done (${event.status ?? "?"}): ${u.model_calls ?? 0} model calls, ${u.tool_calls ?? 0} tool calls, ${u.input_tokens ?? 0} in, ${u.output_tokens ?? 0} out`);
+      }
+    }
+    if (chunk === "") flush(out);
+    return out;
+  };
 }
