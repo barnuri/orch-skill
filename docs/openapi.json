@@ -19702,6 +19702,254 @@
         }
       }
     },
+    "/api/sandbox/update/auto": {
+      "get": {
+        "summary": "Read the auto update",
+        "description": "Whether the scheduled update is on, its interval, how many master commits the stack lacks, the last auto update, the next check and the audit tail.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "Auto update state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "intervalMinutes": {
+                      "type": "integer",
+                      "minimum": 5,
+                      "maximum": 1440
+                    },
+                    "behind": {
+                      "type": "integer"
+                    },
+                    "lastAutoUpdateAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "nextCheckAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "audit": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string",
+                            "enum": [
+                              "skipped",
+                              "started",
+                              "done",
+                              "failed"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "behind": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "action",
+                          "reason",
+                          "behind"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "intervalMinutes",
+                    "behind",
+                    "lastAutoUpdateAt",
+                    "nextCheckAt",
+                    "audit"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Change the auto update",
+        "description": "Turns the scheduled update on or off and sets its interval in minutes (5 to 1440).",
+        "tags": [
+          "sandbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "intervalMinutes": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 1440
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "intervalMinutes"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved auto update state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "intervalMinutes": {
+                      "type": "integer",
+                      "minimum": 5,
+                      "maximum": 1440
+                    },
+                    "behind": {
+                      "type": "integer"
+                    },
+                    "lastAutoUpdateAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "nextCheckAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "audit": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "at": {
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string",
+                            "enum": [
+                              "skipped",
+                              "started",
+                              "done",
+                              "failed"
+                            ]
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "behind": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "at",
+                          "action",
+                          "reason",
+                          "behind"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "intervalMinutes",
+                    "behind",
+                    "lastAutoUpdateAt",
+                    "nextCheckAt",
+                    "audit"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sandbox/free-keys": {
       "get": {
         "summary": "Free model keys",

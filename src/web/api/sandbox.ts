@@ -57,7 +57,7 @@ import { SandboxLlmHubSchema, type SandboxLlmHub } from "../../shared/dto/sandbo
 import { InstallStatusSchema, type InstallStatus } from "../../shared/dto/sandbox-install";
 import { RankingRefreshSchema, RankingSavedSchema, RankingSchema, RankingTestSchema, type Ranking, type RankingRefresh, type RankingSaved, type RankingTest } from "../../shared/dto/sandbox-ranking";
 import { FreeKeyImportedSchema, FreeKeysSchema, FreeKeySavedSchema, SourceTestsSchema, type SourceTests, FreeKeyTestSchema, TaskTestSchema, type TaskTest, type FreeKeyImportInput, type FreeKeyImported, type FreeKeyInput, type FreeKeys, type FreeKeySaved, type FreeKeyTest } from "../../shared/dto/sandbox-free-keys";
-import { UpdateStatusSchema, type UpdateInput, type UpdateStatus } from "../../shared/dto/sandbox-update";
+import { AutoUpdateStatusSchema, UpdateStatusSchema, type AutoUpdateSettings, type AutoUpdateStatus, type UpdateInput, type UpdateStatus } from "../../shared/dto/sandbox-update";
 import { api } from "./client";
 import { hostApiBase, LOCAL_HOST, sandboxApiBase, selectedHostSnapshot } from "./hosts";
 import type { ApiResult } from "./result";
@@ -322,7 +322,10 @@ export function updateBase(hostId: string): string {
 export const updateApi = {
   status: (hostId: string): Promise<ApiResult<UpdateStatus>> => api.request("GET", `${updateBase(hostId)}/sandbox/update/status`, updateStatusSchema, { quiet: true }),
   start: (hostId: string, input: UpdateInput): Promise<ApiResult<UpdateStatus>> => api.request("POST", `${updateBase(hostId)}/sandbox/update`, updateStatusSchema, { body: input }),
+  auto: (hostId: string): Promise<ApiResult<AutoUpdateStatus>> => api.request("GET", `${updateBase(hostId)}/sandbox/update/auto`, autoStatusSchema, { quiet: true }),
+  saveAuto: (hostId: string, input: AutoUpdateSettings): Promise<ApiResult<AutoUpdateStatus>> => api.request("PUT", `${updateBase(hostId)}/sandbox/update/auto`, autoStatusSchema, { body: input }),
 };
+const autoStatusSchema = typed<AutoUpdateStatus>(AutoUpdateStatusSchema);
 
 const freeKeysSchema = typed<FreeKeys>(FreeKeysSchema);
 const freeKeySavedSchema = typed<FreeKeySaved>(FreeKeySavedSchema);

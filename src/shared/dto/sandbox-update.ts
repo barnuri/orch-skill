@@ -71,3 +71,10 @@ export type UpdateHistoryItem = z.infer<typeof UpdateHistoryItemSchema>;
 export type UpdateStatus = z.infer<typeof UpdateStatusSchema>;
 export type UpdateState = (typeof UPDATE_STATES)[number];
 export type UpdateInput = z.infer<typeof UpdateInputSchema>;
+
+export const AutoUpdateSettingsSchema = z.object({ enabled: z.boolean(), intervalMinutes: z.number().int().min(5).max(1440) }).strict();
+export const AutoAuditSchema = z.object({ at: z.string(), action: z.enum(["skipped", "started", "done", "failed"]), reason: z.string(), behind: z.number().int() });
+/** The scheduled update of this host: settings, how far behind it is, the last auto update, the next check and the audit tail. */
+export const AutoUpdateStatusSchema = AutoUpdateSettingsSchema.extend({ behind: z.number().int(), lastAutoUpdateAt: z.string().nullable(), nextCheckAt: z.string().nullable(), audit: z.array(AutoAuditSchema) });
+export type AutoUpdateSettings = z.infer<typeof AutoUpdateSettingsSchema>;
+export type AutoUpdateStatus = z.infer<typeof AutoUpdateStatusSchema>;

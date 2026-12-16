@@ -9,6 +9,7 @@ import { describeFailure } from "../../api/result";
 import { Button } from "../../components/Button";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { useToast } from "../../components/Toast";
+import { AutoUpdateSettings } from "./AutoUpdateSettings";
 import { when } from "./format";
 import { sandboxConfirmBody, sandboxPressBlock } from "./updates-logic";
 
@@ -85,6 +86,7 @@ export function SandboxUpdatePanel({ hostId, hostName }: { hostId: string; hostN
           <Button variant="primary" disabled={block !== null || running} title={block ?? undefined} onClick={() => void press()}>{running ? "Updating…" : "Update now"}</Button>
         </span>
       </div>
+      <AutoUpdateSettings hostId={hostId} />
       {block !== null && !running ? <p className="hint" data-testid="update-reason">{block}</p> : null}
       <p className="hint" data-testid="parent-orch-link">
         The sandbox update runs on the orch of {parentName}. {unsupported ? <Button variant="primary" onClick={openParent}>Update orch on {parentName}</Button> : <Button onClick={openParent}>Orch update of {parentName}</Button>}

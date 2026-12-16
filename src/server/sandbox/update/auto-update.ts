@@ -1,0 +1,153 @@
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import type { AutoUpdateSettings, AutoUpdateStatus, StackPlan } from "../../../shared/dto/sandbox-update";
+import type { StackUpdateRunner } from "./stack-update-runner";
+
+export const AUTO_DEFAULTS: AutoUpdateSettings = { enabled: true, intervalMinutes: 30 };
+const AUDIT_LIMIT = 10;
+/** Nodes that own the PC rollout. While one runs, the auto update waits. */
+const ROLLOUT_OWNER = /release-train|rollout/i;
+const LIVE = new Set(["running", "starting", "pending-start"]);
+
+export interface AutoAudit {
+  readonly at: string;
+  readonly action: "skipped" | "started" | "done" | "failed";
+  readonly reason: string;
+  readonly behind: number;
+}
+
+/** Commits of master the stack lacks, summed over the images that are behind. */
+export function behindCount(plan: StackPlan | null): number {
+  return plan === null ? 0 : plan.rows.reduce((sum, row) => sum + (row.state === "current" ? 0 : Math.max(row.missingTotal, row.state === "behind" ? 1 : 0)), 0);
+}
+
+/** Why a rollout owner blocks the update, or null. Reads `rollout.lock` files and the run state of each run under the orch home. */
+export function rolloutOwnerBusy(home: string): string | null {
+  if (existsSync(join(home, "rollout.lock"))) return "rollout.lock is held";
+  const runs = join(home, "runs");
+  let names: string[] = [];
+  try {
+    names = readdirSync(runs);
+  } catch {
+    return null;
+  }
+  for (const run of names) {
+    if (existsSync(join(runs, run, "rollout.lock"))) return `run ${run} holds rollout.lock`;
+    try {
+      const state = JSON.parse(readFileSync(join(runs, run, "state.json"), "utf8")) as { nodes?: Record<string, { status?: string }> };
+      for (const [id, node] of Object.entries(state.nodes ?? {})) if (ROLLOUT_OWNER.test(id) && LIVE.has(node.status ?? "")) return `node ${run}/${id} is ${node.status}`;
+    } catch {
+      // no readable state
+    }
+  }
+  return null;
+}
+
+/**
+ * The scheduled sandbox update of this host. Every interval it reads the plan and, when an image is behind origin/master
+ * (only reviewed, merged commits reach master), the stack is idle and no rollout owner runs, it starts the same update the
+ * Update button starts. That script waits for every Deployment and rolls back with helm on a failure. Each check is audited.
+ */
+export class AutoUpdater {
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private nextAt: number | null = null;
+  private lastAutoAt: string | null = null;
+  private watching = false;
+  private readonly dir: string;
+
+  constructor(
+    private readonly home: string,
+    private readonly runner: StackUpdateRunner,
+    private readonly now: () => Date = () => new Date(),
+    private readonly ownerBusy: (home: string) => string | null = rolloutOwnerBusy,
+  ) {
+    this.dir = join(home, "sandbox-update");
+    this.lastAutoAt = this.audit().find((item) => item.action === "done")?.at ?? null;
+  }
+
+  settings(): AutoUpdateSettings {
+    try {
+      return { ...AUTO_DEFAULTS, ...(JSON.parse(readFileSync(join(this.dir, "auto.json"), "utf8")) as Partial<AutoUpdateSettings>) };
+    } catch {
+      return AUTO_DEFAULTS;
+    }
+  }
+
+  save(settings: AutoUpdateSettings): AutoUpdateStatus {
+    mkdirSync(this.dir, { recursive: true });
+    writeFileSync(join(this.dir, "auto.json"), JSON.stringify(settings));
+    if (this.timer !== null) this.schedule();
+    return this.status();
+  }
+
+  status(): AutoUpdateStatus {
+    const s = this.settings();
+    return { ...s, behind: behindCount(this.runner.status().plan), lastAutoUpdateAt: this.lastAutoAt, nextCheckAt: s.enabled && this.nextAt !== null ? new Date(this.nextAt).toISOString() : null, audit: this.audit() };
+  }
+
+  start(): void {
+    this.schedule();
+  }
+
+  stop(): void {
+    if (this.timer !== null) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  private schedule(): void {
+    this.stop();
+    const ms = Math.max(1, this.settings().intervalMinutes) * 60_000;
+    this.nextAt = this.now().getTime() + ms;
+    this.timer = setTimeout(() => void this.tick().finally(() => this.schedule()), ms);
+    (this.timer as { unref?: () => void }).unref?.();
+  }
+
+  /** One check. Public for tests and for the "check now" path. */
+  async tick(): Promise<AutoAudit["action"]> {
+    if (!this.settings().enabled) return "skipped";
+    if (this.runner.running) return this.log("skipped", "an update is already running", 0);
+    await this.runner.refreshPlan();
+    const status = this.runner.status();
+    const behind = behindCount(status.plan);
+    if (status.plan === null) return this.log("skipped", `no plan: ${status.planError ?? "unknown"}`, 0);
+    if (status.plan.toBuild.length === 0) return "skipped";
+    if (status.plan.runningTasks.length > 0) return this.log("skipped", `${status.plan.runningTasks.length} task(s) running`, behind);
+    const owner = this.ownerBusy(this.home);
+    if (owner !== null) return this.log("skipped", `rollout owner busy: ${owner}`, behind);
+    this.runner.start({ confirmRunningTasks: false });
+    this.log("started", `applying ${status.plan.toBuild.join(", ")}`, behind);
+    this.watch(behind);
+    return "started";
+  }
+
+  private watch(behind: number): void {
+    if (this.watching) return;
+    this.watching = true;
+    const poll = (): void => {
+      if (this.runner.running) {
+        setTimeout(poll, 2000);
+        return;
+      }
+      this.watching = false;
+      const s = this.runner.status();
+      if (s.state === "done") this.lastAutoAt = s.finishedAt;
+      this.log(s.state === "done" ? "done" : "failed", `${s.message}${s.rolledBack ? " (rolled back)" : ""}`, behind);
+    };
+    setTimeout(poll, 2000);
+  }
+
+  private log(action: AutoAudit["action"], reason: string, behind: number): AutoAudit["action"] {
+    mkdirSync(this.dir, { recursive: true });
+    appendFileSync(join(this.dir, "auto-audit.jsonl"), `${JSON.stringify({ at: this.now().toISOString(), action, reason, behind } satisfies AutoAudit)}\n`);
+    return action;
+  }
+
+  private audit(): AutoAudit[] {
+    try {
+      return readFileSync(join(this.dir, "auto-audit.jsonl"), "utf8").split("\n").filter((l) => l !== "").map((l) => JSON.parse(l) as AutoAudit).slice(-AUDIT_LIMIT).reverse();
+    } catch {
+      return [];
+    }
+  }
+}

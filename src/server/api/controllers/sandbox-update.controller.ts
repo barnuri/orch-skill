@@ -1,9 +1,9 @@
-import { Body, Controller, Get, Post, Response as ResponseSchema } from "@barnuri/hono-decorators";
+import { Body, Controller, Get, Post, Put, Response as ResponseSchema } from "@barnuri/hono-decorators";
 
 import { ErrorDto } from "../../../shared/dto/common";
-import { UpdateInputSchema, UpdateStatusSchema, type UpdateInput } from "../../../shared/dto/sandbox-update";
+import { AutoUpdateSettingsSchema, AutoUpdateStatusSchema, UpdateInputSchema, UpdateStatusSchema, type AutoUpdateSettings, type UpdateInput } from "../../../shared/dto/sandbox-update";
 import { jsonResponse } from "../../http/responses";
-import { sharedStackUpdater } from "../../sandbox/update/stack-update-registry";
+import { sharedAutoUpdater, sharedStackUpdater } from "../../sandbox/update/stack-update-registry";
 import { UpdateBusyError, type StackUpdateRunner } from "../../sandbox/update/stack-update-runner";
 import type { ServerContext } from "../../types/server-context";
 import type { ApiContext } from "../pipeline";
@@ -40,5 +40,18 @@ export class SandboxUpdateController {
       if (error instanceof UpdateBusyError) return jsonResponse(409, { error: error.message });
       throw error;
     }
+  }
+
+  @Get("/update/auto", { summary: "Read the auto update", description: "Whether the scheduled update is on, its interval, how many master commits the stack lacks, the last auto update, the next check and the audit tail." })
+  @ResponseSchema(AutoUpdateStatusSchema, { description: "Auto update state." })
+  auto(): Response {
+    return jsonResponse(200, sharedAutoUpdater(this.ctx.paths.home, this.runner).status());
+  }
+
+  @Put("/update/auto", { summary: "Change the auto update", description: "Turns the scheduled update on or off and sets its interval in minutes (5 to 1440)." })
+  @Body(AutoUpdateSettingsSchema)
+  @ResponseSchema(AutoUpdateStatusSchema, { description: "Saved auto update state." })
+  saveAuto(c: ApiContext): Response {
+    return jsonResponse(200, sharedAutoUpdater(this.ctx.paths.home, this.runner).save(valid<AutoUpdateSettings>(c, "json")));
   }
 }
