@@ -18,9 +18,9 @@ import { useNodeMarkers } from "./node-marker-context";
 export function ViewSwitch({ view, onChange }: { view: RunView; onChange: (view: RunView) => void }) {
   return (
     <div className="view-switch" role="group" aria-label="Run view">
-      {(["graph", "table"] as const).map((v) => (
+      {(["graph", "table", "retro"] as const).map((v) => (
         <button key={v} type="button" className={`btn${view === v ? " is-on" : ""}`} aria-pressed={view === v} onClick={() => onChange(v)}>
-          {v === "graph" ? "Graph" : "Table"}
+          {v === "graph" ? "Graph" : v === "table" ? "Table" : "Retro"}
         </button>
       ))}
     </div>

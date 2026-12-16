@@ -32,6 +32,7 @@ import { describeChanges, snapshotRun, type RunSnapshot } from "./run-attention"
 import { RunStateNotice } from "./RunAttention";
 import { useNow } from "./use-now";
 import { RunTable, ViewSwitch } from "./RunTable";
+import { RunRetro } from "./RunRetro";
 import { hashWithView, loadRunView, parseViewParam, saveRunView, type RunView } from "../lib/run-table";
 import { CoveredByLink, CoversBlock } from "./RunCover";
 import { ActiveStrip } from "./ActiveStrip";
@@ -299,7 +300,9 @@ function RunBody({ run, live }: { run: RunState; live: LiveState }) {
         <RunOverview runId={run.run_id} />
       </div>
       <div className="layout run-layout">
-        {runView === "table" ? (
+        {runView === "retro" ? (
+          <RunRetro runId={run.run_id} live={run.status === "running"} />
+        ) : runView === "table" ? (
           <RunTable
             run={run}
             filter={filter}

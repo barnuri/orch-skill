@@ -71,6 +71,7 @@ export const COMMANDS: Record<string, Handler> = {
   "node dispatch": L(dispatchCmds, (m) => m.nodeDispatch),
   "node retry": L(dispatchCmds, (m) => m.nodeRetry),
   "run finish": L(dispatchCmds, (m) => m.runFinish),
+  "run retro": L(() => import("./commands/retro.ts"), (m) => m.runRetro),
   "run verify": L(() => import("./commands/verify.ts"), (m) => m.runVerify),
   "req add": L(() => import("./commands/req.ts"), (m) => m.reqAdd),
   "req set-repo": L(() => import("./commands/req.ts"), (m) => m.reqSetRepo),

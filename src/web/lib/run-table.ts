@@ -8,7 +8,7 @@ import { iconModelOf, familyOf, type ModelFamily } from "./model-family";
 import { nodeModel, type NodeFilter, matchesFilter } from "../runs/run-filter";
 import { hiddenByHideDone } from "../../shared/node-progress";
 
-export type RunView = "graph" | "table";
+export type RunView = "graph" | "table" | "retro";
 export const RUN_VIEW_KEY = "orch.graph.view";
 export const RUN_COLS_KEY = "orch.graph.cols";
 type PrefStorage = Pick<Storage, "getItem" | "setItem">;
@@ -23,7 +23,8 @@ function store(): PrefStorage | null {
 
 export function loadRunView(storage: PrefStorage | null = store()): RunView {
   try {
-    return storage?.getItem(RUN_VIEW_KEY) === "table" ? "table" : "graph";
+    const v = storage?.getItem(RUN_VIEW_KEY);
+    return v === "table" || v === "retro" ? v : "graph";
   } catch {
     return "graph";
   }
@@ -41,7 +42,7 @@ export function saveRunView(view: RunView, storage: PrefStorage | null = store()
 export function parseViewParam(hash: string): RunView | null {
   const cut = hash.indexOf("?");
   const value = cut < 0 ? null : new URLSearchParams(hash.slice(cut + 1)).get("view");
-  return value === "table" || value === "graph" ? value : null;
+  return value === "table" || value === "graph" || value === "retro" ? value : null;
 }
 
 export interface ColumnDef {

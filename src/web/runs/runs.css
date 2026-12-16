@@ -523,3 +523,16 @@ dialog.reason-dialog { width: min(480px, calc(100vw - 2 * var(--s4))); }
 .run-limit-banner input {
   width: 8em;
 }
+
+/* Run retro tab */
+.retro-panel { padding: 12px 16px; max-width: 1100px; }
+.retro-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px 16px; margin: 0 0 12px; }
+.retro-facts dt { font-size: 12px; opacity: .7; }
+.retro-facts dd { margin: 0; }
+.retro-findings { padding-left: 18px; }
+.retro-findings li { margin-bottom: 8px; }
+.retro-fix, .retro-ev { font-size: 13px; }
+.retro-ev { opacity: .75; word-break: break-word; }
+.retro-idle { border-collapse: collapse; font-size: 13px; }
+.retro-idle td, .retro-idle th { padding: 2px 10px 2px 0; text-align: left; }
+.retro-next { white-space: pre-wrap; }

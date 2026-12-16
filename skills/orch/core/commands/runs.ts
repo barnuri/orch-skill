@@ -173,6 +173,10 @@ export async function runStart(args: string[]): Promise<number> {
     JSON.stringify({ run_id: runId, title, ...(repo ? { repo } : {}), ...(description ? { description } : {}), ...(Object.keys(limits).length ? { limits } : {}), harness_session: session, ...(process.env.ORCH_MUTED === "1" ? { muted: true } : {}), started: nowIso(), finished: null, status: "running", nodes: [], edges: [] }, null, 2) + "\n",
   );
   await autoPrune(home);
+  if (repo) {
+    const rules = await (await import("./retro.ts")).retroLessonsFor(home, repo).catch(() => [] as string[]);
+    if (rules.length) errLine(`retro rules from earlier runs on this repo:\n${rules.map((r) => `  - ${r}`).join("\n")}`);
+  }
   out(runId + "\n");
   return 0;
 }

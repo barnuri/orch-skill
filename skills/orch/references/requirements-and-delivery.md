@@ -4,6 +4,44 @@
 
 ## Finish and learn
 
+### Run retro
+
+When a run becomes done (`run finish`, or `run carry` that closes it), orch writes `<run-dir>/retro.json`
+and `<run-dir>/retro.md` and the run page shows them on its **Retro** tab (`?view=retro`). Build it at any
+time with `dispatch.ts run retro <run> [--json] [--no-write]`. A retro problem never blocks or fails
+`run finish`.
+
+The data is deterministic code (`core/runs/retro.ts`, no LLM), built from `state.json`, `events.jsonl`,
+`requirements.json` and the run's `rollout-queue.md` / `rollout-done.md`:
+
+1. Timeline: wall time, paused time, time to first node, time to each requirement done, critical path
+   (longest dependency chain by node durations).
+2. Idle: every interval of 120 s or more with no `running`/`starting` node while the run was running
+   (not paused) and work was open (a non-terminal node or an open requirement). Each interval gets one
+   cause, checked in this order: `waiting-input` (an ask with no later word to or from that node),
+   `waiting-quota` (a quota status or a quota/429 note), `rollout-queue-unrolled` (more queue lines than
+   done lines by then), `supervisor-dead` (30 min or more with less than one watchdog/health event per
+   hour: a likely cause, not a proof), `watchdog-ack-only`, else `no-next-round-queued`. Percent idle is
+   of running time (wall minus paused).
+3. Waste: attempts that died in under 60 s, retried nodes, covered gap nodes, duplicate labels, partial
+   nodes that needed a second round, verifier refusals (and those from the implementer's own profile),
+   rollout / load-throttle / quota / input waits, "finished but alive" false alarms.
+4. Quality: first verifier verdict and verify rounds per requirement (verifier nodes are
+   `verify-<R>[-n]`), first-attempt pass rate, rework rate, waived and superseded requirements.
+5. Cost: USD and tokens per node and per requirement when known.
+6. Findings `T1..T13` from the rules table `RETRO_RULES` (rule, value, evidence node ids and
+   events.jsonl line numbers, fix), sorted by severity.
+
+The learning part:
+- The top 3 findings are saved as lessons (`lessons.json`, `dispatch.ts lessons list --repo <repo>`), once
+  per repo and text. `run start` in that repo prints them, so the next run starts with them.
+- A `retro-writer` job (`dispatch.ts start`, not a run node, so the run stays done) reads only
+  `retro.json`, writes `<run-dir>/retro-next.md` and re-renders the retro; its text is the
+  "What to change next run" section. Profile: `settings.retro.writer_profile`, else the first profile
+  with `cost: "free"`, else `settings.default_profile`. Turn it off with `settings.retro.writer: "off"`
+  or `ORCH_RETRO_WRITER=0`. `ORCH_RETRO_NOW` fixes the clock for a live run (tests).
+
+### Review
 Review finished runs for lessons: once a day, and after any long run (more than 2 hours) finishes.
 For each run, find idle time: a node that sat `waiting` or `running` while its work was done, a wrong
 status, a missed notification, a stalled job, a retry loop. Measure it in minutes, name the cause, and

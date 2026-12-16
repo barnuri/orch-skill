@@ -24,6 +24,7 @@ import { RunRequirementsController } from "./controllers/run-requirements.contro
 import { RunQualityController } from "./controllers/run-quality.controller";
 import { RunProjectionController } from "./controllers/run-projection.controller";
 import { RunOverviewController } from "./controllers/run-overview.controller";
+import { RunRetroController } from "./controllers/run-retro.controller";
 import { RunsController } from "./controllers/runs.controller";
 import { SchedulesController } from "./controllers/schedules.controller";
 import { SkillsController } from "./controllers/skills.controller";
@@ -97,6 +98,7 @@ export function buildApi(ctx: ServerContext, loginRunner?: LoginRunner): OpenAPI
   registerController(api, new RunQualityController(ctx), options);
   registerController(api, new RunProjectionController(ctx), options);
   registerController(api, new RunOverviewController(ctx), options);
+  registerController(api, new RunRetroController(ctx), options);
   registerController(api, new WatchdogController(ctx), options);
   registerController(api, new DocumentsController(ctx), options);
   registerController(api, new HarnessesController(ctx), options);

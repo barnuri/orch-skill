@@ -7,7 +7,7 @@ import { mergeEvents } from "../lib/run-activity";
 import type { RunProjection } from "../../../skills/orch/core/runs/projection";
 import type { RunOverview } from "../../shared/types/run-overview";
 import type { HealthSummary, RunHealth } from "../../shared/types/run-health";
-import { eventsSchema, healthSummarySchema, runHealthSchema, runOverviewSchema, runProjectionSchema, watchdogStatusSchema } from "./schemas";
+import { eventsSchema, healthSummarySchema, runHealthSchema, runOverviewSchema, runProjectionSchema, runRetroSchema, watchdogStatusSchema, type RunRetroEnvelope } from "./schemas";
 import type { WatchdogStatus } from "../../shared/types/watchdog";
 import type { ProfilesDocument } from "../../shared/types/profiles-document";
 import { api } from "../api/client";
@@ -442,4 +442,21 @@ export function useWatchdog(): WatchdogStatus | null {
     retry: false,
   });
   return query.data ?? null;
+}
+
+/** A run's retro (`GET /api/runs/{id}/retro`). Fetched only while the Retro tab is open; refreshed every 30 s while the run is live. */
+export function useRunRetro(runId: string, enabled: boolean, live: boolean) {
+  return useQuery({
+    queryKey: [`run-retro:${runId}`],
+    enabled,
+    queryFn: async (): Promise<RunRetroEnvelope> => {
+      const result = await api.request("GET", `${apiBase()}/runs/${encodeURIComponent(runId)}/retro`, runRetroSchema, { quiet: true });
+      if (result.kind !== "ok") {
+        throw new ApiFailure(result as NonOk);
+      }
+      return result.body;
+    },
+    refetchInterval: live ? 30_000 : false,
+    retry: false,
+  });
 }

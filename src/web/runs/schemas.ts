@@ -140,3 +140,13 @@ export const runOverviewSchema = typed<RunOverview>(
     skills: z.array(z.looseObject({ name: z.string(), nodes: z.number() })),
   }),
 );
+
+export interface RunRetroEnvelope {
+  retro: import("../../../skills/orch/core/runs/retro").RetroData;
+  markdown: string;
+  next: string | null;
+}
+
+export const runRetroSchema = typed<RunRetroEnvelope>(
+  z.looseObject({ retro: z.looseObject({ run_id: z.string(), findings: z.array(z.looseObject({ code: z.string() })) }), markdown: z.string(), next: z.string().nullable() }),
+);

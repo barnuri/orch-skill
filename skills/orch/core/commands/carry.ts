@@ -67,6 +67,7 @@ export async function runCarry(args: string[]): Promise<number> {
     }
   });
   if (code !== 0) return code;
+  if ((await loadRun(home, runId))?.status === "done") await (await import("./retro.ts")).retroAfterDone(home, runId);
   process.stdout.write(`${newRun}\n`);
   process.stderr.write(`carried ${moved} node(s) from ${runId}; ${total - moved} finished node(s) stay there\n`);
   return 0;

@@ -171,6 +171,8 @@ The dashboard shows what the graph says, not what is happening. Keep it honest:
 ## Learn from runs, and keep them fast
 
 How to review finished runs: [requirements-and-delivery.md](references/requirements-and-delivery.md#finish-and-learn).
+Start each review with the run retro: `orch run retro <run-id>` (also on the run page's Retro tab, and
+written to `<run-dir>/retro.md` when the run becomes done). Fix the top findings first.
 
 Speed rules for the orchestrator:
 - **No tests in the orchestrator.** The orchestrator never runs tests or typecheck, not even "one quick

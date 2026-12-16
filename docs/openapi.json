@@ -28797,6 +28797,103 @@
         }
       }
     },
+    "/api/runs/{id}/retro": {
+      "get": {
+        "summary": "A run's retro",
+        "description": "The deterministic retro of one run (the same data as `dispatch.ts run retro <run> --json` and `<run>/retro.json`): timeline, idle intervals with causes, waste, quality, cost and findings T1.. with fixes. Built from the run files on each call; nothing is written. Answers 404 for an unknown run.",
+        "tags": [
+          "runs"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Run id, `YYYYMMDD-HHMMSS-xxxx`."
+            },
+            "required": true,
+            "description": "Run id, `YYYYMMDD-HHMMSS-xxxx`.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The retro.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "retro": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "nullable": true
+                      },
+                      "description": "The retro data, the same shape as `<run>/retro.json` (`dispatch.ts run retro <run> --json`)."
+                    },
+                    "markdown": {
+                      "type": "string",
+                      "description": "retro.md: the data as markdown, with the retro-writer's 'What to change next run' section when it exists."
+                    },
+                    "next": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The retro-writer's 'What to change next run' text, null when none was written."
+                    }
+                  },
+                  "required": [
+                    "retro",
+                    "markdown",
+                    "next"
+                  ],
+                  "description": "A run retro: deterministic timeline, idle, waste, quality, cost and findings, plus retro.md."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/watchdog": {
       "get": {
         "summary": "The run watchdog",

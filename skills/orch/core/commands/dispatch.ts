@@ -615,6 +615,7 @@ export async function runFinish(args: string[]): Promise<number> {
   });
   if (rc !== 0) return rc;
   learningAfterFinish(home, true);
+  if (final === "done" || pre.status === "covered") await (await import("./retro.ts")).retroAfterDone(home, runId);
   process.stdout.write((pre.status === "covered" ? "covered" : final) + "\n");
   return 0;
 }
