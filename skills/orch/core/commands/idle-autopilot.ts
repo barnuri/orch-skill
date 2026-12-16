@@ -9,17 +9,28 @@ import { loadRun, writeJsonAtomic, type RunState } from "../state/store.ts";
 import { loadProfilesDoc } from "../state/settings.ts";
 import { acquireLock } from "../state/lock.ts";
 import { ev } from "../runs/node.ts";
-import { classify, DEFAULT_MAX_ATTEMPTS, DEFAULT_MAX_FIX_NODES, fastFailedGapNodes, idleWithOpenWork, plan, planSignature, type Action, type AutopilotConfig, type IdleNode, type IdleReq } from "../runs/idle-autopilot.ts";
+import { autopilotDefault, classify, DEFAULT_MAX_ATTEMPTS, unrolledLines, DEFAULT_MAX_FIX_NODES, fastFailedGapNodes, idleWithOpenWork, plan, planSignature, type Action, type AutopilotConfig, type IdleNode, type IdleReq } from "../runs/idle-autopilot.ts";
 import { errLine, mutateRun, resolveRun } from "./node.ts";
 import { loadLedger, reqFile } from "./req.ts";
 
 export const RUN_AUTOPILOT_USAGE = "dispatch.ts run autopilot <run-id> [--dry-run] [--force]";
 const BIN = join(import.meta.dir, "..", "..", "scripts", "dispatch.ts");
 
-/** On when the run says so; otherwise on only for a run that opted in with a goal file. */
-export function autopilotEnabled(run: Record<string, any>): boolean {
+/** On when the run says so (idle_autopilot false is the kill switch); otherwise on with a goal file or any partial requirement. */
+export function autopilotEnabled(run: Record<string, any>, reqs: Array<{ status: string }> = []): boolean {
   if (typeof run.idle_autopilot === "boolean") return run.idle_autopilot;
-  return typeof run.goal_file === "string" && run.goal_file !== "";
+  return autopilotDefault(run, reqs);
+}
+
+/** Profile and prompt of the newest rollout-owner node (release-train-rN), reused for the next one. */
+export function rolloutTemplate(home: string, runId: string, run: Record<string, any>): { profile: string; prompt: string } {
+  const nodes = ((run.nodes ?? []) as IdleNode[]).filter((n) => /^release-train(-r\d+)?$/.test(n.id));
+  const rank = (id: string) => Number(/-r(\d+)$/.exec(id)?.[1] ?? 0);
+  const last = nodes.sort((a, b) => rank(b.id) - rank(a.id))[0];
+  if (!last) return { profile: "", prompt: "" };
+  const file = join(paths.runs(home), runId, "prompts", `${last.id}.md`);
+  const prompt = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
+  return { profile: String(last.profile ?? ""), prompt: prompt ? `${prompt}\n\nYou replace ${last.id} as the single rollout owner. Roll out every line of rollout-queue.md after the last DONE line, append a DONE line, then record your result.` : "" };
 }
 
 /**
@@ -110,6 +121,7 @@ export function describe(a: Action): string {
     case "fix": return `fix ${a.node} (${a.reqs.join(",")}) --profile ${a.profile} attempt ${a.attempt}`;
     case "queue": return `queue ${a.node} (${a.reqs.join(",")}): fix-node cap reached`;
     case "needs-user": return `needs-user ${a.req}: ${a.reason}`;
+    case "rollout": return `rollout ${a.node} (${a.reqs.join(",")}) --profile ${a.profile}: ${a.lines} unrolled queue line(s)`;
     case "message": return `message: ${a.text}`;
   }
 }
@@ -129,13 +141,18 @@ export async function runAutopilot(args: string[]): Promise<number> {
   const reqs = (await loadLedger(home, runId)).requirements as unknown as IdleReq[];
   const nodes = (run.nodes ?? []) as IdleNode[];
   const w = (s: string) => void process.stdout.write(s + "\n");
-  if (!autopilotEnabled(run) && !force && !dry) return (w(`idle-autopilot: off for ${runId} (run set ${runId} idle_autopilot true)`), 0);
+  if (!autopilotEnabled(run, reqs) && !force && !dry) return (w(`idle-autopilot: off for ${runId} (run set ${runId} idle_autopilot true)`), 0);
   const covers = fastFailedGapNodes(nodes, reqs);
   const idle = idleWithOpenWork(run, reqs);
   const classes = classify(nodes, reqs, pendingAskNodes(home, runId), join(paths.runs(home), runId, "out"));
   for (const c of classes) w(`class ${c.id} ${c.cls}: ${c.reason}${c.gaps ? ` | gaps: ${c.gaps.split("\n")[0]!.slice(0, 160)}` : ""}`);
   const state = (run.idle_autopilot_state ?? {}) as { attempts?: Record<string, number>; last_message?: string };
   const cfg = autopilotConfig(run, doc);
+  const queueFile = join(paths.runs(home), runId, "rollout-queue.md");
+  cfg.rolloutQueue = existsSync(queueFile) ? unrolledLines(readFileSync(queueFile, "utf8")) : [];
+  const tpl = rolloutTemplate(home, runId, run);
+  cfg.rolloutProfile = tpl.profile;
+  cfg.rolloutPrompt = tpl.prompt;
   const actions = idle || force ? plan(runId, nodes, reqs, classes, state.attempts ?? {}, cfg) : [];
   // Each fix node builds with its own group's implementer profile (run or settings builder_profile still win).
   for (const a of actions) {
@@ -164,6 +181,13 @@ export async function runAutopilot(args: string[]): Promise<number> {
         const att = (st.attempts ??= {});
         for (const id of a.reqs) att[id] = Math.max(att[id] ?? 0, a.attempt);
       });
+      const d = await cli(home, gapDispatchArgs(runId, a.node, a.profile, a.prompt));
+      if (d.rc !== 0) await logEvent(home, runId, `dispatch ${a.node} failed: ${d.out.split("\n").pop()}`);
+    } else if (a.kind === "rollout") {
+      const add = await cli(home, ["node", "add", runId, a.node, "Rollout owner: roll out the queued lines", "--profile", a.profile, "--role", "implementation"]);
+      if (add.rc !== 0) { await logEvent(home, runId, `${describe(a)} node add failed: ${add.out.split("\n").pop()}`); continue; }
+      for (const id of a.reqs) await cli(home, ["req", "link", runId, id, "--node", a.node]);
+      await logEvent(home, runId, describe(a));
       const d = await cli(home, gapDispatchArgs(runId, a.node, a.profile, a.prompt));
       if (d.rc !== 0) await logEvent(home, runId, `dispatch ${a.node} failed: ${d.out.split("\n").pop()}`);
     } else if (a.kind === "queue") {

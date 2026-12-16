@@ -5,10 +5,17 @@
 //   B needs-verifier:    implemented, no live verifier -> `req verify --profile <a profile no implementer used>`
 //   C needs-fix:         in_progress/verifying, every node settled, last verifier failed -> fix node with the gaps
 //   D waiting-input:     a node blocked-user, a pending ask from a linked node, or the requirement marked needs_user
+//   waiting-quota / waiting-rollout: a partial requirement whose every verifier gap names only quota or only a rollout.
+//     waiting-rollout starts one rollout-owner node when rollout-queue.md has unrolled lines; waiting-quota only waits.
+// `partial` (and the alias `partly`) is a partial requirement: treated exactly like in_progress.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-export type IdleClass = "needs-implementer" | "needs-verifier" | "needs-fix" | "waiting-input" | "active";
+export type IdleClass = "needs-implementer" | "needs-verifier" | "needs-fix" | "waiting-input" | "waiting-quota" | "waiting-rollout" | "active";
+
+/** Ledger statuses that mean partial work: in_progress plus the `partial` / `partly` aliases. */
+export const PARTIAL_STATUSES = ["in_progress", "partial", "partly"];
+export const isPartial = (status: string): boolean => PARTIAL_STATUSES.includes(status);
 
 export interface IdleReq {
   id: string;
@@ -37,7 +44,7 @@ export interface Classified {
   reason: string;
   /** Group key for A and C: the shared implementer node, else the requirement id. */
   group: string;
-  /** C: the verifier gaps text. */
+  /** C, waiting-quota, waiting-rollout: the verifier gaps text. */
   gaps: string;
   verifier: string;
 }
@@ -50,6 +57,11 @@ export interface AutopilotConfig {
   maxFixNodes: number;
   maxAttempts: number;
   nodeRules: string;
+  /** Unrolled lines of runs/<id>/rollout-queue.md (after the last DONE line). */
+  rolloutQueue?: string[];
+  /** Profile and prompt for a new rollout-owner node. */
+  rolloutProfile?: string;
+  rolloutPrompt?: string;
 }
 
 export type Action =
@@ -57,6 +69,7 @@ export type Action =
   | { kind: "fix"; node: string; reqs: string[]; profile: string; prompt: string; attempt: number }
   | { kind: "queue"; node: string; reqs: string[] }
   | { kind: "needs-user"; req: string; reason: string }
+  | { kind: "rollout"; node: string; reqs: string[]; profile: string; prompt: string; lines: number }
   | { kind: "message"; text: string; reqs: string[] };
 
 export const ACTIVE_NODE = ["running", "waiting", "dispatching"];
@@ -64,6 +77,37 @@ const SETTLED = ["done", "error", "covered", "skipped", "stopped"];
 const CLOSED = ["done", "superseded", "waived"];
 export const DEFAULT_MAX_FIX_NODES = 4;
 export const DEFAULT_MAX_ATTEMPTS = 3;
+
+const ROLLOUT = /\broll(ed|s|ing)?[\s-]?(it\s+|them\s+|this\s+)?out\b|\brollout\b|\bhelm upgrade\b|\brelease[- ]train\b|\bnot (yet )?(deployed|rolled)\b|\bonly queued\b|\brunning (sha|image)\b/i;
+const QUOTA = /\bquota\b|\b429\b|rate[- ]?limit|waiting-quota|\bbudget[- ]out\b|no (model )?budget|out of credits/i;
+
+/** "rollout" or "quota" when every sentence of the gaps names only that wait (rollout wins a mix of the two), else "". */
+export function waitKind(gaps: string): "rollout" | "quota" | "" {
+  const parts = gaps.split(/\n+|(?<=[.;])\s+/).map((x) => x.replace(/^[-*\s]+/, "").trim()).filter((x) => x.length > 3);
+  if (!parts.length) return "";
+  let rollout = false;
+  for (const p of parts) {
+    if (ROLLOUT.test(p)) rollout = true;
+    else if (!QUOTA.test(p)) return "";
+  }
+  return rollout ? "rollout" : "quota";
+}
+
+/** Lines of rollout-queue.md after the last line that says a rollout owner finished (DONE, "rolled out by"). */
+export function unrolledLines(text: string): string[] {
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  let last = -1;
+  lines.forEach((l, i) => { if (/\bDONE\b|\bDONE-AGAIN\b|rolled out by/.test(l)) last = i; });
+  return lines.slice(last + 1).filter((l) => !/^#/.test(l));
+}
+
+export const isRolloutOwner = (id: string): boolean => /^(release-train|rollout)(-|$)/.test(id);
+
+/** Next rollout-owner id: release-train-r<max+1>. */
+export function nextRolloutNode(nodes: IdleNode[]): string {
+  const n = Math.max(0, ...nodes.map((x) => /^release-train-r(\d+)$/.exec(x.id)?.[1]).filter(Boolean).map(Number));
+  return `release-train-r${n + 1}`;
+}
 
 const safe = (s: string): string => s.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 40);
 
@@ -73,6 +117,10 @@ export function idleWithOpenWork(run: { status?: string; paused?: boolean; stopp
   if ((run.nodes ?? []).some((n) => ACTIVE_NODE.includes(String(n.status ?? "")))) return false;
   return reqs.some((r) => !CLOSED.includes(r.status));
 }
+
+/** The default when run.idle_autopilot is unset: on with a goal file or with any partial requirement. */
+export const autopilotDefault = (run: { goal_file?: unknown }, reqs: Array<{ status: string }>): boolean =>
+  (typeof run.goal_file === "string" && run.goal_file !== "") || reqs.some((r) => isPartial(r.status));
 
 function section(file: string, whole: boolean): string {
   if (!existsSync(file)) return "";
@@ -133,8 +181,14 @@ export function classify(nodes: IdleNode[], reqs: IdleReq[], askFrom: Set<string
       continue;
     }
     const settled = linked.every((n) => SETTLED.includes(String(n.status ?? "")));
-    if ((r.status === "in_progress" || r.status === "verifying") && settled && lastVerifierFailed(r, v)) {
-      out.push({ ...base, cls: "needs-fix", reason: `last verifier ${v?.id ?? "?"} failed`, gaps: verifierGaps(outDir, v, r) || `verifier ${v?.id ?? "?"} did not pass ${r.id}` });
+    if ((isPartial(r.status) || r.status === "verifying") && settled && lastVerifierFailed(r, v)) {
+      const gaps = verifierGaps(outDir, v, r) || `verifier ${v?.id ?? "?"} did not pass ${r.id}`;
+      const wait = waitKind(gaps);
+      if (wait) {
+        out.push({ ...base, cls: wait === "rollout" ? "waiting-rollout" : "waiting-quota", reason: `last verifier ${v?.id ?? "?"} gaps wait only on ${wait}`, gaps });
+        continue;
+      }
+      out.push({ ...base, cls: "needs-fix", reason: `last verifier ${v?.id ?? "?"} failed`, gaps });
       continue;
     }
     if (r.status === "verifying" && v?.status === "done" && v.result?.verdict === "full") {
@@ -203,10 +257,20 @@ export function plan(runId: string, nodes: IdleNode[], reqs: IdleReq[], classes:
     started++;
     actions.push({ kind: "fix", node, reqs: ids, profile: cfg.builderProfile, prompt: fixPrompt(runId, node, items, cfg.nodeRules), attempt });
   }
-  const waiting = classes.filter((x) => x.cls === "waiting-input");
-  if (waiting.length) {
-    actions.push({ kind: "message", reqs: waiting.map((w) => w.id), text: `waiting-input: ${waiting.map((w) => `${w.id} (${w.reason})`).join("; ")}` });
+  const rolloutWait = classes.filter((x) => x.cls === "waiting-rollout");
+  const owner = nodes.find((n) => isRolloutOwner(n.id) && ACTIVE_NODE.includes(String(n.status ?? "")));
+  const queued = cfg.rolloutQueue ?? [];
+  if (rolloutWait.length && !owner && queued.length && cfg.rolloutPrompt) {
+    const node = nextRolloutNode(nodes);
+    if (!existing.has(node)) actions.push({ kind: "rollout", node, reqs: rolloutWait.map((c) => c.id), profile: cfg.rolloutProfile || cfg.builderProfile, prompt: cfg.rolloutPrompt, lines: queued.length });
   }
+  const quotaWait = classes.filter((x) => x.cls === "waiting-quota" || (x.cls === "waiting-rollout" && (owner || !queued.length)));
+  const waiting = classes.filter((x) => x.cls === "waiting-input");
+  const texts = [
+    waiting.length ? `waiting-input: ${waiting.map((w) => `${w.id} (${w.reason})`).join("; ")}` : "",
+    quotaWait.length ? `waiting: ${quotaWait.map((w) => `${w.id} ${w.cls}${w.cls === "waiting-rollout" ? (owner ? ` (rollout owner ${owner.id} active)` : " (rollout queue empty)") : ""}`).join("; ")}` : "",
+  ].filter(Boolean);
+  if (texts.length) actions.push({ kind: "message", reqs: [...waiting, ...quotaWait].map((w) => w.id), text: texts.join(" | ") });
   return actions;
 }
 
@@ -227,4 +291,4 @@ export function fastFailedGapNodes(nodes: IdleNode[], reqs: IdleReq[]): Array<{ 
 
 /** Signature of a plan, for logging and duplicate checks. */
 export const planSignature = (actions: Action[]): string =>
-  actions.map((a) => (a.kind === "verify" || a.kind === "needs-user" ? `${a.kind}:${a.req}` : a.kind === "message" ? `message:${a.reqs.join(",")}` : `${a.kind}:${a.node}`)).join("|");
+  actions.map((a) => (a.kind === "verify" || a.kind === "needs-user" ? `${a.kind}:${a.req}` : a.kind === "rollout" ? `rollout:${a.node}` : a.kind === "message" ? `message:${a.reqs.join(",")}` : `${a.kind}:${a.node}`)).join("|");
