@@ -102,6 +102,23 @@ export function parseArena(json: { readonly rows?: readonly { readonly row?: { c
   return rows;
 }
 
+/** Publishers whose Open LLM Leaderboard rows name an official model. */
+export const HF_OFFICIAL_ORGS: ReadonlySet<string> = new Set(["meta-llama", "qwen", "google", "mistralai", "microsoft", "deepseek-ai", "01-ai", "tiiuae", "cohereforai", "ibm-granite", "nvidia", "allenai", "internlm", "thudm", "upstage"]);
+
+/** Open LLM Leaderboard rows from datasets-server: `fullname` and `Average ⬆️`, official publishers only. */
+export function parseHfOpenLlm(json: { readonly rows?: readonly { readonly row?: Readonly<Record<string, unknown>> }[] } | null): BenchRow[] {
+  const rows: BenchRow[] = [];
+  for (const { row } of json?.rows ?? []) {
+    const name = row?.["fullname"];
+    const raw = row?.["Average ⬆️"];
+    if (typeof name !== "string" || typeof raw !== "number") continue;
+    if (!HF_OFFICIAL_ORGS.has((name.split("/")[0] ?? "").toLowerCase())) continue;
+    const date = row?.["Submission Date"];
+    rows.push({ key: normalize(name), raw, label: name, date: typeof date === "string" ? date : "" });
+  }
+  return rows;
+}
+
 /** A user-saved BridgeBench export: a JSON array or CSV with `model` and `rating` (optional `date`). */
 export function parseBridgeBench(text: string): BenchRow[] {
   const trimmed = text.trim();

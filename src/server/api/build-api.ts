@@ -6,6 +6,7 @@ import type { ServerContext } from "../types/server-context";
 import type { LoginRunner } from "../logins/login-runner";
 import { ActiveController } from "./controllers/active.controller";
 import { BuildController } from "./controllers/build.controller";
+import { HubRankingsController } from "./controllers/hub-rankings.controller";
 import { ChatAutomationController } from "./controllers/chat-automation.controller";
 import { ChatQueueController } from "./controllers/chat-queue.controller";
 import { ChatsController } from "./controllers/chats.controller";
@@ -90,6 +91,7 @@ export function buildApi(ctx: ServerContext, loginRunner?: LoginRunner): OpenAPI
   registerController(api, new GitHubController(ctx), options);
   registerController(api, new ActiveController(ctx), options);
   registerController(api, new BuildController(ctx), options);
+  registerController(api, new HubRankingsController(ctx), options);
   registerController(api, new ServerInfoController(ctx), options);
   registerController(api, new SchedulesController(ctx), options);
   registerController(api, new RunsController(ctx), options);

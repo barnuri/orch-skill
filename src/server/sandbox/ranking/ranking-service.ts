@@ -11,8 +11,8 @@ import {
 import { ClusterStepError, type ClusterKeys } from "../free-keys/cluster-keys";
 import type { SecretsDirectory } from "../free-keys/secrets-directory";
 import type { BenchmarkFile } from "./benchmark-build";
-import { collectBenchmarks, fetchArtificialAnalysisPage, HttpStatusError, NOTE_INVALID_KEY, NOTE_NEEDS_EXPORT, NOTE_NEEDS_KEY, SourceUnavailableError } from "./benchmark-fetch";
-import { parseAider, parseArena, parseArtificialAnalysis, parseBridgeBench, parseSweBench } from "./benchmark-parsers";
+import { collectBenchmarks, fetchArtificialAnalysisPage, HF_ROWS, HttpStatusError, NOTE_INVALID_KEY, NOTE_NEEDS_EXPORT, NOTE_NEEDS_KEY, SourceUnavailableError } from "./benchmark-fetch";
+import { parseAider, parseArena, parseArtificialAnalysis, parseBridgeBench, parseHfOpenLlm, parseSweBench } from "./benchmark-parsers";
 import { BENCHMARK_SOURCES, sourceByCardId } from "./benchmark-sources";
 import { HubBenchmarks } from "./hub-benchmarks";
 import { RankingStore } from "./ranking-store";
@@ -162,12 +162,13 @@ export class RankingService {
   private async readPublic(id: RankingSourceId, request: typeof fetch): Promise<number> {
     const source = sourceByCardId(id);
     if (source === undefined) throw new UnknownSourceError(`unknown source ${id}`);
-    const probe = id === "lmarena" ? "https://datasets-server.huggingface.co/filter?dataset=lmarena-ai/leaderboard-dataset&config=text&split=latest&where=%22category%22%3D%27overall%27&offset=0&length=100" : source.url;
+    const probe = id === "hf-open-llm" ? `${HF_ROWS}&offset=0&length=100` : id === "lmarena" ? "https://datasets-server.huggingface.co/filter?dataset=lmarena-ai/leaderboard-dataset&config=text&split=latest&where=%22category%22%3D%27overall%27&offset=0&length=100" : source.url;
     const response = await request(probe, { headers: { "user-agent": "agent-sandbox-ranking/1.0" }, signal: AbortSignal.timeout(20_000) });
     if (!response.ok) throw new HttpStatusError(response.status);
     const text = await response.text();
     if (id === "swe-bench") return parseSweBench(JSON.parse(text)).length;
     if (id === "aider-polyglot") return parseAider(text).length;
+    if (id === "hf-open-llm") return parseHfOpenLlm(JSON.parse(text)).length;
     return parseArena(JSON.parse(text)).length;
   }
 

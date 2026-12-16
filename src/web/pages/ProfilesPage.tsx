@@ -16,7 +16,8 @@ import { useToast } from "../components/Toast";
 import { DocNotices } from "../forms/DocNotices";
 import { useDocEditor, useEscapeToClose } from "../forms/use-doc-editor";
 import type { DocEditor } from "../forms/use-doc-editor";
-import { useDocument } from "../api/queries";
+import { useDocument, useHubRankings } from "../api/queries";
+import { rankOf, type HubRank } from "../../shared/hub-rank";
 import { asProfilesDocument } from "../lib/documents";
 import { disabledHarnessSet, loadHideDisabled, offReason, saveHideDisabled, visibleProfiles } from "../lib/profile-filter";
 import type { OffReason } from "../lib/profile-filter";
@@ -115,7 +116,7 @@ function SanityCell({ name, reason }: { name: string; reason: OffReason | null }
 
 type UsageDoc = Parameters<typeof profileUsage>[0];
 
-function ProfileRow({ name, spec, doc, editor }: { name: string; spec: ProfileSpec; doc: ProfilesDocument; editor: DocEditor }) {
+function ProfileRow({ name, spec, doc, editor, rank }: { name: string; spec: ProfileSpec; doc: ProfilesDocument; editor: DocEditor; rank: HubRank | null }) {
   const toast = useToast();
   const usage = useSetUsage("profile");
   const chatState = profileUseState(doc, name, "chat");
@@ -186,7 +187,12 @@ function ProfileRow({ name, spec, doc, editor }: { name: string; spec: ProfileSp
         )}
       </div>
       {spec.cost !== undefined ? <Chip status={spec.cost} /> : <span />}
-      {(spec.model ?? "") === "" ? <div className="muted">CLI default</div> : <div className="mono">{spec.model}</div>}
+      {(spec.model ?? "") === "" ? <div className="muted">CLI default</div> : (
+        <div className="mono">
+          {spec.model}
+          {rank === null ? null : <Chip status="default" title={`llm-hub rank ${rank.rank}, composite ${rank.composite.toFixed(1)} of 100 (${rank.id})`}>{`#${rank.rank} · ${rank.composite.toFixed(0)}`}</Chip>}
+        </div>
+      )}
       {routing === "" ? <div className="muted">—</div> : <div className="mono muted">{routing}</div>}
       <Description spec={spec} />
       <Counts spec={spec} />
@@ -206,6 +212,8 @@ export function ProfilesPage() {
   const [useFilter, setUseFilter] = useState<UsageFilter>("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
+  const [byRank, setByRank] = useState(false);
+  const ranks = useHubRankings().data?.models ?? [];
   const base = editor.base;
   const doc = base === null ? null : asProfilesDocument(base.document);
   const off = doc === null ? new Set<string>() : disabledHarnessSet(doc);
@@ -230,6 +238,9 @@ export function ProfilesPage() {
       >
         {hideDisabled ? `Show disabled (${disabledCount})` : `Hide disabled (${disabledCount})`}
       </Button>
+      <Button aria-pressed={byRank} title="Sort by the llm-hub benchmark rank of each profile's model" onClick={() => { setByRank(!byRank); }}>
+        {byRank ? "Sorted by hub rank" : "Sort by hub rank"}
+      </Button>
       <SanityTestButton label="Sanity test all" />
     </>
   );
@@ -248,7 +259,14 @@ export function ProfilesPage() {
   const entries = visibleProfiles(doc.profiles, hideDisabled, off)
     .filter(([name, spec]) => (useFilter === "all" || profileUseState(doc, name, useFilter).on)
       && `${name} ${spec.description ?? ""} ${spec.model ?? ""} ${spec.harness}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
-    .sort(([a], [b]) => Number(doc.settings.default_profile === b) - Number(doc.settings.default_profile === a) || a.localeCompare(b));
+    .sort(([a, sa], [b, sb]) => {
+      if (byRank) {
+        const ra = rankOf(sa.model ?? "", ranks)?.rank ?? Number.MAX_SAFE_INTEGER;
+        const rb = rankOf(sb.model ?? "", ranks)?.rank ?? Number.MAX_SAFE_INTEGER;
+        if (ra !== rb) return ra - rb;
+      }
+      return Number(doc.settings.default_profile === b) - Number(doc.settings.default_profile === a) || a.localeCompare(b);
+    });
   const pageCount = Math.max(1, Math.ceil(entries.length / PROFILE_PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
   const pagedEntries = entries.slice(currentPage * PROFILE_PAGE_SIZE, (currentPage + 1) * PROFILE_PAGE_SIZE);
@@ -269,7 +287,7 @@ export function ProfilesPage() {
           ) : (
             <div className="runs profile-list">
               {pagedEntries.map(([name, spec]) => (
-                <ProfileRow key={name} name={name} spec={spec} doc={doc} editor={editor} />
+                <ProfileRow key={name} name={name} spec={spec} doc={doc} editor={editor} rank={rankOf(spec.model ?? "", ranks)} />
               ))}
             </div>
           )}

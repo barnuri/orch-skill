@@ -22558,7 +22558,8 @@
                               "lmarena",
                               "bridgebench",
                               "swe-bench",
-                              "aider-polyglot"
+                              "aider-polyglot",
+                              "hf-open-llm"
                             ]
                           },
                           "name": {
@@ -22883,7 +22884,8 @@
                                   "lmarena",
                                   "bridgebench",
                                   "swe-bench",
-                                  "aider-polyglot"
+                                  "aider-polyglot",
+                                  "hf-open-llm"
                                 ]
                               },
                               "name": {
@@ -23131,7 +23133,8 @@
                                   "lmarena",
                                   "bridgebench",
                                   "swe-bench",
-                                  "aider-polyglot"
+                                  "aider-polyglot",
+                                  "hf-open-llm"
                                 ]
                               },
                               "name": {
@@ -23360,7 +23363,8 @@
                                   "lmarena",
                                   "bridgebench",
                                   "swe-bench",
-                                  "aider-polyglot"
+                                  "aider-polyglot",
+                                  "hf-open-llm"
                                 ]
                               },
                               "name": {
@@ -23573,7 +23577,8 @@
                         "lmarena",
                         "bridgebench",
                         "swe-bench",
-                        "aider-polyglot"
+                        "aider-polyglot",
+                        "hf-open-llm"
                       ]
                     },
                     "ok": {
@@ -25224,6 +25229,112 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RestartRefusedDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/hub-rankings": {
+      "get": {
+        "summary": "llm-hub model rankings",
+        "description": "Rank and composite (0..100) of every hub model from the llm-hub `/api/rankings` of this host (LLM_HUB_URL). Cached 10 minutes; `?refresh=1` reads it again. A failed read keeps the last good list.",
+        "tags": [
+          "profiles"
+        ],
+        "responses": {
+          "200": {
+            "description": "Ranks, or the reason none could be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "hub": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "generated": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "fetchedAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "rank": {
+                            "type": "number"
+                          },
+                          "composite": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "key",
+                          "rank",
+                          "composite"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "hub",
+                    "ok",
+                    "error",
+                    "generated",
+                    "fetchedAt",
+                    "models"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
                 }
               }
             }

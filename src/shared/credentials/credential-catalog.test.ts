@@ -75,7 +75,7 @@ describe("catalog shape", () => {
 
   test("the ranking card lists the five sources of the owner's brief", () => {
     const ids = credentialsOfCard("ranking").map((entry) => entry.id);
-    expect(ids).toEqual(["artificial-analysis", "lmarena", "bridgebench", "swe-bench", "aider-polyglot"]);
+    expect(ids).toEqual(["artificial-analysis", "lmarena", "bridgebench", "swe-bench", "aider-polyglot", "hf-open-llm"]);
   });
 });
 

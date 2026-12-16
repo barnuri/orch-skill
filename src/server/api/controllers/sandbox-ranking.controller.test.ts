@@ -16,12 +16,12 @@ const open = (owner: boolean): ReturnType<typeof startTestServer> => startTestSe
 const json = { "content-type": "application/json" };
 
 describe("ranking controller", () => {
-  test("the owner lists five rows and saves a key without an echo", async () => {
+  test("the owner lists six rows and saves a key without an echo", async () => {
     const server = open(true);
     try {
       const list = await server.api("/api/sandbox/ranking");
       expect(list.status).toBe(200);
-      expect(((await list.json()) as { rows: unknown[] }).rows).toHaveLength(5);
+      expect(((await list.json()) as { rows: unknown[] }).rows).toHaveLength(6);
       const put = await server.api("/api/sandbox/ranking/artificial-analysis/key", { method: "PUT", headers: json, body: JSON.stringify({ key: "SECRET_KEY_ABCDEF" }) });
       expect(put.status).toBe(200);
       expect(await put.text()).not.toContain("SECRET_KEY_ABCDEF");

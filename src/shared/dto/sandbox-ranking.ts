@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** The ranking sources the card lists. Each id is a catalog entry of a `ranking-source-*` kind. */
-export const RANKING_SOURCE_IDS = ["artificial-analysis", "lmarena", "bridgebench", "swe-bench", "aider-polyglot"] as const;
+export const RANKING_SOURCE_IDS = ["artificial-analysis", "lmarena", "bridgebench", "swe-bench", "aider-polyglot", "hf-open-llm"] as const;
 export type RankingSourceId = (typeof RANKING_SOURCE_IDS)[number];
 
 export const RANKING_STATUSES = ["ok", "needs_key", "needs_export", "invalid_key", "failed", "not_fetched"] as const;

@@ -92,6 +92,22 @@ export const RANKING_CREDENTIALS: readonly CredentialEntry[] = [
     validation: { type: "http", call: "GET polyglot_leaderboard.yml from raw.githubusercontent.com: 200 ok." },
     reads: [],
   },
+  {
+    id: "hf-open-llm",
+    name: "Hugging Face Open LLM Leaderboard",
+    kind: "ranking-source-public",
+    logo: "huggingface",
+    usedFor: "Average of 6 evaluations of open-weight models: a chat ranking input.",
+    storedIn: "nothing: no key. Read from the public Hugging Face dataset open-llm-leaderboard/contents. An HF_TOKEN in the environment only raises the rate limit.",
+    policy: "Public dataset on the Hugging Face API. Only rows of the model's own publisher count. Archived in 2025.",
+    keyUrl: "https://huggingface.co/datasets/open-llm-leaderboard/contents",
+    steps: ["Nothing to do: the public dataset needs no key.", "Press Refresh rankings now to read it."],
+    card: "no",
+    phone: "no",
+    limits: "Public datasets-server API, paged by 100 rows (check on the site for rate limits).",
+    validation: { type: "http", call: "GET the first rows page of the dataset: 200 ok." },
+    reads: ["HF_TOKEN"],
+  },
 ];
 
 const NOT_ENABLED = "Not enabled. Opt-in only: the login belongs to a personal account that may be rate limited or banned for automated use (check the provider's terms).";

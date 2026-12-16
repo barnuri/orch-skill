@@ -1,6 +1,6 @@
 import { BENCHMARK_SOURCES, type BenchmarkSource } from "./benchmark-sources";
 import { buildBenchmarkFile, type BenchmarkFile, type SourceRows, type SourceState } from "./benchmark-build";
-import { parseAider, parseArena, parseArtificialAnalysis, parseBridgeBench, parseSweBench, type BenchRow } from "./benchmark-parsers";
+import { parseAider, parseArena, parseHfOpenLlm, parseArtificialAnalysis, parseBridgeBench, parseSweBench, type BenchRow } from "./benchmark-parsers";
 
 /** The status notes `RankingService` maps to a row status. A note starts with one of these. */
 export const NOTE_NEEDS_KEY = "needs a free key";
@@ -22,6 +22,8 @@ const AA_PAGE_LIMIT = 10;
 const ARENA_PAGE_LIMIT = 20;
 const ARENA_PAGE = 100;
 const TIMEOUT_MS = 20_000;
+const HF_PAGE_LIMIT = 80;
+export const HF_ROWS = "https://datasets-server.huggingface.co/rows?dataset=open-llm-leaderboard/contents&config=default&split=train";
 const ARENA_FILTER = "https://datasets-server.huggingface.co/filter?dataset=lmarena-ai/leaderboard-dataset&config=text&split=latest";
 
 async function getText(request: typeof fetch, url: string, headers: Record<string, string> = {}): Promise<string> {
@@ -78,6 +80,12 @@ const FETCHERS: Readonly<Record<string, Fetcher>> = {
     const where = encodeURIComponent("\"category\"='overall'");
     const pages = await getPages(request, (page) => `${ARENA_FILTER}&where=${where}&offset=${(page - 1) * ARENA_PAGE}&length=${ARENA_PAGE}`, (json) => ((json as { rows?: unknown[] }).rows?.length ?? 0) === ARENA_PAGE, ARENA_PAGE_LIMIT);
     return pages.flatMap((page) => parseArena(page as never));
+  },
+  "hf-open-llm-leaderboard": async (_source, _inputs, request) => {
+    const token = process.env["HF_TOKEN"] ?? "";
+    const headers: Record<string, string> = token === "" ? {} : { authorization: `Bearer ${token}` };
+    const pages = await getPages(request, (page) => `${HF_ROWS}&offset=${(page - 1) * ARENA_PAGE}&length=${ARENA_PAGE}`, (json) => ((json as { rows?: unknown[] }).rows?.length ?? 0) === ARENA_PAGE, HF_PAGE_LIMIT, headers);
+    return pages.flatMap((page) => parseHfOpenLlm(page as never));
   },
   "bridgebench-overall": async (_source, inputs) => {
     if (inputs.bridgebenchExport === "") throw new SourceUnavailableError(`${NOTE_NEEDS_EXPORT}: paste a leaderboard export in the Ranking data card`);

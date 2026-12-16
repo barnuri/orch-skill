@@ -1,5 +1,6 @@
 import { CapabilitiesDto } from "../../shared/dto/capabilities";
 import { ServerInfoDto } from "../../shared/dto/server-info";
+import { HubRankingsSchema, type HubRankingsDto } from "../../shared/dto/hub-rankings";
 import { DashboardHealthSummaryDto, StatusSourcesEnvelopeDto } from "../../shared/dto/health";
 import type { DashboardHealthSummary, StatusSourcesEnvelope } from "../../shared/types/health";
 import { IntakeResultDto } from "../../shared/dto/intake";
@@ -95,6 +96,7 @@ const buildSchema = typed<BuildInfo>(BuildInfoDto.schema);
 const deployHistorySchema = typed<DeployHistory>(DeployHistoryDto.schema);
 const capabilitiesSchema = typed<CapabilitiesDto>(CapabilitiesDto.schema);
 const serverInfoSchema = typed<ServerInfoDto>(ServerInfoDto.schema);
+const hubRankingsSchema = typed<HubRankingsDto>(HubRankingsSchema);
 const restartSchema = typed<RestartAcceptedDto>(RestartAcceptedDto.schema);
 const schedulesSchema = typed<SchedulesEnvelope>(SchedulesEnvelopeDto.schema);
 const harnessesSchema = typed<HarnessesEnvelope>(HarnessesEnvelopeDto.schema);
@@ -193,6 +195,10 @@ export class ApiClient {
 
   getCapabilities(): Promise<ApiResult<CapabilitiesDto>> {
     return this.request("GET", `${sandboxBase()}/capabilities`, capabilitiesSchema, { quiet: true, timeoutMs: 6_000 });
+  }
+
+  getHubRankings(refresh = false): Promise<ApiResult<HubRankingsDto>> {
+    return this.request("GET", `${apiBase()}/hub-rankings${refresh ? "?refresh=1" : ""}`, hubRankingsSchema, { quiet: true, timeoutMs: 8_000 });
   }
 
   getServerInfo(): Promise<ApiResult<ServerInfoDto>> {

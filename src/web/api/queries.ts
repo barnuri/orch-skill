@@ -268,3 +268,19 @@ export async function refreshPage(routeKind: string): Promise<void> {
     new Promise<void>((done) => setTimeout(done, MIN_REFRESH_MS)),
   ]);
 }
+
+/** llm-hub ranks of this host's hub models (`GET /api/hub-rankings`). The server caches 10 minutes. */
+export function useHubRankings() {
+  return useQuery({
+    queryKey: [scopedKey("hub-rankings")],
+    queryFn: async () => {
+      const result = await api.getHubRankings();
+      if (result.kind !== "ok") {
+        throw new ApiFailure(result as NonOk);
+      }
+      return result.body;
+    },
+    staleTime: 5 * 60_000,
+    refetchInterval: 10 * 60_000,
+  });
+}
