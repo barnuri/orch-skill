@@ -1,9 +1,8 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
 import type { Env } from "./spawn.ts";
 import type { AdapterCommand } from "./codex.ts";
+import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, sep } from "node:path";
 
 /** Microsoft Freehand (https://github.com/microsoft/FreeHand, docs/usage.md "Headless runs", read 2026-12-15). */
 export const FREEHAND_CONTAINER_VAR = "ORCH_FREEHAND_CONTAINER";
@@ -65,35 +64,61 @@ export function freehandCommand(prompt: string, args: string[], env: Env): Adapt
   };
 }
 
-/** The folder Freehand records trust for: the git root of cwd, else cwd itself (freehand/session.py project_key). */
-export function freehandProjectKey(cwd: string): string {
-  const r = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" });
-  const top = r.status === 0 ? r.stdout.trim() : "";
-  return top || resolve(cwd);
-}
+
 
 /**
- * Mark the node's folder trusted in ~/.freehand/config.json `projects`, so a headless run loads its AGENTS.md
- * and project skills (Freehand 0.1.5 leaves them out of untrusted folders and has no trust-all setting).
- * Keeps every other key. Does nothing when the config does not exist, is not valid JSON, or already trusts it.
+ * Freehand loads AGENTS.md and project skills only for a git root marked "trusted" in $FREEHAND_HOME/config.json
+ * `projects` (freehand/session.py set_trust). Orch nodes run in orch's own worktrees (fresh git roots), so orch marks
+ * the node's git root trusted before the run. Same lock file (config.lock, flock) and read-modify-write as Freehand;
+ * other keys are kept, a symlinked config.json is written through to its target, and a trusted root is left alone.
  */
-export function trustFreehandFolder(cwd: string, env: Env): boolean {
-  const home = env.HOME ?? env.USERPROFILE ?? homedir();
-  const file = join(home, ".freehand", "config.json");
-  if (!existsSync(file)) return false;
-  let cfg: Record<string, unknown>;
-  try {
-    cfg = JSON.parse(readFileSync(file, "utf8"));
-  } catch {
-    return false;
-  }
-  const key = freehandProjectKey(cwd);
-  const projects = cfg.projects && typeof cfg.projects === "object" ? { ...(cfg.projects as Record<string, unknown>) } : {};
-  if (projects[key] === "trusted") return false;
-  projects[key] = "trusted";
-  cfg.projects = projects;
-  const tmp = `${file}.orch-${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(cfg, null, 1) + "\n");
-  renameSync(tmp, file);
-  return true;
+const TRUST_PY = String.raw`
+import fcntl, json, os, sys, uuid
+home, root = sys.argv[1], sys.argv[2]
+os.makedirs(home, exist_ok=True)
+cfg = os.path.realpath(os.path.join(home, "config.json"))
+with open(os.path.join(home, "config.lock"), "a+") as lk:
+    fcntl.flock(lk, fcntl.LOCK_EX)
+    try:
+        data = json.load(open(cfg, encoding="utf-8")) if os.path.exists(cfg) else {}
+    except ValueError:
+        sys.exit("config.json is not valid JSON; left unchanged")
+    if not isinstance(data, dict):
+        sys.exit("config.json is not an object; left unchanged")
+    projects = data.get("projects") if isinstance(data.get("projects"), dict) else {}
+    if projects.get(root) == "trusted":
+        sys.exit(0)
+    data["projects"] = {**projects, root: "trusted"}
+    tmp = os.path.join(os.path.dirname(cfg), "." + os.path.basename(cfg) + "." + str(os.getpid()) + "." + uuid.uuid4().hex[:6] + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
+    os.replace(tmp, cfg)
+    print("trusted " + root)
+`;
+
+function gitRoot(cwd: string): string | null {
+  const r = Bun.spawnSync(["git", "rev-parse", "--show-toplevel"], { cwd, stdout: "pipe", stderr: "ignore" });
+  const root = r.exitCode === 0 ? r.stdout.toString().trim() : "";
+  return root ? realpathSync(root) : null;
+}
+
+/** The git root to trust: only an orch node's cwd whose git root lies under the orch home (a worktree orch made). */
+export function freehandTrustRoot(cwd: string, env: Env): string | null {
+  if (!env.ORCH_NODE_ID) return null;
+  const root = gitRoot(cwd);
+  if (!root) return null;
+  let orchHome: string;
+  try { orchHome = realpathSync(env.HARNESS_ORCH_HOME || join(env.HOME || homedir(), ".harness-orch")); } catch { return null; }
+  return root === orchHome || root.startsWith(orchHome + sep) ? root : null;
+}
+
+/** Marks the node's git root trusted for Freehand. Returns a message for the log, or null when nothing was done. */
+export function freehandTrust(cwd: string, env: Env): string | null {
+  const root = freehandTrustRoot(cwd, env);
+  if (!root) return null;
+  const home = env.FREEHAND_HOME || join(env.HOME || homedir(), ".freehand");
+  const r = Bun.spawnSync([env.ORCH_PYTHON || "python3", "-c", TRUST_PY, home, root], { stdout: "pipe", stderr: "pipe" });
+  if (r.exitCode !== 0) return `adapter_freehand: could not trust ${root}: ${r.stderr.toString().trim()}\n`;
+  const said = r.stdout.toString().trim();
+  return said ? `adapter_freehand: ${said} in ${join(home, "config.json")}\n` : null;
 }
