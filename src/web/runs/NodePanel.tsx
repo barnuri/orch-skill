@@ -153,7 +153,7 @@ function DetailList({ node, run, maxAttempts, waitingOn = [] }: { node: RunNode;
     <dl>
       <Row k="id" value={node.id} cls="mono" />
       <Row k="status" value={node.status} />
-      {wait === null ? null : <Row k="why" value={wait.text} cls={`wait-reason wait-${wait.kind}`} title={wait.title} />}
+      {wait === null ? null : <Row k="why" value={wait.href === undefined ? wait.text : <a href={wait.href}>{wait.text}</a>} cls={`wait-reason wait-${wait.kind}`} title={wait.title} />}
       <ActivityRows node={node} />
       {actualModelMetric(node).present ? <MetricRow k="actual" metric={actualModelMetric(node)} cls="mono" /> : null}
       <MetricRow k="duration" metric={duration} />

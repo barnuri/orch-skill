@@ -1,8 +1,9 @@
-export const SETUP_TABS = ["install", "dispatcher", "github", "models", "budget", "folders", "egress"] as const;
+export const SETUP_TABS = ["install", "items", "dispatcher", "github", "models", "budget", "folders", "egress"] as const;
 export type SetupTab = (typeof SETUP_TABS)[number];
 
 export const SETUP_TAB_LABEL: Readonly<Record<SetupTab, string>> = {
   install: "Install",
+  items: "Owner items",
   dispatcher: "Dispatcher",
   github: "GitHub",
   models: "Models",

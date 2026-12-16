@@ -356,6 +356,13 @@ const rankingTestSchema = typed<RankingTest>(RankingTestSchema);
 const rankingRefreshSchema = typed<RankingRefresh>(RankingRefreshSchema);
 
 /** The typed client of `/api/sandbox/ranking`, on the orch of the machine that owns the sandbox. Only the owner reaches it. A key or export leaves in the body and is never returned. */
+const setupItemsSchema = z.object({ items: z.array(z.object({ id: z.string(), status: z.enum(["ok", "missing", "unknown"]), detail: z.string(), checked_at: z.string() })) });
+
+/** Owner setup items: one status per key, login and host prerequisite. No value is returned. */
+export const setupItemsApi = {
+  list: (hostId: string): Promise<ApiResult<z.infer<typeof setupItemsSchema>>> => api.request("GET", `${updateBase(hostId)}/sandbox/setup-items`, setupItemsSchema, { quiet: true }),
+};
+
 export const rankingApi = {
   list: (hostId: string): Promise<ApiResult<Ranking>> => api.request("GET", `${updateBase(hostId)}/sandbox/ranking`, rankingSchema, { quiet: true }),
   refresh: (hostId: string): Promise<ApiResult<RankingRefresh>> => api.request("POST", `${updateBase(hostId)}/sandbox/ranking/refresh`, rankingRefreshSchema),

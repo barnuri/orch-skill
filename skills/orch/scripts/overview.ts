@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import { readFile, writeFile } from "node:fs/promises";
+import { matchSetupItem, setupItemHash } from "../../../src/shared/setup-items.ts";
 import { join } from "node:path";
 import { buildSessionOverview, renderToHtml } from "../../../src/shared/overview/index.ts";
 import { nodeUsage } from "../../../src/shared/run-usage.ts";
@@ -129,7 +130,7 @@ async function collectRun(home: string, runId: string): Promise<OverviewFactsInp
     repos: [...repos.values()],
     skills: [...skillLoads].map(([name, loads]) => ({ name, loads })),
     stalled: run.nodes.filter((node) => node.stalled).map((node) => ({ label: "Session work", reason: node.stalled_reason ?? "No activity reported.", since: node.owner_idle_since ?? node.last_activity ?? null })),
-    waiting: run.nodes.filter((node) => node.status === "waiting" || node.needs_user || node.hold).map((node) => ({ label: "Session work", reason: node.needs_user ?? node.hold ?? "Dependency not ready." })),
+    waiting: run.nodes.filter((node) => node.status === "waiting" || node.needs_user || node.hold).map((node) => ({ label: "Session work", reason: node.needs_user && matchSetupItem(node.needs_user) ? `waiting-setup: open the Setup card ${matchSetupItem(node.needs_user)!.name} (${setupItemHash(matchSetupItem(node.needs_user)!.id)})` : node.needs_user ?? node.hold ?? "Dependency not ready." })),
     timeline,
     questions: questions.filter((item): item is NonNullable<typeof item> => item !== null),
   };

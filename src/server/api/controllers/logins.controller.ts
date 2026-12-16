@@ -12,6 +12,9 @@ import { JulesKeyDto } from "../../../shared/dto/logins";
 import type { ServerContext } from "../../types/server-context";
 import type { ApiContext } from "../pipeline";
 import { valid } from "./support";
+import { parseCopilotStatus } from "../../../shared/copilot/copilot-status";
+import { recordLogin } from "../../setup/setup-status";
+import { orchHome } from "../../../../skills/orch/core/state/home.ts";
 
 @Controller({ path: "/api", tags: ["harnesses"] })
 export class LoginsController {
@@ -30,6 +33,7 @@ export class LoginsController {
   async saveJulesKey(c: ApiContext): Promise<Response> {
     try {
       await this.julesKey.save(valid<{ key: string }>(c, "json").key);
+      safeRecord("jules", true);
       return jsonResponse(200, { ok: true });
     } catch (err) {
       return jsonResponse(400, { error: err instanceof Error ? err.message : "could not save the key" });
@@ -79,6 +83,10 @@ export class LoginsController {
   @ResponseSchema(ErrorDto.schema, { status: 404, description: "No such login Job." })
   read(c: ApiContext): Response {
     const status = this.runner.get(c.req.param("id") as string);
+    if (status !== null && status.state !== "running") {
+      const parsed = parseCopilotStatus(status.output);
+      if (parsed !== null) safeRecord(status.harness, parsed.signedIn);
+    }
     return status === null ? jsonResponse(404, { error: "not found" }) : jsonResponse(200, status);
   }
 
@@ -103,5 +111,14 @@ export class LoginsController {
     return await this.runner.stop(c.req.param("id") as string)
       ? jsonResponse(200, { ok: true })
       : jsonResponse(404, { error: "not found or not running" });
+  }
+}
+
+/** Feeds the Setup card status: only "signed in or not", never the output. */
+function safeRecord(id: string, ok: boolean): void {
+  try {
+    recordLogin(orchHome(), id, ok);
+  } catch {
+    // The status file is a convenience: a failed write leaves the card at its last state.
   }
 }
