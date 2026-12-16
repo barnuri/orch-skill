@@ -46,6 +46,7 @@ function NoLocalSetup() {
     <div className="sbx-page">
       <PageHead title="Sandbox setup" subtitle={`No sandbox is installed on ${host.name}.`} />
       <NoLocalSandbox />
+      <section className="sbx-section" data-section="items"><div className="sbx-grid"><SetupItemsCard /></div></section>
       <section className="sbx-section" data-section="install">
         <Disclosure label="Install a sandbox on this PC">
           <div className="sbx-install-fold"><InstallView installer={installer} /></div>
