@@ -209,3 +209,21 @@ describe("finished but alive: busy child suppresses the report", () => {
     expect(jobChildBusy(home, "r", n, now + 6 * 60_000, [])).toBe(false);
   });
 });
+
+describe("waiting-setup", () => {
+  test("a gap that names a missing owner prerequisite is waiting-setup, not a fix round or needs-user", () => {
+    const out = tempDir("ap-setup");
+    mkdirSync(join(out, "verify-R9"), { recursive: true });
+    writeFileSync(join(out, "verify-R9", "evidence.md"), "# Verdict\nfail\n## Gaps\n- weekly job not run live: minikube Stopped\n");
+    const nodes: IdleNode[] = [{ id: "impl", status: "done", profile: "build" }, { id: "verify-R9", status: "done", profile: "check", result: { verdict: "partial" } }];
+    const reqs: IdleReq[] = [{ id: "R9", text: "nine", status: "in_progress", nodes: ["impl", "verify-R9"], implemented_by: ["impl"], verifier: "verify-R9", needs_user: { reason: "idle autopilot ran 3 fix rounds and R9 is still needs-fix" } }];
+    const missing = classify(nodes, reqs, new Set(), out, new Map([["minikube", false]]));
+    expect(missing[0]?.cls).toBe("waiting-setup");
+    expect(missing[0]?.setup).toBe("minikube");
+    const actions = plan("run", nodes, reqs, missing, { R9: 3 }, cfg());
+    expect(actions.some((a) => a.kind === "fix" || a.kind === "needs-user")).toBe(false);
+    expect(actions.find((a) => a.kind === "message")?.kind === "message" ? (actions.find((a) => a.kind === "message") as { text: string }).text : "").toContain("waiting-setup: R9 (Setup card minikube)");
+    const ok = classify(nodes, [{ ...reqs[0]!, needs_user: null }], new Set(), out, new Map([["minikube", true]]));
+    expect(ok[0]?.cls).toBe("needs-fix");
+  });
+});

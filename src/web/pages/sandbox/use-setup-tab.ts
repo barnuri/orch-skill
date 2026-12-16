@@ -25,6 +25,6 @@ export function useSetupTab(states: TabStates, available: readonly SetupTab[], s
 }
 
 const EMPTY: TabStates = {
-  install: { level: "neutral", count: null }, dispatcher: { level: "neutral", count: null }, github: { level: "neutral", count: null },
+  items: { level: "neutral", count: null }, install: { level: "neutral", count: null }, dispatcher: { level: "neutral", count: null }, github: { level: "neutral", count: null },
   models: { level: "neutral", count: null }, budget: { level: "neutral", count: null }, folders: { level: "neutral", count: null }, egress: { level: "neutral", count: null },
 };

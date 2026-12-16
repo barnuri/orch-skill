@@ -44,7 +44,7 @@ describe("Setup page tabs", () => {
     window.location.hash = "#/sandbox/setup/egress";
     mount();
     await waitFor(() => expect(screen.getByRole("tab", { name: /Egress/ }).getAttribute("aria-selected")).toBe("true"));
-    expect(screen.getAllByRole("tab").map((t) => t.textContent?.replace(/needs attention/, "").replace(/\d+$/, ""))).toEqual(["Install", "Dispatcher", "GitHub", "Models", "Budget", "Folders", "Egress"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent?.replace(/needs attention/, "").replace(/\d+$/, ""))).toEqual(["Install", "Owner items", "Dispatcher", "GitHub", "Models", "Budget", "Folders", "Egress"]);
     expect(document.querySelector("[data-section=egress]")).not.toBeNull();
     expect(document.querySelector("[data-section=install]")).toBeNull();
   });

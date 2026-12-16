@@ -1,3 +1,4 @@
+import { matchSetupItem, setupItemHash } from "../../shared/setup-items";
 import { ORCH_SELECT_ID } from "../lib/orchestrator-node";
 import { useState } from "react";
 import { MARKER_ICON } from "../lib/node-markers";
@@ -65,6 +66,18 @@ function ContextChip({ node }: { node: RunNode }) {
 
 /** A node blocked on the user carries its own "needs you" chip, the reason in its tooltip. */
 function NeedsYouChip({ reason }: { reason: string }) {
+  const item = matchSetupItem(reason);
+  if (item !== null) {
+    return (
+      <a href={setupItemHash(item.id)} className="setup-chip">
+        <g className="needs-you-chip waiting-setup" transform={`translate(${META_LEFT_X} ${HEALTH_Y - 11})`} data-waiting-setup={item.id}>
+          <title>{`waiting-setup: open the Setup card ${item.name}`}</title>
+          <rect width={62} height={15} rx={7.5} />
+          <text x={31} y={11} textAnchor="middle">setup</text>
+        </g>
+      </a>
+    );
+  }
   return (
     <g className="needs-you-chip" transform={`translate(${META_LEFT_X} ${HEALTH_Y - 11})`} data-needs-user="">
       <title>{`needs you: ${reason}`}</title>
@@ -338,7 +351,7 @@ export function NodeCard({ node, pos, selected, isCyclic, onSelect, palette, har
   const covered = coveredTarget(runId, node);
   const aria = `${label}, ${covered === null ? node.status : "covered"}${covered === null ? "" : `, covered by ${covered.nodeId}`}${profile !== null ? `, ${profile}` : ""}${harness !== null ? `, ${harness}` : ""}, ${
     model.present ? `model ${model.text}` : model.text
-  }${pick?.tier != null ? `, tier ${pick.tier}` : ""}, ${duration.text}, ${usage.text}${roleTier.present ? `, ${roleTier.text}` : ""}, ${attempt}${needsUserReason(node) !== null ? ", needs you" : ""}`;
+  }${pick?.tier != null ? `, tier ${pick.tier}` : ""}, ${duration.text}, ${usage.text}${roleTier.present ? `, ${roleTier.text}` : ""}, ${attempt}${needsUserReason(node) !== null ? (matchSetupItem(needsUserReason(node)) !== null ? ", waiting-setup" : ", needs you") : ""}`;
   const autoTitle = pick?.isAuto === true ? `${pick.isExpected ? "expected " : ""}${[pick.model, pick.tier, pick.role, pick.reason].filter((part) => part !== null).join(" · ")}` : null;
   return (
     <g

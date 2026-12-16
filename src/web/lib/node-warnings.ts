@@ -1,9 +1,10 @@
+import { matchSetupItem, setupItemHash } from "../../shared/setup-items";
 import type { RunNode } from "../../shared/types/run-node";
 import { handoffText, holdReason, needsUserReason, nodeFlags, resultChip } from "./node-flags";
 
 export interface NodeWarning {
   /** Stable key, also the CSS tone: `warn` (amber), `error` (red) or `info`. */
-  code: "unowned" | "stalled" | "unverified" | "no-handoff" | "result" | "needs-user" | "held" | "error";
+  code: "unowned" | "stalled" | "unverified" | "no-handoff" | "result" | "needs-user" | "waiting-setup" | "held" | "error";
   tone: "warn" | "error" | "info";
   text: string;
 }
@@ -31,7 +32,8 @@ export function nodeWarnings(node: RunNode): NodeWarning[] {
   }
   const user = needsUserReason(node);
   if (user !== null) {
-    out.push({ code: "needs-user", tone: "warn", text: `Needs user: ${user}` });
+    const item = matchSetupItem(user);
+    out.push(item === null ? { code: "needs-user", tone: "warn", text: `Needs user: ${user}` } : { code: "waiting-setup", tone: "info", text: `Waiting for Setup card ${item.name} (${setupItemHash(item.id)})` });
   }
   const hold = holdReason(node);
   if (hold !== null) {

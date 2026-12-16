@@ -1,3 +1,4 @@
+import { setupItemById, setupItemHash } from "../../../shared/setup-items";
 import type { SandboxWaitingRow } from "../../../shared/dto/sandbox";
 import { safeLink } from "./task-view";
 
@@ -5,7 +6,7 @@ export const KIND_LABEL: Readonly<Record<SandboxWaitingRow["kind"], string>> = {
   pull_request: "Review",
   failed: "Failed",
   input: "Question",
-  credential: "Login or key",
+  credential: "Setup item",
   policy: "Policy",
   quota: "Quota",
 };
@@ -25,7 +26,7 @@ export function rowHash(row: SandboxWaitingRow): string {
   switch (row.link.kind) {
     case "task": return `#/sandbox/tasks?task=${encodeURIComponent(row.link.ref)}`;
     case "chat": return "#/sandbox/chat";
-    case "setup": return `#/sandbox/setup/models/${row.link.ref}`;
+    case "setup": return setupItemById(row.link.ref) !== undefined ? setupItemHash(row.link.ref) : `#/sandbox/setup/models/${row.link.ref}`;
     case "guardrails": return "#/sandbox/guardrails";
     case "pr": return `#/sandbox/tasks?task=${encodeURIComponent(row.task_id ?? row.link.ref)}`;
   }

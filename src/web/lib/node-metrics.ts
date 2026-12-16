@@ -1,3 +1,4 @@
+import { matchSetupItem, setupItemHash } from "../../shared/setup-items";
 import { nodeProgress } from "../../shared/node-progress";
 import { nodeUsage, runUsage } from "../../shared/run-usage";
 import type { RunNode } from "../../shared/types/run-node";
@@ -386,7 +387,9 @@ export function waitingOnDeps(run: Pick<RunState, "nodes" | "edges">, id: string
 
 /** Why a waiting node has not started, and the full text for its tooltip. */
 export interface WaitReason {
-  kind: "deps" | "needs-user" | "held" | "ready";
+  kind: "deps" | "needs-user" | "waiting-setup" | "held" | "ready";
+  /** waiting-setup: the Setup card link. */
+  href?: string;
   text: string;
   title: string;
 }
@@ -400,7 +403,7 @@ export function waitReason(node: RunNode, waitingOn: readonly string[], max: num
   if (node.status === "blocked-user") {
     // The node waits for the user, so its question is the reason it has not moved.
     const question = needsUserReason(node);
-    return question === null ? null : { kind: "needs-user", text: fit(`needs you: ${question}`), title: `Needs you: ${question}` };
+    return question === null ? null : userOrSetup(question, fit);
   }
   if (node.status !== "waiting") {
     return null;
@@ -410,11 +413,18 @@ export function waitReason(node: RunNode, waitingOn: readonly string[], max: num
   }
   const needs = needsUserReason(node);
   if (needs !== null) {
-    return { kind: "needs-user", text: fit(`needs you: ${needs}`), title: `Needs you: ${needs}` };
+    return userOrSetup(needs, fit);
   }
   const hold = holdReason(node);
   if (hold !== null) {
     return { kind: "held", text: fit(`held: ${hold}`), title: `Held by the orchestrator: ${hold}` };
   }
   return { kind: "ready", text: fit(READY_NOT_STARTED_TEXT), title: "Every dependency is done; the orchestrator has not started it yet" };
+}
+
+/** An owner-only key, login or prerequisite is a Setup card (waiting-setup), never "needs you". */
+function userOrSetup(reason: string, fit: (text: string) => string): WaitReason {
+  const item = matchSetupItem(reason);
+  if (item !== null) return { kind: "waiting-setup", text: fit(`waiting-setup: ${item.name}`), title: `Waits for the Setup card ${item.name}: ${reason}`, href: setupItemHash(item.id) };
+  return { kind: "needs-user", text: fit(`needs you: ${reason}`), title: `Needs you: ${reason}` };
 }

@@ -13,6 +13,7 @@ import { ev } from "../runs/node.ts";
 import { autopilotDefault, classify, DEFAULT_MAX_ATTEMPTS, unrolledLines, DEFAULT_MAX_FIX_NODES, fastFailedGapNodes, idleWithOpenWork, plan, planSignature, type Action, type AutopilotConfig, type IdleNode, type IdleReq } from "../runs/idle-autopilot.ts";
 import { errLine, mutateRun, resolveRun } from "./node.ts";
 import { loadLedger, reqFile } from "./req.ts";
+import { readSetupStates } from "../../../../src/server/setup/setup-status.ts";
 
 export const RUN_AUTOPILOT_USAGE = "dispatch.ts run autopilot <run-id> [--dry-run] [--force]";
 const BIN = join(import.meta.dir, "..", "..", "scripts", "dispatch.ts");
@@ -116,6 +117,42 @@ async function markNeedsUser(home: string, runId: string, id: string, reason: st
   }
 }
 
+/** ok per setup item. ORCH_SETUP_OK / ORCH_SETUP_MISSING (comma lists) override the probe, for tests. */
+export async function setupStatus(home: string): Promise<Map<string, boolean>> {
+  const map = new Map<string, boolean>();
+  if (process.env.ORCH_SETUP_PROBE !== "0") {
+    try {
+      for (const s of await readSetupStates(home)) map.set(s.id, s.status === "ok");
+    } catch { /* no status: every item counts as not ok */ }
+  }
+  for (const id of (process.env.ORCH_SETUP_OK ?? "").split(",").filter(Boolean)) map.set(id, true);
+  for (const id of (process.env.ORCH_SETUP_MISSING ?? "").split(",").filter(Boolean)) map.set(id, false);
+  return map;
+}
+
+/** A waiting-setup requirement keeps no autopilot needs-user mark and no spent fix rounds, so it resumes fresh when its card turns ok. */
+async function parkForSetup(home: string, runId: string, ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  const lock = await acquireLock(home, `req-${runId}`, 400, 50);
+  if (!lock) return;
+  try {
+    const l = await loadLedger(home, runId);
+    let changed = false;
+    for (const r of l.requirements as any[]) {
+      if (!ids.includes(r.id) || !r.needs_user) continue;
+      const reason = typeof r.needs_user === "string" ? r.needs_user : String(r.needs_user.reason ?? "");
+      if (reason.startsWith("idle autopilot ran")) { delete r.needs_user; changed = true; }
+    }
+    if (changed) await writeJsonAtomic(reqFile(home, runId), l);
+  } finally {
+    await lock.release();
+  }
+  await mutateRun(home, runId, (r: any) => {
+    const att = r.idle_autopilot_state?.attempts;
+    if (att) for (const id of ids) delete att[id];
+  });
+}
+
 export function describe(a: Action): string {
   switch (a.kind) {
     case "verify": return `verify ${a.req} --profile ${a.profile}`;
@@ -145,7 +182,8 @@ export async function runAutopilot(args: string[]): Promise<number> {
   if (!autopilotEnabled(run, reqs) && !force && !dry) return (w(`idle-autopilot: off for ${runId} (run set ${runId} idle_autopilot true)`), 0);
   const covers = fastFailedGapNodes(nodes, reqs);
   const idle = idleWithOpenWork(run, reqs);
-  const classes = classify(nodes, reqs, pendingAskNodes(home, runId), join(paths.runs(home), runId, "out"));
+  const setupOk = await setupStatus(home);
+  const classes = classify(nodes, reqs, pendingAskNodes(home, runId), join(paths.runs(home), runId, "out"), setupOk);
   for (const c of classes) w(`class ${c.id} ${c.cls}: ${c.reason}${c.gaps ? ` | gaps: ${c.gaps.split("\n")[0]!.slice(0, 160)}` : ""}`);
   const state = (run.idle_autopilot_state ?? {}) as { attempts?: Record<string, number>; last_message?: string };
   const cfg = autopilotConfig(run, doc);
@@ -165,6 +203,7 @@ export async function runAutopilot(args: string[]): Promise<number> {
   for (const c of covers) w(`${dry ? "dry-run " : ""}action: cover ${c.node} by ${c.by} (gap dispatch failed in under 60 s)`);
   for (const a of actions) w(`${dry ? "dry-run " : ""}action: ${describe(a)}`);
   if (dry) return 0;
+  await parkForSetup(home, runId, classes.filter((c) => c.cls === "waiting-setup").map((c) => c.id));
   for (const c of covers) {
     const r = await cli(home, ["node", "update", runId, c.node, "--status", "covered", "--by", c.by]);
     await logEvent(home, runId, `cover ${c.node} by ${c.by}: gap dispatch failed fast${r.rc ? ` (failed: ${r.out.split("\n").pop()})` : ""}`);

@@ -20,6 +20,7 @@ import { useSetupTab } from "./use-setup-tab";
 import { readTokenStatus } from "./token-status";
 import { FreeKeysCard } from "./FreeKeysCard";
 import { HarnessLoginsCard } from "./HarnessLoginsCard";
+import { SetupItemsCard } from "./SetupItemsCard";
 import { RankingCard } from "./RankingCard";
 import { ModelPolicyCard } from "./ModelPolicyCard";
 import { ReposCard } from "./ReposCard";
@@ -65,6 +66,7 @@ function tabStates(installer: ReturnType<typeof useInstaller>, status: ReturnTyp
   const neutral = { level: "neutral", count: null } as const;
   return {
     install: { level: installBad ? "attention" : installer.status?.state === "done" || (plan !== null && todo === 0) ? "ok" : "neutral", count: todo },
+    items: neutral,
     dispatcher: { level: status.state === "ready" && checks === 0 ? "ok" : status.state === "loading" ? "neutral" : "attention", count: checks },
     github: { level: tokenBad ? "attention" : token === null ? "neutral" : "ok", count: token === null ? null : tokenBad ? Math.max(1, token.warnings.length) : token.repositories.length },
     models: neutral,
@@ -92,6 +94,11 @@ function FullSetup() {
         {tab === "install" ? (
           <Section id="install" title="Install" hint="Put the sandbox on this host and keep it current.">
             <InstallView installer={installer} />
+          </Section>
+        ) : null}
+        {tab === "items" ? (
+          <Section id="items" title="Owner items" hint="Keys, logins and prerequisites that only you can supply.">
+            <SetupItemsCard />
           </Section>
         ) : null}
         {tab === "dispatcher" ? (

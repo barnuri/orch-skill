@@ -5,13 +5,16 @@
 //   B needs-verifier:    implemented, no live verifier -> `req verify --profile <a profile no implementer used>`
 //   C needs-fix:         in_progress/verifying, every node settled, last verifier failed -> fix node with the gaps
 //   D waiting-input:     a node blocked-user, a pending ask from a linked node, or the requirement marked needs_user
+//   waiting-setup:      the requirement needs an owner-only key, login or host prerequisite (src/shared/setup-items.ts)
+//     that is not ok yet. No fix round, no needs-user: it resumes by itself when the Setup card turns ok.
 //   waiting-quota / waiting-rollout: a partial requirement whose every verifier gap names only quota or only a rollout.
 //     waiting-rollout starts one rollout-owner node when rollout-queue.md has unrolled lines; waiting-quota only waits.
 // `partial` (and the alias `partly`) is a partial requirement: treated exactly like in_progress.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { matchSetupItem } from "../../../../src/shared/setup-items.ts";
 
-export type IdleClass = "needs-implementer" | "needs-verifier" | "needs-fix" | "waiting-input" | "waiting-quota" | "waiting-rollout" | "active";
+export type IdleClass = "needs-implementer" | "needs-verifier" | "needs-fix" | "waiting-input" | "waiting-setup" | "waiting-quota" | "waiting-rollout" | "active";
 
 /** Ledger statuses that mean partial work: in_progress plus the `partial` / `partly` aliases. */
 export const PARTIAL_STATUSES = ["in_progress", "partial", "partly"];
@@ -47,6 +50,8 @@ export interface Classified {
   /** C, waiting-quota, waiting-rollout: the verifier gaps text. */
   gaps: string;
   verifier: string;
+  /** waiting-setup: the setup item id. */
+  setup?: string;
 }
 
 export interface AutopilotConfig {
@@ -156,7 +161,11 @@ const lastVerifierFailed = (r: IdleReq, v: IdleNode | undefined): boolean => {
 };
 
 /** Classes per open requirement. `askFrom` holds node ids with a pending ask; `outDir` is runs/<id>/out. */
-export function classify(nodes: IdleNode[], reqs: IdleReq[], askFrom: Set<string>, outDir: string): Classified[] {
+/**
+ * `setupOk` holds the status of each setup item (true when ok). A requirement whose needs-user reason, blocked node
+ * question or verifier gaps name a setup item that is not ok is `waiting-setup`. With no map, nothing is waiting-setup.
+ */
+export function classify(nodes: IdleNode[], reqs: IdleReq[], askFrom: Set<string>, outDir: string, setupOk?: ReadonlyMap<string, boolean>): Classified[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const out: Classified[] = [];
   for (const r of reqs) {
@@ -167,6 +176,13 @@ export function classify(nodes: IdleNode[], reqs: IdleReq[], askFrom: Set<string
     const needsUser = r.needs_user ? (typeof r.needs_user === "string" ? r.needs_user : String(r.needs_user.reason ?? "needs user")) : "";
     const blocked = linked.find((n) => n.status === "blocked-user");
     const asked = linked.find((n) => askFrom.has(n.id));
+    const v0 = r.verifier ? byId.get(r.verifier) : undefined;
+    const setupText = [needsUser, blocked ? String(blocked.needs_user ?? "") : "", ...linked.map((n) => String(n.result?.follow_up ?? "")), lastVerifierFailed(r, v0) ? verifierGaps(outDir, v0, r) : ""].join("\n");
+    const item = setupOk ? matchSetupItem(setupText) : null;
+    if (item && setupOk?.get(item.id) !== true && !asked) {
+      out.push({ ...base, cls: "waiting-setup", reason: `waits for Setup card ${item.id} (${item.name})`, setup: item.id });
+      continue;
+    }
     if (needsUser || blocked || asked) {
       out.push({ ...base, cls: "waiting-input", reason: needsUser ? `marked needs-user: ${needsUser}` : blocked ? `node ${blocked.id} is blocked-user` : `node ${asked!.id} has a pending ask` });
       continue;
@@ -266,11 +282,13 @@ export function plan(runId: string, nodes: IdleNode[], reqs: IdleReq[], classes:
   }
   const quotaWait = classes.filter((x) => x.cls === "waiting-quota" || (x.cls === "waiting-rollout" && (owner || !queued.length)));
   const waiting = classes.filter((x) => x.cls === "waiting-input");
+  const setupWait = classes.filter((x) => x.cls === "waiting-setup");
   const texts = [
+    setupWait.length ? `waiting-setup: ${setupWait.map((w) => `${w.id} (Setup card ${w.setup})`).join("; ")}` : "",
     waiting.length ? `waiting-input: ${waiting.map((w) => `${w.id} (${w.reason})`).join("; ")}` : "",
     quotaWait.length ? `waiting: ${quotaWait.map((w) => `${w.id} ${w.cls}${w.cls === "waiting-rollout" ? (owner ? ` (rollout owner ${owner.id} active)` : " (rollout queue empty)") : ""}`).join("; ")}` : "",
   ].filter(Boolean);
-  if (texts.length) actions.push({ kind: "message", reqs: [...waiting, ...quotaWait].map((w) => w.id), text: texts.join(" | ") });
+  if (texts.length) actions.push({ kind: "message", reqs: [...waiting, ...setupWait, ...quotaWait].map((w) => w.id), text: texts.join(" | ") });
   return actions;
 }
 
