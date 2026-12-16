@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 
 import { resolveInstallerConfig } from "../installer/installer-config";
 import { BunStackScript } from "./stack-script";
+import { AutoUpdater } from "./auto-update";
 import { StackUpdateRunner } from "./stack-update-runner";
 
 export const LLM_HUB_DIR_ENV = "ORCH_SANDBOX_LLM_HUB_DIR";
@@ -28,4 +29,15 @@ export function sharedStackUpdater(home: string): StackUpdateRunner {
   const runner = new StackUpdateRunner(home, new BunStackScript({ config, orchSkillDir: ORCH_DIR, llmHubDir: llmHubDir() }));
   runners.set(home, runner);
   return runner;
+}
+
+const autos = new Map<string, AutoUpdater>();
+
+/** One auto updater per orch home, on the same runner as the Update button. */
+export function sharedAutoUpdater(home: string, runner: StackUpdateRunner = sharedStackUpdater(home)): AutoUpdater {
+  const known = autos.get(home);
+  if (known !== undefined) return known;
+  const auto = new AutoUpdater(home, runner);
+  autos.set(home, auto);
+  return auto;
 }

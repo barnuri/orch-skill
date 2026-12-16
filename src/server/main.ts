@@ -18,6 +18,7 @@ import { pauseRunsOnShutdown } from "./runs/shutdown-pause";
 import { startBackground, type Background } from "./background/supervisor";
 import { startBackgroundWatchers } from "./background/worker";
 import { pushHubFor } from "./push/hub";
+import { sharedAutoUpdater } from "./sandbox/update/stack-update-registry";
 
 export const MIN_BUN: string = ">=1.3.0";
 export const EXIT_OK: number = 0;
@@ -226,6 +227,8 @@ export async function main(argv: readonly string[]): Promise<number> {
   } else {
     background = startBackground(args.home);
   }
+  // The scheduled sandbox update shares the Update button's runner, so it lives on the API process.
+  if (process.env["ORCH_BACKGROUND"] !== "off") sharedAutoUpdater(args.home).start();
   // Resolves only on an unhandled fault; the signal handlers exit the process.
   await new Promise<never>(() => {});
   return EXIT_OK;
