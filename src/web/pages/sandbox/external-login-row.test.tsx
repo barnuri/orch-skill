@@ -51,6 +51,8 @@ test("a Kiro row shows Not enabled, Sign in, Run task test and the data policy; 
     </QueryClientProvider>,
   );
   expect(screen.queryByText("Sign in")).toBeNull();
+  expect(screen.getByLabelText("Jules API key")).toBeTruthy();
+  expect(screen.getByText("Save key")).toBeTruthy();
 });
 
 test("Grok Build and Junie Lite are catalog login cards, off by default, with may-train and what-it-sees text", () => {

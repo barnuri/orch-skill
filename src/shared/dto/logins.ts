@@ -41,3 +41,9 @@ export class LoginIdParamsDto extends ZodDto {
   @ZodField(z.string().min(1).max(100), { description: "Login Job id." })
   id!: string;
 }
+
+@ZodObject({ description: "The Jules API key to save in harness-logins/jules." })
+export class JulesKeyDto extends ZodDto {
+  @ZodField(z.string().min(8).max(512), { description: "API key from jules.google.com/settings." })
+  key!: string;
+}

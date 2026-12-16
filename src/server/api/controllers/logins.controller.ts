@@ -7,13 +7,34 @@ import { COPILOT_LOGIN_DIR, COPILOT_LOGIN_HARNESS, copilotLoginCommand, type Cop
 import { EXTERNAL_LOGINS, externalLoginCommand } from "../../logins/external-login";
 import { LoginRunner } from "../../logins/login-runner";
 import { KubectlLoginRuntime } from "../../logins/kubectl-login-runtime";
+import { JulesKeyWriter, bunKubectl } from "../../logins/jules-key-writer";
+import { JulesKeyDto } from "../../../shared/dto/logins";
 import type { ServerContext } from "../../types/server-context";
 import type { ApiContext } from "../pipeline";
 import { valid } from "./support";
 
 @Controller({ path: "/api", tags: ["harnesses"] })
 export class LoginsController {
-  constructor(private readonly runner: LoginRunner = new LoginRunner({ runtime: new KubectlLoginRuntime() })) {}
+  constructor(
+    private readonly runner: LoginRunner = new LoginRunner({ runtime: new KubectlLoginRuntime() }),
+    private readonly julesKey: Pick<JulesKeyWriter, "save"> = new JulesKeyWriter(bunKubectl),
+  ) {}
+
+  @Post("/harnesses/jules/key", {
+    summary: "Save the Jules API key",
+    description: "Writes the key to `harness-logins/jules` (mode 0600) through a short-lived Secret and Job. The key is never echoed or logged.",
+  })
+  @Body(JulesKeyDto.schema)
+  @ResponseSchema(OkDto.schema, { description: "Saved." })
+  @ResponseSchema(ErrorDto.schema, { status: 400, description: "Invalid key or the save Job failed." })
+  async saveJulesKey(c: ApiContext): Promise<Response> {
+    try {
+      await this.julesKey.save(valid<{ key: string }>(c, "json").key);
+      return jsonResponse(200, { ok: true });
+    } catch (err) {
+      return jsonResponse(400, { error: err instanceof Error ? err.message : "could not save the key" });
+    }
+  }
 
   @Post("/harnesses/login", {
     summary: "Start a harness login Job",

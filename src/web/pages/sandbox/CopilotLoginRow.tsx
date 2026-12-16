@@ -4,6 +4,7 @@ import { api } from "../../api/client";
 import type { CredentialEntry } from "../../../shared/credentials/credential-catalog";
 import { isFreeCopilotPlan, parseCopilotStatus, type CopilotStatus } from "../../../shared/copilot/copilot-status";
 import { CredentialRow } from "./CredentialRow";
+import { JulesKeyInput } from "./JulesKeyInput";
 import { useSourceTests } from "./use-source-tests";
 
 const COPILOT_STORE_KEY = "orch.copilot-status";
@@ -102,7 +103,7 @@ export function CopilotLoginRow({ entry, agent }: { readonly entry: CredentialEn
     <span className="sbx-fk-actions">
       {signedIn ? <Button disabled={running !== null} onClick={() => void run("status")}>Check status</Button> : null}
       {agent !== undefined ? <TaskTestButton sourceId={agent.sourceId} /> : null}
-      {agent?.harness === "jules" ? null : signedIn
+      {agent?.harness === "jules" ? <JulesKeyInput /> : signedIn
         ? <Button disabled={running !== null} onClick={() => void run("logout")}>Sign out</Button>
         : <Button disabled={running !== null} onClick={() => void run("login")}>Sign in</Button>}
     </span>

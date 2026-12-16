@@ -29517,6 +29517,78 @@
         }
       }
     },
+    "/api/harnesses/jules/key": {
+      "post": {
+        "summary": "Save the Jules API key",
+        "description": "Writes the key to `harness-logins/jules` (mode 0600) through a short-lived Secret and Job. The key is never echoed or logged.",
+        "tags": [
+          "harnesses"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 512,
+                    "description": "API key from jules.google.com/settings."
+                  }
+                },
+                "required": [
+                  "key"
+                ],
+                "description": "The Jules API key to save in harness-logins/jules."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid key or the save Job failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/harnesses/login": {
       "post": {
         "summary": "Start a harness login Job",
