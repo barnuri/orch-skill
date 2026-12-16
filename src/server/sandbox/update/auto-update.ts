@@ -8,7 +8,7 @@ export const AUTO_DEFAULTS: AutoUpdateSettings = { enabled: true, intervalMinute
 const AUDIT_LIMIT = 10;
 /** Nodes that own the PC rollout. While one runs, the auto update waits. */
 const ROLLOUT_OWNER = /release-train|rollout/i;
-const LIVE = new Set(["running", "starting", "pending-start"]);
+const LIVE = new Set(["running", "waiting", "starting", "pending-start"]);
 
 export interface AutoAudit {
   readonly at: string;
@@ -35,8 +35,9 @@ export function rolloutOwnerBusy(home: string): string | null {
   for (const run of names) {
     if (existsSync(join(runs, run, "rollout.lock"))) return `run ${run} holds rollout.lock`;
     try {
-      const state = JSON.parse(readFileSync(join(runs, run, "state.json"), "utf8")) as { nodes?: Record<string, { status?: string }> };
-      for (const [id, node] of Object.entries(state.nodes ?? {})) if (ROLLOUT_OWNER.test(id) && LIVE.has(node.status ?? "")) return `node ${run}/${id} is ${node.status}`;
+      const state = JSON.parse(readFileSync(join(runs, run, "state.json"), "utf8")) as { nodes?: { id?: string; status?: string }[] | Record<string, { status?: string }> };
+      const nodes = Array.isArray(state.nodes) ? state.nodes.map((n) => [n.id ?? "", n] as const) : Object.entries(state.nodes ?? {});
+      for (const [id, node] of nodes) if (ROLLOUT_OWNER.test(id) && LIVE.has(node.status ?? "")) return `node ${run}/${id} is ${node.status}`;
     } catch {
       // no readable state
     }

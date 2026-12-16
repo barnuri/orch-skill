@@ -80,6 +80,8 @@ describe("AutoUpdater", () => {
     expect(rolloutOwnerBusy(home)).toBeNull();
     writeFileSync(join(home, "runs", "r", "state.json"), JSON.stringify({ nodes: { "release-train-r9": { status: "running" } } }));
     expect(rolloutOwnerBusy(home)).toContain("release-train-r9");
+    writeFileSync(join(home, "runs", "r", "state.json"), JSON.stringify({ nodes: [{ id: "release-train-r10", status: "running" }] }));
+    expect(rolloutOwnerBusy(home)).toContain("release-train-r10");
     writeFileSync(join(home, "rollout.lock"), "");
     expect(rolloutOwnerBusy(home)).toContain("rollout.lock");
   });
