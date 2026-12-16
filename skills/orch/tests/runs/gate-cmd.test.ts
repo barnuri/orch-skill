@@ -6,7 +6,7 @@ autoCleanup();
 
 const setup = () => {
   const home = seedHome();
-  const o = orch(home, { ORCH_HEALTH_MONITOR: "0", ORCH_OWNER_FILL: "0" });
+  const o = orch(home, { ORCH_HEALTH_MONITOR: "0", ORCH_OWNER_FILL: "0", ORCH_RETRO_WRITER: "0" });
   const R = o("run", "start", "gate cmd").out.trim();
   o("node", "add", R, "a", "A");
   o("req", "add", R, "do a", "--node", "a", "--id", "R1");
@@ -50,7 +50,8 @@ test("run gate fails: run blocked with failures in needs_user, notice and review
   writeFileSync(join(o("node", "out", R, "a").out.trim(), "handoff.md"), "now present\n");
   o("node", "update", R, "a", "done");
   const r2 = o("run", "gate", R);
-  expect(r2.err).toBe("");
+  // The finished run prints its retro line on stderr; nothing else may be there.
+  expect(r2.err.replace(/^retro: .*\n/m, "")).toBe("");
   expect(r2.rc).toBe(0);
   expect(runState(home, R).status).toBe("done");
 });

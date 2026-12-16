@@ -687,6 +687,7 @@ export async function dispatchWithProfile(home: string, name: string, prompt: st
     e.ORCH_MODEL_BEHAVES_AS = p.behavesAs;
     e.ORCH_MODEL_SLUG = p.model;
   }
+  if (p.harness === "copilot") e.ORCH_COPILOT_FREE ??= p.modelId === "copilot-free" ? "1" : "0";
   if (model !== "") {
     if (p.harness === "copilot" || p.harness === "pi" || p.harness === "freehand") model = hubTierModel(model, e.ORCH_NODE_TIER ?? "");
     if (["claude", "cursor-agent", "copilot", "codex", "aider", "goose", "kilo", "cline", "antigravity", "freehand", "gemini", "grok", "droid", "qwen", "kimi", "hermes", "letta", "mini", "roo", "crush", "openhands"].includes(p.harness)) modelArgs.push("--model", model);

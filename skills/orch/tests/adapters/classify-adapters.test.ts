@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
-import { orch, seedHome, tempDir, fakeBin, fakeHub, runCmd, runCmdAsync, DISPATCH, readText, pathWithout, autoCleanup } from "../helpers";
+import { orch, seedHome, tempDir, fakeBin, fakeHub, runCmd, runCmdAsync, cleanEnv, DISPATCH, readText, pathWithout, autoCleanup } from "../helpers";
 autoCleanup();
 
 const d = (env: Record<string, string | undefined>, ...a: string[]) => runCmd(["bun", DISPATCH, ...a], { env });
@@ -69,7 +69,7 @@ test("local-llm env resolution and v1 url", async () => {
   const paths: string[] = [];
   const srv = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) { paths.push(new URL(req.url).pathname); return Response.json({ choices: [{ message: { content: "ok" } }] }); } });
   const base = `http://127.0.0.1:${srv.port}`;
-  const post = async (env: Record<string, string>) => { paths.length = 0; await Bun.spawn(["bun", DISPATCH, "run", "local-llm", "hi"], { env: { ...process.env, HARNESS_ORCH_HOME: hubHome, ORCH_NO_ANNOUNCE: "1", ...env } as any, stdout: "ignore", stderr: "ignore" }).exited; return paths[0]; };
+  const post = async (env: Record<string, string>) => { paths.length = 0; await Bun.spawn(["bun", DISPATCH, "run", "local-llm", "hi"], { env: { ...cleanEnv(), HARNESS_ORCH_HOME: hubHome, ...env } as any, stdout: "ignore", stderr: "ignore" }).exited; return paths[0]; };
   expect(await post({ LLM_HUB_URL: base })).toBe("/v1/chat/completions");
   expect(await post({ LLM_HUB_URL: `${base}/` })).toBe("/v1/chat/completions");
   expect(await post({ LLM_HUB_URL: `${base}/v1` })).toBe("/v1/chat/completions");

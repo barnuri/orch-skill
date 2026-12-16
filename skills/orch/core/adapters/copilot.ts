@@ -13,6 +13,8 @@ export const COPILOT_AUTO_MODEL = "auto";
  */
 export function isCopilotFree(args: readonly string[], env: Env): boolean {
   if (env.ORCH_COPILOT_FREE === "1") return true;
+  // A profile dispatch decides by the profile model: copilot-auto (paid Auto routing) also sends `--model auto`.
+  if (env.ORCH_COPILOT_FREE === "0") return false;
   const at = args.indexOf("--model");
   return at >= 0 && args[at + 1] === COPILOT_AUTO_MODEL;
 }
