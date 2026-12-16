@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "../helpers/index.ts";
-import { classify, fastFailedGapNodes, idleWithOpenWork, plan, planSignature, verifierProfileFor, type AutopilotConfig, type IdleNode, type IdleReq } from "../../core/runs/idle-autopilot.ts";
+import { classify, nextRolloutNode, unrolledLines, waitKind, fastFailedGapNodes, idleWithOpenWork, plan, planSignature, verifierProfileFor, type AutopilotConfig, type IdleNode, type IdleReq } from "../../core/runs/idle-autopilot.ts";
 import { autopilotEnabled, builderProfile, gapDispatchArgs } from "../../core/commands/idle-autopilot.ts";
 import { jobChildBusy } from "../../core/runs/stuck-after-result.ts";
 
@@ -125,6 +125,70 @@ describe("builder profile and gap dispatch", () => {
     expect(autopilotEnabled({ goal_file: "/g.md" })).toBe(true);
     expect(autopilotEnabled({ goal_file: "/g.md", idle_autopilot: false })).toBe(false);
     expect(autopilotEnabled({ idle_autopilot: true })).toBe(true);
+    expect(autopilotEnabled({}, [{ status: "partial" }])).toBe(true);
+    expect(autopilotEnabled({}, [{ status: "in_progress" }])).toBe(true);
+    expect(autopilotEnabled({ idle_autopilot: false }, [{ status: "partial" }])).toBe(false);
+    expect(autopilotEnabled({}, [{ status: "open" }])).toBe(false);
+  });
+});
+
+describe("partial requirements", () => {
+  const v = (id: string, follow_up: string): IdleNode => ({ id, status: "done", profile: "check", result: { verdict: "partial", follow_up } });
+  const req = (id: string, status: string, verifier: string): IdleReq => ({ id, text: id, status, nodes: ["impl", verifier], implemented_by: ["impl"], verifier });
+  const base: IdleNode[] = [{ id: "impl", status: "done", profile: "build", result: { verdict: "full" } }];
+
+  test("status partial is open work: needs-fix with the verifier follow-up as gaps; idle detection sees it", () => {
+    const nodes = [...base, v("verify-P1", "Add the export button to the Results page.")];
+    const reqs = [req("P1", "partial", "verify-P1")];
+    const [c] = classify(nodes, reqs, new Set(), tempDir());
+    expect(c!.cls).toBe("needs-fix");
+    expect(c!.gaps).toContain("export button");
+    expect(idleWithOpenWork({ status: "running", nodes }, reqs)).toBe(true);
+    const a = plan("r", nodes, reqs, [c!], {}, cfg());
+    expect(a[0]!.kind).toBe("fix");
+    expect(plan("r", nodes, reqs, [c!], { P1: 3 }, cfg())[0]!.kind).toBe("needs-user");
+  });
+
+  test("4 parallel fix nodes, the rest queued", () => {
+    const nodes: IdleNode[] = [];
+    const reqs: IdleReq[] = [];
+    for (let i = 1; i <= 6; i++) {
+      nodes.push({ id: `impl${i}`, status: "done", profile: "build" }, v(`verify-P${i}`, "Fix the parser."));
+      reqs.push({ id: `P${i}`, text: "x", status: "partial", nodes: [`impl${i}`, `verify-P${i}`], implemented_by: [`impl${i}`], verifier: `verify-P${i}` });
+    }
+    const a = plan("r", nodes, reqs, classify(nodes, reqs, new Set(), tempDir()), {}, cfg());
+    expect(a.filter((x) => x.kind === "fix")).toHaveLength(4);
+    expect(a.filter((x) => x.kind === "queue")).toHaveLength(2);
+  });
+
+  test("waitKind: only rollout, only quota, or real work", () => {
+    expect(waitKind("Roll out agent-sandbox 875adc5 and show the running sha.")).toBe("rollout");
+    expect(waitKind("PC rollout did not apply; roll out and confirm running sha")).toBe("rollout");
+    expect(waitKind("Task waits on model quota (429 from every free source).")).toBe("quota");
+    expect(waitKind("Worker image lacks kiro-cli. Roll out the image.")).toBe("");
+    expect(waitKind("")).toBe("");
+  });
+
+  test("unrolled queue lines are those after the last DONE line", () => {
+    expect(unrolledLines("a\nrelease-train-r6 DONE-AGAIN: x\nb\nc\n")).toEqual(["b", "c"]);
+    expect(unrolledLines("a\nrelease-train-r6 DONE\n")).toEqual([]);
+    expect(nextRolloutNode([{ id: "release-train-r6" }, { id: "release-train-r2" }])).toBe("release-train-r7");
+  });
+
+  test("waiting-rollout starts one rollout-owner node when the queue has lines; waiting-quota only waits", () => {
+    const nodes = [...base, v("verify-W1", "Roll out the dispatcher image and confirm the running sha."), v("verify-W2", "Waiting on quota: every source is out of quota."), { id: "release-train-r6", status: "done", profile: "ops" }];
+    const reqs = [req("W1", "partial", "verify-W1"), req("W2", "in_progress", "verify-W2")];
+    const classes = classify(nodes, reqs, new Set(), tempDir());
+    expect(classes.map((c) => c.cls)).toEqual(["waiting-rollout", "waiting-quota"]);
+    const withQueue = plan("r", nodes, reqs, classes, {}, cfg({ rolloutQueue: ["line"], rolloutProfile: "ops", rolloutPrompt: "roll" }));
+    expect(withQueue.map((a) => a.kind)).toEqual(["rollout", "message"]);
+    expect(withQueue[0]).toMatchObject({ node: "release-train-r7", reqs: ["W1"], profile: "ops" });
+    expect(planSignature(withQueue)).toContain("rollout:release-train-r7");
+    const empty = plan("r", nodes, reqs, classes, {}, cfg({ rolloutQueue: [], rolloutPrompt: "roll" }));
+    expect(empty.map((a) => a.kind)).toEqual(["message"]);
+    expect(empty.some((a) => a.kind === "fix")).toBe(false);
+    const busy = [...nodes, { id: "release-train-r7", status: "running" }];
+    expect(plan("r", busy, reqs, classes, {}, cfg({ rolloutQueue: ["line"], rolloutPrompt: "roll" })).some((a) => a.kind === "rollout")).toBe(false);
   });
 });
 

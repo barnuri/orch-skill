@@ -1006,7 +1006,8 @@ export class WatchdogService {
       return this.now().getTime() - Math.max(Date.parse(n.updated ?? "") || 0, Date.parse(n.started_at ?? "") || 0) >= stallMinutes(this.home) * 60_000;
     });
     if (stalled.length > 0) found.push({ kind: "running-idle", signature: stalled.map((n) => n.id).sort().join(","), since: Math.min(...stalled.map((n) => Math.max(Date.parse(n.updated ?? "") || now, Date.parse(n.started_at ?? "") || now))), message: `running nodes exceeded idle limit: ${stalled.map((n) => n.id).join(",")}. Inspect and wake them: dispatch.ts run status ${runId}, then dispatch.ts node tell ${runId} <node> "continue your goal and report progress"` });
-    const autopilot = typeof state.idle_autopilot === "boolean" ? state.idle_autopilot : typeof state.goal_file === "string" && state.goal_file !== "";
+    // Kill switch: idle_autopilot false. Unset: on with a goal file or any partial requirement (in_progress/partial/partly).
+    const autopilot = typeof state.idle_autopilot === "boolean" ? state.idle_autopilot : (typeof state.goal_file === "string" && state.goal_file !== "") || this.readRequirements(runId).some((r) => ["in_progress", "partial", "partly"].includes(r.status));
     const active = new Set(nodes.filter((n) => ["waiting", "running", "blocked-user"].includes(n.status ?? "")).map((n) => n.id));
     const unowned = this.readRequirements(runId).filter((r) => !["done", "superseded", "waived"].includes(r.status) && !r.nodes.some((id) => active.has(id)));
     if (unowned.length > 0) {

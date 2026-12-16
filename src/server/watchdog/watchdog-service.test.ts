@@ -263,6 +263,16 @@ describe("watchdog", () => {
     f.home.dispose();
   });
 
+  test("idle autopilot: a partial requirement with no goal file and no active node triggers `run autopilot` within 2 ticks", async () => {
+    const f = fixture();
+    f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: [{ id: "R36", status: "partial", text: "x", nodes: ["a"] }, { id: "R37", status: "in_progress", text: "y", nodes: ["a"] }] }));
+    f.set([{ id: "a", status: "done" }]);
+    await f.tick();
+    await advanceBy(f, [30_000]);
+    expect(goalCalls(f).filter((x) => x.startsWith("run autopilot"))).toHaveLength(1);
+    f.home.dispose();
+  });
+
   test("idle autopilot: off without a goal file or with idle_autopilot false", async () => {
     for (const patch of [{}, { goal_file: "/goal.md", idle_autopilot: false }]) {
       const f = fixture();
@@ -279,7 +289,8 @@ describe("watchdog", () => {
     const reqs = (ids: string[]): void => f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: ids.map((id) => ({ id, status: "partial", text: `need ${id}`, nodes: [`gap-${id}`] })) }));
     reqs(["R4"]);
     // b is active but neither ready nor running, so no other stall kind fires.
-    f.set([{ id: "gap-R4", status: "done" }, { id: "b", status: "blocked-user", needs_user: "pick one" }]);
+    // idle_autopilot false: a partial requirement now turns the autopilot on by default, and it owns open requirements.
+    f.set([{ id: "gap-R4", status: "done" }, { id: "b", status: "blocked-user", needs_user: "pick one" }], { idle_autopilot: false });
     await f.tick();
     expect(goalCalls(f)).toEqual([]);
     await advanceBy(f, [121_000]);
