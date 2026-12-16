@@ -223,6 +223,16 @@ Start each dispatched or subagent prompt with the one-line preamble in
 tool argument instead of `cd`, the edit tool instead of python heredocs, and `scripts/o.ts`,
 `scripts/run-nodes.ts`, `scripts/job-tail.ts` instead of inline `jq`/`o(){...}` one-offs.
 
+## When nodes do not work, fix the harness first
+
+If nodes fail or stall for a harness, profile or model reason (adapter refusal or guard exit code,
+hub HTTP 4xx such as an unknown model, "folder not trusted" notice, auth error, a node that runs but
+writes no handoff or worktree change), stop dispatching new nodes. Find the cause in the node log,
+fix it in the main session (adapter, profile, model map), prove it with one smoke node, and only
+then re-dispatch. Never open more nodes to fix a fault in the node machinery itself. This rule
+overrides "Delegate, never edit in the session" for orch's own code. Before you reap a "finished
+but alive" node, check its handoff age, worktree changes and child test processes.
+
 ## Delegate, never edit in the session
 
 When an orch run is active, or the user asks for code, UI, docs or config changes that belong to a run,
