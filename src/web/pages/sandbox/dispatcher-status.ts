@@ -46,6 +46,21 @@ export interface GithubInfo {
   readonly warnings: readonly string[];
 }
 
+export interface PersistenceStoreInfo {
+  readonly name: string;
+  readonly backupBytes: number | null;
+  readonly liveBytes: number | null;
+}
+
+/** What the backup CronJob last wrote (status.json), read by the dispatcher. */
+export interface PersistenceInfo {
+  readonly stores: readonly PersistenceStoreInfo[];
+  readonly lastBackupAt: string | null;
+  readonly copies: number | null;
+  readonly keep: number | null;
+  readonly error: string | null;
+}
+
 export interface DispatcherReport {
   /** Task counts by state (queued, running, succeeded, failed, cancelled). Null when the dispatcher did not report them. */
   readonly queue: Readonly<Record<string, number>> | null;
@@ -58,6 +73,7 @@ export interface DispatcherReport {
   readonly volumes: readonly { readonly name: string; readonly usedPercent: number }[];
   readonly github: GithubInfo | null;
   readonly egress: EgressInfo | null;
+  readonly persistence: PersistenceInfo | null;
 }
 
 export interface FailingCheck {
@@ -74,6 +90,26 @@ function record(value: unknown): Readonly<Record<string, unknown>> | null {
 
 function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+const sizeOrNull = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
+
+function readPersistence(value: unknown): PersistenceInfo | null {
+  const source = record(value);
+  if (source === null) return null;
+  const stores = Array.isArray(source.stores)
+    ? source.stores.flatMap((item) => {
+        const store = record(item);
+        return typeof store?.name === "string" ? [{ name: store.name, backupBytes: sizeOrNull(store.backupBytes), liveBytes: sizeOrNull(store.liveBytes) }] : [];
+      })
+    : [];
+  return {
+    stores,
+    lastBackupAt: typeof source.lastBackupAt === "string" ? source.lastBackupAt : null,
+    copies: sizeOrNull(source.copies),
+    keep: sizeOrNull(source.keep),
+    error: typeof source.error === "string" ? source.error : null,
+  };
 }
 
 function counts(value: unknown): Record<string, number> | null {
@@ -110,6 +146,7 @@ export function readDispatcherReport(metrics: Readonly<Record<string, unknown>>)
       egress === null || (egress.mode !== "open" && egress.mode !== "allowlist")
         ? null
         : { mode: egress.mode, restrictedRepositories: strings(egress.restrictedRepositories), blockedRanges: strings(egress.blockedRanges) },
+    persistence: readPersistence(metrics.persistence),
   };
 }
 

@@ -5,6 +5,7 @@ import { selectedHostSnapshot } from "../../api/hosts";
 import { PageHead } from "../../components";
 import { NoLocalSandbox } from "./NoLocalSandbox";
 import { DispatcherCard } from "./DispatcherCard";
+import { PersistenceCard } from "./PersistenceCard";
 import { failingChecks, readDispatcherReport, useDispatcherStatus } from "./dispatcher-status";
 import { BudgetCard } from "./BudgetCard";
 import { WorkersCard } from "./WorkersCard";
@@ -96,6 +97,7 @@ function FullSetup() {
         {tab === "dispatcher" ? (
           <Section id="dispatcher" title="Dispatcher" hint="The service that runs tasks and chats.">
             <DispatcherCard status={status} />
+            <PersistenceCard persistence={report.persistence} />
           </Section>
         ) : null}
         {tab === "github" ? <GitHubTab status={status} github={report.github} /> : null}
