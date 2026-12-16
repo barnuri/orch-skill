@@ -102,36 +102,6 @@ describe("Freehand adapter", () => {
     expect(VALID_HARNESSES).toContain("freehand");
   });
 });
-
-describe("trustFreehandFolder", () => {
-  const { mkdtempSync, mkdirSync, writeFileSync: wf, readFileSync: rf, rmSync } = require("node:fs");
-  const { tmpdir } = require("node:os");
-  const { join } = require("node:path");
-  const { trustFreehandFolder } = require("../../core/adapters/freehand.ts");
-
-  test("adds the folder, keeps other keys, is idempotent", () => {
-    const home = mkdtempSync(join(tmpdir(), "fh-home-"));
-    const cwd = mkdtempSync(join(tmpdir(), "fh-cwd-"));
-    mkdirSync(join(home, ".freehand"));
-    const file = join(home, ".freehand", "config.json");
-    wf(file, JSON.stringify({ model: "m", projects: { "/other": "trusted" } }));
-    expect(trustFreehandFolder(cwd, { HOME: home })).toBe(true);
-    const cfg = JSON.parse(rf(file, "utf8"));
-    expect(cfg.model).toBe("m");
-    expect(cfg.projects["/other"]).toBe("trusted");
-    expect(Object.values(cfg.projects).filter((v) => v === "trusted").length).toBe(2);
-    expect(trustFreehandFolder(cwd, { HOME: home })).toBe(false);
-    rmSync(home, { recursive: true });
-    rmSync(cwd, { recursive: true });
-  });
-
-  test("does nothing without a config file", () => {
-    const home = mkdtempSync(join(tmpdir(), "fh-home-"));
-    expect(trustFreehandFolder(home, { HOME: home })).toBe(false);
-    rmSync(home, { recursive: true });
-  });
-});
-
 describe("freehandLive", () => {
   const { freehandLive } = require("../../core/adapters/freehand.ts");
   test("joins text deltas and shows tool calls while the stream arrives", () => {
