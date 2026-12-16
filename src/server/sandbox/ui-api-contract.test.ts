@@ -56,6 +56,12 @@ describe("ui-api contract: orch client schemas accept the real handler output", 
     expect(SandboxRepoScopeSchema.parse(fixture("repos-scope-updated")).allow).toEqual(["barnuri/*"]);
     expect(SandboxRepoAuditSchema.parse(fixture("repos-audit")).repos).toEqual([]);
   });
+  test("GET /overview live shape with merged_by_sandbox: 1 and hidden", () => {
+    const overview = SandboxOverviewSchema.parse(fixture("overview-live-merged"));
+    expect(overview.pull_requests.merged_by_sandbox).toBe(1);
+    expect(overview.hidden).toEqual({ test_repo_pull_requests: 9, test_repo_failed: 56 });
+  });
+
   test("GET /overview", () => {
     const overview = SandboxOverviewSchema.parse(fixture("overview"));
     expect(overview.week.days).toHaveLength(7);

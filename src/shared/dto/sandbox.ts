@@ -193,7 +193,7 @@ export const SandboxOverviewSchema = z.object({
   }),
   /** Items of test repos that Needs you leaves out. Absent on an older dispatcher. */
   hidden: z.object({ test_repo_pull_requests: count, test_repo_failed: count, test_repo_tasks: count.optional() }).optional(),
-  pull_requests: z.object({ opened: count, merged_by_sandbox: z.literal(0) }),
+  pull_requests: z.object({ opened: count, merged_by_sandbox: count }),
 });
 export const SandboxOverviewQuerySchema = z.object({ offset: z.coerce.number().int().min(-840).max(840).optional(), test: z.enum(["0", "1"]).optional() });
 export type SandboxOverview = z.infer<typeof SandboxOverviewSchema>;
