@@ -195,6 +195,32 @@ export const SandboxOverviewSchema = z.object({
   hidden: z.object({ test_repo_pull_requests: count, test_repo_failed: count, test_repo_tasks: count.optional() }).optional(),
   pull_requests: z.object({ opened: count, merged_by_sandbox: count }),
 });
+const waitingAction = z.object({ kind: z.enum(["open", "retry", "answer", "approve", "setup", "guardrails", "info"]), label: z.string(), endpoint: z.string().nullable() });
+/** `GET /waiting` on the dispatcher: everything that waits for the owner, newest first. Rows and counts come from one server pass. */
+export const SandboxWaitingSchema = z.object({
+  generated_at: z.string(),
+  count: count,
+  counts: z.object({ pull_request: count, failed: count, input: count, credential: count, policy: count, quota: count }),
+  rows: z.array(z.object({
+    id: z.string(),
+    kind: z.enum(["pull_request", "failed", "input", "credential", "policy", "quota"]),
+    title: z.string(),
+    repo: z.string().nullable(),
+    detail: z.string().nullable(),
+    updated: z.string(),
+    task_id: z.string().nullable(),
+    link: z.object({ kind: z.enum(["task", "pr", "chat", "setup", "guardrails"]), ref: z.string(), url: z.string().nullable() }),
+    action: waitingAction,
+    secondary: waitingAction.nullable(),
+    checks: z.enum(["passing", "failing", "pending", "unknown"]).nullable(),
+    auto_merge: z.object({ allowed: z.boolean(), reason: z.string() }).nullable(),
+    eta: z.string().nullable(),
+    informational: z.boolean(),
+  })),
+  hidden: z.object({ test_repo_items: count }),
+});
+export type SandboxWaiting = z.infer<typeof SandboxWaitingSchema>;
+export type SandboxWaitingRow = SandboxWaiting["rows"][number];
 export const SandboxOverviewQuerySchema = z.object({ offset: z.coerce.number().int().min(-840).max(840).optional(), test: z.enum(["0", "1"]).optional() });
 export type SandboxOverview = z.infer<typeof SandboxOverviewSchema>;
 

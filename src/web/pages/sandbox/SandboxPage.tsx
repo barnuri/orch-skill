@@ -8,6 +8,7 @@ import { GuardrailsPage } from "./GuardrailsPage";
 import { OverviewPage } from "./OverviewPage";
 import { ResultsPage } from "./ResultsPage";
 import { SetupPage } from "./SetupPage";
+import { WaitingPage } from "./WaitingPage";
 import { TasksPage } from "./TasksPage";
 
 export function SandboxPage({ screen }: { screen: SandboxScreen }) {
@@ -19,6 +20,7 @@ function SandboxScreenView({ screen }: { screen: SandboxScreen }) {
   if (none && screen !== "setup") return <NoLocalSandbox />;
   switch (screen) {
     case "overview": return <OverviewPage />;
+    case "waiting": return <WaitingPage />;
     case "tasks": return <TasksPage />;
     case "results": return <ResultsPage />;
     case "guardrails": return <GuardrailsPage />;

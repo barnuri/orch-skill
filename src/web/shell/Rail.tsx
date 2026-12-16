@@ -2,9 +2,11 @@ import { chatOnlyUrl } from "../chats/chat-only-link";
 import { NavIcon } from "./NavIcons";
 import { UpdatesDot } from "./UpdatesDot";
 import { useState } from "react";
+import { useWaitingCount } from "../pages/sandbox/use-waiting";
 import { useNavLinks, useSandboxMenu } from "./use-nav-links";
 
 const SANDBOX_HREF = "#/sandbox";
+const WAITING_HREF = "#/sandbox/waiting";
 const GROUP_KEY = "orch-rail-sandbox";
 
 function readOpen(): boolean {
@@ -31,6 +33,7 @@ function SandboxGroup({ current }: { current: string }) {
     }
   };
   const first = children[0];
+  const waitingCount = useWaitingCount();
   return (
     <div className="rail-group" data-inside={inside ? "1" : undefined}>
       <div className="rail-row">
@@ -51,6 +54,7 @@ function SandboxGroup({ current }: { current: string }) {
           {children.map((link) => (
             <a key={link.href} href={link.href} aria-current={link.href === current ? "page" : undefined} {...(link.external === true ? { target: "_blank", rel: "noopener noreferrer", title: "Opens in a new tab" } : {})}>
               <span className="rail-label">{link.label}</span>
+              {link.href === WAITING_HREF && waitingCount !== null && waitingCount > 0 ? <span className="rail-count" data-testid="waiting-badge" aria-label={`${waitingCount} waiting`}>{waitingCount}</span> : null}
             </a>
           ))}
         </div>

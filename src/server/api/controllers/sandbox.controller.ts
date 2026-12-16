@@ -23,6 +23,7 @@ import {
   SandboxTaskListSchema,
   SandboxTaskQuerySchema,
   SandboxTaskSchema,
+  SandboxWaitingSchema,
   SplitApproveInputSchema,
   SplitSettingsPatchSchema,
   SplitSettingsSchema,
@@ -77,6 +78,20 @@ export class SandboxController {
     }
     const suffix = params.toString();
     return this.forward(c, "GET", `/results${suffix === "" ? "" : `?${suffix}`}`);
+  }
+
+  @Get("/waiting", { summary: "Everything that waits for the owner", description: "Pull requests, failed tasks, questions, missing logins and keys, pending policy decisions and quota waits, newest first, from one dispatcher pass. Same query as the overview: `offset` and `test`." })
+  @Query(SandboxOverviewQuerySchema)
+  @ResponseSchema(SandboxWaitingSchema, { description: "The waiting list." })
+  @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
+  @ResponseSchema(ErrorDto.schema, { status: 502, description: UNREACHABLE })
+  waiting(c: ApiContext): Promise<Response> {
+    const { offset, test } = valid<{ offset?: number; test?: "0" | "1" }>(c, "query");
+    const params = new URLSearchParams();
+    if (offset !== undefined) params.set("offset", String(offset));
+    if (test !== undefined) params.set("test", test);
+    const suffix = params.toString();
+    return this.forward(c, "GET", `/waiting${suffix === "" ? "" : `?${suffix}`}`);
   }
 
   @Get("/budget", { summary: "Sandbox budget", description: "Every model source with its used and limit per window, its state and the selection chain." })

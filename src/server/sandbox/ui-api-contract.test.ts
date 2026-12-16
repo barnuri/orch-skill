@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { streamChat } from "../../web/api/sandbox";
 import { newChatId } from "../../web/pages/sandbox/chat-id";
 import { ResultsPageSchema } from "../../shared/dto/sandbox-results";
-import { SplitSettingsSchema, SplitViewSchema, BudgetViewSchema, CHAT_ID_PATTERN, SandboxOverviewSchema, SandboxRepoAccessPageSchema, SandboxRepoAccessSchema, SandboxRepoListSchema,
+import { SplitSettingsSchema, SplitViewSchema, BudgetViewSchema, CHAT_ID_PATTERN, SandboxOverviewSchema, SandboxWaitingSchema, SandboxRepoAccessPageSchema, SandboxRepoAccessSchema, SandboxRepoListSchema,
   SandboxRepoScopeSchema, SandboxTestReposSchema, SandboxDismissFailedResultSchema, SandboxTaskSchema,
   SandboxRepoAuditSchema, SandboxTaskCreatedSchema, SandboxTaskListSchema, taskItems } from "../../shared/dto/sandbox";
 
@@ -62,6 +62,11 @@ describe("ui-api contract: orch client schemas accept the real handler output", 
     expect(overview.hidden).toEqual({ test_repo_pull_requests: 9, test_repo_failed: 56 });
   });
 
+  test("GET /waiting", () => {
+    const waiting = SandboxWaitingSchema.parse(fixture("waiting"));
+    expect(waiting.count).toBe(1);
+    expect(waiting.rows[0]?.kind).toBe("pull_request");
+  });
   test("GET /overview", () => {
     const overview = SandboxOverviewSchema.parse(fixture("overview"));
     expect(overview.week.days).toHaveLength(7);

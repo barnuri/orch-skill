@@ -16,6 +16,7 @@ import {
   type SandboxRepoScope,
   type SandboxRepoScopeUpdate,
   SandboxOverviewSchema,
+  SandboxWaitingSchema,
   SandboxTestReposSchema,
   SandboxDismissFailedResultSchema,
   type SandboxTestRepos,
@@ -32,6 +33,7 @@ import {
   taskItems,
   type SandboxChatMessage,
   type SandboxOverview,
+  type SandboxWaiting,
   type SandboxGroup,
   type SandboxGroupCreated,
   type SandboxGroupTaskInput,
@@ -71,6 +73,7 @@ const repoListSchema = typed<z.infer<typeof SandboxRepoListSchema>>(SandboxRepoL
 const repoAccessPageSchema = typed<SandboxRepoAccessPage>(SandboxRepoAccessPageSchema);
 const repoAccessSchema = typed<SandboxRepoAccess>(SandboxRepoAccessSchema);
 const createdSchema = typed<SandboxTaskCreated>(SandboxTaskCreatedSchema);
+const waitingSchema = typed<SandboxWaiting>(SandboxWaitingSchema);
 const overviewSchema = typed<SandboxOverview>(SandboxOverviewSchema);
 const acceptedSchema = typed<Record<string, unknown>>(SandboxAcceptedSchema);
 
@@ -144,6 +147,8 @@ export const sandboxApi = {
   llmHub: (): Promise<ApiResult<SandboxLlmHub>> => api.request("GET", `${base()}/llm-hub`, llmHubSchema, { quiet: true }),
   /** The aggregate behind the Overview page. `offset` is the viewer's minutes ahead of UTC. */
   overview: (offset: number, includeTest = false): Promise<ApiResult<SandboxOverview>> => api.request("GET", `${base()}/overview?offset=${offset}${includeTest ? "&test=1" : ""}`, overviewSchema, { quiet: true }),
+  /** Everything that waits for the owner, from one dispatcher pass. */
+  waiting: (offset: number, includeTest = false): Promise<ApiResult<SandboxWaiting>> => api.request("GET", `${base()}/waiting?offset=${offset}${includeTest ? "&test=1" : ""}`, waitingSchema, { quiet: true }),
   testRepos: (): Promise<ApiResult<SandboxTestRepos>> => api.request("GET", `${base()}/test-repos`, typed<SandboxTestRepos>(SandboxTestReposSchema), { quiet: true }),
   saveTestRepos: (patterns: readonly string[]): Promise<ApiResult<SandboxTestRepos>> => api.request("PUT", `${base()}/test-repos`, typed<SandboxTestRepos>(SandboxTestReposSchema), { body: { patterns } }),
   dismissTask: (id: string): Promise<ApiResult<SandboxTask>> => api.request("POST", `${taskPath(id)}/dismiss`, taskSchema, { body: {} }),
