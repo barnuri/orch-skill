@@ -35,7 +35,7 @@ export function taskSource(task: SandboxTask): string | null {
 export const policyOf = (task: SandboxTask): "no-train" | "may-train" => (task.policy === "no-train" ? "no-train" : "may-train");
 export const hasIssue = (task: SandboxTask): boolean => task.issue !== null && task.issue !== undefined && String(task.issue) !== "";
 export const isDismissed = (task: SandboxTask): boolean => task.dismissed !== null && task.dismissed !== undefined;
-export const isTestRepo = (task: SandboxTask): boolean => task.test_repo === true;
+export const isTestRepo = (task: SandboxTask): boolean => (task.isTest ?? task.test_repo) === true;
 export const hasPr = (task: SandboxTask): boolean => typeof task.pr_url === "string" && task.pr_url !== "";
 
 export type Dim = "state" | "pr" | "issue" | "kind" | "dismissed" | "test";

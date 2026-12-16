@@ -2,7 +2,8 @@
   "repos": [
     {
       "full_name": "barnuri/agent-sandbox",
-      "privacy": "no-train"
+      "privacy": "no-train",
+      "isTest": false
     }
   ]
 }

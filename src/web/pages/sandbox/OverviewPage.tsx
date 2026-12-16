@@ -10,6 +10,7 @@ import { STAT_LINKS, weekStartDay } from "./results-view";
 import { useBudget } from "./use-budget";
 import { useSandboxOverview } from "./use-overview";
 import { useSandboxResults } from "./use-results";
+import { ShowTestToggle } from "./ShowTestToggle";
 import type { SandboxOverview } from "../../../shared/dto/sandbox";
 import "./sandbox.css";
 import "./overview.css";
@@ -22,6 +23,7 @@ export function OverviewPage() {
   return (
     <div className="sbx-page ov-page">
       <PageHead title="Sandbox overview" subtitle={`What the agent sandbox on ${host.name} did this week and what is live now.`} />
+      <ShowTestToggle hidden={overview.data?.hidden?.test_repo_tasks ?? null} />
       <StatusStrip status={status} overview={overview.data} />
       {overview.state === "loading" ? <PageLoader label="Loading the overview…" onRetry={overview.refetch} /> : null}
       {overview.state === "error" ? (
@@ -51,7 +53,7 @@ function StatusStrip({ status, overview }: { readonly status: DispatcherStatus; 
   const report = readDispatcherReport(status.metrics);
   const checks = failingChecks(status);
   const { budget } = useBudget();
-  const opened = useSandboxResults({ kind: "prs", filters: { repo: null, source: null, from: weekStartDay(new Date()), to: null, q: "", test: "hide" } });
+  const opened = useSandboxResults({ kind: "prs", filters: { repo: null, source: null, from: weekStartDay(new Date()), to: null, q: "", test: "all" } });
   const up = status.state === "ready" && status.health !== "error";
   const num = (value: number | null | undefined): string => (value === null || value === undefined ? "—" : String(value));
   const running = overview?.running.filter((task) => task.state === "running").length ?? report.queue?.running ?? null;

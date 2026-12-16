@@ -87,7 +87,8 @@
   },
   "hidden": {
     "test_repo_pull_requests": 0,
-    "test_repo_failed": 0
+    "test_repo_failed": 0,
+    "test_repo_tasks": 0
   },
   "pull_requests": {
     "opened": 1,

@@ -6,6 +6,7 @@ import { sandboxApi } from "../../api/sandbox";
 import type { NonOk } from "../../api/result";
 import { POLL_MS } from "../../lib/constants";
 import { sandboxErrorText } from "./sandbox-error";
+import { useShowTest } from "./show-test-repos";
 
 /** Minutes the viewer's clock is ahead of UTC, so the server buckets days in the viewer's calendar. */
 export function viewerOffsetMinutes(now: Date = new Date()): number {
@@ -26,10 +27,11 @@ export function weekHasTasks(overview: SandboxOverview): boolean {
 
 export function useSandboxOverview(): OverviewState {
   const offset = viewerOffsetMinutes();
+  const showTest = useShowTest();
   const query = useQuery({
-    queryKey: [`${hostQueryKey()}:sandbox-overview:${offset}`],
+    queryKey: [`${hostQueryKey()}:sandbox-overview:${offset}:${showTest ? "test" : "live"}`],
     queryFn: async (): Promise<SandboxOverview> => {
-      const result = await sandboxApi.overview(offset);
+      const result = await sandboxApi.overview(offset, showTest);
       if (result.kind !== "ok") throw new ApiFailure(result as NonOk);
       return result.body;
     },

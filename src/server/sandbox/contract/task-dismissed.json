@@ -7,11 +7,14 @@
   "attempts": 0,
   "started": null,
   "updated": "2026-12-12T10:00:00.000Z",
+  "last_activity": null,
+  "stale": false,
   "model": null,
   "policy": "no-train",
   "reason": "boom",
   "sources": [],
   "test_repo": false,
+  "isTest": false,
   "dismissed": {
     "by": "barnuri",
     "at": "2026-12-12T10:00:00.000Z"

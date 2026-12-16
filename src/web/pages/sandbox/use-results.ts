@@ -6,6 +6,7 @@ import { sandboxApi } from "../../api/sandbox";
 import type { NonOk } from "../../api/result";
 import type { ResultsPage } from "../../../shared/dto/sandbox-results";
 import { RESULTS_OLDER_TEXT, sandboxErrorText } from "./sandbox-error";
+import { useShowTest } from "./show-test-repos";
 import { parseResultsHash, resultsHash, resultsQuery, type ResultsView } from "./results-view";
 
 const REFRESH_MS = 60_000;
@@ -42,7 +43,9 @@ export interface ResultsState {
 }
 
 /** Pages of one Results tab, newest first. Counts and filter menus come from the first page. */
-export function useSandboxResults(view: ResultsView): ResultsState {
+export function useSandboxResults(requested: ResultsView): ResultsState {
+  const showTest = useShowTest();
+  const view: ResultsView = { ...requested, filters: { ...requested.filters, test: showTest ? "all" : "hide" } };
   const query = useInfiniteQuery({
     queryKey: [`${hostQueryKey()}:sandbox-results`, view.kind, view.filters],
     initialPageParam: 0,

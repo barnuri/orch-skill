@@ -51,6 +51,7 @@ export const ResultItemSchema = z.object({
   auto_merge: AutoMergeInfoSchema.nullable(),
   /** True when the repo matches a test-repo pattern. */
   test_repo: z.boolean().default(false),
+  isTest: z.boolean().optional(),
 });
 
 export const ResultsPageSchema = z.object({
@@ -61,6 +62,8 @@ export const ResultsPageSchema = z.object({
   total: z.number(),
   next_cursor: z.number().nullable(),
   unreadable: z.number(),
+  /** Test-repo items left out by `test_repo=hide`. Absent on an older dispatcher. */
+  hidden_test: z.number().optional(),
   repos: z.array(z.string()),
   sources: z.array(z.string()),
 });

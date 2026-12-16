@@ -225,3 +225,5 @@ body:has(.remote-host-banner) .sbx-tabs { top: calc(var(--nav-h, 52px) + 36px); 
 .sbx-subpanel > :only-child { grid-column: 1 / -1; }
 .sbx-tabpanel .sbx-card-body { max-height: max(240px, calc(100vh - 480px)); }
 .sbx-subpanel .sbx-card-body { max-height: max(200px, calc(100vh - 570px)); }
+
+.sbx-test-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }

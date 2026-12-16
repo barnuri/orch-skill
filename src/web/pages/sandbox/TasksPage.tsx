@@ -17,6 +17,8 @@ import { isLive } from "./task-live";
 import { groupChildIds } from "./task-view";
 import { useSandboxOverview } from "./use-overview";
 import { useSandboxGroups } from "./use-sandbox-groups";
+import { ShowTestToggle } from "./ShowTestToggle";
+import { isTestItem, useShowTest } from "./show-test-repos";
 import { useSandboxTasks } from "./use-sandbox-tasks";
 import { useTaskLinks } from "./use-task-links";
 import "./sandbox.css";
@@ -93,13 +95,17 @@ function TasksContent() {
   const onFilters = (next: TaskFilters): void => { saveFilters(window.localStorage, next); go("tasks", next, view.task); };
   const select = (id: string | null): void => { setCreated(null); go(tab, filters, id); };
 
-  const list = tasks.data ?? [];
+  const showTest = useShowTest();
+  const all = tasks.data ?? [];
+  const list = showTest ? all : all.filter((task) => !isTestItem(task));
+  const hiddenTest = all.length - list.length;
   const titles = useMemo(() => new Map((overview.data?.running ?? []).map((entry) => [entry.task_id, entry.title])), [overview.data]);
   const counts = { tasks: list.length, live: list.filter(isLive).length, needs: needsTotal(overview.data) };
 
   return (
     <div className="sbx-page sandbox-tasks">
       <PageHead title="Tasks" subtitle="Every task of the sandbox, what runs now and what needs you." />
+      <ShowTestToggle hidden={hiddenTest} />
       <div className="sandbox-tasks-grid">
         <TaskForm onCreated={(id) => select(id)} />
         <div className="sandbox-tasks-main">
@@ -107,8 +113,8 @@ function TasksContent() {
           <div id="tt-panel" role="tabpanel" aria-labelledby={`tt-tab-${tab}`} className="tt-panel">
             {tasks.isPending ? <PageLoader label="Loading tasks…" onRetry={() => { void tasks.refetch(); }} /> : null}
             {tasks.isError ? <Failed message={tasks.error.message} onRetry={() => { void tasks.refetch(); }} /> : null}
-            {tasks.data === undefined ? null : tab === "tasks" ? <TasksTab tasks={tasks.data} filters={filters} selectedId={selected} onSelect={select} onFilters={onFilters} /> : null}
-            {tasks.data === undefined || tab !== "live" ? null : <LiveWorkTab tasks={tasks.data} titles={titles} />}
+            {tasks.data === undefined ? null : tab === "tasks" ? <TasksTab tasks={list} filters={filters} selectedId={selected} onSelect={select} onFilters={onFilters} /> : null}
+            {tasks.data === undefined || tab !== "live" ? null : <LiveWorkTab tasks={list} titles={titles} />}
             {tab !== "needs" ? null : overview.data !== null ? <NeedsYouTab data={overview.data} /> : overview.state === "error" ? <Failed message={overview.message} onRetry={overview.refetch} /> : <PageLoader label="Loading…" onRetry={overview.refetch} />}
           </div>
         </div>

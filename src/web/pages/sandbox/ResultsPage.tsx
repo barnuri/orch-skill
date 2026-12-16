@@ -1,3 +1,4 @@
+import { ShowTestToggle } from "./ShowTestToggle";
 import { useEffect, useRef } from "react";
 import { Button, EmptyState, PageHead, SearchField, Select } from "../../components";
 import { PageLoader } from "../../components/Skeleton";
@@ -85,12 +86,7 @@ export function ResultsPage() {
           options={options(data.first?.sources ?? [], "All sources")}
           onChange={(value) => setFilters({ source: value === ANY ? null : value })}
         />
-        <Select
-          aria-label="Test repos"
-          value={filters.test}
-          options={[{ value: "all", label: "Test repos: shown" }, { value: "hide", label: "Test repos: hidden" }, { value: "only", label: "Test repos only" }]}
-          onChange={(value) => setFilters({ test: value === "only" || value === "hide" ? value : "all" })}
-        />
+        <ShowTestToggle hidden={data.first?.hidden_test ?? null} />
         <label className="rs-date">
           <span className="sbx-key">From</span>
           <input

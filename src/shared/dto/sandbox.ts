@@ -53,6 +53,8 @@ export const SandboxTaskSchema = z.looseObject({
   reason: z.string().nullable().optional(),
   /** True when the repo matches a test-repo pattern. Absent on an older dispatcher. */
   test_repo: z.boolean().optional(),
+  /** The same flag under the name every page filters on. Absent on an older dispatcher. */
+  isTest: z.boolean().optional(),
   /** Set when the owner dismissed this failed task from Needs you. */
   dismissed: z.object({ by: z.string(), at: z.string() }).nullable().optional(),
   sources: z.array(z.looseObject({ kind: z.string(), source: z.string().nullable().optional(), model: z.string().nullable().optional(), reason: z.string().nullable().optional(), until: z.number().nullable().optional(), at: z.string().optional() })).optional(),
@@ -62,7 +64,7 @@ export const SandboxTaskSchema = z.looseObject({
 export const SandboxTaskListSchema = z.object({ tasks: z.array(SandboxTaskSchema) });
 
 /** `GET /repos` on the dispatcher: the allow-list with the privacy default of each repo. */
-export const SandboxRepoSchema = z.looseObject({ full_name: repoName, privacy: z.enum(["no-train", "any"]) });
+export const SandboxRepoSchema = z.looseObject({ full_name: repoName, privacy: z.enum(["no-train", "any"]), isTest: z.boolean().optional() });
 export const SandboxRepoListSchema = z.object({ repos: z.array(SandboxRepoSchema) });
 /** `GET /repos/accessible` on the dispatcher: every repository the dispatcher's token reaches, one page, with its policy and whether tasks and chats may use it. */
 export const SandboxRepoAccessSchema = z.looseObject({
@@ -190,10 +192,10 @@ export const SandboxOverviewSchema = z.object({
     repos: z.array(z.object({ repo: z.string(), tasks: count })),
   }),
   /** Items of test repos that Needs you leaves out. Absent on an older dispatcher. */
-  hidden: z.object({ test_repo_pull_requests: count, test_repo_failed: count }).optional(),
+  hidden: z.object({ test_repo_pull_requests: count, test_repo_failed: count, test_repo_tasks: count.optional() }).optional(),
   pull_requests: z.object({ opened: count, merged_by_sandbox: z.literal(0) }),
 });
-export const SandboxOverviewQuerySchema = z.object({ offset: z.coerce.number().int().min(-840).max(840).optional() });
+export const SandboxOverviewQuerySchema = z.object({ offset: z.coerce.number().int().min(-840).max(840).optional(), test: z.enum(["0", "1"]).optional() });
 export type SandboxOverview = z.infer<typeof SandboxOverviewSchema>;
 
 export type SandboxTaskState = z.infer<typeof SandboxTaskStateSchema>;

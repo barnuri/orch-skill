@@ -143,7 +143,7 @@ export const sandboxApi = {
   saveSplitSettings: (patch: Partial<SplitSettings>): Promise<ApiResult<SplitSettings>> => api.request("PUT", `${base()}/split/settings`, splitSettingsSchema, { body: patch }),
   llmHub: (): Promise<ApiResult<SandboxLlmHub>> => api.request("GET", `${base()}/llm-hub`, llmHubSchema, { quiet: true }),
   /** The aggregate behind the Overview page. `offset` is the viewer's minutes ahead of UTC. */
-  overview: (offset: number): Promise<ApiResult<SandboxOverview>> => api.request("GET", `${base()}/overview?offset=${offset}`, overviewSchema, { quiet: true }),
+  overview: (offset: number, includeTest = false): Promise<ApiResult<SandboxOverview>> => api.request("GET", `${base()}/overview?offset=${offset}${includeTest ? "&test=1" : ""}`, overviewSchema, { quiet: true }),
   testRepos: (): Promise<ApiResult<SandboxTestRepos>> => api.request("GET", `${base()}/test-repos`, typed<SandboxTestRepos>(SandboxTestReposSchema), { quiet: true }),
   saveTestRepos: (patterns: readonly string[]): Promise<ApiResult<SandboxTestRepos>> => api.request("PUT", `${base()}/test-repos`, typed<SandboxTestRepos>(SandboxTestReposSchema), { body: { patterns } }),
   dismissTask: (id: string): Promise<ApiResult<SandboxTask>> => api.request("POST", `${taskPath(id)}/dismiss`, taskSchema, { body: {} }),
