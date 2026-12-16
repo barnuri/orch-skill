@@ -124,8 +124,17 @@ export class HarnessesEnvelopeDto extends ZodDto {
   @ZodField(z.string(), { description: "When they were probed, ISO 8601 UTC." })
   probed_at!: string;
 
+  @ZodField(z.string().nullable().optional(), { description: "settings.active_harness, or null when each profile uses its own harness." })
+  active_harness?: string | null;
+
   @ZodField([HarnessDto], { description: "Every harness." })
   harnesses!: HarnessDto[];
+}
+
+@ZodObject({ description: "The harness every profile runs on (settings.active_harness)." })
+export class ActiveHarnessDto extends ZodDto {
+  @ZodField(z.string().max(64).nullable(), { description: "The active harness id, or null: each profile uses its own harness." })
+  active_harness!: string | null;
 }
 
 @ZodObject({ description: "Which activity to return." })

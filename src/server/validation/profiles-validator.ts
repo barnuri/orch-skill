@@ -217,6 +217,9 @@ function chatSettingsIssues(settings: Record<string, unknown>): Issue[] {
   if ("monitor_allow_link_local" in settings && typeof settings["monitor_allow_link_local"] !== "boolean") {
     issues.push({ path: "settings.monitor_allow_link_local", reason: MUST_BE_BOOLEAN });
   }
+  if ("freehand_host_ok" in settings && typeof settings["freehand_host_ok"] !== "boolean") {
+    issues.push({ path: "settings.freehand_host_ok", reason: MUST_BE_BOOLEAN });
+  }
   if ("free_only" in settings && typeof settings["free_only"] !== "boolean") {
     issues.push({ path: "settings.free_only", reason: MUST_BE_BOOLEAN });
   }
@@ -306,6 +309,9 @@ function settingsIssues(settings: unknown, profiles: unknown, harnesses: readonl
   }
   if ("learning" in settings) {
     issues.push(...learningIssues(settings["learning"]));
+  }
+  if ("active_harness" in settings && settings["active_harness"] !== null && (typeof settings["active_harness"] !== "string" || (settings["active_harness"] !== "" && !harnesses.includes(settings["active_harness"])))) {
+    issues.push({ path: "settings.active_harness", reason: `must be one of: ${harnesses.join(" ")}` });
   }
   if ("harness_usage" in settings) {
     issues.push(...harnessUsageIssues(settings["harness_usage"], harnesses));
@@ -629,6 +635,9 @@ function profileIssues(
   }
   if ("enabled" in spec && typeof spec["enabled"] !== "boolean") {
     issues.push({ path: `${path}.enabled`, reason: MUST_BE_BOOLEAN });
+  }
+  for (const key of ["harness_pin", "freehand_host_ok"]) {
+    if (key in spec && typeof spec[key] !== "boolean") issues.push({ path: `${path}.${key}`, reason: MUST_BE_BOOLEAN });
   }
   if ("tags" in spec) {
     issues.push(...stringArrayIssues(`${path}.tags`, spec["tags"], MAX_TAGS, MAX_TAG_LEN));

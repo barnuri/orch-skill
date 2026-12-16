@@ -174,6 +174,8 @@ export const COMMANDS: Record<string, Handler> = {
   ...Object.fromEntries(HERDR_VERB_KEYS.map((v): [string, Handler] => [`herdr ${v}`, L(herdr, (m) => (a) => m.herdrCommand(v, a))])),
   "harness list": L(harness, (m) => (a) => m.cmdHarness(["list", ...a])),
   "harness set-usage": L(harness, (m) => (a) => m.cmdHarness(["set-usage", ...a])),
+  "harness use": L(harness, (m) => (a) => m.cmdHarness(["use", ...a])),
+  "harness status": L(harness, (m) => (a) => m.cmdHarness(["status", ...a])),
   "hosts add": L(() => import("./commands/hosts.ts"), (m) => (a) => m.hostsCommand(["add", ...a])),
   "hosts list": L(() => import("./commands/hosts.ts"), (m) => (a) => m.hostsCommand(["list", ...a])),
   "hosts remove": L(() => import("./commands/hosts.ts"), (m) => (a) => m.hostsCommand(["remove", ...a])),

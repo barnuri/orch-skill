@@ -8,7 +8,7 @@ import { loadHold, waitForLoad } from "../state/load.ts";
 import { adapterModel, loadEnv, spawnNode } from "../adapters/spawn.ts";
 import { gitToplevel, resolveNodeRepo } from "../runs/repo.ts";
 import { HubError, hubNodeExpect } from "../adapters/hub.ts";
-import { modelIdResolve, modelSlugResolve, nodeModelOverride } from "../adapters/routing.ts";
+import { effectiveHarness, modelIdResolve, modelSlugResolve, nodeModelOverride } from "../adapters/routing.ts";
 import { isHubModel, isSmartAutoModel, mergeSmartAuto, modelArg, smartAutoTierOf } from "../adapters/smart-auto.ts";
 import { orchHome, paths } from "../state/home.ts";
 import { loadRun, type RunState } from "../state/store.ts";
@@ -434,7 +434,7 @@ async function retryDispatchLocked(home: string, runId: string, nodeId: string, 
   }
   const prompt = String(n.prompt ?? "");
   const doc = await loadProfilesDoc(home);
-  const harnessOf = (p: string) => String(doc.profiles?.[p]?.harness ?? "");
+  const harnessOf = (p: string) => (doc.profiles?.[p] ? effectiveHarness(doc, doc.profiles[p]) : "");
   let profile = String(n.profile ?? "");
   let adapter = String(n.adapter ?? "");
   const oldProfile = profile;

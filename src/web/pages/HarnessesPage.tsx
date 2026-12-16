@@ -61,6 +61,44 @@ export function withHarnessEnabled(loaded: ProfilesDocument, id: string, enabled
   return next;
 }
 
+/** The document with settings.active_harness set to `id`, or removed for "". */
+export function withActiveHarness(loaded: ProfilesDocument, id: string): ProfilesDocument {
+  const next = structuredClone(loaded);
+  if (id === "") {
+    delete next.settings.active_harness;
+  } else {
+    next.settings.active_harness = id;
+  }
+  return next;
+}
+
+/** "Active harness" selector: every profile without harness_pin runs on the chosen harness. */
+export function ActiveHarnessSelect({ list, value, busy, onChange }: { list: readonly HarnessStatus[]; value: string; busy: boolean; onChange: (id: string) => void }) {
+  const options = list.filter((h) => h.wired && (h.enabled || h.id === value));
+  return (
+    <section className="harness-section">
+      <h2>Active harness</h2>
+      <label className="hint">
+        {"Run every profile on "}
+        <select
+          aria-label="Active harness"
+          value={value}
+          disabled={busy}
+          onChange={(e) => {
+            onChange(e.target.value);
+          }}
+        >
+          <option value="">{"none (each profile uses its own harness)"}</option>
+          {options.map((h) => (
+            <option key={h.id} value={h.id}>{h.id}{h.enabled ? "" : " (disabled)"}</option>
+          ))}
+        </select>
+      </label>
+      <p className="hint">Profiles keep their model; only the harness swaps. A profile with harness_pin: true keeps its own harness.</p>
+    </section>
+  );
+}
+
 function HarnessCard({
   harness,
   busy,
@@ -180,6 +218,17 @@ export function HarnessesPage() {
     );
   }
   const extra = list.filter((h) => !h.wired);
+  const setActive = async (id: string): Promise<void> => {
+    if (loaded === null) {
+      return;
+    }
+    setBusy("active");
+    const saved = await editor.save(withActiveHarness(loaded, id));
+    if (!saved && editor.docError === null) {
+      toast("error", "Could not set the active harness");
+    }
+    setBusy(null);
+  };
   const toggler = (id: string) => (loaded === null ? null : (enabled: boolean) => void toggle(id, enabled));
   return (
     <>
@@ -187,6 +236,9 @@ export function HarnessesPage() {
       <p className="sub harness-intro">
         Wired adapters can be used in profiles. Other CLIs are auto-detected for visibility — orch does not dispatch to them yet.
       </p>
+      {loaded === null ? null : (
+        <ActiveHarnessSelect list={list} value={loaded.settings.active_harness ?? ""} busy={busy === "active" || editor.saving} onChange={(id) => void setActive(id)} />
+      )}
       <section className="harness-section">
         <h2>Orch adapters</h2>
         <div className="harness-grid">

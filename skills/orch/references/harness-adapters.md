@@ -68,7 +68,7 @@ When a coordinator gives free-text owners ("agent ses_x (spawned)", or none), `n
 | Providers | OpenAI (default), Anthropic, `openai-chat` for any compatible API such as llm-hub |
 | Profiles | `freehand-hub` (through llm-hub, `--provider openai-chat`) and `freehand` (its own keys: `OPENAI_API_KEY`, ChatGPT sign-in) |
 | Routing | strengths: long-horizon terminal tasks with a frontier model. avoid_for: free or weak models, tasks that need approval, host runs. risk: high. `min_complexity: medium`, `parallel_ok: false` |
-| Safety | No sandbox, no approval. orch refuses (exit 126) unless `ORCH_FREEHAND_CONTAINER=1`. The agent-sandbox worker sets it and runs Freehand inside the pod. |
+| Safety | No sandbox, no approval. orch refuses (exit 126) unless `ORCH_FREEHAND_CONTAINER=1` or `freehand_host_ok: true` (profile or settings). The agent-sandbox worker sets it and runs Freehand inside the pod. |
 | Chat | not offered (`harness_usage.freehand = ["runs"]`): its headless mode resumes by directory, not by a per-chat id |
 | Credential card | `freehand-login` (Setup > Models, Harness logins) |
 

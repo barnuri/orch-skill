@@ -5,11 +5,11 @@ import { delimiter, join } from "node:path";
 import { orchHome, paths } from "../state/home.ts";
 import { nowIso } from "../state/clock.ts";
 import { OrchLock } from "../state/lock.ts";
-import { readCatalog } from "./routing.ts";
+import { activeHarness, effectiveHarness, readCatalog } from "./routing.ts";
 import { profilesCommit } from "../state/profiles.ts";
 import { USAGE_CHOICES, harnessUsage, usageFromChoice, type Use, type UsageChoice } from "../../../../src/shared/profile-usage.ts";
 
-export const HARNESS_LIST_USAGE = "dispatch.ts harness list [--json] | set-usage <id> chat|runs|both";
+export const HARNESS_LIST_USAGE = "dispatch.ts harness list [--json] | set-usage <id> chat|runs|both | use <id>|none | status [--json]";
 const HARNESS_SET_USAGE_USAGE = "dispatch.ts harness set-usage <id> chat|runs|both";
 const HARNESS_IDS = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity freehand kiro devin gemini amp grok dsh droid qwen kimi crush hermes junie mini openhands auggie letta roo".split(" ");
 const DETECTED_CLI_IDS: string[] = [];
@@ -116,6 +116,7 @@ export async function harnessListJson(e: Env = process.env): Promise<any> {
   const ids = [...HARNESS_IDS, ...DETECTED_CLI_IDS];
   return {
     probed_at: nowIso(),
+    active_harness: activeHarness(cat) || null,
     harnesses: ids.map((id) => {
       const m = META[id]!;
       const available = probeAvailable(id, e);
@@ -182,8 +183,55 @@ export async function harnessSetUsage(args: string[]): Promise<number> {
   return 0;
 }
 
+/** The swap state: settings.active_harness and, per profile, the harness it runs on now. */
+export function harnessStatusJson(cat: any): any {
+  const disabled: string[] = cat.settings?.disabled_harnesses ?? [];
+  const active = activeHarness(cat);
+  const profiles = Object.entries<any>(cat.profiles ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([name, p]) => {
+    const harness = effectiveHarness(cat, p);
+    return { name, preferred: String(p.harness ?? ""), harness, pinned: p.harness_pin === true, runnable: p.enabled !== false && !disabled.includes(harness) };
+  });
+  return { active_harness: active || null, active_disabled: active !== "" && disabled.includes(active), disabled_harnesses: disabled, profiles };
+}
+
+export async function harnessStatus(args: string[]): Promise<number> {
+  const json = args.includes("--json");
+  const bad = args.find((a) => a !== "--json");
+  if (bad) return (process.stderr.write(`harness status: unknown argument ${bad}\n`), 2);
+  const cat = await readCatalog(paths.profiles(orchHome())).catch(() => ({}) as any);
+  const st = harnessStatusJson(cat);
+  if (json) return (process.stdout.write(JSON.stringify(st, null, 2) + "\n"), 0);
+  const lines = [`active_harness: ${st.active_harness ?? "none (each profile uses its own harness)"}${st.active_disabled ? " (DISABLED: enable it)" : ""}`];
+  for (const p of st.profiles) lines.push(`${p.name}\t${p.harness}${p.harness !== p.preferred ? ` (was ${p.preferred})` : ""}${p.pinned ? "\tpinned" : ""}\t${p.runnable ? "ok" : "off"}`);
+  process.stdout.write(lines.join("\n") + "\n");
+  return 0;
+}
+
+/** `harness use <id>|none`: set or clear settings.active_harness. The harness must be wired and not disabled. */
+export async function harnessUse(args: string[]): Promise<number> {
+  const [id = ""] = args;
+  if (id === "" || args.length > 1) return (process.stderr.write("usage: dispatch.ts harness use <id>|none\n"), 2);
+  const home = orchHome();
+  const doc: any = await Bun.file(paths.profiles(home)).json();
+  doc.settings ??= {};
+  if (id === "none") {
+    delete doc.settings.active_harness;
+    profilesCommit(home, doc);
+    process.stdout.write("active_harness: none (each profile uses its own harness)\n");
+    return 0;
+  }
+  if (!HARNESS_IDS.includes(id) || !META[id]?.wired) return (process.stderr.write(`harness ${id}: unknown or not wired. Available: ${HARNESS_IDS.filter((h) => META[h]?.wired).join(", ")}\n`), 2);
+  if ((doc.settings.disabled_harnesses ?? []).includes(id)) return (process.stderr.write(`harness ${id}: is disabled (settings.disabled_harnesses); enable it on the Harnesses page first\n`), 2);
+  doc.settings.active_harness = id;
+  profilesCommit(home, doc);
+  process.stdout.write(`active_harness: ${id} (every profile without harness_pin now runs on ${id})\n`);
+  return 0;
+}
+
 export async function cmdHarness(args: string[]): Promise<number> {
   if (args[0] === "list") return harnessList(args.slice(1));
+  if (args[0] === "use") return harnessUse(args.slice(1));
+  if (args[0] === "status") return harnessStatus(args.slice(1));
   if (args[0] === "set-usage") return harnessSetUsage(args.slice(1));
   process.stderr.write(`usage: ${HARNESS_LIST_USAGE}\n`);
   return 2;

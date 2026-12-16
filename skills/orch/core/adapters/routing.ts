@@ -16,11 +16,38 @@ export type Catalog = { profiles?: Record<string, any>; models?: Record<string, 
 
 const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
 const hasHarness = (m: any, h: string) => Array.isArray(m?.harnesses) && m.harnesses.includes(h);
+// A model serves a profile on its own harness, on the active harness, or (hub models) on any harness once swapped.
+function serves(cat: Catalog, m: any, prof: any): boolean {
+  if (hasHarness(m, prof?.harness)) return true;
+  const eff = effectiveHarness(cat, prof);
+  if (eff === prof?.harness) return false;
+  return hasHarness(m, eff) || (Array.isArray(m?.tags) && m.tags.includes("hub"));
+}
 
 export async function readCatalog(file: string): Promise<Catalog> {
   const cat: Catalog = JSON.parse(await readFile(file, "utf8"));
   validateSmartAutoProfiles(cat?.profiles);
   return cat;
+}
+
+// active_harness: settings.active_harness, when set, replaces the harness of every profile
+// (except profiles with harness_pin: true). Profiles stay harness-free; only the harness swaps.
+export function activeHarness(cat: Catalog): string {
+  const v = cat.settings?.active_harness;
+  return typeof v === "string" ? v.trim() : "";
+}
+
+// The harness a profile runs on now: settings.active_harness unless the profile pins its own.
+export function effectiveHarness(cat: Catalog, prof: any): string {
+  const own = String(prof?.harness ?? "");
+  const active = activeHarness(cat);
+  return active !== "" && prof?.harness_pin !== true ? active : own;
+}
+
+// A profile orch can start now: enabled and its effective harness is not disabled.
+export function profileRunnable(cat: Catalog, name: string): boolean {
+  const p = cat.profiles?.[name];
+  return !!p && p.enabled !== false && !list(cat.settings?.disabled_harnesses).includes(effectiveHarness(cat, p));
 }
 
 // harness_disabled: settings.disabled_harnesses lists the harness.
@@ -52,7 +79,7 @@ export function modelIdResolve(cat: Catalog, profile: string): string | null {
   const prof = cat.profiles?.[profile];
   if (!prof || !prof.model) return null;
   if (cat.models?.[prof.model]) return prof.model;
-  const hit = Object.entries(cat.models ?? {}).find(([, m]) => m.slug === prof.model && hasHarness(m, prof.harness));
+  const hit = Object.entries(cat.models ?? {}).find(([, m]) => m.slug === prof.model && serves(cat, m, prof));
   return hit ? hit[0] : null;
 }
 
@@ -60,7 +87,7 @@ export function modelSlugResolve(cat: Catalog, profile: string, ref: string): st
   const prof = cat.profiles?.[profile];
   if (!prof) return null;
   if (cat.models?.[ref]) return cat.models[ref].slug;
-  const hit = Object.values(cat.models ?? {}).find((m: any) => m.slug === ref && hasHarness(m, prof.harness));
+  const hit = Object.values(cat.models ?? {}).find((m: any) => m.slug === ref && serves(cat, m, prof));
   return hit ? (hit as any).slug : ref;
 }
 
@@ -88,13 +115,13 @@ export function nodeModelOverride(cat: Catalog, profile: string, ref: string): {
   if (!prof) return { modelId: "", error: "" };
   const byId = cat.models?.[ref];
   const hit =
-    byId && hasHarness(byId, prof.harness)
+    byId && serves(cat, byId, prof)
       ? ref
-      : Object.entries(cat.models ?? {}).find(([, m]) => m.slug === ref && hasHarness(m, prof.harness))?.[0];
+      : Object.entries(cat.models ?? {}).find(([, m]) => m.slug === ref && serves(cat, m, prof))?.[0];
   if (!hit)
     return {
       modelId: "",
-      error: `model ${ref} is not served by profile ${profile} (harness ${prof.harness}); use a profile on a harness that serves it, or change --model`,
+      error: `model ${ref} is not served by profile ${profile} (harness ${effectiveHarness(cat, prof)}); use a profile on a harness that serves it, or change --model`,
     };
   if (!modelIdAllowed(cat, profile, hit))
     return { modelId: "", error: `model ${hit} is not in allowed_models of profile ${profile}` };
@@ -226,7 +253,7 @@ export function profilePick(
     .filter(
       ([name, p]) =>
         p.enabled !== false &&
-        !disabled.includes(p.harness) &&
+        !disabled.includes(effectiveHarness(cat, p)) &&
         profileAllowedFor(cat, name, "runs") &&
         inBand(p, complexity) &&
         (!learn || p.cost === "free") &&

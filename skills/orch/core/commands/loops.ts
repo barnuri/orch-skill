@@ -12,7 +12,7 @@ import { nowIso, epochOf } from "../state/clock.ts";
 import { acquireLock } from "../state/lock.ts";
 import { loadRun, saveRun } from "../state/store.ts";
 import { trashPath } from "../state/trash.ts";
-import { readCatalog } from "../adapters/routing.ts";
+import { effectiveHarness, readCatalog } from "../adapters/routing.ts";
 import { usageRefusal } from "../../../../src/shared/profile-usage.ts";
 import { LIMITS, urlProblem, type MonitorSpec } from "../../../../src/shared/chat-automation.ts";
 import {
@@ -206,7 +206,7 @@ async function loopStart(args: string[]): Promise<number> {
   if (runtime === null) { err("loop start: --max-runtime must be a duration (e.g. 6h)\n"); return 2; }
 
   let harness = name;
-  if (kind === "profile") harness = (await readCatalog(paths.profiles(home()))).profiles?.[name]?.harness ?? "";
+  if (kind === "profile") { const c = await readCatalog(paths.profiles(home())); harness = c.profiles?.[name] ? effectiveHarness(c, c.profiles[name]) : ""; }
   if (kind === "profile") {
     const why = usageRefusal(await readCatalog(paths.profiles(home())), name, "runs");
     if (why !== null) { err(`${why}\n`); return 2; }

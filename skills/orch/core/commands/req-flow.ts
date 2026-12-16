@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { orchHome, paths } from "../state/home.ts";
 import { loadRun, type RunState } from "../state/store.ts";
 import { loadProfilesDoc } from "../state/settings.ts";
+import { effectiveHarness, profileRunnable } from "../adapters/routing.ts";
 import { errLine, resolveRun } from "./node.ts";
 import { independenceProblem, loadLedger, reqEvidence, reqLink, reqStatus, REQ_OK, type Req } from "./req.ts";
 
@@ -29,10 +30,11 @@ export async function pickVerifierProfile(home: string, run: RunState, r: Req, w
   const used = new Set((r.implemented_by ?? []).map((id) => String((run.nodes as any[]).find((n) => n.id === id)?.profile ?? "")).filter(Boolean));
   if (wanted) return used.has(wanted) ? "" : wanted;
   const doc = (await loadProfilesDoc(home)) as any;
-  const usedHarness = new Set([...used].map((p) => String(doc.profiles?.[p]?.harness ?? "")));
+  const harnessOf = (p: any) => effectiveHarness(doc, p);
+  const usedHarness = new Set([...used].map((p) => (doc.profiles?.[p] ? harnessOf(doc.profiles[p]) : "")));
   const candidates = Object.entries<any>(doc.profiles ?? {})
-    .filter(([name, p]) => p.enabled !== false && (p.usage ?? ["runs"]).includes("runs") && !used.has(name))
-    .sort((a, b) => Number(usedHarness.has(a[1].harness)) - Number(usedHarness.has(b[1].harness)) || Number(b[1].priority ?? 0) - Number(a[1].priority ?? 0));
+    .filter(([name, p]) => profileRunnable(doc, name) && (p.usage ?? ["runs"]).includes("runs") && !used.has(name))
+    .sort((a, b) => Number(usedHarness.has(harnessOf(a[1]))) - Number(usedHarness.has(harnessOf(b[1]))) || Number(b[1].priority ?? 0) - Number(a[1].priority ?? 0));
   return candidates[0]?.[0] ?? "";
 }
 

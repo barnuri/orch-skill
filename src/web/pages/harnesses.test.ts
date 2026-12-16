@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { HarnessStatus } from "../../shared/types/harness-status";
 import type { ProfilesDocument } from "../../shared/types/profiles-document";
-import { withHarnessEnabled, withSavedEnabled } from "./HarnessesPage";
+import { withActiveHarness, withHarnessEnabled, withSavedEnabled } from "./HarnessesPage";
 
 const h = (id: string, wired = true): HarnessStatus => ({ id, wired, enabled: true, available: true, kind: "cli", description: "", binary: id, needs: [], reason: "" }) as HarnessStatus;
 const doc = (disabled?: string[]): ProfilesDocument => ({ profiles: {}, settings: { disabled_harnesses: disabled } }) as unknown as ProfilesDocument;
@@ -17,5 +17,15 @@ describe("withSavedEnabled", () => {
   test("round-trips with withHarnessEnabled", () => {
     const next = withHarnessEnabled(doc(), "pi", false);
     expect(withSavedEnabled([h("pi")], next)[0]?.enabled).toBe(false);
+  });
+});
+
+describe("withActiveHarness", () => {
+  test("sets and clears settings.active_harness without touching the input", () => {
+    const base = doc();
+    const set = withActiveHarness(base, "freehand");
+    expect(set.settings.active_harness).toBe("freehand");
+    expect(base.settings.active_harness).toBeUndefined();
+    expect(withActiveHarness(set, "").settings.active_harness).toBeUndefined();
   });
 });

@@ -2074,6 +2074,11 @@
             "type": "string",
             "description": "When they were probed, ISO 8601 UTC."
           },
+          "active_harness": {
+            "type": "string",
+            "nullable": true,
+            "description": "settings.active_harness, or null when each profile uses its own harness."
+          },
           "harnesses": {
             "type": "array",
             "items": {
@@ -2159,6 +2164,21 @@
           "reason"
         ],
         "description": "One harness orch knows of, and whether it can run."
+      },
+      "ActiveHarnessDto": {
+        "type": "object",
+        "properties": {
+          "active_harness": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 64,
+            "description": "The active harness id, or null: each profile uses its own harness."
+          }
+        },
+        "required": [
+          "active_harness"
+        ],
+        "description": "The harness every profile runs on (settings.active_harness)."
       },
       "UsageResultDto": {
         "type": "object",
@@ -29357,6 +29377,115 @@
           },
           "400": {
             "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/harnesses/active": {
+      "get": {
+        "summary": "Read the active harness",
+        "description": "settings.active_harness through `dispatch.ts harness status --json`: when set, every profile without `harness_pin: true` runs on it.",
+        "tags": [
+          "harnesses"
+        ],
+        "responses": {
+          "200": {
+            "description": "The active harness, or null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveHarnessDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "dispatch failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Set the active harness",
+        "description": "Runs `dispatch.ts harness use <id>` (or `none` for null). Profiles keep their settings; only the harness they run on changes. Answers 400 for an unknown, unwired or disabled harness.",
+        "tags": [
+          "harnesses"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActiveHarnessDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The value now in force.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveHarnessDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown, unwired or disabled harness.",
             "content": {
               "application/json": {
                 "schema": {

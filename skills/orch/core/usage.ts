@@ -80,6 +80,8 @@ dispatch.ts profile list [--for chat|runs] [--json]
     -> --for keeps profiles whose profile AND harness allow that use; --json adds usage and availability
 dispatch.ts profile set-usage <name> chat|runs|both
 dispatch.ts harness set-usage <id> chat|runs|both
+dispatch.ts harness use <id>|none   -> sets settings.active_harness: every profile without harness_pin runs on <id>
+dispatch.ts harness status [--json] -> active harness and the harness each profile runs on now
     -> limits a profile or harness to the chat page, orch runs, or both (settings.harness_usage)
 dispatch.ts profile unset-env <name> <VAR>...
     -> drops the named env vars from one profile; the rest of profiles.json stays as written

@@ -15,6 +15,8 @@ export interface HarnessStatus {
 
 export interface HarnessesEnvelope {
   probed_at: string;
+  /** settings.active_harness, or null. */
+  active_harness?: string | null;
   harnesses: HarnessStatus[];
 }
 

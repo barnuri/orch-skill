@@ -3,6 +3,7 @@
 // implementer group (capped by run.max_fix_nodes, the rest queued), D is the only class that sends a message.
 // Every action goes to events.jsonl with kind `idle-autopilot`. The watchdog calls it after 2 idle ticks.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { profileRunnable } from "../adapters/routing.ts";
 import { join } from "node:path";
 import { orchHome, paths } from "../state/home.ts";
 import { loadRun, writeJsonAtomic, type RunState } from "../state/store.ts";
@@ -38,7 +39,7 @@ export function rolloutTemplate(home: string, runId: string, run: Record<string,
  * the requirement's implementer nodes that finished done, then settings.default_profile. Only an enabled profile with a model counts.
  */
 export function builderProfile(run: Record<string, any>, doc: Record<string, any>, implementers: string[] = []): string {
-  const ok = (p: unknown): p is string => typeof p === "string" && p !== "" && doc.profiles?.[p]?.enabled !== false && typeof doc.profiles?.[p]?.model === "string" && doc.profiles[p].model !== "";
+  const ok = (p: unknown): p is string => typeof p === "string" && p !== "" && profileRunnable(doc, p) && typeof doc.profiles?.[p]?.model === "string" && doc.profiles[p].model !== "";
   const settings = doc.settings ?? {};
   if (ok(run.builder_profile)) return run.builder_profile;
   if (ok(settings.builder_profile)) return settings.builder_profile;
@@ -57,7 +58,7 @@ export function gapDispatchArgs(runId: string, node: string, profile: string, pr
 }
 
 export function autopilotConfig(run: Record<string, any>, doc: Record<string, any>): AutopilotConfig {
-  const profiles = Object.entries<any>(doc.profiles ?? {}).filter(([, p]) => p.enabled !== false && (p.usage ?? ["runs"]).includes("runs")).map(([k]) => k).sort();
+  const profiles = Object.entries<any>(doc.profiles ?? {}).filter(([k, p]) => profileRunnable(doc, k) && (p.usage ?? ["runs"]).includes("runs")).map(([k]) => k).sort();
   const settings = doc.settings ?? {};
   const rules = [
     `Read ${join(import.meta.dir, "..", "..", "references", "agent-rules.md")} first and follow it (no git commit, merge, rebase, stash, checkout or reset in the shared checkout).`,

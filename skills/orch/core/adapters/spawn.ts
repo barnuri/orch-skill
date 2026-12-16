@@ -10,6 +10,7 @@ import { trashPath } from "../state/trash.ts";
 import {
   freeOnly,
   hasHarnessDisabled,
+  effectiveHarness,
   modelIdAllowed,
   modelIdResolve,
   modelSlugResolve,
@@ -101,7 +102,7 @@ function behavesAsOf(cat: Catalog, name: string, ref: string): string {
   if (!prof) return "";
   const m = cat.models?.[ref];
   if (m) return m.behaves_as ?? "";
-  const hit: any = Object.values(cat.models ?? {}).find((x: any) => x.slug === ref && Array.isArray(x.harnesses) && x.harnesses.includes(prof.harness));
+  const hit: any = Object.values(cat.models ?? {}).find((x: any) => x.slug === ref && Array.isArray(x.harnesses) && (x.harnesses.includes(prof.harness) || x.harnesses.includes(effectiveHarness(cat, prof))));
   return hit?.behaves_as ?? "";
 }
 
@@ -117,7 +118,7 @@ export async function loadProfile(home: string, name: string, e: Env): Promise<P
   }
   const prof = cat.profiles?.[name];
   if (!prof) return fail(2, `profile ${name}: unknown profile. Available: ${Object.keys(cat.profiles ?? {}).sort().join(", ")}\n`);
-  const harness: string = prof.harness ?? "";
+  const harness: string = effectiveHarness(cat, prof);
   let modelId = e.ORCH_MODEL_ID ?? "";
   if (modelId === "") modelId = modelIdResolve(cat, name) ?? "";
   else if (!modelIdAllowed(cat, name, modelId)) return fail(2, `profile ${name}: model ${modelId} is not in allowed_models\n`);
@@ -129,10 +130,12 @@ export async function loadProfile(home: string, name: string, e: Env): Promise<P
   }
   if (!VALID_HARNESSES.includes(harness)) return fail(2, `profile ${name}: harness "${harness}" must be one of: ${VALID_HARNESSES.join(" ")}\n`);
   if (hasHarnessDisabled(cat, harness)) return fail(2, `profile ${name}: harness "${harness}" is disabled (settings.disabled_harnesses); enable it on the Harnesses page first\n`);
+  if (harness === "freehand" && (prof.freehand_host_ok === true || cat.settings?.freehand_host_ok === true)) e.ORCH_FREEHAND_HOST_OK = "1";
   if (freeOnly(cat) && !profileIsFree(prof)) return fail(2, `profile ${name}: is not free and settings.free_only is true\n`);
   const refusal = e.ORCH_USE === "any" ? null : usageRefusal(cat, name, e.ORCH_USE === "chat" ? "chat" : "runs");
   if (refusal) return fail(2, `${refusal}\n`);
-  const flags = (Array.isArray(prof.flags) ? prof.flags : []).filter((f: unknown) => f !== null && f !== false).map(String);
+  // Profile flags belong to the profile's own harness; a swapped harness does not get them.
+  const flags = (harness === prof.harness && Array.isArray(prof.flags) ? prof.flags : []).filter((f: unknown) => f !== null && f !== false).map(String);
   const selectedModel = cat.models?.[modelId];
   if (selectedModel && Array.isArray(selectedModel.tags) && selectedModel.tags.includes("hub")) {
     e.PROFILE_MODEL_HUB = "1";
@@ -387,6 +390,19 @@ export const OPENCODE_ORCH_BOOL_FLAGS = ["--plan-backed"];
 // Flags dropped here because orch passes its own standalone/server mode.
 const OPENCODE_DROPPED_FLAGS = ["--pure", "--standalone"];
 
+// stripOrchFlags: drop the flags orch reads for itself (--role, --tier, ...) so a harness CLI never sees them.
+export function stripOrchFlags(args: string[]): string[] {
+  const isFlag = (a: string, flags: string[]) => flags.some((f) => a === f || a.startsWith(`${f}=`));
+  const rest: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i] ?? "";
+    if (isFlag(a, OPENCODE_ORCH_BOOL_FLAGS)) continue;
+    if (isFlag(a, OPENCODE_ORCH_VALUE_FLAGS)) { if (!a.includes("=")) i += 1; continue; }
+    rest.push(a);
+  }
+  return rest;
+}
+
 // opencodeArgs: split the dispatch args into the opencode server choice and the args that go to `opencode run`.
 // Value flags are dropped with their value, in both `--flag value` and `--flag=value` form.
 export function opencodeArgs(args: string[]): { server: string; rest: string[] } {
@@ -597,7 +613,9 @@ export function adapterModel(adapter: string, e: Env): string {
   return adapter === "pi" || adapter === "local-llm" ? e.LLM_HUB_MODEL ?? "" : "";
 }
 
-export async function adapterDispatch(adapter: string, prompt: string, args: string[], e: Env): Promise<number> {
+export async function adapterDispatch(adapter: string, prompt: string, argsIn: string[], e: Env): Promise<number> {
+  // Orch's own flags (--role, --tier, ...) never reach a harness CLI; opencode strips them itself.
+  const args = adapter === "opencode" ? argsIn : stripOrchFlags(argsIn);
   if (e.ORCH_SMART_AUTO_HUB_ROUTE === undefined) { configureSmartAuto(e, isHubModel(modelArg(args) || adapterModel(adapter, e))); }
   switch (adapter) {
     case "claude-native":

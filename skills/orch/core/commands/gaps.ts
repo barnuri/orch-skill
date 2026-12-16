@@ -9,6 +9,21 @@ import { loadLedger } from "./req.ts";
 import { mutateRun } from "./node.ts";
 import { planTasks } from "./conform.ts";
 import { loadProfilesDoc, settingFrom } from "../state/settings.ts";
+import { profileRunnable } from "../adapters/routing.ts";
+
+const GAP_PROFILE = "opencode-chip-exec";
+const GAP_MODEL = "hub-copilot-mai-code-2";
+
+/** Gap node profile: opencode-chip-exec on mai-code-2 while it can start (also under settings.active_harness),
+ *  else settings.builder_profile, then settings.default_profile, with that profile's own model. */
+export function gapProfile(doc: any): { profile: string; model: string } | null {
+  // A home without the profile keeps the historic pick (node add resolves or reports it).
+  if (!doc?.profiles?.[GAP_PROFILE] || profileRunnable(doc, GAP_PROFILE)) return { profile: GAP_PROFILE, model: GAP_MODEL };
+  for (const p of [doc?.settings?.builder_profile, doc?.settings?.default_profile]) {
+    if (typeof p === "string" && p !== "" && profileRunnable(doc, p)) return { profile: p, model: "" };
+  }
+  return null;
+}
 
 export interface Gap { kind: "request" | "errored-node" | "no-result" | "deviation" | "handoff-missing"; id: string; detail: string; scope?: boolean }
 
@@ -98,7 +113,9 @@ export async function createGapNodes(home: string, runId: string, gaps: Gap[]): 
     // Orch dispatches this itself from the service: the job runs in the repo of the nodes this gap belongs to, never the service cwd.
     const related = g.kind === "request" ? ((await loadLedger(home, runId)).requirements.find((r) => String(r.id) === g.id)?.nodes ?? []) : [g.id];
     const gapEnv = { ...process.env, HARNESS_ORCH_HOME: home, ORCH_AUTO_DISPATCH: "1", ORCH_DISPATCH_REPO_HINT: related.join(",") };
-    const add = Bun.spawn([process.execPath, BIN, "node", "add", runId, id, label, "--profile", "opencode-chip-exec", "--model", "hub-copilot-mai-code-2", "--role", "implementation"], { stdin: "ignore", stdout: "pipe", stderr: "pipe", env: gapEnv });
+    const pick = gapProfile(await loadProfilesDoc(home));
+    if (!pick) continue;
+    const add = Bun.spawn([process.execPath, BIN, "node", "add", runId, id, label, "--profile", pick.profile, ...(pick.model ? ["--model", pick.model] : []), "--role", "implementation"], { stdin: "ignore", stdout: "pipe", stderr: "pipe", env: gapEnv });
     await add.exited;
     if (add.exitCode !== 0) continue;
     const run2 = Bun.spawn([process.execPath, BIN, "node", "dispatch", runId, id, "--force", AGENT_RULES_LINE + prompt], { stdin: "ignore", stdout: "pipe", stderr: "pipe", env: gapEnv });

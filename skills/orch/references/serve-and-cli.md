@@ -111,6 +111,7 @@ hostname nor `localhost` is refused with 400.
 | `/api/runs/:id/nodes/:node/retry` | POST | dispatches `node retry <id> <node>` |
 | `/api/runs/:id/nodes/:node/reap` | POST | dispatches `node reap <id> <node>` (finished-but-alive node) |
 | `/api/profiles` | GET, PUT | envelope adds `harnesses`, `issues`, `limits`; PUT validates before writing |
+| `/api/harnesses/active` | GET, PUT | body `{"active_harness":"<id>"\|null}`; runs `dispatch.ts harness status --json` / `harness use <id>\|none`; 400 for an unknown, unwired or disabled harness |
 | `/api/profiles/{id}/usage`, `/api/harnesses/{id}/usage` | PATCH | body `{"usage":"chat\|runs\|both"}`; runs `dispatch.ts profile\|harness set-usage` |
 | `/api/chat-options?use=runs` | GET | chat pickers list only chat-allowed profiles (`not_for_chat` names the left-out ones with the reason); `use=runs` lists the runs side (Schedules page) |
 | `/api/harnesses` | GET | live probe per adapter (`dispatch.ts harness list --json`); `enabled` reflects `settings.disabled_harnesses` |

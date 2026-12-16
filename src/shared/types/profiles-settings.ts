@@ -19,6 +19,10 @@ export interface ProfilesSettings {
   learning?: LearningSettings;
   /** Harness ids hidden from profile pickers (adapters remain in code). */
   disabled_harnesses?: string[];
+  /** When set, every profile runs on this harness (profiles with harness_pin: true keep their own). */
+  active_harness?: string;
+  /** Allow Freehand to run on the host without ORCH_FREEHAND_CONTAINER=1 (owner opt-in). */
+  freehand_host_ok?: boolean;
   /** Routing and spawn refuse every profile that is not free. Set by the sandbox overlay. */
   free_only?: boolean;
   /** Runs each started job in a pane of the main Herdr session's "orch" workspace. */

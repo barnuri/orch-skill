@@ -15,7 +15,7 @@ import {
 } from "../../../../src/shared/profile-usage.ts";
 import { ensureHome, overlayFile, profilesCommit } from "../state/profiles.ts";
 import { loadProfilesDoc } from "../state/settings.ts";
-import { hasHarnessDisabled, modelIdResolve, modelSlugResolve, readCatalog } from "../adapters/routing.ts";
+import { effectiveHarness, hasHarnessDisabled, modelIdResolve, modelSlugResolve, readCatalog } from "../adapters/routing.ts";
 import { loadProfile } from "../adapters/spawn.ts";
 import { MEMORY_ADD_USAGE, memoryAdd, memoryRevert } from "./suggest.ts";
 
@@ -93,7 +93,7 @@ async function probeOne(home: string, name: string): Promise<Row> {
   const prof = cat.profiles?.[name];
   const base = { profile: name, ok: false, ms: 0, model_id: "", slug: "", bytes: 0 };
   if (!prof) return { ...base, status: "unknown", harness: "", exit_code: 2, error: "unknown profile" };
-  const harness: string = prof.harness ?? "";
+  const harness: string = effectiveHarness(cat, prof);
   if (typeof prof.enabled === "boolean" ? !prof.enabled : false)
     return { ...base, status: "disabled", harness, exit_code: 0, error: "profile disabled" };
   if (hasHarnessDisabled(cat, harness))

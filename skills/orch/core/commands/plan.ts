@@ -1,5 +1,6 @@
 // `plan <run> "<goal>"` and `plan apply <run>`. Ported from lib/runs/plan.sh (cmd_plan, cmd_plan_apply).
 // run advance stays in bash until `run sync` is ported.
+import { effectiveHarness } from "../adapters/routing.ts";
 import { profileAllowedFor, usageRefusal } from "../../../../src/shared/profile-usage.ts";
 import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -25,8 +26,8 @@ function profileMenu(doc: any): string {
   const dflt = doc.settings?.default_profile;
   const lines: string[] = [];
   for (const [name, p] of Object.entries<any>(doc.profiles ?? {})) {
-    if (p.enabled === false || disabled.includes(p.harness) || !profileAllowedFor(doc, name, "runs")) continue;
-    let l = `- ${name}${name === dflt ? " (default)" : ""}: harness ${p.harness}, model ${p.model ?? "-"}`;
+    if (p.enabled === false || disabled.includes(effectiveHarness(doc, p)) || !profileAllowedFor(doc, name, "runs")) continue;
+    let l = `- ${name}${name === dflt ? " (default)" : ""}: harness ${effectiveHarness(doc, p)}, model ${p.model ?? "-"}`;
     if ((p.description ?? "") !== "") l += `. ${p.description}`;
     if ((p.strengths ?? []).length > 0) l += ` Strengths: ${p.strengths.join(", ")}.`;
     if ((p.avoid_for ?? []).length > 0) l += ` Avoid for: ${p.avoid_for.join(", ")}.`;
@@ -175,7 +176,7 @@ export function validatePlan(plan: any, doc: any, existing: string[], max: numbe
     else if (pp === null) {
       profile = dflt;
       warnings.push(`task ${x.id}: unknown profile ${p}, using ${dflt}`);
-    } else if (pp.enabled === false || disabled.includes(pp.harness) || !profileAllowedFor(doc, p, "runs")) {
+    } else if (pp.enabled === false || disabled.includes(effectiveHarness(doc, pp)) || !profileAllowedFor(doc, p, "runs")) {
       profile = dflt;
       warnings.push(`task ${x.id}: profile ${p} is disabled or not for orch runs, using ${dflt}`);
     }

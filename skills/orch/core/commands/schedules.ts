@@ -10,7 +10,7 @@ import { trashPath } from "../state/trash.ts";
 import { cronNextIn, machineZone, validZone } from "../../../../src/shared/cron-next.ts";
 import { LIMITS } from "../../../../src/shared/chat-automation.ts";
 import { usageRefusal } from "../../../../src/shared/profile-usage.ts";
-import { readCatalog, modelIdAllowed, hasHarnessDisabled } from "../adapters/routing.ts";
+import { readCatalog, modelIdAllowed, hasHarnessDisabled, effectiveHarness } from "../adapters/routing.ts";
 import {
   dispatchSh, ensureDir, hex4, isUint, jobStatus, mtimeSecs, parseDuration, patchJsonSync, pidAlive, readJsonSync, spawnOrch, stampUtc,
 } from "../state/proc.ts";
@@ -194,8 +194,8 @@ async function profileOk(name: string): Promise<number> {
     err(`profile ${name}: harness "${p.harness ?? ""}" must be one of: ${VALID_HARNESSES.join(" ")}\n`);
     return 2;
   }
-  if (hasHarnessDisabled(cat, p.harness)) {
-    err(`profile ${name}: harness "${p.harness}" is disabled (settings.disabled_harnesses); enable it on the Harnesses page first\n`);
+  if (hasHarnessDisabled(cat, effectiveHarness(cat, p))) {
+    err(`profile ${name}: harness "${effectiveHarness(cat, p)}" is disabled (settings.disabled_harnesses); enable it on the Harnesses page first\n`);
     return 2;
   }
   const refusal = usageRefusal(cat, name, "runs");

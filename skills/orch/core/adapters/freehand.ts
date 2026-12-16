@@ -3,13 +3,15 @@ import type { AdapterCommand } from "./codex.ts";
 
 /** Microsoft Freehand (https://github.com/microsoft/FreeHand, docs/usage.md "Headless runs", read 2026-12-15). */
 export const FREEHAND_CONTAINER_VAR = "ORCH_FREEHAND_CONTAINER";
+/** Set by orch when the profile (freehand_host_ok) or settings.freehand_host_ok allows a host run. */
+export const FREEHAND_HOST_OK_VAR = "ORCH_FREEHAND_HOST_OK";
 /** Exit code when orch refuses to start Freehand on a host (the shell's "cannot execute" code). */
 export const FREEHAND_REFUSED_RC = 126;
 
 /** Freehand has no sandbox and asks nothing before a command runs, so orch starts it only inside a container. */
 export function freehandRefusal(env: Env): string | null {
-  if (env[FREEHAND_CONTAINER_VAR] === "1") return null;
-  return `adapter_freehand: refused: Freehand has no sandbox and no approval prompt, so it runs only inside a container. Set ${FREEHAND_CONTAINER_VAR}=1 when the process runs in one (the agent-sandbox worker sets it).\n`;
+  if (env[FREEHAND_CONTAINER_VAR] === "1" || env[FREEHAND_HOST_OK_VAR] === "1") return null;
+  return `adapter_freehand: refused: Freehand has no sandbox and no approval prompt, so it runs only inside a container. Set ${FREEHAND_CONTAINER_VAR}=1 when the process runs in one (the agent-sandbox worker sets it), or set freehand_host_ok: true on the profile or in settings to allow host runs.\n`;
 }
 
 /** The hub as an OpenAI-compatible provider, unless the caller names a provider itself. */

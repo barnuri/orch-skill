@@ -41,6 +41,8 @@ export const SETTINGS_KEYS = [
   "planner_profile",
   "learning",
   "disabled_harnesses",
+  "active_harness",
+  "freehand_host_ok",
   "free_only",
   "harness_usage",
   "herdr",
@@ -85,6 +87,8 @@ export const MODEL_KEYS = [
 ] as const;
 export const PROFILE_KEYS = [
   "harness",
+  "harness_pin",
+  "freehand_host_ok",
   "model",
   "allowed_models",
   "smart_auto",
