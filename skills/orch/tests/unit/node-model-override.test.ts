@@ -37,3 +37,12 @@ test("a model outside allowed_models fails", () => {
   const c: Catalog = { ...cat, profiles: { ...cat.profiles, "p-narrow": { harness: "claude", model: "claude-sonnet", allowed_models: ["claude-sonnet"] } } };
   expect(nodeModelOverride(c, "p-narrow", "claude-opus").error).toMatch(/not in allowed_models of profile p-narrow/);
 });
+
+test("a hub-tagged model is served by the freehand harness even when its harnesses list says opencode", () => {
+  const c: Catalog = {
+    models: { "hub-x": { slug: "copilot/x", harnesses: ["opencode"], tags: ["hub", "pinned"] }, "plain-x": { slug: "p/x", harnesses: ["opencode"] } },
+    profiles: { "p-fh": { harness: "freehand", model: "hub-x", allowed_models: ["hub-x"] } },
+  } as unknown as Catalog;
+  expect(nodeModelOverride(c, "p-fh", "hub-x")).toEqual({ modelId: "hub-x", error: "" });
+  expect(nodeModelOverride(c, "p-fh", "plain-x").error).toMatch(/not served by profile p-fh \(harness freehand\)/);
+});
