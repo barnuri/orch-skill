@@ -110,9 +110,11 @@ describe("amp, grok, dsh and gemini adapters", () => {
 
   test("gemini: headless json argv and answer", () => {
     const cmd = geminiCommand("hi", ["--model", "gemini-3-pro"], { ORCH_RESUME_SESSION: "r1" });
-    expect(cmd.argv).toEqual(["-p", "hi", "--output-format", "json", "--resume", "r1", "--model", "gemini-3-pro"]);
+    expect(cmd.argv).toEqual(["-p", "hi", "--output-format", "json", "--approval-mode", "yolo", "--resume", "r1", "--model", "gemini-3-pro"]);
     expect(cmd.transformOutput?.('{"response":"hello","stats":{}}')).toBe("hello");
     expect(cmd.errorOnOutput?.('{"error":{"message":"quota"}}')).toBe(true);
     expect(geminiResponse("no json")).toBeNull();
+    expect(geminiCommand("hi", ["--approval-mode", "plan"], {}).argv).toEqual(["-p", "hi", "--output-format", "json", "--approval-mode", "plan"]);
+    expect(geminiCommand("hi", ["-y"], {}).argv).not.toContain("--approval-mode");
   });
 });
