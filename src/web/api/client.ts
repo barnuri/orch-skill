@@ -627,8 +627,11 @@ export class ApiClient {
       this.status.requireAuth();
     }
     if (!res.ok || parsed === undefined) {
-      const failure = errorSchema.safeParse(parsed);
-      const body: ApiError | null = failure.success && typeof parsed === "object" ? (parsed as ApiError) : null;
+      // The dispatcher answers { error: { code, message } }; the dashboard shape is { error: string }.
+      const nested = typeof parsed === "object" && parsed !== null ? (parsed as { error?: unknown }).error : undefined;
+      const flat = typeof nested === "object" && nested !== null && typeof (nested as { message?: unknown }).message === "string" ? { error: (nested as { message: string }).message } : parsed;
+      const failure = errorSchema.safeParse(flat);
+      const body: ApiError | null = failure.success && typeof flat === "object" ? (flat as ApiError) : null;
       if (watch && res.status !== UNAUTHORIZED) {
         this.status.fail(body?.error ?? `HTTP ${res.status}`);
       }

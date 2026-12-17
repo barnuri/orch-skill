@@ -8,6 +8,7 @@ import { PageLoader } from "../../components/Skeleton";
 import { useToast } from "../../components/Toast";
 import { fmtTime, rel } from "../../lib/format";
 import type { SandboxWaitingRow } from "../../../shared/dto/sandbox";
+import { AutoMergeToggle, MergeButton } from "./PrMerge";
 import { ShowTestToggle } from "./ShowTestToggle";
 import { setShowTest, useShowTest } from "./show-test-repos";
 import { applyFilter, isShown, KIND_ICON, kindsOf, loadFilter, resetFilter, saveFilter, showAllKinds, toggleKind, type WaitingFilter } from "./waiting-filter";
@@ -84,6 +85,8 @@ function Summary({ data, filter, visible, hidden, onChange }: { readonly data: N
 function Row({ row }: { readonly row: SandboxWaitingRow }) {
   const external = rowExternal(row);
   const href = rowHash(row);
+  const [merged, setMerged] = useState(false);
+  if (merged) return null;
   return (
     <li className="wf-row" data-kind={row.kind} data-informational={row.informational ? "1" : undefined}>
       <Chip status={KIND_STATUS[row.kind]}>{KIND_LABEL[row.kind]}</Chip>
@@ -95,9 +98,10 @@ function Row({ row }: { readonly row: SandboxWaitingRow }) {
           {row.checks === null ? null : <Chip status={CHECKS_STATUS[row.checks]}>{CHECKS_LABEL[row.checks]}</Chip>}
           {row.auto_merge === null ? null : <Chip status={row.auto_merge.allowed ? "done" : "skipped"} title={row.auto_merge.reason}>{row.auto_merge.allowed ? "Auto-merge on" : "Auto-merge off"}</Chip>}
         </span>
+        {row.kind === "pull_request" && row.task_id !== null ? <span className="wf-chips"><AutoMergeToggle taskId={row.task_id} initial={row.auto_merge_pr === true} /></span> : null}
         {row.kind === "input" && row.task_id !== null ? <AnswerBox taskId={row.task_id} /> : null}
       </span>
-      <Actions row={row} external={external} href={href} />
+      <span className="wf-actions">{row.kind === "pull_request" && row.task_id !== null ? <MergeButton taskId={row.task_id} onMerged={() => setMerged(true)} /> : null}<Actions row={row} external={external} href={href} /></span>
     </li>
   );
 }

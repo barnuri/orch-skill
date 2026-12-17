@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { hostQueryKey } from "../../api/hosts";
 import { ApiFailure, queryClient } from "../../api/queries";
 import { describeFailure, type NonOk } from "../../api/result";
+import { AutoMergeToggle, MergeButton } from "./PrMerge";
 import { sandboxApi } from "../../api/sandbox";
 import { Button, Chip, EmptyState, RefLink } from "../../components";
 import { PageLoader } from "../../components/Skeleton";
@@ -81,6 +82,7 @@ export function TaskDetail({ taskId, onClose }: { readonly taskId: string; reado
         <Button onClick={onClose} aria-label="Close task detail">Close</Button>
       </div>
       <p className="sandbox-hint"><Chip status={STATE_PALETTE[data.state]}>{data.state}</Chip> {issueLabel(data)} {pr === null ? null : <RefLink kind="pr" href={pr}>Pull request</RefLink>} · attempt {data.attempts}</p>
+      {pr === null ? null : <div className="sandbox-actions"><MergeButton taskId={taskId} /><AutoMergeToggle taskId={taskId} initial={data.auto_merge_pr === true} /></div>}
       <div className="sandbox-actions">
         <Button disabled={busy || !RETRY_STATES.includes(data.state)} onClick={() => { void act("Retry", () => sandboxApi.retryTask(taskId)); }}>Retry</Button>
         <Button variant="danger" disabled={busy || !ACTIVE_STATES.includes(data.state)} onClick={() => { void act("Cancel", () => sandboxApi.cancelTask(taskId)); }}>Cancel</Button>

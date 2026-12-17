@@ -45,6 +45,7 @@ export const SandboxTaskSchema = z.looseObject({
   issue_url: z.string().nullable().optional(),
   state: SandboxTaskStateSchema,
   pr_url: z.string().nullable().optional(),
+  auto_merge_pr: z.boolean().optional(),
   attempts: z.number().int().nonnegative(),
   started: z.string().nullable().optional(),
   updated: z.string().nullable().optional(),
@@ -217,11 +218,22 @@ export const SandboxWaitingSchema = z.object({
     secondary: waitingAction.nullable(),
     checks: z.enum(["passing", "failing", "pending", "unknown"]).nullable(),
     auto_merge: z.object({ allowed: z.boolean(), reason: z.string() }).nullable(),
+    auto_merge_pr: z.boolean().optional(),
     eta: z.string().nullable(),
     informational: z.boolean(),
   })),
   hidden: z.object({ test_repo_items: count }),
 });
+export const SandboxMergePreviewSchema = z.object({
+  task_id: z.string(), repo: z.string(),
+  pr: z.object({ number: z.number(), title: z.string(), url: z.string(), open: z.boolean() }),
+  checks: z.object({ state: z.enum(["green", "pending", "red", "none"]), items: z.array(z.object({ name: z.string(), state: z.enum(["green", "pending", "red"]) })) }),
+  changed_lines: z.number(), files: z.number(), mergeable: z.boolean(), mergeable_state: z.string(),
+  method: z.enum(["squash", "merge", "rebase"]), can_merge: z.boolean(), blocked_reason: z.string().nullable(), auto_merge_pr: z.boolean(),
+});
+export type SandboxMergePreview = z.infer<typeof SandboxMergePreviewSchema>;
+export const SandboxMergeResultSchema = z.object({ merged: z.boolean(), sha: z.string().nullish(), method: z.string().nullish(), pr: z.unknown().optional() });
+export const SandboxAutoMergeFlagSchema = z.object({ task_id: z.string(), auto_merge_pr: z.boolean() });
 export type SandboxWaiting = z.infer<typeof SandboxWaitingSchema>;
 export type SandboxWaitingRow = SandboxWaiting["rows"][number];
 export const SandboxOverviewQuerySchema = z.object({ offset: z.coerce.number().int().min(-840).max(840).optional(), test: z.enum(["0", "1"]).optional() });
