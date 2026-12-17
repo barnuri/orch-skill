@@ -30968,6 +30968,18 @@
                     "error": {
                       "type": "string",
                       "description": "Failure reason when available."
+                    },
+                    "device": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Device URL and one-time code parsed from the Job log."
                     }
                   },
                   "required": [
@@ -31080,6 +31092,18 @@
                     "error": {
                       "type": "string",
                       "description": "Failure reason when available."
+                    },
+                    "device": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string"
+                        },
+                        "code": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Device URL and one-time code parsed from the Job log."
                     }
                   },
                   "required": [

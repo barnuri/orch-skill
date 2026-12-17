@@ -21,13 +21,16 @@ export function parseRunEvents(text: string): TimelineEvent[] {
   return out;
 }
 
-/** Every tripped profile of the run at `nowMs`, by name. */
+/** Every tripped profile of the run at `nowMs`, by name. A node that later finished done on the profile resets it:
+ * deaths before that success no longer count (the cause was fixed or transient). */
 export function trippedProfiles(state: any, events: TimelineEvent[], nowMs: number): Map<string, BreakerTrip> {
   const since = nowMs - BREAKER_WINDOW_MINS * 60_000;
+  const lastDone = lastSuccessByProfile(state, events);
   const byProfile = new Map<string, { nodes: Set<string>; newest: { t: number; error: string } }>();
   for (const d of quickDeaths(state, events)) {
     const t = Date.parse(d.at);
     if (!d.profile || !(t >= since && t <= nowMs)) continue;
+    if (t <= (lastDone.get(d.profile) ?? -Infinity)) continue;
     const g = byProfile.get(d.profile) ?? { nodes: new Set<string>(), newest: { t: -Infinity, error: "" } };
     g.nodes.add(d.node);
     if (t >= g.newest.t) g.newest = { t, error: d.error };
@@ -36,6 +39,20 @@ export function trippedProfiles(state: any, events: TimelineEvent[], nowMs: numb
   const out = new Map<string, BreakerTrip>();
   for (const [profile, g] of byProfile) {
     if (g.nodes.size >= BREAKER_MIN_NODES) out.set(profile, { profile, count: g.nodes.size, nodes: [...g.nodes].sort(), error: g.newest.error });
+  }
+  return out;
+}
+
+/** The newest time a node finished `done` on each profile (the node's current profile). */
+function lastSuccessByProfile(state: any, events: TimelineEvent[]): Map<string, number> {
+  const profileOf = new Map<string, string>(((state.nodes ?? []) as any[]).map((n) => [String(n.id), String(n.profile ?? "")]));
+  const out = new Map<string, number>();
+  for (const e of events) {
+    if (!e.node || e.to !== "done") continue;
+    const profile = profileOf.get(e.node);
+    const t = Date.parse(e.at);
+    if (!profile || Number.isNaN(t)) continue;
+    if (t > (out.get(profile) ?? -Infinity)) out.set(profile, t);
   }
   return out;
 }
