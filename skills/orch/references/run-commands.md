@@ -110,7 +110,7 @@ once after an early end, the automatic retry is a normal attempt.
 tripped for the run: `node dispatch` and `node retry` refuse it with the count, the node ids and the newest
 error line, automatic retries skip the node, and the idle autopilot treats the profile as not runnable (it
 picks the next profile or queues the action). Pass `--force` to dispatch anyway, or pick another profile.
-The breaker clears by itself when the deaths fall out of the 60-minute window (`core/runs/profile-breaker.ts`).
+The breaker clears by itself when the deaths fall out of the 60-minute window, or when a node on that profile finishes done after them (`core/runs/profile-breaker.ts`).
 
 Retry continues when it can. If the same resumable harness is used and the node has a session id,
 orch resumes that session and sends a short continuation prompt. If the retry switches harnesses

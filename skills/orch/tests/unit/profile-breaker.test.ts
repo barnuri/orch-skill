@@ -49,6 +49,26 @@ describe("profile breaker", () => {
     expect(breakerRefusal(state, events, "bad", now)).toBeNull();
   });
 
+  test("a node that finished done on the profile after the deaths resets the breaker", () => {
+    const { state, events } = run([
+      { id: "a", profile: "bad", start: 0, life: 10 },
+      { id: "b", profile: "bad", start: 60, life: 20 },
+      { id: "c", profile: "bad", start: 120, life: 5 },
+    ]);
+    expect(breakerRefusal(state, events, "bad", now)).not.toBeNull();
+    events.push({ at: at(300), kind: "status", node: "a", from: "running", to: "done", line: events.length + 1 });
+    expect(breakerRefusal(state, events, "bad", now)).toBeNull();
+    // A later burst of deaths trips it again.
+    const later = run([
+      { id: "x", profile: "bad", start: 400, life: 10 },
+      { id: "y", profile: "bad", start: 420, life: 10 },
+      { id: "z", profile: "bad", start: 440, life: 10 },
+    ]);
+    const merged = { nodes: [...state.nodes, ...later.state.nodes] };
+    const all = [...events, ...later.events.map((e, i) => ({ ...e, line: events.length + i + 1 }))];
+    expect(trippedProfiles(merged, all, now).get("bad")?.nodes).toEqual(["x", "y", "z"]);
+  });
+
   test("deaths older than the window expire", () => {
     const { state, events } = run([
       { id: "a", profile: "bad", start: 0, life: 10 },
