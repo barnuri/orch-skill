@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { hostQueryKey } from "../../api/hosts";
 import { sandboxApi } from "../../api/sandbox";
 import { describeFailure, type NonOk } from "../../api/result";
@@ -9,6 +9,8 @@ import { useToast } from "../../components/Toast";
 import { fmtTime, rel } from "../../lib/format";
 import type { SandboxWaitingRow } from "../../../shared/dto/sandbox";
 import { ShowTestToggle } from "./ShowTestToggle";
+import { setShowTest, useShowTest } from "./show-test-repos";
+import { applyFilter, isShown, KIND_ICON, kindsOf, loadFilter, resetFilter, saveFilter, showAllKinds, toggleKind, type WaitingFilter } from "./waiting-filter";
 import { CHECKS_LABEL, CHECKS_STATUS, KIND_LABEL, KIND_STATUS, rowExternal, rowHash } from "./waiting-view";
 import { useSandboxWaiting, WAITING_QUERY_PREFIX } from "./use-waiting";
 import "./sandbox.css";
@@ -19,6 +21,16 @@ import "./waiting.css";
 export function WaitingPage() {
   const waiting = useSandboxWaiting();
   const data = waiting.data;
+  const showTest = useShowTest();
+  const [kinds, setKinds] = useState<readonly string[]>(() => loadFilter(window.localStorage).hidden);
+  useEffect(() => {
+    const saved = loadFilter(window.localStorage);
+    if (saved.showTest !== showTest && window.localStorage.getItem("sandbox.waitingFilter.v1") !== null && !/[?&]test=/.test(window.location.hash + window.location.search)) setShowTest(saved.showTest);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const filter: WaitingFilter = { hidden: kinds, showTest };
+  const change = (next: WaitingFilter): void => { setKinds(next.hidden); saveFilter(window.localStorage, next); if (next.showTest !== showTest) setShowTest(next.showTest); };
+  useEffect(() => { saveFilter(window.localStorage, { hidden: kinds, showTest }); }, [kinds, showTest]);
+  const view = data === null ? null : applyFilter(data.rows, filter);
   return (
     <div className="sbx-page ov-page wf-page">
       <PageHead title="Waiting for you" subtitle="Pull requests, failed tasks, questions, logins and decisions that need you, newest first." />
@@ -31,26 +43,41 @@ export function WaitingPage() {
           <Button onClick={waiting.refetch}>Retry</Button>
         </div>
       ) : null}
-      {data === null ? null : <Summary data={data} />}
-      {data === null ? null : data.rows.length === 0 ? (
+      {data === null || view === null ? null : <Summary data={data} filter={filter} visible={view.rows.length} hidden={view.hidden} onChange={change} />}
+      {data === null ? null : view?.rows.length === 0 && view.hidden === 0 ? (
         <EmptyState title="Nothing waits for you">No pull request, failed task, question, login or decision is open.</EmptyState>
       ) : (
         <ul className="sbx-card wf-rows" aria-label="Waiting for you">
-          {data.rows.map((row) => <Row key={row.id} row={row} />)}
+          {(view?.rows ?? []).map((row) => <Row key={row.id} row={row} />)}
         </ul>
       )}
     </div>
   );
 }
 
-function Summary({ data }: { readonly data: NonNullable<ReturnType<typeof useSandboxWaiting>["data"]> }) {
-  const items = (Object.keys(KIND_LABEL) as Array<keyof typeof KIND_LABEL>).filter((kind) => data.counts[kind] > 0);
+function Summary({ data, filter, visible, hidden, onChange }: { readonly data: NonNullable<ReturnType<typeof useSandboxWaiting>["data"]>; readonly filter: WaitingFilter; readonly visible: number; readonly hidden: number; readonly onChange: (f: WaitingFilter) => void }) {
+  const counts = data.counts as Readonly<Record<string, number>>;
+  const items = kindsOf(Object.keys(KIND_LABEL), counts);
   if (items.length === 0) return null;
   return (
-    <p className="wf-summary" aria-label="Counts">
-      <strong data-testid="waiting-total">{data.count} waiting</strong>
-      {items.map((kind) => <span key={kind} className="sbx-muted">{KIND_LABEL[kind]} {data.counts[kind]}</span>)}
-    </p>
+    <div className="wf-summary" aria-label="Counts">
+      <strong data-testid="waiting-total">{hidden > 0 ? `${visible} shown · ${data.count} waiting` : `${data.count} waiting`}</strong>
+      {items.map((kind) => {
+        const on = isShown(filter, kind);
+        const label = (KIND_LABEL as Record<string, string>)[kind] ?? kind;
+        return (
+          <button key={kind} type="button" className={`wf-kind ${on ? "on" : "off"}`} aria-pressed={on} data-kind={kind} onClick={() => onChange(toggleKind(filter, kind))}>
+            <Chip status={(KIND_STATUS as Record<string, string>)[kind] ?? "waiting"}>
+              <span aria-hidden="true">{KIND_ICON[kind] ?? "•"} </span>{label} {counts[kind]}
+            </Chip>
+            <span className="sbx-muted">{on ? "on" : "off"}</span>
+          </button>
+        );
+      })}
+      <Button onClick={() => onChange(showAllKinds(filter))}>All</Button>
+      <Button onClick={() => onChange(resetFilter())}>Reset</Button>
+      {hidden > 0 ? <span className="sbx-muted" role="status">{hidden} hidden <Button onClick={() => onChange(showAllKinds(filter))}>Show</Button></span> : null}
+    </div>
   );
 }
 
