@@ -75,6 +75,7 @@ export const keys = {
   statusSources: "status-sources",
   capabilities: "capabilities",
   sandboxBudget: "sandbox-budget",
+  sandboxStats: "sandbox-stats",
   freeKeys: "free-keys",
   githubApp: "github-app",
   githubInstallations: "github-installations",

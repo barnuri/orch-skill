@@ -11,6 +11,7 @@ import { SetupPage } from "./SetupPage";
 import { BoardPage } from "../../board/BoardPage";
 import { WaitingPage } from "./WaitingPage";
 import { QuotaPage } from "./QuotaPage";
+import { StatsPage } from "./StatsPage";
 import { TasksPage } from "./TasksPage";
 
 export function SandboxPage({ screen }: { screen: SandboxScreen }) {
@@ -28,6 +29,7 @@ function SandboxScreenView({ screen }: { screen: SandboxScreen }) {
     case "results": return <ResultsPage />;
     case "guardrails": return <GuardrailsPage />;
     case "quota": return <QuotaPage />;
+    case "stats": return <StatsPage />;
     case "chat": return <ChatPage />;
     case "setup": return <SetupPage none={none} />;
   }

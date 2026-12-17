@@ -1,4 +1,4 @@
-export type SandboxScreen = "overview" | "waiting" | "board" | "tasks" | "results" | "guardrails" | "quota" | "chat" | "setup";
+export type SandboxScreen = "overview" | "waiting" | "board" | "tasks" | "results" | "guardrails" | "quota" | "stats" | "chat" | "setup";
 
 export type Route =
   | { kind: "list" }
@@ -25,7 +25,7 @@ const RUN_HASH = /^#\/run\/(.+)$/;
 const NEW_CHAT_HASH = /^#\/chats\/new(?:\?(.*))?$/;
 const CHAT_HASH = /^#\/chats\/(.+)$/;
 const PROJECT_HASH = /^#\/projects\/(.+)$/;
-const SANDBOX_HASH = /^#\/sandbox(?:\/(overview|waiting|board|chat|guardrails|quota|setup(?:\/[a-z]+(?:\/[a-z-]+)?)?)|\/(tasks)(?:\/(?:tasks|live|needs))?|\/(results)(?:\/(?:commits|closed))?)?(?:\?.*)?$/;
+const SANDBOX_HASH = /^#\/sandbox(?:\/(overview|waiting|board|chat|guardrails|quota|stats|setup(?:\/[a-z]+(?:\/[a-z-]+)?)?)|\/(tasks)(?:\/(?:tasks|live|needs))?|\/(results)(?:\/(?:commits|closed))?)?(?:\?.*)?$/;
 // Old Sandbox URLs: the removed pages (cluster, models, ...) and the `#/setup` prefix all land on a current page.
 const LEGACY_SANDBOX_HASH = /^#\/(?:sandbox|setup)(?:\/(?<screen>cluster|models|harnesses|accounts|github|repos|review|overview|tasks|chat))?(?:\?.*)?$/;
 const SECTION_HASHES: Readonly<Record<string, Route>> = {
@@ -161,6 +161,7 @@ export const SANDBOX_LINKS: readonly { href: string; label: string; screen: Sand
   { href: "#/sandbox/results", label: "Results", screen: "results" },
   { href: "#/sandbox/guardrails", label: "Guardrails", screen: "guardrails" },
   { href: "#/sandbox/quota", label: "Quota", screen: "quota" },
+  { href: "#/sandbox/stats", label: "Stats", screen: "stats" },
   { href: "#/sandbox/chat", label: "Chat", screen: "chat" },
   { href: "#/sandbox/setup", label: "Setup", screen: "setup" },
 ];

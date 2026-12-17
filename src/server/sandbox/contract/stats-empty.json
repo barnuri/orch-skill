@@ -1,0 +1,14 @@
+{
+  "since": null,
+  "kind": "all",
+  "generatedAt": "2026-12-12T10:00:00.000Z",
+  "totals": {
+    "tasks": 0,
+    "attempts": 0,
+    "succeeded": 0
+  },
+  "models": [],
+  "harnesses": [],
+  "sources": [],
+  "matrix": []
+}

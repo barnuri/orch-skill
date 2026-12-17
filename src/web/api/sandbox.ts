@@ -50,6 +50,8 @@ import {
   type SandboxTaskState,
   type BudgetView,
   BudgetViewSchema,
+  SandboxStatsSchema,
+  type SandboxStats,
   SplitSettingsSchema,
   SplitViewSchema,
   type SplitSettings,
@@ -86,6 +88,7 @@ const groupListSchema = typed<z.infer<typeof SandboxGroupListSchema>>(SandboxGro
 const groupCreatedSchema = typed<SandboxGroupCreated>(SandboxGroupCreatedSchema);
 const groupPath = (id: string): string => `${base()}/task-groups/${encodeURIComponent(id)}`;
 
+const statsSchema = typed<SandboxStats>(SandboxStatsSchema);
 const budgetSchema = typed<BudgetView>(BudgetViewSchema);
 const splitSchema = typed<SplitView>(SplitViewSchema);
 const splitSettingsSchema = typed<SplitSettings>(SplitSettingsSchema);
@@ -143,6 +146,7 @@ export const sandboxApi = {
   disallowRepo: (repo: string): Promise<ApiResult<SandboxRepoAccess>> => api.request("POST", `${base()}/repos/allowed/remove`, repoAccessSchema, { body: { repo } }),
   /** Whether the in-cluster llm-hub UI answers on this host's loopback forward. Always asks this server, never a remote host. */
   harnessAvailability: (): Promise<ApiResult<{ harnesses: Record<string, { available: boolean; reason?: string }> }>> => api.request("GET", `${base()}/waiting/harness-availability`, typed<{ harnesses: Record<string, { available: boolean; reason?: string }> }>(z.object({ harnesses: z.record(z.string(), z.object({ available: z.boolean(), reason: z.string().optional() }).passthrough()) })), { quiet: true }),
+  stats: (since: string | null, kind: string): Promise<ApiResult<SandboxStats>> => api.request("GET", `${base()}/stats?kind=${kind}${since === null ? "" : `&since=${encodeURIComponent(since)}`}`, statsSchema, { quiet: true }),
   budget: (): Promise<ApiResult<BudgetView>> => api.request("GET", `${base()}/budget`, budgetSchema, { quiet: true }),
   /** Probes every native free model now; the answer is the refreshed budget view. */
   probeNatives: (): Promise<ApiResult<BudgetView>> => api.request("POST", `${base()}/budget/natives/probe`, budgetSchema, { body: {} }),

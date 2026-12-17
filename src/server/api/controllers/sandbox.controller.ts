@@ -4,6 +4,8 @@ import { z } from "zod";
 import { ErrorDto } from "../../../shared/dto/common";
 import {
   BudgetViewSchema,
+  SandboxStatsQuerySchema,
+  SandboxStatsSchema,
   SandboxAcceptedSchema,
   SandboxChatInputSchema,
   SandboxChatTaskInputSchema,
@@ -125,6 +127,20 @@ export class SandboxController {
   @ResponseSchema(ErrorDto.schema, { status: 502, description: UNREACHABLE })
   budget(c: ApiContext): Promise<Response> {
     return this.forward(c, "GET", "/budget");
+  }
+
+  @Get("/stats", { summary: "Sandbox stats", description: "Per model, harness and source: tasks, attempts, success rate, failure classes, durations, tokens and matrix winners, from the dispatcher's stored data. `since` is an ISO time, `kind` is all, task, matrix or split." })
+  @Query(SandboxStatsQuerySchema)
+  @ResponseSchema(SandboxStatsSchema, { description: "The stats view." })
+  @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
+  @ResponseSchema(ErrorDto.schema, { status: 502, description: UNREACHABLE })
+  stats(c: ApiContext): Promise<Response> {
+    const { since, kind } = valid<{ since?: string; kind?: string }>(c, "query");
+    const query = new URLSearchParams();
+    if (since !== undefined) query.set("since", since);
+    if (kind !== undefined) query.set("kind", kind);
+    const text = query.toString();
+    return this.forward(c, "GET", `/stats${text === "" ? "" : `?${text}`}`);
   }
 
   @Post("/budget/natives/probe", { summary: "Probe native models now", description: "Runs one tiny request against every free opencode and Kilo model and returns the refreshed budget view." })

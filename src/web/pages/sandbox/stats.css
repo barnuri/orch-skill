@@ -1,0 +1,15 @@
+.stats-page { display: grid; gap: var(--s3); }
+.stats-filters { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); align-items: center; }
+.stats-block { display: grid; gap: var(--s2); }
+.stats-block h2 { margin: 0; font-size: var(--fs-h3, 1rem); }
+.stats-totals, .stats-sub { font-size: var(--fs-meta); color: var(--tx2); margin: 0; }
+.stats-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--panel); }
+.stats-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.stats-table th, .stats-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.stats-name { font-weight: 600; overflow-wrap: anywhere; }
+.stats-sort { font-weight: 600; padding: 0 4px; }
+.stats-fail { color: var(--status-stale); }
+.stats-top { margin: 0; padding-left: 1.4rem; display: grid; gap: var(--s1); }
+.stats-matrix { margin: 0; padding-left: 1.2rem; display: grid; gap: var(--s1); }
+.stats-bar { display: inline-block; width: 5rem; height: 0.55rem; vertical-align: middle; background: var(--border); border-radius: 3px; overflow: hidden; }
+.stats-bar-fill { display: block; height: 100%; background: var(--status-done); }

@@ -42,6 +42,12 @@ describe("/api/sandbox", () => {
     expect(last().path).toBe("/tasks?state=running&repo=barnuri%2Fdemo");
   });
 
+  test("stats forward since and kind and reject a bad kind", async () => {
+    await srv.api("/api/sandbox/stats?kind=matrix&since=2026-12-10T00%3A00%3A00.000Z");
+    expect(last().path).toBe("/stats?since=2026-12-10T00%3A00%3A00.000Z&kind=matrix");
+    expect((await srv.api("/api/sandbox/stats?kind=bogus")).status).toBe(400);
+  });
+
   test("results forward the filters, drop empty ones and reject a bad kind", async () => {
     await srv.api("/api/sandbox/results?kind=commits&repo=barnuri%2Fdemo&q=&cursor=30");
     expect(last().path).toBe("/results?kind=commits&repo=barnuri%2Fdemo&cursor=30");

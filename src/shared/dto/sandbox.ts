@@ -511,3 +511,41 @@ export const AutoMergeRevertSchema = z.object({
   record: z.object({ revertPr: z.object({ number: z.number(), url: z.string() }).nullable() }).passthrough(),
 });
 export type AutoMergeRevert = z.infer<typeof AutoMergeRevertSchema>;
+
+const StatsSpreadSchema = z.object({ median: z.number().nullable(), p90: z.number().nullable() });
+export const SandboxStatsRowSchema = z.object({
+  key: z.string(),
+  tasks: z.number(),
+  attempts: z.number(),
+  succeeded: z.number(),
+  prOpened: z.number(),
+  merged: z.number(),
+  successRate: z.number().nullable(),
+  failures: z.object({ quota: z.number(), no_changes: z.number(), timeout: z.number(), harness_error: z.number(), rejected: z.number() }),
+  attemptMs: StatsSpreadSchema,
+  successMs: StatsSpreadSchema,
+  timeToPrMs: StatsSpreadSchema,
+  tokensIn: z.number(),
+  tokensOut: z.number(),
+  lastUsed: z.string().nullable(),
+});
+export type SandboxStatsRow = z.infer<typeof SandboxStatsRowSchema>;
+
+/** `GET /stats?since=&kind=` on the dispatcher: per model, harness and source, plus the matrix winners. */
+export const SandboxStatsSchema = z.object({
+  since: z.string().nullable(),
+  kind: z.enum(["all", "task", "matrix", "split"]),
+  generatedAt: z.string(),
+  totals: z.object({ tasks: z.number(), attempts: z.number(), succeeded: z.number() }),
+  models: z.array(SandboxStatsRowSchema),
+  harnesses: z.array(SandboxStatsRowSchema),
+  sources: z.array(SandboxStatsRowSchema),
+  matrix: z.array(z.object({
+    parentId: z.string(),
+    first: z.string().nullable(),
+    best: z.string().nullable(),
+    children: z.array(z.object({ source: z.string(), model: z.string().nullable(), state: z.string(), finished: z.string().nullable(), durationMs: z.number().nullable(), prNumber: z.number().nullable() })),
+  })),
+});
+export type SandboxStats = z.infer<typeof SandboxStatsSchema>;
+export const SandboxStatsQuerySchema = z.object({ since: z.string().optional(), kind: z.enum(["all", "task", "matrix", "split"]).optional() });

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { streamChat } from "../../web/api/sandbox";
 import { newChatId } from "../../web/pages/sandbox/chat-id";
 import { ResultsPageSchema } from "../../shared/dto/sandbox-results";
-import { SplitSettingsSchema, SplitViewSchema, BudgetViewSchema, CHAT_ID_PATTERN, SandboxOverviewSchema, SandboxWaitingSchema, SandboxRepoAccessPageSchema, SandboxRepoAccessSchema, SandboxRepoListSchema,
+import { SandboxStatsSchema, SplitSettingsSchema, SplitViewSchema, BudgetViewSchema, CHAT_ID_PATTERN, SandboxOverviewSchema, SandboxWaitingSchema, SandboxRepoAccessPageSchema, SandboxRepoAccessSchema, SandboxRepoListSchema,
   SandboxRepoScopeSchema, SandboxTestReposSchema, SandboxDismissFailedResultSchema, SandboxTaskSchema,
   SandboxRepoAuditSchema, SandboxTaskCreatedSchema, SandboxTaskListSchema, taskItems } from "../../shared/dto/sandbox";
 
@@ -29,6 +29,9 @@ describe("ui-api contract: orch client schemas accept the real handler output", 
     expect(commits.items[0]?.commit?.short).toBe("0123456");
     expect(commits.items[0]?.origin.chat_id).toBe("abcd1234-ef56");
     expect(ResultsPageSchema.parse(fixture("results-closed")).items[0]?.commit).toBeNull();
+  });
+  test("GET /stats", () => {
+    expect(SandboxStatsSchema.parse(fixture("stats-empty")).models).toEqual([]);
   });
   test("GET /budget", () => {
     const view = BudgetViewSchema.parse(fixture("budget"));
