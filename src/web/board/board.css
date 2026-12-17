@@ -50,3 +50,10 @@
 .board-modal .sbx-drawer-head { flex-wrap: wrap; min-width: 0; }
 .board-modal .sbx-drawer-head h2 { min-width: 0; max-width: 100%; }
 .board-modal .ref-link > span { white-space: normal; overflow-wrap: anywhere; }
+.board-filters { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.board-hidden { display: flex; align-items: center; gap: 8px; font-size: var(--fs-meta); color: var(--tx2); }
+.board-run-nodes { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.board-node-status { font-size: var(--fs-micro); color: var(--tx2); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; background: var(--mutebg); }
+.board-node-status.is-done { color: var(--status-done); } .board-node-status.is-error { color: var(--status-error); } .board-node-status.is-running { color: var(--acc); }
+.board-badge-run-card { color: var(--acc); }
+@media (max-width: 600px) { .board-tool { flex-wrap: wrap; } }

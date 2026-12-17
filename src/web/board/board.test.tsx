@@ -62,6 +62,30 @@ describe("BoardPage", () => {
   });
 });
 
+describe("link filters and run cards", () => {
+  test("PR Has not hides linked cards, shows count, Clear resets, choice persists", async () => {
+    mockApi([card("a", "open"), { ...card("b", "open"), pr_url: "https://github.com/a/b/pull/1" }]);
+    view();
+    await waitFor(() => expect(screen.getAllByTestId("board-card").length).toBe(3));
+    fireEvent.click(screen.getByText("Has not", { selector: '[aria-label="Pull request filter"] *' }));
+    expect(screen.getAllByTestId("board-card").length).toBe(2);
+    expect(screen.getByText("1 hidden by filters")).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem("orch.board.linkFilters.v1") ?? "").pr).toBe("none");
+    fireEvent.click(screen.getByText("Clear"));
+    expect(screen.getAllByTestId("board-card").length).toBe(3);
+  });
+  test("run card renders and the Runs source option shows only run cards", async () => {
+    const rc = { ...card("r1", "in-progress", "run-card"), label: "My run", run: { done: 1, running: 2, failed: 0, total: 3, started: null, run_status: "running" } };
+    mockApi([rc, card("a", "open")]);
+    view();
+    await waitFor(() => expect(screen.getByText("My run")).toBeTruthy());
+    expect(screen.getByText(/1 done · 2 running · 0 failed/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Source filter"));
+    fireEvent.click(screen.getByText("Runs"));
+    expect(screen.getAllByTestId("board-card").length).toBe(1);
+  });
+});
+
 describe("Sandbox Board preset", () => {
   test("source is locked to sandbox tasks and hidden; hide done uses its own key", async () => {
     mockApi([card("a", "done"), card("b", "open")]);

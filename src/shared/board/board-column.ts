@@ -82,3 +82,22 @@ export function sandboxTaskColumn(task: SandboxTaskInput): BoardColumn {
     default: return "open";
   }
 }
+
+export interface RunColumnInput {
+  status: string;
+  paused?: boolean | null;
+  stopped?: boolean | null;
+  /** Nodes that wait for a person (blocked-user, needs_user) or have a pending ask. */
+  waitingOnUser: number;
+  stale: number;
+}
+
+/** Run to board column: running -> In progress, asks -> Needs me, paused/stale -> Stalled, failed/stopped -> Cancelled, finished -> Done. */
+export function runColumn(run: RunColumnInput): BoardColumn {
+  if (run.status === "done") return "done";
+  if (run.status === "error" || run.status === "cancelled" || run.status === "covered" || run.stopped === true) return "cancelled";
+  if (run.status !== "running") return "open";
+  if (run.waitingOnUser > 0) return "needs-me";
+  if (run.paused === true || run.stale > 0) return "stalled";
+  return "in-progress";
+}

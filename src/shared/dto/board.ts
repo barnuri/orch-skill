@@ -1,6 +1,8 @@
 import type { BoardColumn, BoardPrState } from "../board/board-column";
 
-export type BoardSource = "run" | "sandbox";
+export type BoardSource = "run" | "sandbox" | "run-card";
+
+export interface BoardRunInfo { done: number; running: number; failed: number; total: number; started: string | null; run_status: string }
 
 export interface BoardCard {
   id: string;
@@ -20,6 +22,8 @@ export interface BoardCard {
   repo?: string | null;
   /** Newest activity, ISO. */
   updated: string | null;
+  /** Run cards only: node counts and the run status. */
+  run?: BoardRunInfo;
 }
 
 export interface BoardResponse { generated_at: string; cards: BoardCard[] }

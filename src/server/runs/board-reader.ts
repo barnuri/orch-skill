@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { boardColumn, type BoardPrState } from "../../shared/board/board-column";
+import { boardColumn, runColumn, type BoardPrState } from "../../shared/board/board-column";
 import { extractLinks } from "../../shared/board/board-links";
 import type { BoardCard, NodeTrace } from "../../shared/dto/board";
 import type { RunNode } from "../../shared/types/run-node";
@@ -104,10 +104,46 @@ export function boardCardsForRun(paths: OrchPaths, runId: string, now = Date.now
   return cards;
 }
 
+/** One card for the whole run: name, mapped column, node counts, newest activity and the first PR or issue of its nodes. */
+export function runCardFor(paths: OrchPaths, runId: string, nodeCards: readonly BoardCard[], now = Date.now()): BoardCard | null {
+  const loaded = readRun(paths, runId);
+  if (loaded.kind !== "ok") return null;
+  const run = loaded.run as unknown as { title?: string; status: string; started?: string; paused?: boolean; stopped?: boolean; nodes: RunNode[] };
+  const nodes = run.nodes ?? [];
+  const waitingOnUser = nodes.filter((n) => n.status === "blocked-user" || (typeof n.needs_user === "string" && n.needs_user !== "")).length;
+  const stale = nodes.filter((n) => n.status === "running" && (n.stale === true || n.stalled === true)).length;
+  const done = nodes.filter((n) => n.status === "done").length;
+  const running = nodes.filter((n) => n.status === "running").length;
+  const failed = nodes.filter((n) => n.status === "error").length;
+  const updated = nodeCards.map((c) => c.updated ?? "").sort().pop() || null;
+  return {
+    id: runId, source: "run-card", group: runId, group_title: run.title ?? runId, label: run.title ?? runId,
+    summary: `${done}/${nodes.length} done${running > 0 ? `, ${running} running` : ""}${failed > 0 ? `, ${failed} failed` : ""}`,
+    column: runColumn({ status: run.status, paused: run.paused, stopped: run.stopped, waitingOnUser, stale }),
+    status: run.status, duration_ms: run.started && !Number.isNaN(Date.parse(run.started)) ? Math.max(0, now - Date.parse(run.started)) : null,
+    issue_url: nodeCards.find((c) => c.issue_url !== null)?.issue_url ?? null,
+    pr_url: nodeCards.find((c) => c.pr_url !== null)?.pr_url ?? null,
+    pr_state: nodeCards.find((c) => c.pr_url !== null)?.pr_state ?? "unknown",
+    updated, run: { done, running, failed, total: nodes.length, started: run.started ?? null, run_status: run.status },
+  };
+}
+
 export function boardCards(paths: OrchPaths, scope: "active" | "all", days: number, now = Date.now()): BoardCard[] {
   const cutoff = now - days * 86_400_000;
-  const runs = listRunsCached(paths).runs.filter((r) => (scope === "active" ? r.status === "running" : Date.parse(r.started) >= cutoff));
-  return runs.flatMap((r) => boardCardsForRun(paths, r.run_id, now));
+  const all = listRunsCached(paths).runs;
+  const active = new Set(all.filter((r) => (scope === "active" ? r.status === "running" : Date.parse(r.started) >= cutoff)).map((r) => r.run_id));
+  const out: BoardCard[] = [];
+  // Run cards cover the last `days` days in every status; node cards follow `scope`.
+  for (const r of all) {
+    const recent = r.status === "running" || Date.parse(r.started) >= cutoff;
+    if (!recent && !active.has(r.run_id)) continue;
+    const nodes = active.has(r.run_id) ? boardCardsForRun(paths, r.run_id, now) : [];
+    const nodeCards = nodes.length > 0 ? nodes : boardCardsForRun(paths, r.run_id, now);
+    const card = runCardFor(paths, r.run_id, nodeCards, now);
+    if (card !== null) out.push(card);
+    out.push(...nodes);
+  }
+  return out;
 }
 
 export function nodeTrace(paths: OrchPaths, runId: string, nodeId: string): NodeTrace | null {
