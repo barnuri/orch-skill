@@ -64,7 +64,7 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
       ))}
       {board.isError ? <div className="board-notice is-warn" role="alert"><span>Could not load the board.</span><Button onClick={() => { void board.refetch(); }}>Retry</Button></div> : null}
       <div className="board-scroll" tabIndex={0} role="region" aria-label="Board columns">
-      <div className="board-grid" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(220px, 1fr))` }}>
+      <div className="board-grid" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(138px, 1fr))` }}>
         {shown.map((col) => {
           const cards = columns[col];
           const limit = COLUMN_CAP + (more[col] ?? 0);
