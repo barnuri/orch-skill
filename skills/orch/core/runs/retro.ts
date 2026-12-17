@@ -3,16 +3,17 @@
 // fixed clock. `renderRetroMd` turns the data into retro.md; the optional "What to change next run"
 // section comes from a retro-writer job and is appended when its file exists.
 
+import { nodeTimelines, quickDeaths, QUICK_DEATH_SECS, type TimelineEvent } from "./quick-deaths.ts";
+
+export { QUICK_DEATH_SECS };
 export const RETRO_IDLE_MIN_SECS = 120;
-export const QUICK_DEATH_SECS = 60;
 
 const TERMINAL = new Set(["done", "covered", "skipped", "stopped", "cancelled"]);
 const BUSY = new Set(["running", "starting"]);
 const REQ_CLOSED = new Set(["done", "waived", "superseded"]);
-const STATUS_KINDS = new Set(["status", "started", "retry", "resumed", "add"]);
 const VERIFY_ID = /^verify-(R\d+)(?:-(\d+))?$/;
 
-export interface RetroEvent { at: string; kind: string; node?: string | null; from?: string | null; to?: string | null; note?: string | null; by?: string | null; line: number }
+export type RetroEvent = TimelineEvent;
 export interface RolloutLine { at: string; text: string }
 export interface RetroInput {
   state: any;
@@ -102,30 +103,6 @@ export function parseRolloutLines(text: string): RolloutLine[] {
     if (ms(at) !== null) out.push({ at, text: l.trim() });
   }
   return out;
-}
-
-// Per-node status changes in time order, from the events (falls back to the node's own start/finish).
-function nodeTimelines(state: any, events: RetroEvent[]): Map<string, { t: number; to: string; line: number }[]> {
-  const map = new Map<string, { t: number; to: string; line: number }[]>();
-  for (const e of events) {
-    if (!e.node || !e.to || !STATUS_KINDS.has(e.kind)) continue;
-    const t = ms(e.at);
-    if (t === null) continue;
-    const list = map.get(e.node) ?? [];
-    list.push({ t, to: e.to, line: e.line });
-    map.set(e.node, list);
-  }
-  for (const n of state.nodes ?? []) {
-    if (map.has(n.id)) continue;
-    const list: { t: number; to: string; line: number }[] = [];
-    const c = ms(n.created), s = ms(n.started_at ?? n.started), f = ms(n.finished_at ?? n.finished);
-    if (c !== null) list.push({ t: c, to: "waiting", line: 0 });
-    if (s !== null) list.push({ t: s, to: "running", line: 0 });
-    if (f !== null) list.push({ t: f, to: String(n.status ?? "done"), line: 0 });
-    map.set(n.id, list);
-  }
-  for (const list of map.values()) list.sort((a, b) => a.t - b.t);
-  return map;
 }
 
 function statusAt(list: { t: number; to: string }[], t: number): string | null {
@@ -233,17 +210,12 @@ export function buildRetro(input: RetroInput): RetroData {
   for (const x of intervals) byCause[x.cause] = (byCause[x.cause] ?? 0) + x.secs;
 
   // Waste.
-  const quick: RetroData["waste"]["quick_deaths"] = [];
+  const quick: RetroData["waste"]["quick_deaths"] = quickDeaths(state, events, tl).map((q) => ({ node: q.node, profile: q.profile, secs: q.secs, line: q.line }));
   const waitSecs = { rollout: 0, load_throttle: 0, quota: 0, input: 0 };
-  for (const [id, list] of tl) {
-    let busySince: number | null = null;
+  for (const list of tl.values()) {
     for (let i = 0; i < list.length; i++) {
       const x = list[i]!, next = list[i + 1];
       const until = next?.t ?? endMs;
-      // A run of busy entries (status running, then started running) is one attempt, timed from its first entry.
-      if (BUSY.has(x.to)) busySince = busySince ?? x.t;
-      else busySince = null;
-      if (busySince !== null && next && /^(error|stopped)$/.test(next.to) && next.t - busySince < QUICK_DEATH_SECS * 1000) quick.push({ node: id, profile: byId.get(id)?.profile ?? null, secs: secs(busySince, next.t), line: next.line });
       if (/quota/.test(x.to)) waitSecs.quota += secs(x.t, until);
       if (/input|ask/.test(x.to)) waitSecs.input += secs(x.t, until);
       if (/rollout/.test(x.to)) waitSecs.rollout += secs(x.t, until);

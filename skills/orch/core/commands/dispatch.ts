@@ -22,6 +22,8 @@ import { pauseGuard } from "./pause.ts";
 import { closureProblems } from "../runs/closure.ts";
 import { learningAfterFinish } from "./suggest.ts";
 import { expandNodeOut } from "../runs/node-out.ts";
+import { EARLY_END_ERROR } from "../runs/quick-deaths.ts";
+import { breakerRefusal, loadRunEvents } from "../runs/profile-breaker.ts";
 
 export const NODE_DISPATCH_USAGE = "dispatch.ts node dispatch <run-id> <node-id> (--profile <name> | <adapter>) <prompt|@file> [--sa-include GLOBS] [--sa-exclude GLOBS] [args...]";
 export const NODE_RETRY_USAGE = "dispatch.ts node retry <run-id> <node-id> [--profile P | <adapter>] [--no-dispatch] [--force] [--early-end] [<prompt|@file>]";
@@ -168,6 +170,10 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
   const isProfile = rest[0] === "--profile";
   const targetName = isProfile ? rest[1] ?? "" : rest[0]!;
   const promptIdx = isProfile ? 2 : 1;
+  if (isProfile && !o.force) {
+    const why = breakerRefusal(run, await loadRunEvents(home, runId), targetName, Date.now());
+    if (why) return fail(`node dispatch: ${nodeId}: ${why}`);
+  }
   const rawPrompt = rest[promptIdx] ?? "";
   const nodeGoal = String(node.label ?? "");
   let prompt = appendNodeGoal(rawPrompt, nodeGoal);
@@ -375,8 +381,7 @@ export function appendNodeGoal(prompt: string, goal: string): string {
 
 export const EARLY_END_MESSAGE = "You ended early. Read your task and handoff notes, continue, and write handoff.md in $ORCH_NODE_OUT before you finish. Do not ask a question: decide and continue. Do not end your turn while a background command you started is still running: wait for it and read its result. Finish the task, then write the handoff and record the result.";
 export const MAX_EARLY_END_RESUMES = 2;
-/** The node error `run sync` sets when a job exits without writing handoff.md. */
-export const EARLY_END_ERROR = "ended early without handoff";
+export { EARLY_END_ERROR };
 
 function errorSummary(n: Record<string, any>): string {
   const t = n.error ? String(n.error) : ((n.log_tail ?? []) as string[]).join(" | ");
@@ -450,6 +455,10 @@ async function retryDispatchLocked(home: string, runId: string, nodeId: string, 
       adapter = "";
       if (!(await profileRequire(home, profile))) return { rc: 2, jobId: "" };
     }
+  }
+  if (!noDispatch && profile && !force) {
+    const why = breakerRefusal(run, await loadRunEvents(home, runId), profile, Date.now());
+    if (why) return fail(`node retry: ${nodeId}: ${why}`);
   }
   let target = adapter;
   if (!target && profile) target = harnessOf(profile);
