@@ -13,6 +13,7 @@ interface SelectProps {
   options: readonly SelectOption[];
   onChange: (next: string) => void;
   "aria-label"?: string;
+  "data-testid"?: string;
   disabled?: boolean;
   invalid?: boolean;
 }
@@ -102,6 +103,7 @@ export function Select({ id, value, options, onChange, disabled = false, invalid
         aria-controls={listId}
         aria-invalid={invalid || undefined}
         aria-label={aria["aria-label"]}
+        data-testid={aria["data-testid"]}
         disabled={disabled}
         onClick={() => {
           if (open) {

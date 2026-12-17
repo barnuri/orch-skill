@@ -1,3 +1,4 @@
+import { Checkbox } from "../components/Checkbox";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { HostRegistration, HostTestResult } from "../../shared/types/hosts";
@@ -140,7 +141,7 @@ export function HostsPage() {
           <div className="section-heading"><h2 id="add-host-title">Add host</h2><span className="muted">Token stays on this server</span></div>
           <label className="field"><span>Name</span><input value={form.name} placeholder="Windows workstation" onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} /></label>
           <label className="field"><span>Tailscale name or IP</span><input value={form.address} placeholder="win-pc.tailnet.ts.net:6724" spellCheck={false} onChange={(event) => setForm((current) => ({ ...current, address: event.target.value }))} /></label>
-          {lan ? <div className="lan-warning" role="alert"><strong>LAN address detected</strong><p>This host is on a private LAN. Orch blocks LAN targets unless you explicitly allow this registration.</p><label><input type="checkbox" checked={form.allowLan} onChange={(event) => setForm((current) => ({ ...current, allowLan: event.target.checked }))} /><span>Allow this specific LAN address</span></label></div> : null}
+          {lan ? <div className="lan-warning" role="alert"><strong>LAN address detected</strong><p>This host is on a private LAN. Orch blocks LAN targets unless you explicitly allow this registration.</p><Checkbox label="Allow this specific LAN address" checked={form.allowLan} onChange={(allowLan) => setForm((current) => ({ ...current, allowLan }))} /></div> : null}
           <SecretField id="host-token" label="Bearer token" value={form.token} placeholder="Paste the remote orch token" testResult={secretResult} onChange={(token) => { setForm((current) => ({ ...current, token })); setSecretResult({ status: "idle" }); }} onTest={() => void testBeforeSave()} />
           {formError === null ? null : <p className="form-error" role="alert">{formError}</p>}
           <div className="host-form-actions"><Button variant="primary" disabled={saving || form.name.trim() === "" || form.address.trim() === "" || form.token.trim() === ""} onClick={() => void save()}>{saving ? "Saving…" : "Add host"}</Button></div>

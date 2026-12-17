@@ -1,3 +1,4 @@
+import { Checkbox } from "../../components/Checkbox";
 import { useShowKeySuffixes } from "./key-suffix";
 import { useState } from "react";
 import { Button, Chip, EmptyState, SearchField } from "../../components";
@@ -68,7 +69,7 @@ export function FreeKeysCard() {
             </div>
             <Button disabled={testing} onClick={() => void testAll()}>{testing ? "Testing…" : "Test all"}</Button>
             <Button aria-label="Probe all providers" onClick={() => void runProbe()}>Probe all</Button>
-            <label className="sbx-repo-only"><input type="checkbox" checked={showSuffix} onChange={(event) => setShowSuffix(event.target.checked)} /> Show key suffixes</label>
+            <span className="sbx-repo-only"><Checkbox label="Show key suffixes" checked={showSuffix} onChange={setShowSuffix} /></span>
           </div>
           {probeMessage === "" ? null : <p className="sbx-line sbx-muted" role="status">{probeMessage}</p>}
           <FreeKeysImport onImport={importKeys} />

@@ -1,3 +1,4 @@
+import { RefLink } from "../components/RefLink";
 import type { BoardCard as Card } from "../../shared/dto/board";
 
 export function formatDuration(ms: number | null): string {
@@ -12,15 +13,15 @@ export function BoardCardView({ card, onOpen }: { card: Card; onOpen: (card: Car
     <div className="board-card" data-testid="board-card" role="button" tabIndex={0} onClick={() => onOpen(card)} onKeyDown={(e) => { if (e.key === "Enter") onOpen(card); }}>
       <div className="board-card-top">
         <span className={`board-badge board-badge-${card.source}`}>{card.source === "run" ? "run node" : "sandbox task"}</span>
-        <span className="board-card-group">{card.group_title}</span>
+        <span className="board-card-group">{card.source === "run" ? <RefLink kind="task" href={`#/run/${encodeURIComponent(card.group)}`}>{card.group_title}</RefLink> : <RefLink kind="task" href="#/sandbox/tasks">{card.group_title}</RefLink>}</span>
       </div>
       <div className="board-card-label">{card.label}</div>
       <div className="board-card-summary">{card.summary}</div>
       <div className="board-card-meta">
         <span>{card.status}</span>
         {card.duration_ms === null ? null : <span>{formatDuration(card.duration_ms)}</span>}
-        {card.issue_url === null ? null : <a href={card.issue_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>issue</a>}
-        {card.pr_url === null ? null : <a href={card.pr_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>PR</a>}
+        {card.issue_url === null ? null : <span onClick={(e) => e.stopPropagation()}><RefLink kind="issue" href={card.issue_url}>issue</RefLink></span>}
+        {card.pr_url === null ? null : <span onClick={(e) => e.stopPropagation()}><RefLink kind="pr" href={card.pr_url}>PR</RefLink></span>}
       </div>
     </div>
   );

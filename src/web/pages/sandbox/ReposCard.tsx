@@ -1,3 +1,4 @@
+import { Checkbox } from "../../components/Checkbox";
 import { Button, Chip, EmptyState } from "../../components";
 import { PageLoader } from "../../components/Skeleton";
 import type { SandboxRepoAccess } from "../../../shared/dto/sandbox";
@@ -59,7 +60,7 @@ export function ReposCard({ github }: { readonly github: DispatcherReport["githu
     >
       <div className="sbx-repo-tools">
         <input className="sbx-repo-search" type="search" aria-label="Search repositories" placeholder="Search owner/name" value={repos.search} onChange={(event) => repos.setSearch(event.target.value)} />
-        <label className="sbx-repo-only"><input type="checkbox" checked={repos.allowedOnly} onChange={(event) => repos.setAllowedOnly(event.target.checked)} /> Allowed only</label>
+        <span className="sbx-repo-only"><Checkbox label="Allowed only" checked={repos.allowedOnly} onChange={repos.setAllowedOnly} /></span>
       </div>
       {repos.state === "ready" ? (
         <p className="sbx-line" data-testid="may-train-repos">

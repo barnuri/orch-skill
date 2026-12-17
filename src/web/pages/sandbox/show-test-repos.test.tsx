@@ -67,7 +67,7 @@ describe("Tasks page toggle", () => {
     expect(await screen.findByText("2 hidden")).toBeTruthy();
     await waitFor(() => expect(document.body.textContent).toContain("1 of 1 tasks"));
     expect(document.body.textContent).not.toContain("scratch-1");
-    fireEvent.click(screen.getByRole("checkbox", { name: /Show test repos/ }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show test repos" }));
     await waitFor(() => expect(document.body.textContent).toContain("3 of 3 tasks"));
     expect(screen.queryByText("2 hidden")).toBeNull();
     expect(window.localStorage.getItem(SHOW_TEST_KEY)).toBe("1");
@@ -79,7 +79,7 @@ describe("Overview toggle", () => {
     mount("overview");
     expect(await screen.findByText("4 hidden")).toBeTruthy();
     expect(overviewUrls.every((url) => !url.includes("test=1"))).toBe(true);
-    fireEvent.click(screen.getByRole("checkbox", { name: /Show test repos/ }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show test repos" }));
     await waitFor(() => expect(overviewUrls.some((url) => url.includes("test=1"))).toBe(true));
   });
 });

@@ -1,3 +1,4 @@
+import { Checkbox } from "../../components/Checkbox";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { SandboxRepoScope, SandboxRepoScopeUpdate } from "../../../shared/dto/sandbox";
@@ -79,7 +80,7 @@ export function RepoScopeCard() {
       </form>
       <div className="sbx-repo-tools">
         {([["exclude_archived", "Skip archived"], ["exclude_forks", "Skip forks"], ["exclude_disabled", "Skip disabled"]] as const).map(([field, label]) => (
-          <label key={field} className="sbx-repo-only"><input type="checkbox" checked={view[field]} onChange={(event) => save({ [field]: event.target.checked })} /> {label}</label>
+          <span key={field} className="sbx-repo-only"><Checkbox label={label} checked={view[field]} onChange={(next) => save({ [field]: next })} /></span>
         ))}
       </div>
       <p className="sbx-line"><span className="sbx-key">Search budget</span> {view.search.calls} calls · {view.search.not_modified} unchanged · {view.search.rate_limited} limited{view.rate.blocked_until === null ? "" : ` · blocked until ${view.rate.blocked_until}`}</p>

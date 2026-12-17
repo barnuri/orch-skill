@@ -1,3 +1,4 @@
+import { Checkbox } from "../components/Checkbox";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Streamdown } from "streamdown";
@@ -70,7 +71,7 @@ export default function Markdown({ text, live = false }: { text: string; live?: 
           ),
           pre: ({ children }) => <>{children}</>,
           input: ({ checked, type }) =>
-            type === "checkbox" ? <input type="checkbox" className="task-box" checked={checked === true} readOnly disabled aria-label={checked === true ? "done" : "not done"} /> : null,
+            type === "checkbox" ? <Checkbox className="task-box" checked={checked === true} disabled aria-label={checked === true ? "done" : "not done"} onChange={() => undefined} /> : null,
           code: ({ className, children }) => {
             const lang = /language-([\w+-]+)/.exec(className ?? "")?.[1] ?? "";
             const code = textOf(children);

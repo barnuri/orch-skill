@@ -3,17 +3,21 @@ import { useMemo, useState } from "react";
 import { BOARD_COLUMNS, BOARD_COLUMN_LABELS, type BoardColumn } from "../../shared/board/board-column";
 import type { BoardCard } from "../../shared/dto/board";
 import { PageHead } from "../components/PageHead";
+import { Button, Select, Toggle } from "../components";
 import { BoardCardView } from "./BoardCard";
 import { BoardTraceModal } from "./BoardTraceModal";
-import { loadHideDone, loadSource, saveHideDone, saveSource, type SourceFilter } from "./board-prefs";
+import { HIDE_DONE_KEY, SANDBOX_HIDE_DONE_KEY, loadHideDone, loadSource, saveHideDone, saveSource, type SourceFilter } from "./board-prefs";
 import { useBoard } from "./queries";
 
 const COLUMN_CAP = 50;
 
-export function BoardPage() {
+/** `preset="sandbox"` is the Sandbox > Board page: the source is fixed to sandbox tasks (hidden) and filters are stored under their own key. */
+export function BoardPage({ preset }: { preset?: "sandbox" }) {
   const board = useBoard();
-  const [hideDone, setHideDone] = useState(loadHideDone);
-  const [source, setSource] = useState<SourceFilter>(loadSource);
+  const doneKey = preset === "sandbox" ? SANDBOX_HIDE_DONE_KEY : HIDE_DONE_KEY;
+  const [hideDone, setHideDone] = useState(() => loadHideDone(doneKey));
+  const [savedSource, setSource] = useState<SourceFilter>(loadSource);
+  const source: SourceFilter = preset === "sandbox" ? "sandbox" : savedSource;
   const [more, setMore] = useState<Partial<Record<BoardColumn, number>>>({});
   const [open, setOpen] = useState<BoardCard | null>(null);
 
@@ -32,31 +36,39 @@ export function BoardPage() {
         subtitle="Run nodes and sandbox tasks, by what needs to happen next."
         toolbar={
           <>
-            <label>
-              Source{" "}
-              <select aria-label="Source filter" value={source} onChange={(e) => { const v = e.target.value as SourceFilter; setSource(v); saveSource(v); }}>
-                <option value="all">All sources</option>
-                <option value="run">Run nodes</option>
-                <option value="sandbox">Sandbox tasks</option>
-              </select>
-            </label>
-            <label>
-              <input type="checkbox" aria-label="Hide done" checked={hideDone} onChange={(e) => { setHideDone(e.target.checked); saveHideDone(e.target.checked); }} /> Hide done
-            </label>
+            {preset === "sandbox" ? null : (
+              <span className="board-tool">
+                <span>Source</span>
+                <Select
+                  aria-label="Source filter"
+                  value={source}
+                  onChange={(v) => { setSource(v as SourceFilter); saveSource(v as SourceFilter); }}
+                  options={[{ value: "all", label: "All sources" }, { value: "run", label: "Run nodes" }, { value: "sandbox", label: "Sandbox tasks" }]}
+                />
+              </span>
+            )}
+            <span className="board-tool">
+              <Toggle label="Hide done" on={hideDone} onChange={(v) => { setHideDone(v); saveHideDone(v, doneKey); }} />
+              <span>Hide done</span>
+            </span>
           </>
         }
       />
       {(board.data?.unreachable ?? []).map((name) => (
-        <p key={name} className="board-notice" role="status">Could not reach {name}; its cards are missing.</p>
+        <div key={name} className="board-notice is-warn" role="alert">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8 2 1.5 13.5h13zM8 6.5v3.5M8 12v.01" /></svg>
+          <span>Could not reach {name === "This host" ? "this host" : name}; its cards are missing.</span>
+          <Button onClick={() => { void board.refetch(); }}>Retry</Button>
+        </div>
       ))}
-      {board.isError ? <p className="board-notice" role="status">Could not load the board.</p> : null}
+      {board.isError ? <div className="board-notice is-warn" role="alert"><span>Could not load the board.</span><Button onClick={() => { void board.refetch(); }}>Retry</Button></div> : null}
       <div className="board-grid" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(240px, 1fr))` }}>
         {shown.map((col) => {
           const cards = columns[col];
           const limit = COLUMN_CAP + (more[col] ?? 0);
           return (
             <section key={col} className="board-col" data-column={col}>
-              <h2>{BOARD_COLUMN_LABELS[col]} <span className="board-count">{cards.length}</span></h2>
+              <h2><span>{BOARD_COLUMN_LABELS[col]}</span> <span className="board-count">{cards.length}</span></h2>
               {cards.slice(0, limit).map((c) => <BoardCardView key={`${c.source}:${c.group}:${c.id}`} card={c} onOpen={setOpen} />)}
               {cards.length > limit ? <button type="button" onClick={() => setMore({ ...more, [col]: (more[col] ?? 0) + COLUMN_CAP })}>Show {cards.length - limit} more</button> : null}
             </section>

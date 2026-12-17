@@ -1,3 +1,4 @@
+import { Checkbox, Select } from "../../components";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type ArtifactInfo, type ArtifactKind, type ArtifactRef, type ArtifactVersion, extOf, isTextKind, kindOf } from "../../../shared/artifacts";
 import { CopyButton } from "../CopyButton";
@@ -334,9 +335,7 @@ export default function ArtifactPanel({ state }: PanelProps) {
         onKeyDown={(e) => { if (e.key === "ArrowLeft") { setWidth((w) => Math.min(w + 24, Math.floor(window.innerWidth * 0.75))); } else if (e.key === "ArrowRight") { setWidth((w) => Math.max(320, w - 24)); } }} />
       <div className="art-head">
         <div className="art-title-row">
-          <select className="art-switch" aria-label="Artifact" data-testid="art-switch" value={active ?? ""} onChange={(e) => { select(e.target.value); }}>
-            {items.map((a) => <option key={a.name} value={a.name}>{a.name}</option>)}
-          </select>
+          <Select aria-label="Artifact" data-testid="art-switch" value={active ?? ""} onChange={select} options={items.map((a) => ({ value: a.name, label: a.name }))} />
           <h2 className="art-title" title={name}>{name || "Artifacts"}</h2>
           {info !== null ? <span className="art-badge" data-testid="art-badge">{KIND_LABEL[kind]}</span> : null}
           <span className="art-spacer" />
@@ -358,9 +357,7 @@ export default function ArtifactPanel({ state }: PanelProps) {
               {isTextKind(kind) && shown > 1 ? tab("diff", "Diff") : null}
               {isTextKind(kind) && version === null ? tab("edit", "Edit") : null}
             </div>
-            <select className="art-version" aria-label="Version" data-testid="art-version" value={shown} onChange={(e) => { const n = Number(e.target.value); setVersion(n === latest ? null : n); setMode((m) => (m === "edit" ? "preview" : m)); }}>
-              {versions.length === 0 ? <option value={shown}>v{shown}</option> : versions.map((v) => <option key={v.n} value={v.n}>{`v${v.n}${v.n === latest ? " (latest)" : ""} · ${v.author}`}</option>)}
-            </select>
+            <Select aria-label="Version" data-testid="art-version" value={String(shown)} onChange={(raw) => { const n = Number(raw); setVersion(n === latest ? null : n); setMode((m) => (m === "edit" ? "preview" : m)); }} options={versions.length === 0 ? [{ value: String(shown), label: `v${shown}` }] : versions.map((v) => ({ value: String(v.n), label: `v${v.n}${v.n === latest ? " (latest)" : ""} · ${v.author}` }))} />
             {version !== null ? <button type="button" className="art-btn" data-testid="art-restore" onClick={() => void restore()}>Restore this version</button> : null}
             <span className="art-spacer" />
             <button type="button" className="art-btn art-ask" data-testid="art-ask" onClick={() => { ask(); }}>Ask about this</button>
@@ -371,7 +368,7 @@ export default function ArtifactPanel({ state }: PanelProps) {
                   {content.text !== null ? <CopyButton text={content.text} label="Copy" className="art-btn art-menu-item" /> : null}
                   <button type="button" role="menuitem" className="art-btn art-menu-item" data-testid="art-download" onClick={download}>Download</button>
                   <button type="button" role="menuitem" className="art-btn art-menu-item" data-testid="art-newtab" onClick={() => void openTab()}>Open in new tab</button>
-                  <label className="art-menu-item art-check"><input type="checkbox" checked={state.autoOpen} onChange={(e) => { state.setAutoOpen(e.target.checked); }} /> Open automatically</label>
+                  <span className="art-menu-item art-check"><Checkbox label="Open automatically" checked={state.autoOpen} onChange={state.setAutoOpen} /></span>
                 </div>
               ) : null}
             </div>

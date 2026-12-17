@@ -8,6 +8,7 @@ import { GuardrailsPage } from "./GuardrailsPage";
 import { OverviewPage } from "./OverviewPage";
 import { ResultsPage } from "./ResultsPage";
 import { SetupPage } from "./SetupPage";
+import { BoardPage } from "../../board/BoardPage";
 import { WaitingPage } from "./WaitingPage";
 import { TasksPage } from "./TasksPage";
 
@@ -21,6 +22,7 @@ function SandboxScreenView({ screen }: { screen: SandboxScreen }) {
   switch (screen) {
     case "overview": return <OverviewPage />;
     case "waiting": return <WaitingPage />;
+    case "board": return <BoardPage preset="sandbox" />;
     case "tasks": return <TasksPage />;
     case "results": return <ResultsPage />;
     case "guardrails": return <GuardrailsPage />;

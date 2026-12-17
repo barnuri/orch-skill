@@ -1,3 +1,4 @@
+import { Select } from "../../components/Select";
 import type { SandboxTask } from "../../../shared/dto/sandbox";
 import { SearchField } from "../../components";
 import {
@@ -16,13 +17,9 @@ function FilterSelect({ label, value, options, onChange }: FilterSelectProps) {
   // A value from the URL that no task has yet stays selectable, so a shared link never shows a blank box.
   const all = value !== null && !options.includes(value) ? [value, ...options] : options;
   return (
-    <label className="tf-select">
-      <span className="sr-only">{label}</span>
-      <select className="sandbox-input" aria-label={label} value={value ?? ""} onChange={(event) => onChange(event.target.value === "" ? null : event.target.value)}>
-        <option value="">{label}: all</option>
-        {all.map((option) => <option key={option} value={option}>{option}</option>)}
-      </select>
-    </label>
+    <div className="tf-select">
+      <Select aria-label={label} value={value ?? ""} onChange={(next) => onChange(next === "" ? null : next)} options={[{ value: "", label: `${label}: all` }, ...all.map((option) => ({ value: option, label: option }))]} />
+    </div>
   );
 }
 

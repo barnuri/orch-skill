@@ -1,3 +1,4 @@
+import { Checkbox, Select } from "../components";
 import { useEffect, useRef, useState } from "react";
 import { END_SILENCE_MAX_MS, END_SILENCE_MIN_MS } from "../lib/voice-vad";
 import type { ConversationMode } from "../lib/voice-machine";
@@ -57,15 +58,10 @@ function SettingsSheet({ voice, onClose }: { voice: Conversation; onClose: () =>
   const select = (base: string, label: string) => {
     const list = byBase(base);
     return (
-      <label className="cv-field">
+      <div className="cv-field">
         <span>{label}</span>
-        <select value={s.voices[base] ?? ""} onChange={(e) => voice.updateSettings({ voices: { ...s.voices, [base]: e.target.value } })}>
-          <option value="">{list.length === 0 ? "No voice installed" : "Best available"}</option>
-          {list.map((v) => (
-            <option key={v.voiceURI} value={v.voiceURI}>{v.name} ({v.lang})</option>
-          ))}
-        </select>
-      </label>
+        <Select aria-label={label} value={s.voices[base] ?? ""} onChange={(v) => voice.updateSettings({ voices: { ...s.voices, [base]: v } })} options={[{ value: "", label: list.length === 0 ? "No voice installed" : "Best available" }, ...list.map((v) => ({ value: v.voiceURI, label: `${v.name} (${v.lang})` }))]} />
+      </div>
     );
   };
   return (
@@ -84,14 +80,12 @@ function SettingsSheet({ voice, onClose }: { voice: Conversation; onClose: () =>
       </label>
       {select("he", "Hebrew voice")}
       {select("en", "English voice")}
-      <label className="cv-check">
-        <input type="checkbox" checked={s.speak} onChange={(e) => voice.updateSettings({ speak: e.target.checked })} />
-        <span>Read replies aloud</span>
-      </label>
-      <label className="cv-check">
-        <input type="checkbox" checked={s.pushToTalk} onChange={(e) => voice.updateSettings({ pushToTalk: e.target.checked })} />
-        <span>Push to talk (hold Space or the button)</span>
-      </label>
+      <div className="cv-check">
+        <Checkbox label="Read replies aloud" checked={s.speak} onChange={(speak) => voice.updateSettings({ speak })} />
+      </div>
+      <div className="cv-check">
+        <Checkbox label="Push to talk (hold Space or the button)" checked={s.pushToTalk} onChange={(pushToTalk) => voice.updateSettings({ pushToTalk })} />
+      </div>
       <p className="cv-note">Voice engine: your browser. The LLM hub has no speech model.</p>
     </div>
   );

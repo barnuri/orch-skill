@@ -151,12 +151,13 @@ describe("versions", () => {
   test("an HTML artifact written in two steps shows both versions, the selector switches, restore creates a new one", async () => {
     await boot([["page.html", "html", ["<h1>First</h1>", "<h1>Second</h1>"]]]);
     await open("page.html");
-    const select = (await screen.findByTestId("art-version")) as HTMLSelectElement;
-    await waitFor(() => expect([...select.options].map((o) => o.textContent)).toEqual(["v1 · agent", "v2 (latest) · agent"]));
+    const select = await screen.findByTestId("art-version");
+    fireEvent.click(select);
+    await waitFor(() => expect([...select.parentElement!.querySelectorAll("[role=option]")].map((o) => o.textContent)).toEqual(["v1 · agent", "v2 (latest) · agent"]));
     const frame = (await screen.findByTestId("art-frame")) as HTMLIFrameElement;
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
     expect(frame.getAttribute("src")).toStartWith("/artifact-view/cap123");
-    fireEvent.change(select, { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("option", { name: "v1 · agent" }));
     await waitFor(() => expect(fake.calls.some((c) => c.includes("content?preview=1&version=1"))).toBe(true));
     expect(fake.calls.some((c) => c.includes("/view") && c.startsWith("POST"))).toBe(true);
     fireEvent.click(screen.getByTestId("art-mode-code"));
@@ -212,7 +213,8 @@ describe("renderers", () => {
     await boot([["a.pdf", "pdf", ["%PDF-1.4"]], ["a.bin", "unknown", ["x"]]]);
     await open("a.pdf");
     await waitFor(() => expect(screen.getByTestId("art-pdf").getAttribute("src")).toBe("blob:test"));
-    fireEvent.change(screen.getByTestId("art-switch"), { target: { value: "a.bin" } });
+    fireEvent.click(screen.getByTestId("art-switch"));
+    fireEvent.click(screen.getByRole("option", { name: "a.bin" }));
     await waitFor(() => expect(screen.getByText(/no preview/)).toBeTruthy());
     expect(screen.queryByTestId("art-mode-code")).toBeNull();
   });
@@ -221,7 +223,7 @@ describe("renderers", () => {
     await boot([["a.tsx", "tsx", ["x"]], ["b.md", "markdown", ["y"]]]);
     await open("a.tsx");
     expect(screen.getByTestId("art-tabs").querySelectorAll("[role=tab]").length).toBe(2);
-    expect((screen.getByTestId("art-switch") as HTMLSelectElement).options.length).toBe(2);
+    expect(screen.getByTestId("art-switch").parentElement!.querySelectorAll("[role=option]").length).toBe(2);
     await waitFor(() => expect(screen.getByTestId("art-tsx-note").textContent).toContain("No bundler"));
   });
 

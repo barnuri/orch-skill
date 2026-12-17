@@ -1,3 +1,4 @@
+import { Toggle } from "../components/Toggle";
 import { useCallback, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
@@ -56,10 +57,10 @@ function InstallRow() {
 
 function Switch({ checked, label, onChange, disabled }: { checked: boolean; label: string; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
-    <label className="pwa-switch">
-      <input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+    <span className="pwa-switch">
+      <Toggle label={label} on={checked} disabled={disabled === true} onChange={onChange} />
       <span>{label}</span>
-    </label>
+    </span>
   );
 }
 

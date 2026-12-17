@@ -1,8 +1,19 @@
 .board-page { display: flex; flex-direction: column; gap: 12px; }
 .board-grid { display: grid; gap: 12px; overflow-x: auto; align-items: start; }
 .board-col { background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.board-col h2 { font-size: var(--fs-sm); margin: 0; color: var(--tx2); }
-.board-count { color: var(--tx3); font-weight: normal; }
+.board-col { --col: var(--status-waiting); border-top: 3px solid var(--col); }
+.board-col[data-column="open"] { --col: var(--status-waiting); }
+.board-col[data-column="in-progress"] { --col: var(--acc); }
+.board-col[data-column="stalled"] { --col: var(--status-stale); }
+.board-col[data-column="needs-me"] { --col: var(--pu); }
+.board-col[data-column="cancelled"] { --col: color-mix(in srgb, var(--status-error) 55%, var(--status-skipped)); }
+.board-col[data-column="done"] { --col: var(--status-done); }
+.board-col h2 { font-size: var(--fs-sm); margin: 0; color: var(--tx2); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.board-count { color: var(--col); background: color-mix(in srgb, var(--col) var(--tint), transparent); border: 1px solid color-mix(in srgb, var(--col) var(--ring), transparent); border-radius: 999px; padding: 0 8px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.board-tool { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; font-size: var(--fs-meta); color: var(--tx2); }
+.board-notice.is-warn { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--status-stale); background: var(--status-stale-bg); border-color: var(--status-stale-bd); }
+.board-notice.is-warn > span { flex: 1; min-width: 0; color: var(--tx); }
+.board-col:focus-within { outline: none; }
 .board-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
 .board-card:hover, .board-card:focus-visible { border-color: var(--acc); }
 .board-card-top, .board-card-meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: var(--fs-micro); color: var(--tx3); }
@@ -12,3 +23,5 @@
 .board-notice { margin: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--mutebg); color: var(--tx2); font-size: var(--fs-meta); }
 .board-modal { max-width: min(800px, 92vw); width: 100%; background: var(--panel); color: var(--tx); border: 1px solid var(--line); border-radius: var(--r-lg); }
 .board-modal pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; background: var(--mutebg); padding: 8px; border-radius: 6px; font-family: var(--mono); font-size: var(--fs-meta); }
+@media (max-width: 600px) { .board-grid { grid-template-columns: minmax(0, 1fr) !important; } }
+.board-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

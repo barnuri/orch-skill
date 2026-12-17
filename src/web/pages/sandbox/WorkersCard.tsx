@@ -1,3 +1,4 @@
+import { Select } from "../../components/Select";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { hostQueryKey } from "../../api/hosts";
@@ -49,13 +50,10 @@ export function WorkersCard() {
   };
   return (
     <SetupCard title="Parallel workers" hint="A big task is split into subtasks that run on different free sources at the same time. Each worker uses CPU and memory of the cluster.">
-      <label className="sandbox-field">
+      <div className="sandbox-field">
         <span>Worker limit</span>
-        <select className="sandbox-input" value={mode} onChange={(event) => { void setMode(event.target.value === "auto" ? "auto" : "manual"); }}>
-          <option value="auto">Auto (from the node size)</option>
-          <option value="manual">Manual</option>
-        </select>
-      </label>
+        <Select aria-label="Worker limit" value={mode} onChange={(v) => { void setMode(v === "auto" ? "auto" : "manual"); }} options={[{ value: "auto", label: "Auto (from the node size)" }, { value: "manual", label: "Manual" }]} />
+      </div>
       <p className="sbx-line" data-testid="effective-limit">
         <span className="sbx-key">Effective limit</span> <strong>{settings.data.effective_limit ?? settings.data.worker_limit}</strong>
         {capacity ? <> · <span className="sbx-key">In use</span> {capacity.running} workers, up to {capacity.used.cpu_cores} CPU and {capacity.used.memory_gib} GiB{capacity.node ? <> of {capacity.node.cpu_cores} CPU and {capacity.node.memory_gib} GiB</> : null}</> : null}

@@ -1,3 +1,4 @@
+import { Checkbox } from "../components/Checkbox";
 import { useId, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CHAT_ROOTS_DEFAULT, SCHEDULE_GRACE_DEFAULT_HOURS } from "../../shared/chat-settings";
@@ -79,14 +80,13 @@ export function ChatSettingsFields({ draft, errors, onChange }: { draft: ChatDra
       </Field>
       <div className="field" data-path="settings.monitor_allow_link_local">
         <label className="chat-switch">
-          <input
-            type="checkbox"
+          <Checkbox
+            label="Let chat monitors check link-local addresses"
             checked={draft.allowLinkLocal}
             aria-describedby={warnId}
             data-testid="link-local"
-            onChange={(event) => { onChange({ ...draft, allowLinkLocal: event.target.checked }); }}
+            onChange={(allowLinkLocal) => { onChange({ ...draft, allowLinkLocal }); }}
           />
-          <span>Let chat monitors check link-local addresses</span>
         </label>
         <div className="hint is-warn" id={warnId}>Off by default: link-local addresses (169.254.x.x) include cloud metadata endpoints that can expose credentials.</div>
       </div>
@@ -139,8 +139,7 @@ function SecureLinkSwitch() {
   return (
     <div className="field" data-path="secure_link_hint">
       <label className="chat-switch">
-        <input type="checkbox" checked={on} disabled={busy || info.data === undefined} data-testid="secure-link-hint" onChange={(event) => { void change(event.target.checked); }} />
-        <span>Show the secure-link hint</span>
+        <Checkbox label="Show the secure-link hint" checked={on} disabled={busy || info.data === undefined} data-testid="secure-link-hint" onChange={(next) => { void change(next); }} />
       </label>
       <div className="hint">A quiet note that offers the https address when voice or notifications need it. Saved as soon as you switch it.</div>
     </div>

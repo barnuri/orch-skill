@@ -1,3 +1,4 @@
+import { Select } from "../components/Select";
 import { useEffect, useMemo, useState } from "react";
 import { chatsApi } from "../api/chats";
 import { describeFailure } from "../api/result";
@@ -126,12 +127,7 @@ export function Sidebar({ activeChatId, activeProjectId, onNavigate }: SidebarPr
         >
           <input className="input" aria-label="Project name" placeholder="Project name" value={name} onChange={(e) => { setName(e.target.value); }} required autoFocus />
           <input className="input" aria-label="Directory" placeholder="Directory (optional, absolute path)" value={path} onChange={(e) => { setPath(e.target.value); }} />
-          <select className="input" aria-label="Sub project of" value={parentId} onChange={(e) => { setParentId(e.target.value); }}>
-            <option value="">Top-level project</option>
-            {(projects.data ?? []).filter((p) => p.parent_id === null && p.archived_at === null).map((p) => (
-              <option key={p.id} value={p.id}>Sub project of {p.name}</option>
-            ))}
-          </select>
+          <Select aria-label="Sub project of" value={parentId} onChange={setParentId} options={[{ value: "", label: "Top-level project" }, ...(projects.data ?? []).filter((p) => p.parent_id === null && p.archived_at === null).map((p) => ({ value: p.id, label: `Sub project of ${p.name}` }))]} />
           <button type="submit" className="btn primary" disabled={name.trim() === "" || creatingProject}>
             Create project
           </button>

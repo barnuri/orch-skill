@@ -17,8 +17,11 @@ function set(key: string, value: string): void {
   }
 }
 
-export const loadHideDone = (): boolean => get(HIDE_DONE_KEY) === "1";
-export const saveHideDone = (v: boolean): void => set(HIDE_DONE_KEY, v ? "1" : "0");
+/** The Sandbox > Board page keeps its own saved filters, apart from the top-level Board. */
+export const SANDBOX_HIDE_DONE_KEY = "orch.sandboxBoard.hideDone";
+
+export const loadHideDone = (key: string = HIDE_DONE_KEY): boolean => get(key) === "1";
+export const saveHideDone = (v: boolean, key: string = HIDE_DONE_KEY): void => set(key, v ? "1" : "0");
 export function loadSource(): SourceFilter {
   const v = get(SOURCE_KEY);
   return v === "run" || v === "sandbox" ? v : "all";

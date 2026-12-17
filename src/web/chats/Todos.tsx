@@ -1,3 +1,4 @@
+import { Checkbox } from "../components/Checkbox";
 import { useState } from "react";
 import type { TodoItem } from "../../shared/chat-parts";
 
@@ -12,7 +13,7 @@ export function TodoList({ items }: { items: readonly TodoItem[] }) {
     <ul className="todo-list" data-testid="todo-list">
       {items.map((t, i) => (
         <li key={i} className={`todo-item is-${t.status}`} dir="auto">
-          <input type="checkbox" className="task-box" checked={t.status === "done"} readOnly disabled aria-label={`${t.text}: ${MARK[t.status]}`} />
+          <Checkbox className="task-box" checked={t.status === "done"} disabled aria-label={`${t.text}: ${MARK[t.status]}`} onChange={() => undefined} />
           <span className="todo-text">{t.text}</span>
           {t.status === "in_progress" ? <span className="todo-now">in progress</span> : null}
         </li>

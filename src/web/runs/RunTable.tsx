@@ -1,3 +1,4 @@
+import { Checkbox } from "../components/Checkbox";
 import { useMemo, useState, type KeyboardEvent } from "react";
 import type { RunState } from "../../shared/types/run-state";
 import { Chip } from "../components/Chip";
@@ -184,9 +185,9 @@ export function RunTable({ run, filter, harnessByProfile, selectedId, onSelect, 
           <summary className="btn">Columns</summary>
           <div className="rt-cols-menu">
             {COLUMNS.map((c) => (
-              <label key={c.key}>
-                <input type="checkbox" checked={cols.includes(c.key)} onChange={() => toggleCol(c.key)} /> {c.label}
-              </label>
+              <span key={c.key}>
+                <Checkbox label={c.label} checked={cols.includes(c.key)} onChange={() => toggleCol(c.key)} />
+              </span>
             ))}
             <button type="button" className="btn" onClick={() => { setCols([...DEFAULT_COLS]); saveCols(DEFAULT_COLS); }}>Reset</button>
           </div>

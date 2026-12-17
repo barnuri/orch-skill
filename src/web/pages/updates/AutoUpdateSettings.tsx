@@ -1,3 +1,4 @@
+import { Checkbox, Select } from "../../components";
 import { useQuery } from "@tanstack/react-query";
 
 import { updateApi } from "../../api/sandbox";
@@ -23,15 +24,11 @@ export function AutoUpdateSettings({ hostId }: { hostId: string }) {
       <p>
         <strong>Behind {auto.behind}</strong> · Last auto update: {auto.lastAutoUpdateAt === null ? "never" : when(auto.lastAutoUpdateAt)} · Next check: {auto.nextCheckAt === null ? "off" : when(auto.nextCheckAt)}
       </p>
-      <label>
-        <input type="checkbox" data-testid="auto-toggle" checked={auto.enabled} onChange={(e) => void save(e.target.checked, auto.intervalMinutes)} /> Auto update when idle
-      </label>{" "}
-      <label>
+      <Checkbox label="Auto update when idle" data-testid="auto-toggle" checked={auto.enabled} onChange={(next) => void save(next, auto.intervalMinutes)} />{" "}
+      <span>
         every{" "}
-        <select data-testid="auto-interval" value={auto.intervalMinutes} onChange={(e) => void save(auto.enabled, Number(e.target.value))}>
-          {[15, 30, 60, 180, 720].map((m) => <option key={m} value={m}>{m} min</option>)}
-        </select>
-      </label>
+        <Select aria-label="Auto update interval" value={String(auto.intervalMinutes)} onChange={(v) => void save(auto.enabled, Number(v))} options={[15, 30, 60, 180, 720].map((m) => ({ value: String(m), label: `${m} min` }))} />
+      </span>
       {last === undefined ? null : <p className="hint">Last check {when(last.at)}: {last.action}, {last.reason}</p>}
     </div>
   );

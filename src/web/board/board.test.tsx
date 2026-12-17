@@ -48,14 +48,40 @@ describe("BoardPage", () => {
     mockApi([card("a", "done")]);
     view();
     await waitFor(() => expect(screen.getAllByTestId("board-card").length).toBe(2));
-    fireEvent.change(screen.getByLabelText("Source filter"), { target: { value: "sandbox" } });
+    fireEvent.click(screen.getByLabelText("Source filter"));
+    fireEvent.click(screen.getByText("Sandbox tasks"));
     expect(screen.getAllByTestId("board-card").length).toBe(1);
   });
   test("unreachable host shows a notice, board still renders", async () => {
     mockApi([card("a", "open")], true);
     view();
-    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Could not reach"));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Could not reach"));
     expect(screen.getAllByTestId("board-card").length).toBe(1);
+  });
+});
+
+describe("Sandbox Board preset", () => {
+  test("source is locked to sandbox tasks and hidden; hide done uses its own key", async () => {
+    mockApi([card("a", "done"), card("b", "open")]);
+    localStorage.setItem("orch.board.source", "run");
+    localStorage.setItem("orch.board.hideDone", "1");
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><BoardPage preset="sandbox" /></QueryClientProvider>);
+    await waitFor(() => expect(screen.getAllByTestId("board-card").length).toBe(1));
+    expect(screen.queryByLabelText("Source filter")).toBeNull();
+    expect(document.querySelectorAll(".board-col").length).toBe(6);
+    fireEvent.click(screen.getByLabelText("Hide done"));
+    expect(document.querySelectorAll(".board-col").length).toBe(5);
+    expect(localStorage.getItem("orch.sandboxBoard.hideDone")).toBe("1");
+    expect(localStorage.getItem("orch.board.source")).toBe("run");
+    cleanup();
+    localStorage.removeItem("orch.board.hideDone");
+    view();
+    await waitFor(() => expect(screen.getAllByTestId("board-card").length).toBe(2));
+    expect(document.querySelectorAll(".board-col").length).toBe(6);
+  });
+  test("route", () => {
+    expect(parseRoute("#/sandbox/board")).toEqual({ kind: "sandbox", screen: "board" });
   });
 });
 

@@ -1,3 +1,4 @@
+import { Select } from "../../components/Select";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { AutoMergeView } from "../../../shared/dto/sandbox";
@@ -90,11 +91,7 @@ export function AutoMergeCard() {
               <strong>{entry.repo}</strong>
               <span className="sbx-muted" title={entry.reason}> {entry.allowed ? "merges" : "stays open"}: {entry.reason}</span>
             </div>
-            <select aria-label={`Rule for ${entry.repo}`} value={ruleOf(entry.repo)} disabled={change.isPending} onChange={(event) => setRule(entry.repo, event.target.value as Mode)}>
-              <option value="inherit">inherit ({data.global})</option>
-              <option value="allow">allow</option>
-              <option value="deny">deny</option>
-            </select>
+            <Select aria-label={`Rule for ${entry.repo}`} value={ruleOf(entry.repo)} disabled={change.isPending} onChange={(v) => setRule(entry.repo, v as Mode)} options={[{ value: "inherit", label: `inherit (${data.global})` }, { value: "allow", label: "allow" }, { value: "deny", label: "deny" }]} />
           </li>
         ))}
       </ul>

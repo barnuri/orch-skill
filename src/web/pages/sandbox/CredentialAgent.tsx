@@ -1,3 +1,4 @@
+import { Checkbox } from "../../components/Checkbox";
 import { useState } from "react";
 import { Button, Chip } from "../../components";
 import { setupItemsApi, type CredentialRun, type CredentialRuns } from "../../api/sandbox";
@@ -20,7 +21,7 @@ export function CredentialAgentBar({ hostId, data, onChange }: { readonly hostId
   return (
     <div className="sbx-cred-agent" data-testid="cred-agent-bar">
       <span className="sbx-muted">Credential agent: {stored}.</span>
-      <label><input type="checkbox" checked={data.auto} disabled={busy} onChange={(e) => void call({ enabled: e.target.checked })} /> Auto: get missing keys</label>
+      <Checkbox label="Auto: get missing keys" checked={data.auto} disabled={busy} onChange={(enabled) => void call({ enabled })} />
       <Button disabled={busy} onClick={() => void call({ run: true })}>Get missing keys now</Button>
     </div>
   );

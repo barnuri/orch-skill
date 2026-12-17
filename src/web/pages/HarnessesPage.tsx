@@ -1,3 +1,4 @@
+import { Select } from "../components/Select";
 import { useState } from "react";
 import "./pages.css";
 import { Skeleton } from "../components/Skeleton";
@@ -80,19 +81,13 @@ export function ActiveHarnessSelect({ list, value, busy, onChange }: { list: rea
       <h2>Active harness</h2>
       <label className="hint">
         {"Run every profile on "}
-        <select
+        <Select
           aria-label="Active harness"
           value={value}
           disabled={busy}
-          onChange={(e) => {
-            onChange(e.target.value);
-          }}
-        >
-          <option value="">{"none (each profile uses its own harness)"}</option>
-          {options.map((h) => (
-            <option key={h.id} value={h.id}>{h.id}{h.enabled ? "" : " (disabled)"}</option>
-          ))}
-        </select>
+          onChange={onChange}
+          options={[{ value: "", label: "none (each profile uses its own harness)" }, ...options.map((h) => ({ value: h.id, label: `${h.id}${h.enabled ? "" : " (disabled)"}` }))]}
+        />
       </label>
       <p className="hint">Profiles keep their model; only the harness swaps. A profile with harness_pin: true keeps its own harness.</p>
     </section>

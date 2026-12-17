@@ -1,3 +1,4 @@
+import { Checkbox } from "../../components/Checkbox";
 import { useId } from "react";
 import { Chip } from "../../components";
 import { CHAT_SESSION_REPOS_MAX } from "../../../shared/dto/sandbox-chat";
@@ -33,7 +34,7 @@ export function RepoPicker({ repos, value, onChange, disabled = false, label = "
           return (
             <li key={repo.full_name}>
               <label className="sbc-pick" data-checked={checked ? "1" : "0"}>
-                <input type="checkbox" name={name} checked={checked} disabled={locked} onChange={() => toggle(repo.full_name)} />
+                <Checkbox name={name} aria-label={repo.full_name} checked={checked} disabled={locked} onChange={() => toggle(repo.full_name)} />
                 <span className="sbc-pick-name mono">{repo.full_name}</span>
                 <Chip status={policy.value === "no-train" ? "done" : "waiting"} title={policy.reason}>{policy.value === "no-train" ? "no-train" : "may-train"}</Chip>
               </label>

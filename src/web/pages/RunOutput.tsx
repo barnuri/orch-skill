@@ -1,3 +1,4 @@
+import { Checkbox } from "../components/Checkbox";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../components/Button";
 import { AnsiLog } from "../components/AnsiLog";
@@ -123,7 +124,7 @@ export function RunOutput({ scheduleName, run, text, position, onClose, onReload
         <input type="search" className="ro-search" aria-label="Search the output" placeholder="Search" value={query} onChange={(e) => { setQuery(e.target.value); }} />
         <span className="ro-spacer" />
         {stats.errors > 0 ? <Button onClick={jumpToError}>{`Jump to first error (${stats.errors})`}</Button> : null}
-        <label className="ro-wrap"><input type="checkbox" checked={wrap} onChange={(e) => { setWrap(e.target.checked); }} /> Wrap</label>
+        <span className="ro-wrap"><Checkbox label="Wrap" checked={wrap} onChange={setWrap} /></span>
         <Button onClick={copy}>{copied ? "Copied" : "Copy"}</Button>
         <Button onClick={download} disabled={text === undefined}>Download</Button>
         <Button onClick={onReload}>Reload</Button>

@@ -231,3 +231,13 @@ body:has(.remote-host-banner) .sbx-tabs { top: calc(var(--nav-h, 52px) + 36px); 
 .sbx-subpanel .sbx-card-body { max-height: max(200px, calc(100vh - 570px)); }
 
 .sbx-test-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+
+/* Polish: 36px targets, visible focus, spacing rhythm, no overflow on narrow screens. */
+.sbx-test-toggle, .sbx-repo-only, .sbc-pick { display: inline-flex; align-items: center; gap: var(--s2); min-height: 36px; }
+.sandbox-input, .select-btn { min-height: 36px; }
+.tf-chip, .sbx-tab, .sbx-subtab { min-height: 36px; }
+.tf-select, .tf-controls { min-width: 0; }
+.tf-controls { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.tf-chip:focus-visible, .btn:focus-visible, .select-btn:focus-visible, .toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sbx-rows li { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .board-grid { grid-template-columns: minmax(0, 1fr) !important; } .page-head { flex-wrap: wrap; } }
