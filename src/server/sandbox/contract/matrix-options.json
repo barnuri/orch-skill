@@ -1,0 +1,54 @@
+{
+  "options": [
+    {
+      "source": "groq",
+      "harness": "opencode",
+      "model": "deepseek-v3-2",
+      "kind": "free",
+      "available": true,
+      "reason": null,
+      "quota": "ready",
+      "wake_at": null
+    },
+    {
+      "source": "mistral",
+      "harness": "opencode",
+      "model": "glm-4-6",
+      "kind": "free",
+      "available": false,
+      "reason": "cooling",
+      "quota": "cooling",
+      "wake_at": "2030-01-01T00:00:00.000Z"
+    },
+    {
+      "source": "big-pickle",
+      "harness": "opencode",
+      "model": "big-pickle",
+      "kind": "free",
+      "available": false,
+      "reason": "not discovered or probe failed",
+      "quota": "unavailable",
+      "wake_at": null
+    },
+    {
+      "source": "kilo",
+      "harness": "kilo",
+      "model": "kilo/kilo-auto/free",
+      "kind": "free",
+      "available": true,
+      "reason": null,
+      "quota": "ready",
+      "wake_at": null
+    },
+    {
+      "source": "cursor",
+      "harness": "cursor",
+      "model": "-",
+      "kind": "harness",
+      "available": false,
+      "reason": "no login",
+      "quota": "unavailable",
+      "wake_at": null
+    }
+  ]
+}

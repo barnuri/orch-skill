@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ErrorDto } from "../../../shared/dto/common";
 import {
   BudgetViewSchema,
+  MatrixOptionsSchema,
   SandboxStatsQuerySchema,
   SandboxStatsSchema,
   SandboxAcceptedSchema,
@@ -119,6 +120,14 @@ export class SandboxController {
   @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
   notWanted(c: ApiContext): Promise<Response> {
     return this.forward(c, "POST", "/waiting/not-wanted", valid(c, "json"));
+  }
+
+  @Get("/matrix/options", { summary: "Matrix options", description: "Every matrix source (source, harness, model, kind free|harness|paid, available, reason, quota state, wake time), judged by the same code the matrix uses. Ultracode runs a task on every available one." })
+  @ResponseSchema(MatrixOptionsSchema, { description: "The matrix options." })
+  @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
+  @ResponseSchema(ErrorDto.schema, { status: 502, description: UNREACHABLE })
+  matrixOptions(c: ApiContext): Promise<Response> {
+    return this.forward(c, "GET", "/matrix/options");
   }
 
   @Get("/budget", { summary: "Sandbox budget", description: "Every model source with its used and limit per window, its state and the selection chain." })

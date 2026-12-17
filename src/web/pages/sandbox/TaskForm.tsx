@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import type { MatrixOptions } from "../../../shared/dto/sandbox";
 import { TASK_BODY_MAX, TASK_GROUP_REPOS_MAX, TASK_TITLE_MAX } from "../../../shared/dto/sandbox";
 import { queryClient } from "../../api/queries";
 import { describeFailure } from "../../api/result";
@@ -11,6 +13,37 @@ import { TASKS_KEY } from "./use-sandbox-tasks";
 import { GROUPS_KEY } from "./use-sandbox-groups";
 import { hostQueryKey } from "../../api/hosts";
 
+/** The live source list behind the Ultracode checkbox: availability, reason and wake time of every matrix source. */
+function UltracodeOptions() {
+  const options = useQuery({
+    queryKey: [`${hostQueryKey()}:sandbox-matrix-options`],
+    queryFn: async (): Promise<MatrixOptions> => {
+      const result = await sandboxApi.matrixOptions();
+      if (result.kind !== "ok") throw new Error(describeFailure(result, "Could not load the matrix options"));
+      return result.body;
+    },
+    refetchInterval: 30_000,
+  });
+  if (options.isPending) return <p className="sandbox-hint">Loading sources…</p>;
+  if (options.isError) return <p className="sandbox-error" role="alert">{options.error.message}</p>;
+  const list = options.data.options;
+  const ready = list.filter((item) => item.available).length;
+  return (
+    <div className="sandbox-ultracode" aria-label="Matrix sources">
+      <p className="sandbox-hint" role="note">{ready} of {list.length} sources run now. The others wait and start when they recover.</p>
+      <ul className="sandbox-ultracode-list">
+        {list.map((item) => (
+          <li key={item.source}>
+            <Chip status={item.available ? "done" : "waiting"}>{item.available ? "available" : item.quota}</Chip>{" "}
+            <strong>{item.source}</strong> <span className="muted">{item.harness} · {item.model} · {item.kind}</span>
+            {item.available ? null : <span className="sandbox-hint"> {item.reason ?? ""}{item.wake_at === null ? "" : `, wakes ${new Date(item.wake_at).toLocaleString()}`}</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** The new-task form: repo from the allow-list, title, description and the privacy default with its reason. */
 export function TaskForm({ onCreated }: { readonly onCreated: (id: string) => void }) {
   const repos = useSandboxRepos();
@@ -20,6 +53,7 @@ export function TaskForm({ onCreated }: { readonly onCreated: (id: string) => vo
   const [body, setBody] = useState("");
   const [extras, setExtras] = useState<readonly string[]>([]);
   const [privacy, setPrivacy] = useState<Privacy | null>(null);
+  const [ultracode, setUltracode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -72,7 +106,7 @@ export function TaskForm({ onCreated }: { readonly onCreated: (id: string) => vo
       await queryClient.invalidateQueries({ queryKey: [`${hostQueryKey()}:${TASKS_KEY}`] });
       return;
     }
-    const result = await sandboxApi.createTask({ repo: selected.full_name, title: title.trim(), body, privacy: chosen });
+    const result = await sandboxApi.createTask({ repo: selected.full_name, title: title.trim(), body, privacy: chosen, ...(ultracode ? { ultracode: true } : {}) });
     setBusy(false);
     if (result.kind !== "ok") {
       setError(describeFailure(result, "Could not create the task"));
@@ -82,6 +116,7 @@ export function TaskForm({ onCreated }: { readonly onCreated: (id: string) => vo
     setTitle("");
     setBody("");
     setPrivacy(null);
+    setUltracode(false);
     await queryClient.invalidateQueries({ queryKey: [`${hostQueryKey()}:${TASKS_KEY}`] });
     onCreated(result.body.id);
   };
@@ -115,6 +150,12 @@ export function TaskForm({ onCreated }: { readonly onCreated: (id: string) => vo
       <label className="sandbox-field"><span>Description</span>
         <textarea className="sandbox-input" rows={5} value={body} maxLength={TASK_BODY_MAX} onChange={(event) => setBody(event.target.value)} placeholder="Context, files, acceptance checks" />
       </label>
+      {group ? null : (
+        <div className="sandbox-field">
+          <Checkbox label="Ultracode (all available sources)" checked={ultracode} onChange={setUltracode} />
+          {ultracode ? <UltracodeOptions /> : null}
+        </div>
+      )}
       {group ? (
         <p className="sandbox-hint" role="note">One task per repository. Each repository keeps its own privacy policy, so a no-train repository never gets a model that may train.</p>
       ) : (

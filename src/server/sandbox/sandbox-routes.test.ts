@@ -79,6 +79,10 @@ describe("/api/sandbox", () => {
     expect(matrix.status).toBe(201);
     expect(last().body).toMatchObject({ matrix: "free,harnesses" });
     expect((await post("/api/sandbox/tasks", { repo: "barnuri/demo", title: "x", body: "", matrix: "paid" })).status).toBe(400);
+    expect((await post("/api/sandbox/tasks", { repo: "barnuri/demo", title: "x", body: "", ultracode: true })).status).toBe(201);
+    expect(last().body).toMatchObject({ ultracode: true });
+    await srv.api("/api/sandbox/matrix/options");
+    expect(last().path).toBe("/matrix/options");
   });
 
   test("reads one task, rejects a bad id", async () => {

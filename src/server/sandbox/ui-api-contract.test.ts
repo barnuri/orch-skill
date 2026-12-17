@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { streamChat } from "../../web/api/sandbox";
 import { newChatId } from "../../web/pages/sandbox/chat-id";
 import { ResultsPageSchema } from "../../shared/dto/sandbox-results";
-import { SandboxStatsSchema, SplitSettingsSchema, SplitViewSchema, BudgetViewSchema, CHAT_ID_PATTERN, SandboxOverviewSchema, SandboxWaitingSchema, SandboxRepoAccessPageSchema, SandboxRepoAccessSchema, SandboxRepoListSchema,
+import { SandboxStatsSchema, SplitSettingsSchema, SplitViewSchema, BudgetViewSchema, MatrixOptionsSchema, CHAT_ID_PATTERN, SandboxOverviewSchema, SandboxWaitingSchema, SandboxRepoAccessPageSchema, SandboxRepoAccessSchema, SandboxRepoListSchema,
   SandboxRepoScopeSchema, SandboxTestReposSchema, SandboxDismissFailedResultSchema, SandboxTaskSchema,
   SandboxRepoAuditSchema, SandboxTaskCreatedSchema, SandboxTaskListSchema, taskItems } from "../../shared/dto/sandbox";
 
@@ -32,6 +32,10 @@ describe("ui-api contract: orch client schemas accept the real handler output", 
   });
   test("GET /stats", () => {
     expect(SandboxStatsSchema.parse(fixture("stats-empty")).models).toEqual([]);
+  });
+  test("GET /matrix/options", () => {
+    const view = MatrixOptionsSchema.parse(fixture("matrix-options"));
+    expect(view.options.some((option) => !option.available)).toBe(true);
   });
   test("GET /budget", () => {
     const view = BudgetViewSchema.parse(fixture("budget"));

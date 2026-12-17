@@ -19,6 +19,8 @@ export const SandboxTaskInputSchema = z
     body: z.string().max(TASK_BODY_MAX),
     privacy: z.enum(["no-train", "any"]).optional(),
     matrix: z.enum(["free", "free,harnesses"]).optional(),
+    /** Alias of matrix "all available": one child per available source, the rest wait. */
+    ultracode: z.boolean().optional(),
   })
   .strict();
 
@@ -549,3 +551,16 @@ export const SandboxStatsSchema = z.object({
 });
 export type SandboxStats = z.infer<typeof SandboxStatsSchema>;
 export const SandboxStatsQuerySchema = z.object({ since: z.string().optional(), kind: z.enum(["all", "task", "matrix", "split"]).optional() });
+
+export const MatrixOptionSchema = z.object({
+  source: z.string(),
+  harness: z.string(),
+  model: z.string(),
+  kind: z.enum(["free", "harness", "paid"]),
+  available: z.boolean(),
+  reason: z.string().nullable(),
+  quota: z.enum(["ready", "cooling", "unavailable"]),
+  wake_at: z.string().nullable(),
+});
+export const MatrixOptionsSchema = z.object({ options: z.array(MatrixOptionSchema) });
+export type MatrixOptions = z.infer<typeof MatrixOptionsSchema>;

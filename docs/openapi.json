@@ -9674,6 +9674,136 @@
         }
       }
     },
+    "/api/sandbox/matrix/options": {
+      "get": {
+        "summary": "Matrix options",
+        "description": "Every matrix source (source, harness, model, kind free|harness|paid, available, reason, quota state, wake time), judged by the same code the matrix uses. Ultracode runs a task on every available one.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "The matrix options.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string"
+                          },
+                          "harness": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "free",
+                              "harness",
+                              "paid"
+                            ]
+                          },
+                          "available": {
+                            "type": "boolean"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "quota": {
+                            "type": "string",
+                            "enum": [
+                              "ready",
+                              "cooling",
+                              "unavailable"
+                            ]
+                          },
+                          "wake_at": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "harness",
+                          "model",
+                          "kind",
+                          "available",
+                          "reason",
+                          "quota",
+                          "wake_at"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "options"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The agent-sandbox dispatcher did not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No agent-sandbox status source or token on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sandbox/budget": {
       "get": {
         "summary": "Sandbox budget",
@@ -12858,6 +12988,9 @@
                           "free",
                           "free,harnesses"
                         ]
+                      },
+                      "ultracode": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
