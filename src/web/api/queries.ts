@@ -74,6 +74,8 @@ export const keys = {
   dashboardHealth: "dashboard-health",
   statusSources: "status-sources",
   capabilities: "capabilities",
+  sandboxBudget: "sandbox-budget",
+  freeKeys: "free-keys",
   githubApp: "github-app",
   githubInstallations: "github-installations",
   githubRepositories: (installationId: number): string => `github-repositories:${installationId}`,

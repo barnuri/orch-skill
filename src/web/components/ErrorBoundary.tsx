@@ -8,6 +8,10 @@ interface Props {
   children: ReactNode;
 }
 
+function isChunkLoadError(error: Error): boolean {
+  return /(?:chunk|dynamically imported module|module script).*?(?:failed|fetch)/i.test(`${error.name} ${error.message}`);
+}
+
 interface State {
   error: Error | null;
   key: string;
@@ -38,14 +42,17 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.state.error === null) {
       return this.props.children;
     }
+    const chunkLoadError = isChunkLoadError(this.state.error);
     return (
       <div className="page-error" role="alert">
-        <h2>This page failed to render</h2>
-        <p className="muted">{this.state.error.message}</p>
+        <h2>{chunkLoadError ? "A newer page is available" : "This page failed to render"}</h2>
+        <p className="muted">{chunkLoadError ? "Reload to fetch the latest page bundle." : this.state.error.message}</p>
         <div className="page-error-actions">
-          <button className="btn" type="button" onClick={() => this.setState({ error: null })}>
-            Try again
-          </button>
+          {chunkLoadError ? null : (
+            <button className="btn" type="button" onClick={() => this.setState({ error: null })}>
+              Try again
+            </button>
+          )}
           <button className="btn" type="button" onClick={() => location.reload()}>
             Reload
           </button>

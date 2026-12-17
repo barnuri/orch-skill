@@ -20,7 +20,7 @@ export function resetsIn(at: number | null, now: number): string {
 /** Fraction used of a window, 0..1, or null when the limit is unknown. */
 export function usedFraction(window: BudgetWindow): number | null {
   if (window.limit === null || window.limit <= 0) return null;
-  return Math.min(1, window.used / window.limit);
+  return Math.max(0, Math.min(1, window.used / window.limit));
 }
 
 /** What `used` counts, said honestly: "used since 14:05" with the time of the last reset, or "no usage recorded" at zero. */
