@@ -10,12 +10,15 @@ import { HIDE_DONE_KEY, SANDBOX_HIDE_DONE_KEY, loadHideDone, loadSource, saveHid
 import { LINK_KEY, SANDBOX_LINK_KEY, loadLinkFilters, saveLinkFilters, visibleColumns } from "./board-prefs";
 import { applyFilters, type LinkFilter } from "../../shared/board/board-filters";
 import { useBoard } from "./queries";
+import { ShowTestToggle } from "../pages/sandbox/ShowTestToggle";
+import { useShowTest } from "../pages/sandbox/show-test-repos";
 
 const COLUMN_CAP = 50;
 
 /** `preset="sandbox"` is the Sandbox > Board page: the source is fixed to sandbox tasks (hidden) and filters are stored under their own key. */
 export function BoardPage({ preset }: { preset?: "sandbox" }) {
   const board = useBoard();
+  const showTest = useShowTest();
   const doneKey = preset === "sandbox" ? SANDBOX_HIDE_DONE_KEY : HIDE_DONE_KEY;
   const [hideDone, setHideDone] = useState(() => loadHideDone(doneKey));
   const [savedSource, setSource] = useState<SourceFilter>(loadSource);
@@ -41,14 +44,13 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
 
   const columns = useMemo(() => {
     const out: Record<BoardColumn, BoardCard[]> = { open: [], "in-progress": [], stalled: [], "needs-me": [], cancelled: [], done: [] };
-    for (const c of applyFilters(board.data?.cards ?? [], { source, ...links })) out[c.column].push(c);
+    for (const c of applyFilters(board.data?.cards ?? [], { source, ...links }, showTest)) out[c.column].push(c);
     out.done.sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? ""));
     return out;
-  }, [board.data, source, links]);
-  const hidden = useMemo(() => {
-    const bySource = (board.data?.cards ?? []).filter((c) => source === "all" || c.source === source);
-    return bySource.length - applyFilters(bySource, { source: "all", ...links }).length;
-  }, [board.data, source, links]);
+  }, [board.data, source, links, showTest]);
+  const bySource = useMemo(() => (board.data?.cards ?? []).filter((c) => source === "all" || c.source === source), [board.data, source]);
+  const hidden = useMemo(() => bySource.length - applyFilters(bySource, { source: "all", ...links }).length, [bySource, links]);
+  const hiddenTest = useMemo(() => (showTest ? 0 : bySource.filter((c) => c.test_repo === true).length), [bySource, showTest]);
 
   const shown = visibleColumns(hideDone);
   return (
@@ -75,6 +77,7 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
                 <Segmented label={k === "pr" ? "Pull request filter" : "Issue filter"} value={links[k]} onChange={(v) => setLink(k, v)} options={[{ value: "all", label: "All" }, { value: "has", label: "Has" }, { value: "none", label: "Has not" }]} />
               </span>
             ))}
+            <span className="board-tool"><ShowTestToggle hidden={hiddenTest} /></span>
             <span className="board-tool">
               <Toggle label="Hide done & cancelled" on={hideDone} onChange={(v) => { setHideDone(v); saveHideDone(v, doneKey); }} />
               <span>Hide done &amp; cancelled</span>

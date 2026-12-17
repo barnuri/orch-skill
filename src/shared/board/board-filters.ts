@@ -12,4 +12,5 @@ export const hasIssue = (c: Pick<BoardCard, "issue_url">): boolean => typeof c.i
 const linkOk = (f: LinkFilter, has: boolean): boolean => f === "all" || (f === "has" ? has : !has);
 export const matchesLinks = (c: BoardCard, f: Pick<BoardFilters, "pr" | "issue">): boolean => linkOk(f.pr, hasPr(c)) && linkOk(f.issue, hasIssue(c));
 export const matchesSource = (c: BoardCard, source: SourceFilter): boolean => source === "all" || c.source === source;
-export const applyFilters = (cards: readonly BoardCard[], f: BoardFilters): BoardCard[] => cards.filter((c) => matchesSource(c, f.source) && matchesLinks(c, f));
+export const applyFilters = (cards: readonly BoardCard[], f: BoardFilters, showTest = true): BoardCard[] =>
+  cards.filter((c) => (showTest || c.test_repo !== true) && matchesSource(c, f.source) && matchesLinks(c, f));

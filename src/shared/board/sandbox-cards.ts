@@ -13,6 +13,8 @@ export interface SandboxTaskLike {
   reason?: string | null;
   title?: unknown;
   merged?: unknown;
+  isTest?: boolean;
+  test_repo?: boolean;
 }
 
 /** Board cards for the tasks of one agent-sandbox host. */
@@ -37,6 +39,7 @@ export function sandboxCards(hostId: string, hostName: string, tasks: readonly S
       pr_url: t.pr_url ?? null,
       pr_state: merged ? "merged" : t.pr_url ? "open" : "unknown",
       updated: t.updated ?? t.started ?? null,
+      test_repo: t.isTest === true || t.test_repo === true,
     } satisfies BoardCard;
   });
 }

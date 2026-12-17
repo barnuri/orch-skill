@@ -20,6 +20,8 @@ export interface BoardCard {
   pr_state: BoardPrState;
   /** owner/repo of the task or node, when known. */
   repo?: string | null;
+  /** Sandbox tasks only: the task's repo is flagged as a test repo. */
+  test_repo?: boolean;
   /** Newest activity, ISO. */
   updated: string | null;
   /** Run cards only: node counts and the run status. */

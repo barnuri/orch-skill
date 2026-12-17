@@ -23,4 +23,9 @@ describe("filters", () => {
     expect(applyFilters(cards, { source: "run", pr: "all", issue: "all" }).length).toBe(2);
     expect(applyFilters(cards, { source: "sandbox", pr: "none", issue: "has" }).length).toBe(1);
   });
+  test("test repo cards hide unless shown", () => {
+    const t = { ...c("sandbox", null, null), test_repo: true };
+    expect(applyFilters([t, cards[3]!], { source: "all", pr: "all", issue: "all" }, false).length).toBe(1);
+    expect(applyFilters([t, cards[3]!], { source: "all", pr: "all", issue: "all" }).length).toBe(2);
+  });
 });
