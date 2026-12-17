@@ -17,6 +17,10 @@ import {
   type SandboxRepoScopeUpdate,
   SandboxOverviewSchema,
   SandboxWaitingSchema,
+  SandboxMergePreviewSchema,
+  SandboxMergeResultSchema,
+  SandboxAutoMergeFlagSchema,
+  type SandboxMergePreview,
   SandboxTestReposSchema,
   SandboxDismissFailedResultSchema,
   type SandboxTestRepos,
@@ -98,6 +102,9 @@ export interface TaskFilter {
 
 /** The typed client of `/api/sandbox/*`. The dispatcher token never reaches the browser. */
 export const sandboxApi = {
+  mergePreview: (id: string): Promise<ApiResult<SandboxMergePreview>> => api.request("GET", `${taskPath(id)}/merge-preview`, typed<SandboxMergePreview>(SandboxMergePreviewSchema), { quiet: true }),
+  mergePr: (id: string): Promise<ApiResult<{ merged: boolean; pr?: unknown }>> => api.request("POST", `${taskPath(id)}/merge`, typed<{ merged: boolean; pr?: unknown }>(SandboxMergeResultSchema), { body: {}, quiet: true }),
+  setPrAutoMerge: (id: string, enabled: boolean): Promise<ApiResult<{ task_id: string; auto_merge_pr: boolean }>> => api.request("PUT", `${taskPath(id)}/automerge`, typed<{ task_id: string; auto_merge_pr: boolean }>(SandboxAutoMergeFlagSchema), { body: { enabled }, quiet: true }),
   async listTasks(filter: TaskFilter = {}): Promise<ApiResult<SandboxTask[]>> {
     const query = new URLSearchParams();
     if (filter.state !== undefined) query.set("state", filter.state);

@@ -4,12 +4,13 @@ import type { ReactNode } from "react";
 import { TOAST_MS } from "../lib/constants";
 
 export type ToastKind = "ok" | "error";
-type PushToast = (kind: ToastKind, text: string) => void;
+type PushToast = (kind: ToastKind, text: string, link?: { href: string; label: string }) => void;
 
 interface ToastItem {
   id: number;
   kind: ToastKind;
   text: string;
+  link?: { href: string; label: string } | undefined;
 }
 
 const ToastContext = createContext<PushToast | null>(null);
@@ -23,17 +24,17 @@ function ToastNode({ item, onDone }: { item: ToastItem; onDone: (id: number) => 
       clearTimeout(timer);
     };
   }, [item.id, onDone]);
-  return <div className={`toast ${item.kind}`}>{item.text}</div>;
+  return <div className={`toast ${item.kind}`}>{item.text}{item.link === undefined ? null : <> <a href={item.link.href} target="_blank" rel="noopener noreferrer">{item.link.label}</a></>}</div>;
 }
 
 /** Transient feedback for save outcomes, in the shell's `#toasts` live region (announced, no focus move). */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
   const next = useRef(0);
-  const push = useCallback<PushToast>((kind, text) => {
+  const push = useCallback<PushToast>((kind, text, link) => {
     next.current += 1;
     const id = next.current;
-    setItems((current) => [...current, { id, kind, text }]);
+    setItems((current) => [...current, { id, kind, text, link }]);
   }, []);
   const drop = useCallback((id: number) => {
     setItems((current) => current.filter((item) => item.id !== id));

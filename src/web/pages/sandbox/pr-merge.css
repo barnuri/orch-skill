@@ -1,0 +1,5 @@
+.pm-dialog { overflow-wrap: anywhere; }
+.pm-body p { margin: var(--s1) 0; }
+.pm-checks { list-style: none; margin: var(--s2) 0; padding: 0; display: grid; gap: var(--s1); max-height: 30vh; overflow: auto; }
+.pm-reason { color: var(--wa); margin: var(--s2) 0; }
+.pm-auto { display: inline-flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
