@@ -11,6 +11,8 @@ export interface ForwardOptions {
   readonly path: string;
   readonly body?: unknown;
   readonly signal?: AbortSignal;
+  /** Extra request headers, e.g. the rollout admin token the caller sent. */
+  readonly extraHeaders?: Readonly<Record<string, string>>;
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly fetcher?: typeof fetch;
 }
@@ -35,6 +37,7 @@ export async function forwardToDispatcher(options: ForwardOptions): Promise<Resp
   const signals = options.signal === undefined ? [connect.signal] : [connect.signal, options.signal];
   const headers = new Headers({ Authorization: target.authorization, Accept: "application/json, text/event-stream" });
   const init: RequestInit = { method: options.method, headers, redirect: "error", signal: AbortSignal.any(signals) };
+  for (const [name, value] of Object.entries(options.extraHeaders ?? {})) headers.set(name, value);
   if (options.body !== undefined) {
     headers.set("Content-Type", "application/json");
     init.body = JSON.stringify(options.body);

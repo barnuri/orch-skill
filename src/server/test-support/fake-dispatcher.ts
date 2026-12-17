@@ -3,6 +3,7 @@ export interface FakeDispatcherCall {
   readonly path: string;
   readonly authorization: string | null;
   readonly body: unknown;
+  readonly adminToken?: string | null;
 }
 
 const TASK = {
@@ -30,6 +31,7 @@ export function startFakeDispatcher(token: string): { readonly url: string; read
         path: `${url.pathname}${url.search}`,
         authorization: req.headers.get("authorization"),
         body: text === "" ? null : JSON.parse(text),
+        adminToken: req.headers.get("x-ops-admin-token"),
       });
       if (req.headers.get("authorization") !== `Bearer ${token}`) {
         return Response.json({ error: "unauthorized" }, { status: 401 });

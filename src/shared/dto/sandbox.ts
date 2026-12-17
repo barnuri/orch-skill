@@ -564,3 +564,7 @@ export const MatrixOptionSchema = z.object({
 });
 export const MatrixOptionsSchema = z.object({ options: z.array(MatrixOptionSchema) });
 export type MatrixOptions = z.infer<typeof MatrixOptionsSchema>;
+
+export const SandboxRolloutInputSchema = z.object({ commit: z.string().regex(/^[0-9a-f]{7,40}$/) }).strict();
+export const SandboxRolloutParamsSchema = z.object({ id: z.string().uuid() });
+export const SandboxOpsLogSchema = z.record(z.string(), z.unknown());
