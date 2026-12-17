@@ -1,5 +1,28 @@
 import { RefLink } from "../components/RefLink";
 import type { BoardCard as Card } from "../../shared/dto/board";
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Button } from "../components";
+import { ACTION_LABEL, cardAction, runCardAction } from "./board-actions";
+
+/** Retry or Start on one card. Clicks never open the card. */
+function CardActionButton({ card }: { card: Card }) {
+  const action = cardAction(card);
+  const qc = useQueryClient();
+  const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
+  if (action === null) return null;
+  const go = async (): Promise<void> => {
+    setState("busy");
+    const ok = await runCardAction(card);
+    setState(ok ? "idle" : "failed");
+    void qc.invalidateQueries({ queryKey: ["board"] });
+  };
+  return (
+    <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <Button className="board-card-action" disabled={state === "busy"} onClick={() => { void go(); }}>{state === "busy" ? "…" : state === "failed" ? `${ACTION_LABEL[action]} failed` : ACTION_LABEL[action]}</Button>
+    </span>
+  );
+}
 
 export function formatDuration(ms: number | null): string {
   if (ms === null) return "";
@@ -25,6 +48,7 @@ function RunCardView({ card, onOpen }: { card: Card; onOpen: (card: Card) => voi
         <span onClick={(e) => e.stopPropagation()}><RefLink kind="task" href={`#/run/${encodeURIComponent(card.group)}`}>run page</RefLink></span>
         {card.pr_url === null ? null : <span onClick={(e) => e.stopPropagation()}><RefLink kind="pr" href={card.pr_url}>PR</RefLink></span>}
         {card.issue_url === null ? null : <span onClick={(e) => e.stopPropagation()}><RefLink kind="issue" href={card.issue_url}>issue</RefLink></span>}
+        <CardActionButton card={card} />
       </div>
     </div>
   );
@@ -45,6 +69,7 @@ export function BoardCardView({ card, onOpen }: { card: Card; onOpen: (card: Car
         {card.duration_ms === null ? null : <span>{formatDuration(card.duration_ms)}</span>}
         {card.issue_url === null ? null : <span onClick={(e) => e.stopPropagation()}><RefLink kind="issue" href={card.issue_url}>issue</RefLink></span>}
         {card.pr_url === null ? null : <span onClick={(e) => e.stopPropagation()}><RefLink kind="pr" href={card.pr_url}>PR</RefLink></span>}
+        <CardActionButton card={card} />
       </div>
     </div>
   );

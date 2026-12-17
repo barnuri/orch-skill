@@ -8,6 +8,7 @@ const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query
 const { api } = await import("../api/client");
 const { BoardPage } = await import("./BoardPage");
 const { ToastProvider } = await import("../components/Toast");
+const { ConfirmProvider } = await import("../components/ConfirmDialog");
 const { NAV_LINKS, parseRoute, SECTION_HREF } = await import("../router/route");
 
 const card = (id: string, column: BoardCard["column"], source: BoardCard["source"] = "run"): BoardCard => ({
@@ -28,7 +29,7 @@ function mockApi(cards: BoardCard[], failTasks = false): void {
 }
 const view = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><ToastProvider><BoardPage /></ToastProvider></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><ToastProvider><ConfirmProvider><BoardPage /></ConfirmProvider></ToastProvider></QueryClientProvider>);
 };
 
 describe("BoardPage", () => {
@@ -92,7 +93,7 @@ describe("Sandbox Board preset", () => {
     localStorage.setItem("orch.board.source", "run");
     localStorage.setItem("orch.board.hideDone", "1");
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={client}><BoardPage preset="sandbox" /></QueryClientProvider>);
+    render(<QueryClientProvider client={client}><ConfirmProvider><BoardPage preset="sandbox" /></ConfirmProvider></QueryClientProvider>);
     await waitFor(() => expect(screen.getAllByTestId("board-card").length).toBe(1));
     expect(screen.queryByLabelText("Source filter")).toBeNull();
     expect(document.querySelectorAll(".board-col").length).toBe(7);
@@ -194,5 +195,29 @@ describe("SummaryText", () => {
     render(<SummaryText text={"## Done\n\n- PR #251, merged"} repo="o/r" />);
     await waitFor(() => expect(document.querySelector("a.ref-link")?.getAttribute("href")).toBe("https://github.com/o/r/pull/251"));
     expect(document.querySelector("h2")?.textContent).toBe("Done");
+  });
+});
+
+describe("card actions", () => {
+  test("Retry in Failed, Start for run nodes in Open, nothing elsewhere", async () => {
+    const { cardAction } = await import("./board-actions");
+    expect(cardAction(card("a", "failed"))).toBe("retry");
+    expect(cardAction(card("b", "failed", "sandbox"))).toBe("retry");
+    expect(cardAction(card("c", "open"))).toBe("start");
+    expect(cardAction(card("d", "open", "sandbox"))).toBeNull();
+    expect(cardAction(card("e", "needs-me"))).toBeNull();
+  });
+
+  test("card Retry calls node retry and does not open the card", async () => {
+    mockApi([card("a", "failed")]);
+    const calls: string[] = [];
+    const inner = api.request;
+    (api as any).request = async (m: string, p: string, s: unknown, o: unknown) => { if (m === "POST") calls.push(p); return m === "POST" ? { kind: "ok", etag: null, body: { ok: true } } : (inner as any)(m, p, s, o); };
+    view();
+    await waitFor(() => expect(screen.getByText("Retry")).toBeTruthy());
+    expect(screen.getByText("Retry all")).toBeTruthy();
+    fireEvent.click(screen.getByText("Retry"));
+    await waitFor(() => expect(calls.some((p) => p.endsWith("/runs/r1/nodes/a/retry"))).toBe(true));
+    expect(["", "#/board"]).toContain(window.location.hash);
   });
 });

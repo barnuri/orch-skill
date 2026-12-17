@@ -10,6 +10,7 @@ import { HIDE_DONE_KEY, SANDBOX_HIDE_DONE_KEY, loadHideDone, loadSource, saveHid
 import { LINK_KEY, SANDBOX_LINK_KEY, loadLinkFilters, saveLinkFilters, visibleColumns } from "./board-prefs";
 import { applyFilters, type LinkFilter } from "../../shared/board/board-filters";
 import { useBoard } from "./queries";
+import { ColumnActionButton } from "./ColumnActionButton";
 import { ShowTestToggle } from "../pages/sandbox/ShowTestToggle";
 import { useShowTest } from "../pages/sandbox/show-test-repos";
 
@@ -102,7 +103,7 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
           const limit = COLUMN_CAP + (more[col] ?? 0);
           return (
             <section key={col} className="board-col" data-column={col}>
-              <h2><span>{BOARD_COLUMN_LABELS[col]}</span> <span className="board-count">{cards.length}</span></h2>
+              <h2><span>{BOARD_COLUMN_LABELS[col]}</span> <span className="board-col-head"><ColumnActionButton cards={cards} /><span className="board-count">{cards.length}</span></span></h2>
               {cards.slice(0, limit).map((c) => <BoardCardView key={`${c.source}:${c.group}:${c.id}`} card={c} onOpen={setOpen} />)}
               {cards.length > limit ? <button type="button" onClick={() => setMore({ ...more, [col]: (more[col] ?? 0) + COLUMN_CAP })}>Show {cards.length - limit} more</button> : null}
             </section>

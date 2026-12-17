@@ -58,3 +58,6 @@
 .board-node-status.is-done { color: var(--status-done); } .board-node-status.is-error { color: var(--status-error); } .board-node-status.is-running { color: var(--acc); }
 .board-badge-run-card { color: var(--acc); }
 @media (max-width: 600px) { .board-tool { flex-wrap: wrap; } }
+.board-col-head { display: inline-flex; align-items: center; gap: 6px; }
+.board-col-action, .board-card-action { min-height: 0; padding: 0 8px; font-size: var(--fs-micro); }
+.board-col-note { color: var(--status-error); font-size: var(--fs-micro); }
