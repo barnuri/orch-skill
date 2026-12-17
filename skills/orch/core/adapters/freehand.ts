@@ -1,6 +1,6 @@
 import type { Env } from "./spawn.ts";
 import type { AdapterCommand } from "./codex.ts";
-import { realpathSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
 
@@ -17,14 +17,118 @@ export function freehandRefusal(env: Env): string | null {
   return `adapter_freehand: refused: Freehand has no sandbox and no approval prompt, so it runs only inside a container. Set ${FREEHAND_CONTAINER_VAR}=1 when the process runs in one (the agent-sandbox worker sets it), or set freehand_host_ok: true on the profile or in settings to allow host runs.\n`;
 }
 
+/** Set by freehandHubSession when the hub answers on its session path: the job's llm-hub session id. */
+export const FREEHAND_HUB_SESSION_VAR = "ORCH_FREEHAND_HUB_SESSION";
+/** The job-dir file that keeps the llm-hub session id, so the cost can be read again later. */
+export const HUB_SESSION_FILE = "hub_session";
+const HUB_TIMEOUT_MS = 2000;
+
+/** The hub origin: LLM_HUB_V1_URL without the trailing /v1. */
+export function hubOrigin(v1: string): string {
+  return v1.replace(/\/+$/, "").replace(/\/v1$/, "");
+}
+
+/** The llm-hub session id of a job: the job id, cut to the hub's charset ([A-Za-z0-9._-]) and 128 chars. "" when none. */
+export function hubSessionId(jobDir: string | undefined): string {
+  const base = (jobDir ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
+  return base.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 128);
+}
+
+const hubHeaders = (env: Env): Record<string, string> => (env.LLM_HUB_KEY ? { Authorization: `Bearer ${env.LLM_HUB_KEY}` } : {});
+
+/**
+ * Probes GET <hub>/s/<sid>/v1/models. On 200 the run goes through the session path (the hub then tracks this job's
+ * cost) and the sid goes to the env and the job dir. An older hub without session paths keeps the plain URL.
+ */
+export async function freehandHubSession(env: Env, timeoutMs = HUB_TIMEOUT_MS): Promise<string | null> {
+  const sid = hubSessionId(env.ORCH_JOB_DIR);
+  if (!env.LLM_HUB_V1_URL || sid === "") return null;
+  try {
+    const res = await fetch(`${hubOrigin(env.LLM_HUB_V1_URL)}/s/${sid}/v1/models`, { headers: hubHeaders(env), signal: AbortSignal.timeout(timeoutMs) });
+    await res.body?.cancel().catch(() => {});
+    if (res.status !== 200) return null;
+  } catch {
+    return null;
+  }
+  env[FREEHAND_HUB_SESSION_VAR] = sid;
+  try { writeFileSync(join(env.ORCH_JOB_DIR!, HUB_SESSION_FILE), `${sid}\n`); } catch {}
+  return sid;
+}
+
 /** The hub as an OpenAI-compatible provider, unless the caller names a provider itself. */
 function hubArgs(args: string[], env: Env): string[] {
   if (!env.LLM_HUB_V1_URL || args.includes("--provider")) return [];
   env.LLM_HUB_KEY ||= "llm-hub";
-  return ["--provider", "openai-chat", "--api-base", env.LLM_HUB_V1_URL, "--api-key-env", "LLM_HUB_KEY"];
+  const sid = env[FREEHAND_HUB_SESSION_VAR];
+  const base = sid ? `${hubOrigin(env.LLM_HUB_V1_URL)}/s/${sid}/v1` : env.LLM_HUB_V1_URL;
+  return ["--provider", "openai-chat", "--api-base", base, "--api-key-env", "LLM_HUB_KEY"];
 }
 
-interface FreehandResult { status?: string; summary?: string; session?: string; model?: string; usage?: unknown }
+/** The cost the hub recorded for one session (GET /api/sessions/by-id/<sid>), or null when it has none. */
+export async function hubSessionCost(env: Env, sid: string, timeoutMs = HUB_TIMEOUT_MS): Promise<number | null> {
+  if (!env.LLM_HUB_V1_URL || sid === "") return null;
+  try {
+    const res = await fetch(`${hubOrigin(env.LLM_HUB_V1_URL)}/api/sessions/by-id/${encodeURIComponent(sid)}?range=7d`, { headers: hubHeaders(env), signal: AbortSignal.timeout(timeoutMs) });
+    if (!res.ok) return null;
+    const usd = ((await res.json()) as { summary?: { cost_usd?: unknown } })?.summary?.cost_usd;
+    return typeof usd === "number" && Number.isFinite(usd) && usd >= 0 ? usd : null;
+  } catch {
+    return null;
+  }
+}
+
+interface FreehandUsage { model_calls?: number; tool_calls?: number; input_tokens?: number; cached_tokens?: number; cache_write_tokens?: number; output_tokens?: number; cost_usd?: number }
+interface FreehandResult { status?: string; summary?: string; session?: string; model?: string; usage?: FreehandUsage }
+type Price = { input?: number; output?: number; cache_read?: number; cache_write?: number };
+export interface FreehandUsageDeps {
+  /** The hub's per-session cost; null when the hub has none. */
+  sessionCost?: (sid: string) => Promise<number | null>;
+  /** The hub catalog price (USD per 1M tokens) of a model id; null when unknown. */
+  price?: (model: string) => Promise<Price | null>;
+}
+
+const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+
+/** The catalog price of a model through orchHubModelEntry; tries the id as given, then without its provider prefix. */
+async function catalogPrice(env: Env, model: string): Promise<Price | null> {
+  const { hubModelList, orchHubModelEntry } = await import("./spawn.ts");
+  const { orchHome } = await import("../state/home.ts");
+  const hub = await hubModelList(env, orchHome(env as NodeJS.ProcessEnv)).catch(() => null);
+  for (const id of [model, model.replace(/^[^/]+\//, "")]) {
+    const cost = orchHubModelEntry(id, hub).cost as Price | undefined;
+    if (cost) return cost;
+  }
+  return null;
+}
+
+/**
+ * usage.json for a `--json` run, in the claude adapter's shape. FreeHand's input_tokens include the cached ones.
+ * USD source, first that answers: the llm-hub session cost, FreeHand's cost_usd, tokens x hub catalog price, else 0 "unknown".
+ */
+export async function freehandUsage(stdout: string, env: Env, deps: FreehandUsageDeps = {}): Promise<Record<string, unknown> | null> {
+  const result = freehandResult(stdout);
+  const u = result?.usage;
+  if (!result || !u || typeof u !== "object") return null;
+  const cached = num(u.cached_tokens);
+  const written = num(u.cache_write_tokens);
+  const tokens = { input_tokens: Math.max(0, num(u.input_tokens) - cached - written), output_tokens: num(u.output_tokens), cache_read_tokens: cached, cache_creation_tokens: written };
+  const model = typeof result.model === "string" ? result.model : "";
+  let usd = 0;
+  let basis = "unknown";
+  const sid = env[FREEHAND_HUB_SESSION_VAR] ?? "";
+  const hubUsd = sid ? await (deps.sessionCost ?? ((s) => hubSessionCost(env, s)))(sid).catch(() => null) : null;
+  if (hubUsd !== null) [usd, basis] = [hubUsd, "llm-hub"];
+  else if (num(u.cost_usd) > 0) [usd, basis] = [num(u.cost_usd), "freehand"];
+  else if (model !== "" && env.LLM_HUB_V1_URL) {
+    const p = await (deps.price ?? ((m) => catalogPrice(env, m)))(model).catch(() => null);
+    if (p) {
+      const t = tokens;
+      usd = (t.input_tokens * num(p.input) + t.output_tokens * num(p.output) + t.cache_read_tokens * num(p.cache_read) + t.cache_creation_tokens * num(p.cache_write)) / 1_000_000;
+      basis = "hub-catalog";
+    }
+  }
+  return { usd, cost_basis: basis, ...tokens, models: model === "" ? [] : [{ model, usd, ...tokens }] };
+}
 
 /** The last `result` event of a `--json` run, or null when there is none. */
 export function freehandResult(stdout: string): FreehandResult | null {
@@ -61,6 +165,7 @@ export function freehandCommand(prompt: string, args: string[], env: Env): Adapt
     env,
     capture: true,
     transformOutput: (stdout) => freehandResult(stdout)?.summary ?? stdout,
+    usage: (stdout) => freehandUsage(stdout, env),
     liveLines: freehandLive(),
   };
 }

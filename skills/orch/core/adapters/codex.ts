@@ -6,6 +6,8 @@ export interface AdapterCommand {
   env: Env;
   capture?: boolean;
   transformOutput?: (stdout: string) => string;
+  /** The job's usage.json (claude adapter shape) from the captured stdout; null writes nothing. Errors never fail the run. */
+  usage?: (stdout: string) => Promise<Record<string, unknown> | null> | Record<string, unknown> | null;
   /** Called with each stdout chunk while the process runs; returned lines go to stderr (the node log) at once. */
   liveLines?: (chunk: string) => string[];
   errorOnOutput?: (stdout: string) => boolean;

@@ -47,6 +47,8 @@ export const OWNER_EVENT_USAGE =
 type Node = Record<string, any>;
 type Op = (run: RunState, ctx: Ctx) => void;
 const alt = (v: any, d: any) => (v === null || v === undefined || v === false ? d : v);
+/** Only an opencode job starts an opencode session; a node run by another adapter (freehand, claude, ...) never takes one's stats. */
+export const opencodeAdapter = (n: Node): boolean => alt(n.adapter, "opencode") === "opencode";
 const isDir = (p: string): boolean => {
   try {
     return statSync(p).isDirectory();
@@ -508,7 +510,7 @@ async function jobBindRun(home: string, runId: string): Promise<string[]> {
   const run = await loadRun(home, runId);
   if (!run || process.env.ORCH_OWNER_BIND === "0") return [];
   const nodes = run.nodes
-    .filter((n) => (n.job_id ?? "") !== "" && ["running", "done", "error"].includes(n.status) && (n.owner_bind ?? "") !== "job" && alt(n.owner_kind, "job") === "job")
+    .filter((n) => (n.job_id ?? "") !== "" && opencodeAdapter(n) && ["running", "done", "error"].includes(n.status) && (n.owner_bind ?? "") !== "job" && alt(n.owner_kind, "job") === "job")
     .map((n) => {
       const m = /^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)/.exec(String(n.job_id).slice(0, 14));
       const start = m ? Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!) / 1000 : null;
@@ -812,6 +814,10 @@ function fillNodes(run: RunState, ix: Sess[], nowEpoch: number, stall: number, n
     void since;
   };
   for (const n of run.nodes) {
+    if ((n.job_id ?? "") !== "" && !opencodeAdapter(n)) {
+      if (n.cost?.cost_basis === "opencode-session") n.cost = null;
+      continue;
+    }
     if (["done", "error", "skipped"].includes(n.status)) {
       const b = boundSession(n);
       if (((n.job_id ?? "") === "" || n.owner_bind === "job") && (n.session_stats?.final ?? false) !== true && b !== null && by.get(b)) {

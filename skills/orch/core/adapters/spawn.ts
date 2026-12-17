@@ -30,7 +30,7 @@ import { codexCommand, type AdapterCommand } from "./codex.ts";
 import { aiderCommand } from "./aider.ts";
 import { gooseCommand } from "./goose.ts";
 import { kiloCommand } from "./kilo.ts";
-import { freehandCommand, freehandRefusal, freehandTrust, FREEHAND_REFUSED_RC } from "./freehand.ts";
+import { freehandCommand, freehandHubSession, freehandRefusal, freehandTrust, FREEHAND_REFUSED_RC } from "./freehand.ts";
 import { clineCommand } from "./cline.ts";
 import { copilotFreeArgv, isCopilotFree } from "./copilot.ts";
 import { cursorHeadlessFlags, devinArgv, kiroArgv } from "./external-agents.ts";
@@ -227,6 +227,7 @@ async function adapterCommand(command: AdapterCommand, caller: string): Promise<
     }
     const transformed = command.transformOutput ? command.transformOutput(result.stdout) : result.stdout;
     if (transformed !== "") out(`${transformed}${transformed.endsWith("\n") ? "" : "\n"}`);
+    await writeUsage(command, result.stdout);
     if (result.rc === 0 && command.errorOnOutput?.(result.stdout) === true) return 1;
   }
   return result.rc;
@@ -252,6 +253,18 @@ function writeAtomic(file: string, text: string): void {
   const tmp = `${file}.tmp`;
   writeFileSync(tmp, text);
   renameSync(tmp, file);
+}
+
+/** Writes $ORCH_JOB_DIR/usage.json from the command's usage hook. Usage is best effort: an error is logged, never fatal. */
+async function writeUsage(command: AdapterCommand, stdout: string): Promise<void> {
+  const dir = command.env.ORCH_JOB_DIR;
+  if (!command.usage || !dir || !existsSync(dir)) return;
+  try {
+    const usage = await command.usage(stdout);
+    if (usage) writeAtomic(join(dir, "usage.json"), JSON.stringify(usage) + "\n");
+  } catch (e) {
+    err(`adapter: usage not recorded: ${e instanceof Error ? e.message : String(e)}\n`);
+  }
 }
 
 function claudeUsage(raw: any): Record<string, unknown> {
@@ -671,6 +684,7 @@ export async function adapterDispatch(adapter: string, prompt: string, argsIn: s
       if (refusal !== null) return (err(refusal), FREEHAND_REFUSED_RC);
       const trusted = freehandTrust(process.cwd(), e);
       if (trusted !== null) err(trusted);
+      if (!args.includes("--provider")) await freehandHubSession(e);
       return adapterCommand(freehandCommand(prompt, args, e), "adapter_freehand");
     }
     default:

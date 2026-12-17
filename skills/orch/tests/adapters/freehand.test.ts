@@ -118,3 +118,92 @@ describe("freehandLive", () => {
     expect(live(e.slice(20) + "\n")).toEqual(["done (done): 2 model calls, 1 tool calls, 10 in, 3 out"]);
   });
 });
+
+describe("Freehand usage and llm-hub session", () => {
+  const { freehandUsage, freehandHubSession, hubSessionCost, hubSessionId, FREEHAND_HUB_SESSION_VAR } = require("../../core/adapters/freehand.ts");
+  const { mkdirSync, readFileSync, existsSync } = require("node:fs");
+  const { tempDir } = require("../helpers");
+  const result = (usage: object, model = "copilot/claude-sonnet-5-5") =>
+    JSON.stringify({ type: "result", status: "done", summary: "s", session: "/x/s1", model, usage }) + "\n";
+  const u = { model_calls: 3, tool_calls: 2, input_tokens: 1000, cached_tokens: 700, cache_write_tokens: 100, output_tokens: 50 };
+  const tokens = { input_tokens: 200, output_tokens: 50, cache_read_tokens: 700, cache_creation_tokens: 100 };
+  const serve = (handler: (url: URL) => Response) => Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => handler(new URL(req.url)) });
+
+  test("session id is the job id cut to the hub charset and 128 chars", () => {
+    expect(hubSessionId("/h/jobs/20261217083026-ses_abc-1-2")).toBe("20261217083026-ses_abc-1-2");
+    expect(hubSessionId("/h/jobs/a b:c")).toBe("a_b_c");
+    expect(hubSessionId(`/j/${"x".repeat(200)}`)).toHaveLength(128);
+    expect(hubSessionId(undefined)).toBe("");
+  });
+
+  test("source order: llm-hub session, FreeHand cost_usd, hub catalog price, unknown", async () => {
+    const env = { LLM_HUB_V1_URL: "http://hub/v1", [FREEHAND_HUB_SESSION_VAR]: "job1" };
+    const price = async () => ({ input: 3, output: 15, cache_read: 0.3, cache_write: 3.75 });
+    const hub = await freehandUsage(result({ ...u, cost_usd: 0.9 }), env, { sessionCost: async (s: string) => (s === "job1" ? 0.42 : null), price });
+    expect(hub).toEqual({ usd: 0.42, cost_basis: "llm-hub", ...tokens, models: [{ model: "copilot/claude-sonnet-5-5", usd: 0.42, ...tokens }] });
+    const fh = await freehandUsage(result({ ...u, cost_usd: 0.9 }), env, { sessionCost: async () => null, price });
+    expect([fh.usd, fh.cost_basis]).toEqual([0.9, "freehand"]);
+    const cat = await freehandUsage(result({ ...u, cost_usd: 0 }), env, { sessionCost: async () => null, price });
+    expect(cat.cost_basis).toBe("hub-catalog");
+    expect(cat.usd).toBeCloseTo((200 * 3 + 50 * 15 + 700 * 0.3 + 100 * 3.75) / 1e6, 12);
+    const none = await freehandUsage(result(u), env, { sessionCost: async () => { throw new Error("down"); }, price: async () => null });
+    expect([none.usd, none.cost_basis, none.input_tokens]).toEqual([0, "unknown", 200]);
+    expect(await freehandUsage("no result here", env)).toBeNull();
+  });
+
+  test("hub catalog price comes from the hub model list", async () => {
+    const server = serve((url) => url.pathname === "/v1/models"
+      ? Response.json({ data: [{ id: "copilot/claude-sonnet-5-5", llm_hub_price: { input_usd_per_1m: 2, output_usd_per_1m: 10 } }] })
+      : new Response("no", { status: 404 }));
+    try {
+      const env = { LLM_HUB_V1_URL: `http://127.0.0.1:${server.port}/v1`, HARNESS_ORCH_HOME: tempDir("orch-fh-home-") };
+      const got = await freehandUsage(result({ input_tokens: 1000, output_tokens: 100 }), env);
+      expect(got.cost_basis).toBe("hub-catalog");
+      expect(got.usd).toBeCloseTo((1000 * 2 + 100 * 10) / 1e6, 12);
+    } finally { server.stop(true); }
+  });
+
+  test("probe: a hub with session paths gets /s/<sid>/v1 and the sid in the job dir; an old hub keeps the plain URL", async () => {
+    const hits: string[] = [];
+    const server = serve((url) => {
+      hits.push(url.pathname);
+      if (url.pathname === "/s/job-1/v1/models") return Response.json({ data: [] });
+      if (url.pathname === "/api/sessions/by-id/job-1") return Response.json({ summary: { cost_usd: 0.25 } });
+      return new Response("not found", { status: 404 });
+    });
+    try {
+      const jobDir = join(tempDir("orch-fh-"), "job-1");
+      mkdirSync(jobDir);
+      const env: Record<string, string> = { LLM_HUB_V1_URL: `http://127.0.0.1:${server.port}/v1`, ORCH_JOB_DIR: jobDir };
+      expect(await freehandHubSession(env)).toBe("job-1");
+      expect(readFileSync(join(jobDir, "hub_session"), "utf8").trim()).toBe("job-1");
+      expect(freehandCommand("t", [], env).argv).toContain(`http://127.0.0.1:${server.port}/s/job-1/v1`);
+      expect(await hubSessionCost(env, "job-1")).toBe(0.25);
+      expect(await hubSessionCost(env, "other")).toBeNull();
+      const usage = await freehandUsage(result(u), env);
+      expect([usage.usd, usage.cost_basis]).toEqual([0.25, "llm-hub"]);
+
+      const oldDir = join(tempDir("orch-fh-"), "job-2");
+      mkdirSync(oldDir);
+      const old: Record<string, string> = { LLM_HUB_V1_URL: `http://127.0.0.1:${server.port}/v1`, ORCH_JOB_DIR: oldDir };
+      expect(await freehandHubSession(old)).toBeNull();
+      expect(existsSync(join(oldDir, "hub_session"))).toBeFalse();
+      expect(freehandCommand("t", [], old).argv).toContain(`http://127.0.0.1:${server.port}/v1`);
+    } finally { server.stop(true); }
+    expect(await freehandHubSession({ LLM_HUB_V1_URL: "http://127.0.0.1:1/v1", ORCH_JOB_DIR: "/x/job-3" }, 500)).toBeNull();
+  });
+
+  test("a run writes usage.json to the job dir; a run without usage writes none", () => {
+    const jobDir = tempDir("orch-fh-job-");
+    const events = `{"type":"result","status":"done","summary":"ok","model":"m","usage":{"input_tokens":1406237,"cached_tokens":1300000,"cache_write_tokens":0,"output_tokens":10481,"cost_usd":1.5}}`;
+    const bin = fakeBin({ freehand: `cat <<'EOF'\n${events}\nEOF` });
+    const run = orch(seedHome(), { ...inContainer, PATH: `${bin}:${process.env.PATH}`, ORCH_JOB_DIR: jobDir, LLM_HUB_URL: "", LLM_HUB_V1_URL: "" });
+    expect(run("run", "freehand", "fix it").out.trim()).toBe("ok");
+    const usage = JSON.parse(readFileSync(join(jobDir, "usage.json"), "utf8"));
+    expect(usage).toMatchObject({ usd: 1.5, cost_basis: "freehand", input_tokens: 106237, cache_read_tokens: 1300000, output_tokens: 10481 });
+    const bare = tempDir("orch-fh-job-");
+    const plain = orch(seedHome(), { ...inContainer, PATH: `${fakeBin({ freehand: "echo hi" })}:${process.env.PATH}`, ORCH_JOB_DIR: bare });
+    expect(plain("run", "freehand", "x").rc).toBe(0);
+    expect(existsSync(join(bare, "usage.json"))).toBeFalse();
+  });
+});

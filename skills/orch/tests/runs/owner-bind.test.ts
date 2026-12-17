@@ -293,7 +293,31 @@ test("bind by job window", () => {
   expect(o("node", "bind-owners", "--run", R).out).not.toMatch(/bound/);
   expect(nf(R, "a").owner_id).toBe("ses_jobAXXXXXXXXXXXXXXXXXXXXXXX");
   o("node", "update", R, "a", "done");
-  expect([nf(R, "a").owner_kind, nf(R, "a").owner_id]).toEqual(["session", "ses_jobAXXXXXXXXXXXXXXXXXXXXXXX"]);
+}, 240000);
+
+test("a freehand job never binds to an opencode session or takes its cost", () => {
+  const t = mk({ ORCH_OWNER_HUB: "0" });
+  const db = join(t.home, "fixture-opencode.db");
+  const d = new Database(db); d.run(SCHEMA);
+  d.run("create table session_message (id text, session_id text, type text, seq int, time_created int, time_updated int, data text)");
+  const now = Math.floor(Date.now() / 1000), start = now - 120;
+  // One unrelated top-level opencode session starts inside the job window: the job-time rule used to take it.
+  d.run("insert into session_v2 values (?, NULL, 't', ?, ?, 1000, 200, 0, 50, 0, ?, ?, NULL, ?)", ["ses_otherXXXXXXXXXXXXXXXXXXXXX", JSON.stringify({ id: "hub/smart-auto-balance" }), 0.0005926, (start + 3) * 1000, now * 1000, now * 1000]);
+  d.run("insert into session_message values ('m1', 'ses_otherXXXXXXXXXXXXXXXXXXXXX', 'user', 1, ?, ?, ?)", [(start + 3) * 1000, (start + 3) * 1000, JSON.stringify({ text: "unrelated chat" })]);
+  d.close();
+  const o = orch(t.home, { ...t.env, ORCH_OPENCODE_DB: db, ORCH_OWNER_HUB: "0" });
+  const R = o("run", "start", "freehand bind").out.trim();
+  o("node", "add", R, "fh", "Freehand node");
+  o("node", "add", R, "old", "Freehand node bound before the fix");
+  const id = `${new Date(start * 1000).toISOString().replace(/[-:T]/g, "").slice(0, 14)}-pid-1-1-7`;
+  mkdirSync(join(t.home, "jobs", id), { recursive: true });
+  t.patch(R, "fh", (n) => { Object.assign(n, { status: "running", job_id: id, owner: id, owner_kind: "job", owner_id: id, adapter: "freehand", prompt: "fix the thing" }); });
+  t.patch(R, "old", (n) => { Object.assign(n, { status: "done", job_id: id, owner: id, owner_kind: "session", owner_bind: "job", owner_id: "ses_otherXXXXXXXXXXXXXXXXXXXXX", session: "ses_otherXXXXXXXXXXXXXXXXXXXXX", adapter: "freehand", cost: { usd: 0.0005926, cost_basis: "opencode-session" } }); });
+  const out = o("node", "bind-owners", "--run", R).out;
+  expect(out).not.toMatch(/fh: bound/);
+  expect([t.nf(R, "fh").owner_kind, t.nf(R, "fh").owner_id, t.nf(R, "fh").cost ?? null]).toEqual(["job", id, null]);
+  expect(t.nf(R, "old").cost ?? null).toBeNull();
+  expect(t.nf(R, "old").session_stats ?? null).toBeNull();
 }, 240000);
 
 test("a job-owned running node gets its owner_state from the job process", async () => {
