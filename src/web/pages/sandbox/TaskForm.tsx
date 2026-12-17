@@ -54,6 +54,7 @@ export function TaskForm({ onCreated }: { readonly onCreated: (id: string) => vo
   const [extras, setExtras] = useState<readonly string[]>([]);
   const [privacy, setPrivacy] = useState<Privacy | null>(null);
   const [ultracode, setUltracode] = useState(false);
+  const [issueless, setIssueless] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -106,7 +107,7 @@ export function TaskForm({ onCreated }: { readonly onCreated: (id: string) => vo
       await queryClient.invalidateQueries({ queryKey: [`${hostQueryKey()}:${TASKS_KEY}`] });
       return;
     }
-    const result = await sandboxApi.createTask({ repo: selected.full_name, title: title.trim(), body, privacy: chosen, ...(ultracode ? { ultracode: true } : {}) });
+    const result = await sandboxApi.createTask({ repo: selected.full_name, title: title.trim(), body, privacy: chosen, ...(ultracode ? { ultracode: true } : {}), ...(issueless ? { issue: false } : {}) });
     setBusy(false);
     if (result.kind !== "ok") {
       setError(describeFailure(result, "Could not create the task"));
@@ -154,6 +155,7 @@ export function TaskForm({ onCreated }: { readonly onCreated: (id: string) => vo
         <div className="sandbox-field">
           <Checkbox label="Ultracode (all available sources)" checked={ultracode} onChange={setUltracode} />
           {ultracode ? <UltracodeOptions /> : null}
+          <Checkbox label="Issue-less (no GitHub issue in the repo)" checked={issueless} onChange={setIssueless} />
         </div>
       )}
       {group ? (

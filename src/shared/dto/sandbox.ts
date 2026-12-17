@@ -21,6 +21,8 @@ export const SandboxTaskInputSchema = z
     matrix: z.enum(["free", "free,harnesses"]).optional(),
     /** Alias of matrix "all available": one child per available source, the rest wait. */
     ultracode: z.boolean().optional(),
+    /** `false`: issue-less task, kept in the sandbox store only, no GitHub issue in the target repo. */
+    issue: z.boolean().optional(),
   })
   .strict();
 

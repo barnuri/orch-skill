@@ -13439,6 +13439,9 @@
                       },
                       "ultracode": {
                         "type": "boolean"
+                      },
+                      "issue": {
+                        "type": "boolean"
                       }
                     },
                     "required": [

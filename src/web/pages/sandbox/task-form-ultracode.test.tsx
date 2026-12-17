@@ -36,5 +36,23 @@ describe("TaskForm ultracode", () => {
     fireEvent.click(screen.getByText("Create task"));
     await waitFor(() => expect(posts.length).toBe(1));
     expect(posts[0]).toMatchObject({ ultracode: true });
+    expect(posts[0]).not.toHaveProperty("issue");
+  });
+
+  test("Issue-less checkbox sends issue:false", async () => {
+    const posts: unknown[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/capabilities")) return json({ sandbox: true });
+      if (init?.method === "POST") { posts.push(JSON.parse(String(init.body))); return json({ id: "11111111-1111-4111-8111-111111111111", issue_url: null }, 201); }
+      if (url.includes("/sandbox/repos")) return json({ repos: [{ full_name: "barnuri/demo", visibility: "public", private: false, privacy: "any", policy_source: "visibility", allowed: true, source: "configured", accessible: true }] });
+      return json({});
+    }) as typeof fetch;
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><TaskForm onCreated={() => {}} /></ToastProvider></QueryClientProvider>);
+    fireEvent.click(await screen.findByLabelText("Issue-less (no GitHub issue in the repo)"));
+    fireEvent.change(document.querySelector("input.sandbox-input")!, { target: { value: "QA" } });
+    fireEvent.click(screen.getByText("Create task"));
+    await waitFor(() => expect(posts.length).toBe(1));
+    expect(posts[0]).toMatchObject({ issue: false });
   });
 });
