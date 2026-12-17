@@ -104,6 +104,13 @@ export class SandboxController {
     return this.forward(c, "GET", "/waiting/login-status");
   }
 
+  @Get("/waiting/harness-availability", { summary: "Harness availability in the sandbox", description: "Per harness: whether its binary is in the worker image and its login or key is present, with the reason when not." })
+  @ResponseSchema(z.object({ harnesses: z.record(z.string(), z.object({ available: z.boolean(), reason: z.string().optional() }).passthrough()) }), { description: "Availability per harness." })
+  @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
+  harnessAvailability(c: ApiContext): Promise<Response> {
+    return this.forward(c, "GET", "/waiting/harness-availability");
+  }
+
   @Post("/waiting/not-wanted", { summary: "Mark a credential row not wanted", description: "Persisted on the dispatcher. `not_wanted: false` undoes it." })
   @Body(SandboxNotWantedInputSchema)
   @ResponseSchema(z.object({ id: z.string(), not_wanted: z.boolean() }), { description: "The new state." })
