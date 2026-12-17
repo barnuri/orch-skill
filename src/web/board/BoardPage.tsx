@@ -43,7 +43,7 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
   };
 
   const columns = useMemo(() => {
-    const out: Record<BoardColumn, BoardCard[]> = { open: [], "in-progress": [], stalled: [], "needs-me": [], cancelled: [], done: [] };
+    const out: Record<BoardColumn, BoardCard[]> = { open: [], "in-progress": [], stalled: [], "needs-me": [], failed: [], cancelled: [], done: [] };
     for (const c of applyFilters(board.data?.cards ?? [], { source, ...links }, showTest)) out[c.column].push(c);
     out.done.sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? ""));
     return out;

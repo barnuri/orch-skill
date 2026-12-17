@@ -32,14 +32,14 @@ const view = () => {
 };
 
 describe("BoardPage", () => {
-  test("six columns, cards, sandbox task, hide done persists, modal lazy-loads", async () => {
+  test("seven columns, cards, sandbox task, hide done persists, modal lazy-loads", async () => {
     mockApi([card("a", "done"), card("b", "needs-me")]);
     view();
     await waitFor(() => expect(screen.getAllByTestId("board-card").length).toBe(3));
-    expect(document.querySelectorAll(".board-col").length).toBe(6);
+    expect(document.querySelectorAll(".board-col").length).toBe(7);
     expect(screen.getByText("sandbox task")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("Hide done & cancelled"));
-    expect(document.querySelectorAll(".board-col").length).toBe(4);
+    expect(document.querySelectorAll(".board-col").length).toBe(5);
     expect(document.querySelector('[data-column="cancelled"]')).toBeNull();
     expect(localStorage.getItem("orch.board.hideDone")).toBe("1");
     fireEvent.click(screen.getByLabelText("Hide done & cancelled"));
@@ -95,16 +95,16 @@ describe("Sandbox Board preset", () => {
     render(<QueryClientProvider client={client}><BoardPage preset="sandbox" /></QueryClientProvider>);
     await waitFor(() => expect(screen.getAllByTestId("board-card").length).toBe(1));
     expect(screen.queryByLabelText("Source filter")).toBeNull();
-    expect(document.querySelectorAll(".board-col").length).toBe(6);
+    expect(document.querySelectorAll(".board-col").length).toBe(7);
     fireEvent.click(screen.getByLabelText("Hide done & cancelled"));
-    expect(document.querySelectorAll(".board-col").length).toBe(4);
+    expect(document.querySelectorAll(".board-col").length).toBe(5);
     expect(localStorage.getItem("orch.sandboxBoard.hideDone")).toBe("1");
     expect(localStorage.getItem("orch.board.source")).toBe("run");
     cleanup();
     localStorage.removeItem("orch.board.hideDone");
     view();
     await waitFor(() => expect(screen.getAllByTestId("board-card").length).toBe(2));
-    expect(document.querySelectorAll(".board-col").length).toBe(6);
+    expect(document.querySelectorAll(".board-col").length).toBe(7);
   });
   test("route", () => {
     expect(parseRoute("#/sandbox/board")).toEqual({ kind: "sandbox", screen: "board" });
@@ -123,8 +123,8 @@ test("banner logic: 404 is no sandbox, other failures name the host", async () =
   expect(taskOutcome("w", "Windows PC", { kind: "network" }).failed).toBe("Windows PC");
   expect(taskOutcome("w", "Windows PC", { kind: "error", status: 502 }).failed).toBe("Windows PC");
   const { visibleColumns } = await import("./board-prefs");
-  expect(visibleColumns(true)).toEqual(["open", "in-progress", "stalled", "needs-me"]);
-  expect(visibleColumns(false).length).toBe(6);
+  expect(visibleColumns(true)).toEqual(["open", "in-progress", "stalled", "needs-me", "failed"]);
+  expect(visibleColumns(false).length).toBe(7);
 });
 
 describe("taskOutcome kinds", () => {

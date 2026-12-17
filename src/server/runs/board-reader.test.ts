@@ -25,7 +25,7 @@ test("cards get columns, summary and links", () => {
   expect(cards.n2?.summary).toBe("Did it");
   expect(cards.n2?.issue_url).toBe("https://github.com/a/b/issues/7");
   expect(cards.n2?.pr_state).toBe("unknown");
-  expect(cards.n3?.column).toBe("needs-me");
+  expect(cards.n3?.column).toBe("failed");
   expect(cards.n4?.column).toBe("stalled");
 });
 

@@ -15,7 +15,7 @@ describe("boardColumn", () => {
     ["superseded", base({ status: "waiting" }, { requirementStatus: "superseded" }), "cancelled"],
     ["blocked-user", base({ status: "blocked-user" }), "needs-me"],
     ["needs_user", base({ needs_user: "login" }), "needs-me"],
-    ["error", base({ status: "error" }), "needs-me"],
+    ["error", base({ status: "error" }), "failed"],
     ["done unverified", base({ status: "done", unverified: true }), "needs-me"],
     ["done unverified reviewed", base({ status: "done", unverified: true, reviewed: true }), "done"],
     ["done open pr", base({ status: "done" }, { pr: { state: "open" } }), "needs-me"],
@@ -39,7 +39,7 @@ describe("boardColumn", () => {
 
 describe("sandboxTaskColumn", () => {
   const table: [string, string][] = [
-    ["queued", "open"], ["running", "in-progress"], ["waiting-quota", "stalled"], ["failed", "needs-me"],
+    ["queued", "open"], ["running", "in-progress"], ["waiting-quota", "stalled"], ["failed", "failed"],
     ["pr-open", "needs-me"], ["done", "done"], ["merged", "done"], ["refused", "cancelled"], ["cancelled", "cancelled"], ["new-thing", "open"],
   ];
   for (const [state, column] of table) test(state, () => expect(sandboxTaskColumn({ state }) as string).toBe(column));
@@ -51,7 +51,7 @@ describe("runColumn", () => {
   const r = (o: Partial<Parameters<typeof runColumn>[0]>) => runColumn({ status: "running", waitingOnUser: 0, stale: 0, ...o });
   const table: [string, ReturnType<typeof runColumn>, Partial<Parameters<typeof runColumn>[0]>][] = [
     ["running", "in-progress", {}], ["asks", "needs-me", { waitingOnUser: 1 }], ["paused", "stalled", { paused: true }], ["stale", "stalled", { stale: 2 }],
-    ["error", "cancelled", { status: "error" }], ["cancelled", "cancelled", { status: "cancelled" }], ["stopped", "cancelled", { stopped: true }],
+    ["error", "failed", { status: "error" }], ["cancelled", "cancelled", { status: "cancelled" }], ["stopped", "cancelled", { stopped: true }],
     ["done", "done", { status: "done" }], ["covered", "cancelled", { status: "covered" }], ["unknown", "open", { status: "x" }],
   ];
   for (const [n, col, o] of table) test(n, () => expect(r(o)).toBe(col));

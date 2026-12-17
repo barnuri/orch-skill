@@ -1,6 +1,6 @@
 import { NODE_STATUSES, type NodeStatus } from "../types/node-status";
 
-export const BOARD_COLUMNS = ["open", "in-progress", "stalled", "needs-me", "cancelled", "done"] as const;
+export const BOARD_COLUMNS = ["open", "in-progress", "stalled", "needs-me", "failed", "cancelled", "done"] as const;
 export type BoardColumn = (typeof BOARD_COLUMNS)[number];
 
 export const BOARD_COLUMN_LABELS: Readonly<Record<BoardColumn, string>> = {
@@ -8,6 +8,7 @@ export const BOARD_COLUMN_LABELS: Readonly<Record<BoardColumn, string>> = {
   "in-progress": "In progress",
   stalled: "Stalled / depends on other task",
   "needs-me": "Needs me / waiting for review",
+  failed: "Failed",
   cancelled: "Cancelled / rejected",
   done: "Done / merged",
 };
@@ -41,7 +42,7 @@ export function boardColumn(input: BoardColumnInput): BoardColumn {
   if (node.status === "stopped" || node.status === "skipped" || node.status === "covered" || prState === "closed") return "cancelled";
   if (input.requirementStatus === "superseded" || input.requirementStatus === "waived") return "cancelled";
   if (node.status === "blocked-user" || (typeof node.needs_user === "string" && node.needs_user !== "")) return "needs-me";
-  if (node.status === "error") return "needs-me";
+  if (node.status === "error") return "failed";
   if (node.status === "done") {
     return (node.unverified === true || prState === "open") && node.reviewed !== true ? "needs-me" : "done";
   }
@@ -73,7 +74,7 @@ export function sandboxTaskColumn(task: SandboxTaskInput): BoardColumn {
     case "queued": return "open";
     case "running": return "in-progress";
     case "waiting-quota": return "stalled";
-    case "failed": return "needs-me";
+    case "failed": return "failed";
     case "pr-open": return task.merged === true ? "done" : "needs-me";
     case "merged":
     case "done": return "done";
@@ -92,10 +93,11 @@ export interface RunColumnInput {
   stale: number;
 }
 
-/** Run to board column: running -> In progress, asks -> Needs me, paused/stale -> Stalled, failed/stopped -> Cancelled, finished -> Done. */
+/** Run to board column: running -> In progress, asks -> Needs me, paused/stale -> Stalled, error -> Failed, stopped -> Cancelled, finished -> Done. */
 export function runColumn(run: RunColumnInput): BoardColumn {
   if (run.status === "done") return "done";
-  if (run.status === "error" || run.status === "cancelled" || run.status === "covered" || run.stopped === true) return "cancelled";
+  if (run.status === "error") return "failed";
+  if (run.status === "cancelled" || run.status === "covered" || run.stopped === true) return "cancelled";
   if (run.status !== "running") return "open";
   if (run.waitingOnUser > 0) return "needs-me";
   if (run.paused === true || run.stale > 0) return "stalled";
