@@ -7,6 +7,7 @@ import { sandboxApi } from "../../api/sandbox";
 import type { NonOk } from "../../api/result";
 import { sandboxErrorText } from "./sandbox-error";
 import { useShowTest } from "./show-test-repos";
+import { useShowNotWanted } from "./not-wanted";
 import { viewerOffsetMinutes } from "./use-overview";
 
 /** The list refreshes every 15 s. */
@@ -24,11 +25,12 @@ export const WAITING_QUERY_PREFIX = "sandbox-waiting";
 export function useSandboxWaiting(enabled = true): WaitingState {
   const offset = viewerOffsetMinutes();
   const showTest = useShowTest();
+  const showNotWanted = useShowNotWanted();
   const query = useQuery({
-    queryKey: [`${hostQueryKey()}:${WAITING_QUERY_PREFIX}:${offset}:${showTest ? "test" : "live"}`],
+    queryKey: [`${hostQueryKey()}:${WAITING_QUERY_PREFIX}:${offset}:${showTest ? "test" : "live"}:${showNotWanted ? "nw" : "no-nw"}`],
     enabled,
     queryFn: async (): Promise<SandboxWaiting> => {
-      const result = await sandboxApi.waiting(offset, showTest);
+      const result = await sandboxApi.waiting(offset, showTest, showNotWanted);
       if (result.kind !== "ok") throw new ApiFailure(result as NonOk);
       return result.body;
     },

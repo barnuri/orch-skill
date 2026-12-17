@@ -11,6 +11,8 @@ import type { SandboxWaitingRow } from "../../../shared/dto/sandbox";
 import { AutoMergeToggle, MergeButton } from "./PrMerge";
 import { ShowTestToggle } from "./ShowTestToggle";
 import { setShowTest, useShowTest } from "./show-test-repos";
+import { setShowNotWanted, useShowNotWanted } from "./not-wanted";
+import { Toggle } from "../../components/Toggle";
 import { applyFilter, isShown, KIND_ICON, kindsOf, loadFilter, resetFilter, saveFilter, showAllKinds, toggleKind, type WaitingFilter } from "./waiting-filter";
 import { CHECKS_LABEL, CHECKS_STATUS, KIND_LABEL, KIND_STATUS, rowExternal, rowHash } from "./waiting-view";
 import { useSandboxWaiting, WAITING_QUERY_PREFIX } from "./use-waiting";
@@ -23,6 +25,16 @@ export function WaitingPage() {
   const waiting = useSandboxWaiting();
   const data = waiting.data;
   const showTest = useShowTest();
+  const showNotWanted = useShowNotWanted();
+  const push = useToast();
+  const client = useQueryClient();
+  const [undo, setUndo] = useState<{ id: string; title: string } | null>(null);
+  const mark = async (id: string, title: string, notWanted: boolean): Promise<void> => {
+    const result = await sandboxApi.setNotWanted(id, notWanted);
+    push(result.kind === "ok" ? "ok" : "error", result.kind === "ok" ? `${notWanted ? "Not wanted" : "Wanted again"}: ${title}` : describeFailure(result as NonOk, "Could not save"));
+    if (result.kind === "ok") setUndo(notWanted ? { id, title } : null);
+    await client.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(`${hostQueryKey()}:${WAITING_QUERY_PREFIX}`) });
+  };
   const [kinds, setKinds] = useState<readonly string[]>(() => loadFilter(window.localStorage).hidden);
   useEffect(() => {
     const saved = loadFilter(window.localStorage);
@@ -36,6 +48,12 @@ export function WaitingPage() {
     <div className="sbx-page ov-page wf-page">
       <PageHead title="Waiting for you" subtitle="Pull requests, failed tasks, questions, logins and decisions that need you, newest first." />
       <ShowTestToggle hidden={data?.hidden.test_repo_items ?? null} />
+      <span className="sbx-test-toggle">
+        <Toggle label="Show not wanted" on={showNotWanted} onChange={setShowNotWanted} />
+        <span>Show not wanted</span>
+        {!showNotWanted && (data?.hidden.not_wanted ?? 0) > 0 ? <span className="sbx-muted" role="status">{data?.hidden.not_wanted} not wanted</span> : null}
+      </span>
+      {undo === null ? null : <p role="status" className="sbx-muted">Marked not wanted: {undo.title} <Button onClick={() => void mark(undo.id, undo.title, false)}>Undo</Button></p>}
       {waiting.state === "loading" ? <PageLoader label="Loading what waits for you…" onRetry={waiting.refetch} /> : null}
       {waiting.state === "error" ? (
         <div className="page-error" role="alert">
@@ -49,7 +67,7 @@ export function WaitingPage() {
         <EmptyState title="Nothing waits for you">No pull request, failed task, question, login or decision is open.</EmptyState>
       ) : (
         <ul className="sbx-card wf-rows" aria-label="Waiting for you">
-          {(view?.rows ?? []).map((row) => <Row key={row.id} row={row} />)}
+          {(view?.rows ?? []).map((row) => <Row key={row.id} row={row} onMark={mark} />)}
         </ul>
       )}
     </div>
@@ -82,7 +100,7 @@ function Summary({ data, filter, visible, hidden, onChange }: { readonly data: N
   );
 }
 
-function Row({ row }: { readonly row: SandboxWaitingRow }) {
+function Row({ row, onMark }: { readonly row: SandboxWaitingRow; readonly onMark: (id: string, title: string, notWanted: boolean) => Promise<void> }) {
   const external = rowExternal(row);
   const href = rowHash(row);
   const [merged, setMerged] = useState(false);
@@ -90,6 +108,7 @@ function Row({ row }: { readonly row: SandboxWaitingRow }) {
   return (
     <li className="wf-row" data-kind={row.kind} data-informational={row.informational ? "1" : undefined}>
       <Chip status={KIND_STATUS[row.kind]}>{KIND_LABEL[row.kind]}</Chip>
+      {row.not_wanted === true ? <Chip status="skipped">Not wanted</Chip> : null}
       <span className="ov-main">
         <a href={external ?? href} {...(external === null ? {} : { target: "_blank", rel: "noreferrer" })}>{row.title}</a>
         <span className="sbx-muted" title={fmtTime(row.updated)}>{row.repo === null ? "" : `${row.repo} · `}{rel(row.updated)}{row.eta === null ? "" : ` · resumes ${rel(row.eta)}`}</span>
@@ -101,7 +120,7 @@ function Row({ row }: { readonly row: SandboxWaitingRow }) {
         {row.kind === "pull_request" && row.task_id !== null ? <span className="wf-chips"><AutoMergeToggle taskId={row.task_id} initial={row.auto_merge_pr === true} /></span> : null}
         {row.kind === "input" && row.task_id !== null ? <AnswerBox taskId={row.task_id} /> : null}
       </span>
-      <span className="wf-actions">{row.kind === "pull_request" && row.task_id !== null ? <MergeButton taskId={row.task_id} onMerged={() => setMerged(true)} /> : null}<Actions row={row} external={external} href={href} /></span>
+      <span className="wf-actions">{row.kind === "pull_request" && row.task_id !== null ? <MergeButton taskId={row.task_id} onMerged={() => setMerged(true)} /> : null}<Actions row={row} external={external} href={href} />{row.kind === "credential" ? (row.not_wanted === true ? <Button onClick={() => void onMark(row.id, row.title, false)}>Undo</Button> : <Button onClick={() => void onMark(row.id, row.title, true)}>Not wanted</Button>) : null}</span>
     </li>
   );
 }

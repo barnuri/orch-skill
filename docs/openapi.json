@@ -9091,6 +9091,18 @@
             "required": false,
             "name": "test",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1"
+              ]
+            },
+            "required": false,
+            "name": "not_wanted",
+            "in": "query"
           }
         ],
         "responses": {
@@ -9295,9 +9307,15 @@
                               "reason"
                             ]
                           },
+                          "auto_merge_pr": {
+                            "type": "boolean"
+                          },
                           "eta": {
                             "type": "string",
                             "nullable": true
+                          },
+                          "not_wanted": {
+                            "type": "boolean"
                           },
                           "informational": {
                             "type": "boolean"
@@ -9325,6 +9343,10 @@
                       "type": "object",
                       "properties": {
                         "test_repo_items": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "not_wanted": {
                           "type": "integer",
                           "minimum": 0
                         }
@@ -9377,6 +9399,174 @@
           },
           "502": {
             "description": "The agent-sandbox dispatcher did not answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No agent-sandbox status source or token on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/waiting/login-status": {
+      "get": {
+        "summary": "Harness logins in the sandbox volume",
+        "description": "Per harness: whether the harness-logins volume holds a login. Booleans only.",
+        "tags": [
+          "sandbox"
+        ],
+        "responses": {
+          "200": {
+            "description": "Booleans per harness.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "logins": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "required": [
+                    "logins"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No agent-sandbox status source or token on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/waiting/not-wanted": {
+      "post": {
+        "summary": "Mark a credential row not wanted",
+        "description": "Persisted on the dispatcher. `not_wanted: false` undoes it.",
+        "tags": [
+          "sandbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "not_wanted": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "id",
+                  "not_wanted"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The new state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "not_wanted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "not_wanted"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9492,6 +9682,20 @@
                               "tool_calling": {
                                 "type": "boolean",
                                 "nullable": true
+                              },
+                              "probe_state": {
+                                "type": "string",
+                                "enum": [
+                                  "verified",
+                                  "limited",
+                                  "unusable",
+                                  "unprobed"
+                                ],
+                                "default": "unprobed"
+                              },
+                              "probe_reason": {
+                                "type": "string",
+                                "default": ""
                               },
                               "last_probe": {
                                 "type": "object",
@@ -9957,6 +10161,20 @@
                               "tool_calling": {
                                 "type": "boolean",
                                 "nullable": true
+                              },
+                              "probe_state": {
+                                "type": "string",
+                                "enum": [
+                                  "verified",
+                                  "limited",
+                                  "unusable",
+                                  "unprobed"
+                                ],
+                                "default": "unprobed"
+                              },
+                              "probe_reason": {
+                                "type": "string",
+                                "default": ""
                               },
                               "last_probe": {
                                 "type": "object",
@@ -11742,6 +11960,9 @@
                             "type": "string",
                             "nullable": true
                           },
+                          "auto_merge_pr": {
+                            "type": "boolean"
+                          },
                           "attempts": {
                             "type": "integer",
                             "minimum": 0
@@ -11753,6 +11974,13 @@
                           "updated": {
                             "type": "string",
                             "nullable": true
+                          },
+                          "last_activity": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "stale": {
+                            "type": "boolean"
                           },
                           "model": {
                             "type": "string",
@@ -12923,6 +13151,9 @@
                       "type": "string",
                       "nullable": true
                     },
+                    "auto_merge_pr": {
+                      "type": "boolean"
+                    },
                     "attempts": {
                       "type": "integer",
                       "minimum": 0
@@ -12934,6 +13165,13 @@
                     "updated": {
                       "type": "string",
                       "nullable": true
+                    },
+                    "last_activity": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "stale": {
+                      "type": "boolean"
                     },
                     "model": {
                       "type": "string",
@@ -15519,6 +15757,9 @@
                       "type": "string",
                       "nullable": true
                     },
+                    "auto_merge_pr": {
+                      "type": "boolean"
+                    },
                     "attempts": {
                       "type": "integer",
                       "minimum": 0
@@ -15530,6 +15771,13 @@
                     "updated": {
                       "type": "string",
                       "nullable": true
+                    },
+                    "last_activity": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "stale": {
+                      "type": "boolean"
                     },
                     "model": {
                       "type": "string",
@@ -15723,6 +15971,9 @@
                       "type": "string",
                       "nullable": true
                     },
+                    "auto_merge_pr": {
+                      "type": "boolean"
+                    },
                     "attempts": {
                       "type": "integer",
                       "minimum": 0
@@ -15734,6 +15985,13 @@
                     "updated": {
                       "type": "string",
                       "nullable": true
+                    },
+                    "last_activity": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "stale": {
+                      "type": "boolean"
                     },
                     "model": {
                       "type": "string",
@@ -20806,7 +21064,8 @@
                                     "timeout",
                                     "rate_limited",
                                     "overloaded",
-                                    "error"
+                                    "error",
+                                    "unprobed"
                                   ]
                                 },
                                 "standing": {
@@ -21433,7 +21692,8 @@
                                         "timeout",
                                         "rate_limited",
                                         "overloaded",
-                                        "error"
+                                        "error",
+                                        "unprobed"
                                       ]
                                     },
                                     "standing": {
@@ -21867,7 +22127,8 @@
                                     "timeout",
                                     "rate_limited",
                                     "overloaded",
-                                    "error"
+                                    "error",
+                                    "unprobed"
                                   ]
                                 },
                                 "standing": {
@@ -22589,7 +22850,8 @@
                                         "timeout",
                                         "rate_limited",
                                         "overloaded",
-                                        "error"
+                                        "error",
+                                        "unprobed"
                                       ]
                                     },
                                     "standing": {
@@ -22981,7 +23243,8 @@
                                         "timeout",
                                         "rate_limited",
                                         "overloaded",
-                                        "error"
+                                        "error",
+                                        "unprobed"
                                       ]
                                     },
                                     "standing": {
@@ -23388,7 +23651,8 @@
                                         "timeout",
                                         "rate_limited",
                                         "overloaded",
-                                        "error"
+                                        "error",
+                                        "unprobed"
                                       ]
                                     },
                                     "standing": {
@@ -27680,7 +27944,7 @@
     "/api/runs/{id}/nodes/{node}/reviewed": {
       "post": {
         "summary": "Mark a done node reviewed",
-        "description": "Runs `node result <id> <node> --verdict full --summary <reason>`. The reason is required.",
+        "description": "Runs `node reviewed <id> <node> --reason <reason>`. Keeps the verdict. The reason is required.",
         "tags": [
           "runs"
         ],

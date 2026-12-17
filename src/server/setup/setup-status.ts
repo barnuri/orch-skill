@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 import { SETUP_ITEMS, type SetupItem, type SetupItemState, type SetupItemStatus } from "../../shared/setup-items";
 import { resolveSecretsDir, SecretsDirectory } from "../sandbox/free-keys/secrets-directory";
+import { forwardToDispatcher } from "../sandbox/proxy";
 
 /** Login results the server records when a login Job ends: `<home>/setup-logins.json`, `{ <id>: { ok, at } }`. Never a token. */
 export const LOGINS_FILE = "setup-logins.json";
@@ -47,10 +48,13 @@ export function recordLogin(home: string, id: string, ok: boolean, at: number = 
   renameSync(`${file}.tmp`, file);
 }
 
-async function stateOf(item: SetupItem, home: string, secrets: SecretsDirectory, probe: SetupProbe): Promise<{ status: SetupItemStatus; detail: string }> {
+async function stateOf(item: SetupItem, home: string, secrets: SecretsDirectory, probe: SetupProbe, volume: Record<string, boolean> | null): Promise<{ status: SetupItemStatus; detail: string }> {
   if (item.kind === "key" && item.secretFile !== undefined) {
     const value = secrets.read(item.secretFile);
     return value !== null && value !== "" ? { status: "ok", detail: "Key saved on this host." } : { status: "missing", detail: "No key saved on this host." };
+  }
+  if (item.kind === "login" && item.harness !== undefined && volume?.[item.harness] === true) {
+    return { status: "ok", detail: "Signed in: the sandbox harness-logins volume holds this login." };
   }
   if (item.kind === "key" || item.kind === "login") {
     const entry = readJson(join(home, LOGINS_FILE))[item.id] as { ok?: unknown; at?: unknown } | undefined;
@@ -73,8 +77,25 @@ async function stateOf(item: SetupItem, home: string, secrets: SecretsDirectory,
 }
 
 /** The status of every setup item. Never reads out a value: a key counts only by presence. */
-export async function readSetupStates(home: string, probe: SetupProbe = bunProbe, secretsDir: string = resolveSecretsDir()): Promise<SetupItemState[]> {
+export async function readSetupStates(home: string, probe: SetupProbe = bunProbe, secretsDir: string = resolveSecretsDir(), volumeLogins: () => Promise<Record<string, boolean> | null> = () => dispatcherLogins(home)): Promise<SetupItemState[]> {
   const secrets = new SecretsDirectory(secretsDir);
   const at = new Date(probe.now()).toISOString();
-  return Promise.all(SETUP_ITEMS.map(async (item) => ({ id: item.id, ...(await stateOf(item, home, secrets, probe)), checked_at: at })));
+  const volume = await volumeLogins().catch(() => null);
+  return Promise.all(SETUP_ITEMS.map(async (item) => ({ id: item.id, ...(await stateOf(item, home, secrets, probe, volume)), checked_at: at })));
+}
+
+/**
+ * Asks the dispatcher which logins the harness-logins volume holds (`GET /waiting/login-status`, booleans only).
+ * Null when the dispatcher does not answer within 3 s: the caller then falls back to the ledger.
+ */
+export async function dispatcherLogins(home: string, fetcher?: typeof fetch): Promise<Record<string, boolean> | null> {
+  try {
+    const res = await forwardToDispatcher({ home, method: "GET", path: "/waiting/login-status", signal: AbortSignal.timeout(3_000), ...(fetcher === undefined ? {} : { fetcher }) });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { logins?: Record<string, unknown> };
+    if (body.logins === undefined || typeof body.logins !== "object") return null;
+    return Object.fromEntries(Object.entries(body.logins).map(([k, v]) => [k, v === true]));
+  } catch {
+    return null;
+  }
 }

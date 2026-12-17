@@ -41,6 +41,7 @@ function stub(body: () => Response): void {
     if (init?.method === "POST") posts.push(`${path} ${String(init.body ?? "")}`);
     if (path === "/api/sandbox/waiting") return Promise.resolve(body());
     if (path === "/api/health/sources") return Promise.resolve(json({ items: [SOURCE] }));
+    if (path === "/api/sandbox/waiting/not-wanted") return Promise.resolve(json({ id: "x", not_wanted: String(init?.body).includes("true") }));
     if (init?.method === "POST") return Promise.resolve(json({}, 202));
     return Promise.resolve(json({ error: "not stubbed" }, 404));
   }) as unknown as typeof fetch;
@@ -95,6 +96,26 @@ describe("Waiting for you page", () => {
     await waitFor(() => expect(posts.some((p) => p.startsWith("/api/sandbox/tasks/t-2/cancel"))).toBe(true));
     fireEvent.click(screen.getByText("Approve plan"));
     await waitFor(() => expect(posts.some((p) => p.startsWith("/api/sandbox/split/t-3/approve"))).toBe(true));
+  });
+
+  test("Not wanted on a credential row posts and Undo reverses; the toggle asks for flagged rows", async () => {
+    stub(() => json(waiting(ROWS)));
+    mount();
+    fireEvent.click(await screen.findByText("Not wanted"));
+    await waitFor(() => expect(posts.some((p) => p === '/api/sandbox/waiting/not-wanted {"id":"credential:login:jules","not_wanted":true}')).toBe(true));
+    fireEvent.click(await screen.findByText("Undo"));
+    await waitFor(() => expect(posts.some((p) => p.endsWith('"not_wanted":false}'))).toBe(true));
+  });
+
+  test("a not-wanted row shows a chip and Undo when the toggle is on", async () => {
+    window.localStorage.setItem("sandbox.showNotWanted", "1");
+    const flagged = row({ id: "credential:login:cline", kind: "credential", title: "Cline", repo: null, updated: "2026-12-16T09:00:00.000Z", not_wanted: true, link: { kind: "setup", ref: "logins", url: null }, action: action("setup", "Open Setup card") });
+    stub(() => json(waiting([...ROWS, flagged])));
+    mount();
+    await screen.findByText("Cline");
+    expect(queries.some((q) => q.includes("not_wanted=1"))).toBe(true);
+    expect(screen.getAllByText("Not wanted").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Undo").length).toBe(1);
   });
 
   test("the answer box sends the text to the task", async () => {

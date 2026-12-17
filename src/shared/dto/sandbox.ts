@@ -220,9 +220,10 @@ export const SandboxWaitingSchema = z.object({
     auto_merge: z.object({ allowed: z.boolean(), reason: z.string() }).nullable(),
     auto_merge_pr: z.boolean().optional(),
     eta: z.string().nullable(),
+    not_wanted: z.boolean().optional(),
     informational: z.boolean(),
   })),
-  hidden: z.object({ test_repo_items: count }),
+  hidden: z.object({ test_repo_items: count, not_wanted: count.optional() }),
 });
 export const SandboxMergePreviewSchema = z.object({
   task_id: z.string(), repo: z.string(),
@@ -237,6 +238,8 @@ export const SandboxAutoMergeFlagSchema = z.object({ task_id: z.string(), auto_m
 export type SandboxWaiting = z.infer<typeof SandboxWaitingSchema>;
 export type SandboxWaitingRow = SandboxWaiting["rows"][number];
 export const SandboxOverviewQuerySchema = z.object({ offset: z.coerce.number().int().min(-840).max(840).optional(), test: z.enum(["0", "1"]).optional() });
+export const SandboxWaitingQuerySchema = SandboxOverviewQuerySchema.extend({ not_wanted: z.enum(["0", "1"]).optional() });
+export const SandboxNotWantedInputSchema = z.object({ id: z.string().min(1).max(200), not_wanted: z.boolean() });
 export type SandboxOverview = z.infer<typeof SandboxOverviewSchema>;
 
 export type SandboxTaskState = z.infer<typeof SandboxTaskStateSchema>;

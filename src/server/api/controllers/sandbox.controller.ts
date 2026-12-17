@@ -14,6 +14,8 @@ import {
   SandboxGroupSchema,
   SandboxGroupTaskInputSchema,
   SandboxMessageInputSchema,
+  SandboxNotWantedInputSchema,
+  SandboxWaitingQuerySchema,
   SandboxOverviewQuerySchema,
   SandboxOverviewSchema,
   SandboxRepoListSchema,
@@ -81,17 +83,33 @@ export class SandboxController {
   }
 
   @Get("/waiting", { summary: "Everything that waits for the owner", description: "Pull requests, failed tasks, questions, missing logins and keys, pending policy decisions and quota waits, newest first, from one dispatcher pass. Same query as the overview: `offset` and `test`." })
-  @Query(SandboxOverviewQuerySchema)
+  @Query(SandboxWaitingQuerySchema)
   @ResponseSchema(SandboxWaitingSchema, { description: "The waiting list." })
   @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
   @ResponseSchema(ErrorDto.schema, { status: 502, description: UNREACHABLE })
   waiting(c: ApiContext): Promise<Response> {
-    const { offset, test } = valid<{ offset?: number; test?: "0" | "1" }>(c, "query");
+    const { offset, test, not_wanted } = valid<{ offset?: number; test?: "0" | "1"; not_wanted?: "0" | "1" }>(c, "query");
     const params = new URLSearchParams();
     if (offset !== undefined) params.set("offset", String(offset));
+    if (not_wanted !== undefined) params.set("not_wanted", not_wanted);
     if (test !== undefined) params.set("test", test);
     const suffix = params.toString();
     return this.forward(c, "GET", `/waiting${suffix === "" ? "" : `?${suffix}`}`);
+  }
+
+  @Get("/waiting/login-status", { summary: "Harness logins in the sandbox volume", description: "Per harness: whether the harness-logins volume holds a login. Booleans only." })
+  @ResponseSchema(z.object({ logins: z.record(z.string(), z.boolean()) }), { description: "Booleans per harness." })
+  @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
+  loginStatus(c: ApiContext): Promise<Response> {
+    return this.forward(c, "GET", "/waiting/login-status");
+  }
+
+  @Post("/waiting/not-wanted", { summary: "Mark a credential row not wanted", description: "Persisted on the dispatcher. `not_wanted: false` undoes it." })
+  @Body(SandboxNotWantedInputSchema)
+  @ResponseSchema(z.object({ id: z.string(), not_wanted: z.boolean() }), { description: "The new state." })
+  @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
+  notWanted(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", "/waiting/not-wanted", valid(c, "json"));
   }
 
   @Get("/budget", { summary: "Sandbox budget", description: "Every model source with its used and limit per window, its state and the selection chain." })
