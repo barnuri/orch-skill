@@ -68,6 +68,11 @@ export const OVERVIEW_CACHE_MS: number = 15_000;
 interface OverviewCacheEntry { at: number; value: RunOverview | null; pending: Promise<RunOverview | null> | null }
 const overviewCache = new Map<string, OverviewCacheEntry>();
 
+/** The overview already in the cache for a run, never building one. */
+export function peekOverview(home: string, id: string): RunOverview | null {
+  return overviewCache.get(`${home}:${id}`)?.value ?? null;
+}
+
 /** Test hook: forget every cached overview. */
 export function resetOverviewCache(): void {
   overviewCache.clear();

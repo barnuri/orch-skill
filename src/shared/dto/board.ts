@@ -1,0 +1,34 @@
+import type { BoardColumn, BoardPrState } from "../board/board-column";
+
+export type BoardSource = "run" | "sandbox";
+
+export interface BoardCard {
+  id: string;
+  source: BoardSource;
+  /** Run id for a run node; host id for a sandbox task. */
+  group: string;
+  group_title: string;
+  label: string;
+  summary: string;
+  column: BoardColumn;
+  status: string;
+  duration_ms: number | null;
+  issue_url: string | null;
+  pr_url: string | null;
+  pr_state: BoardPrState;
+  /** Newest activity, ISO. */
+  updated: string | null;
+}
+
+export interface BoardResponse { generated_at: string; cards: BoardCard[] }
+
+export interface NodeTrace {
+  run_id: string;
+  node: string;
+  status: string;
+  handoff: string | null;
+  result_reason: string | null;
+  error: string | null;
+  attempts: { error: string | null; finished: string | null; log_tail: string[] }[];
+  log_tail: string[];
+}
