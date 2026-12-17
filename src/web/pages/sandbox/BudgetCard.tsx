@@ -90,6 +90,7 @@ function NativeModels({ natives, now }: { readonly natives: NonNullable<BudgetVi
             <div role="cell" className="sbx-muted">
               used today {row.used_today} · limit {row.learned_limit ?? "unknown"} · resets {resetsIn(row.resets_at, now)}
               {row.last_probe ? ` · probed ${rel(new Date(row.last_probe.at).toISOString())} (${row.last_probe.outcome})` : " · not probed"}
+              {` · probe: ${row.probe_state}${row.probe_reason === "" ? "" : ` — ${row.probe_reason}`}`}
             </div>
             <div role="cell"><Chip status={NATIVE_PALETTE[row.state]}>{nativeState(row, now)}</Chip></div>
           </div>

@@ -4,7 +4,7 @@ import { FREE_KEY_PROVIDER_IDS } from "../free-key-providers";
 
 export const FREE_KEY_STATES = ["no_key", "ready", "cooling", "exhausted", "unhealthy", "no_working_model", "unknown"] as const;
 
-export const VERIFIED_MODEL_STATES = ["works", "balance", "not_entitled", "auth", "timeout", "rate_limited", "overloaded", "error"] as const;
+export const VERIFIED_MODEL_STATES = ["works", "balance", "not_entitled", "auth", "timeout", "rate_limited", "overloaded", "error", "unprobed"] as const;
 
 /** One candidate model and the result of the last tiny probe llm-hub sent to it. */
 export const VerifiedModelSchema = z.object({

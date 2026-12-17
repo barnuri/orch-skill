@@ -126,7 +126,7 @@ export function FreeKeyRow({ row, sources, save, remove, setEnabled, refresh, te
         <a className="sbx-fk-get" href={guide.keyUrl} target="_blank" rel="noopener noreferrer">{row.needsKey ? "Get a key" : "Open site"}</a>
       </div>
       {row.note === "" ? null : <p className="sbx-muted sbx-fk-note">{row.note}</p>}
-      {row.verification === "unknown" ? null : (
+      {row.verification === "unknown" && row.models_verified.length === 0 ? null : (
         <div className="sbx-fk-verify" data-testid={`fk-verify-${row.provider}`}>
           <p className="sbx-line">
             {row.verifiedCount} of {row.candidateCount} models verified{row.probing ? ", probing…" : ""}{" "}
@@ -134,14 +134,15 @@ export function FreeKeyRow({ row, sources, save, remove, setEnabled, refresh, te
           </p>
           {row.verification === "no_working_model" && row.verificationReason !== "" ? <p className="sbx-muted sbx-fk-note">{row.verificationReason}</p> : null}
           {row.models_verified.length === 0 ? null : (
-            <Disclosure label={`Models (${row.models_verified.length})`}>
+            <div className="sbx-fk-modelbox" data-testid={`fk-models-${row.provider}`}>
               <table className="sbx-fk-models">
-                <thead><tr><th>Model</th><th>State</th><th>Latency</th><th>Tools</th><th>Last probe</th></tr></thead>
+                <thead><tr><th>Model</th><th>State</th><th>Reason</th><th>Latency</th><th>Tools</th><th>Last probe</th></tr></thead>
                 <tbody>
                   {row.models_verified.map((model) => (
                     <tr key={model.model} title={model.detail === "" ? undefined : model.detail}>
                       <td><code>{model.model}</code></td>
-                      <td>{model.state.replace("_", " ")}</td>
+                      <td>{model.state === "unprobed" ? "unprobed" : model.state === "works" && model.standing !== "unusable" ? "verified" : "unusable"} ({model.state.replace("_", " ")})</td>
+                      <td>{model.detail === "" ? "n/a" : model.detail}</td>
                       <td>{model.latencyMs === null ? "n/a" : `${Math.round(model.latencyMs)} ms`}</td>
                       <td>{model.tools === null ? "n/a" : model.tools ? "yes" : "no"}</td>
                       <td>{model.probedAtMs === null ? "never" : fmtTime(new Date(model.probedAtMs).toISOString())}</td>
@@ -149,7 +150,7 @@ export function FreeKeyRow({ row, sources, save, remove, setEnabled, refresh, te
                   ))}
                 </tbody>
               </table>
-            </Disclosure>
+            </div>
           )}
         </div>
       )}

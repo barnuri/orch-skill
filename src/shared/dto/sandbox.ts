@@ -351,6 +351,8 @@ export const BudgetNativeRowSchema = z.looseObject({
   context_tokens: z.number().nullable(),
   max_output_tokens: z.number().nullable(),
   tool_calling: z.boolean().nullable(),
+  probe_state: z.enum(["verified", "limited", "unusable", "unprobed"]).default("unprobed"),
+  probe_reason: z.string().default(""),
   last_probe: z.object({ at: z.number(), outcome: z.string(), reason: z.string(), latency_ms: z.number() }).nullable(),
   discovered_at: z.number(),
 });
