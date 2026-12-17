@@ -12244,6 +12244,13 @@
                           "no-train",
                           "any"
                         ]
+                      },
+                      "matrix": {
+                        "type": "string",
+                        "enum": [
+                          "free",
+                          "free,harnesses"
+                        ]
                       }
                     },
                     "required": [

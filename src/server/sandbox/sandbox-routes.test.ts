@@ -69,6 +69,10 @@ describe("/api/sandbox", () => {
     expect((await post("/api/sandbox/tasks", { repo: "not a repo", title: "x", body: "" })).status).toBe(400);
     expect((await post("/api/sandbox/tasks", { repo: "barnuri/demo", title: "x".repeat(201), body: "" })).status).toBe(400);
     expect((await post("/api/sandbox/tasks", { repo: "barnuri/demo", title: "x", body: "", extra: 1 })).status).toBe(400);
+    const matrix = await post("/api/sandbox/tasks", { repo: "barnuri/demo", title: "x", body: "", matrix: "free,harnesses" });
+    expect(matrix.status).toBe(201);
+    expect(last().body).toMatchObject({ matrix: "free,harnesses" });
+    expect((await post("/api/sandbox/tasks", { repo: "barnuri/demo", title: "x", body: "", matrix: "paid" })).status).toBe(400);
   });
 
   test("reads one task, rejects a bad id", async () => {

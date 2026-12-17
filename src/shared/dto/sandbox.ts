@@ -18,6 +18,7 @@ export const SandboxTaskInputSchema = z
     title: z.string().trim().min(1).max(TASK_TITLE_MAX),
     body: z.string().max(TASK_BODY_MAX),
     privacy: z.enum(["no-train", "any"]).optional(),
+    matrix: z.enum(["free", "free,harnesses"]).optional(),
   })
   .strict();
 
