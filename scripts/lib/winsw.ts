@@ -79,8 +79,56 @@ export function buildServiceEnv(source: NodeJS.ProcessEnv, orchHome: string, bun
     ORCH_HARNESS_LOGINS_CLAIM: source["ORCH_HARNESS_LOGINS_CLAIM"] || "agent-sandbox-harness-logins",
     LLM_HUB_URL: source["LLM_HUB_URL"] || "http://127.0.0.1:8888",
   };
+  const workerImage = source["ORCH_WORKER_IMAGE"] || workerImageFromCluster();
+  if (workerImage) env["ORCH_WORKER_IMAGE"] = workerImage;
   for (const key of ["APPDATA", "LOCALAPPDATA"]) if (source[key]) env[key] = source[key] as string;
   return env;
+}
+
+/** WORKER_IMAGE of the agent-sandbox dispatcher Deployment (best effort: "" without kubectl or cluster). */
+export function workerImageFromCluster(): string {
+  try {
+    const r = spawnSync("kubectl", ["get", "deploy", "-A", "-o", "json"], { encoding: "utf8", timeout: 15000 });
+    if (r.status !== 0) return "";
+    return workerImageOf(JSON.parse(r.stdout));
+  } catch {
+    return "";
+  }
+}
+
+export function workerImageOf(list: { items?: { metadata?: { name?: string }; spec?: { template?: { spec?: { containers?: { name?: string; env?: { name?: string; value?: string }[] }[] } } } }[] }): string {
+  for (const d of list.items ?? [])
+    if (d.metadata?.name === "agent-sandbox-dispatcher")
+      for (const c of d.spec?.template?.spec?.containers ?? [])
+        if (c.name === "dispatcher") return c.env?.find((e) => e.name === "WORKER_IMAGE")?.value ?? "";
+  return "";
+}
+
+/** True when the installed unit XML already holds every env entry the new unit would have. */
+export function unitEnvCurrent(id: string, env: Record<string, string>): boolean {
+  const xmlPath = path.join(serviceDirectory(id), `${id}.xml`);
+  if (!existsSync(xmlPath)) return false;
+  const xml = readFileSync(xmlPath, "utf8");
+  return Object.entries(env).every(([k, v]) => xml.includes(`<env name="${xmlEscape(k)}" value="${xmlEscape(v)}"/>`));
+}
+
+/**
+ * Gives the deploy task a repeating trigger (default every 10 min). An existing task keeps its action
+ * (read from its XML); otherwise the task runs `bun scripts/deploy.ts`. Windows only: launchd and systemd
+ * hosts rely on the server's own deploy watchdog.
+ */
+export function ensureDeployTask(bun: string, repoRoot: string, minutes = 10): { code: number; out: string } {
+  const existing = ["mk-orch-deploy", "orch-deploy"].find((n) => run("schtasks.exe", ["/query", "/tn", n]).status === 0);
+  const name = existing ?? "orch-deploy";
+  let action = `"${bun}" "${path.join(repoRoot, "scripts", "deploy.ts")}"`;
+  if (existing) {
+    const xml = run("schtasks.exe", ["/query", "/tn", name, "/xml"]).stdout ?? "";
+    const cmd = /<Command>([^<]+)<\/Command>/.exec(xml)?.[1];
+    const args = /<Arguments>([^<]*)<\/Arguments>/.exec(xml)?.[1] ?? "";
+    if (cmd) action = `"${cmd}" ${args}`.trim().replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+  }
+  const r = run("schtasks.exe", ["/create", "/f", "/tn", name, "/tr", action, "/sc", "minute", "/mo", String(minutes), "/ru", "SYSTEM", "/rl", "HIGHEST"]);
+  return { code: r.status ?? 1, out: `${name}: ${`${r.stdout}${r.stderr}`.trim()}` };
 }
 
 export const serviceDirectory = (id: string, programData = process.env["ProgramData"] ?? "C:\\ProgramData"): string =>

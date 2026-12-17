@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildServiceEnv, buildServiceXml, xmlEscape } from "./winsw.ts";
+import { buildServiceEnv, buildServiceXml, xmlEscape, workerImageOf } from "./winsw.ts";
 
 const base = {
   id: "orch",
@@ -43,5 +43,16 @@ describe("winsw service xml", () => {
     expect(buildServiceEnv({ USERPROFILE: "C:\\\\u" }, "C:\\\\h", bun)["ORCH_HARNESS_LOGINS_CLAIM"]).toBe("agent-sandbox-harness-logins");
     expect(buildServiceEnv({ USERPROFILE: "C:\\\\u" }, "C:\\\\h", bun)["LLM_HUB_URL"]).toBe("http://127.0.0.1:8888");
     expect(buildServiceEnv({ USERPROFILE: "C:\\\\u", LLM_HUB_URL: "http://hub:1" }, "C:\\\\h", bun)["LLM_HUB_URL"]).toBe("http://hub:1");
+  });
+});
+
+describe("winsw worker image", () => {
+  test("reads WORKER_IMAGE from the dispatcher deployment", () => {
+    const list = { items: [{ metadata: { name: "agent-sandbox-dispatcher" }, spec: { template: { spec: { containers: [{ name: "dispatcher", env: [{ name: "WORKER_IMAGE", value: "w:sha-1" }] }] } } } }] };
+    expect(workerImageOf(list)).toBe("w:sha-1");
+    expect(workerImageOf({})).toBe("");
+  });
+  test("an explicit ORCH_WORKER_IMAGE wins", () => {
+    expect(buildServiceEnv({ ORCH_WORKER_IMAGE: "x:1" }, "h", "b")["ORCH_WORKER_IMAGE"]).toBe("x:1");
   });
 });
