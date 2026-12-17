@@ -39,6 +39,9 @@
   --status-waiting: light-dark(#4a6079, #9fb6d2);
   --status-skipped: light-dark(#6b6e74, #a2a6ad);
   --status-stale: light-dark(#7f5000, #f5b545);
+  --status-quota-warn: light-dark(#8a6d00, #f2d34a);
+  --status-quota-high: light-dark(#b25e00, #ff9f3a);
+  --status-quota-crit: light-dark(#b3440f, #ff7a3d);
   /* blocked-user: waiting on the user. Amber, same tone as stale, its own token for the chip. */
   --status-blocked-user: var(--status-stale);
   /* The shared palette (src/shared/status-palette.ts): full = done green, partial = amber, blocked = error red. */

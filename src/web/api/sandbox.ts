@@ -142,6 +142,7 @@ export const sandboxApi = {
   allowRepo: (repo: string): Promise<ApiResult<SandboxRepoAccess>> => api.request("POST", `${base()}/repos/allowed`, repoAccessSchema, { body: { repo } }),
   disallowRepo: (repo: string): Promise<ApiResult<SandboxRepoAccess>> => api.request("POST", `${base()}/repos/allowed/remove`, repoAccessSchema, { body: { repo } }),
   /** Whether the in-cluster llm-hub UI answers on this host's loopback forward. Always asks this server, never a remote host. */
+  harnessAvailability: (): Promise<ApiResult<{ harnesses: Record<string, { available: boolean; reason?: string }> }>> => api.request("GET", `${base()}/waiting/harness-availability`, typed<{ harnesses: Record<string, { available: boolean; reason?: string }> }>(z.object({ harnesses: z.record(z.string(), z.object({ available: z.boolean(), reason: z.string().optional() }).passthrough()) })), { quiet: true }),
   budget: (): Promise<ApiResult<BudgetView>> => api.request("GET", `${base()}/budget`, budgetSchema, { quiet: true }),
   /** Probes every native free model now; the answer is the refreshed budget view. */
   probeNatives: (): Promise<ApiResult<BudgetView>> => api.request("POST", `${base()}/budget/natives/probe`, budgetSchema, { body: {} }),
