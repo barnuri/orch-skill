@@ -25,7 +25,7 @@ export function ColumnActionButton({ cards }: { cards: readonly BoardCard[] }) {
   };
   return (
     <>
-      {note === null ? null : <span className="board-col-note">{note}</span>}
+      {note === null ? null : <span className="board-col-fail-note">{note}</span>}
       <Button className="board-col-action" disabled={busy} onClick={() => { void go(); }}>{busy ? "…" : ACTION_ALL_LABEL[action]}</Button>
     </>
   );

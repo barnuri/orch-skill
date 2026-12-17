@@ -12,7 +12,7 @@
 .board-col[data-column="stalled"] { --col: var(--status-stale); }
 .board-col[data-column="needs-me"] { --col: var(--pu); }
 .board-col[data-column="failed"] { --col: var(--status-error); }
-.board-col[data-column="cancelled"] { --col: color-mix(in srgb, var(--status-error) 55%, var(--status-skipped)); }
+.board-col[data-column="cancelled"] { --col: var(--status-skipped); }
 .board-col[data-column="done"] { --col: var(--status-done); }
 .board-col h2 { font-size: var(--fs-sm); margin: 0; color: var(--tx2); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .board-count { color: var(--col); background: color-mix(in srgb, var(--col) var(--tint), transparent); border: 1px solid color-mix(in srgb, var(--col) var(--ring), transparent); border-radius: 999px; padding: 0 8px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -60,4 +60,4 @@
 @media (max-width: 600px) { .board-tool { flex-wrap: wrap; } }
 .board-col-head { display: inline-flex; align-items: center; gap: 6px; }
 .board-col-action, .board-card-action { min-height: 0; padding: 0 8px; font-size: var(--fs-micro); }
-.board-col-note { color: var(--status-error); font-size: var(--fs-micro); }
+.board-col-fail-note { color: var(--status-error); font-size: var(--fs-micro); }
