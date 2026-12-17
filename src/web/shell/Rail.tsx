@@ -53,6 +53,7 @@ function SandboxGroup({ current }: { current: string }) {
         <div className="rail-sub" id="rail-sandbox-menu" role="group" aria-label="Sandbox">
           {children.map((link) => (
             <a key={link.href} href={link.href} aria-current={link.href === current ? "page" : undefined} {...(link.external === true ? { target: "_blank", rel: "noopener noreferrer", title: "Opens in a new tab" } : {})}>
+              <NavIcon href={link.external === true ? "#/sandbox/llm" : link.href} />
               <span className="rail-label">{link.label}</span>
               {link.href === WAITING_HREF && waitingCount !== null && waitingCount > 0 ? <span className="rail-count" data-testid="waiting-badge" aria-label={`${waitingCount} waiting`}>{waitingCount}</span> : null}
             </a>

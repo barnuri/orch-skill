@@ -67,6 +67,33 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M7 6h10M6.4 7.6 10.6 16.4M17.6 7.6 13.4 16.4" />
     </>
   ),
+  "#/stats": <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  "#/sandbox/overview": <path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z" />,
+  "#/sandbox/waiting": (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 8v4l2 2" />
+    </>
+  ),
+  "#/sandbox/tasks": <path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" />,
+  "#/sandbox/board": <path d="M4 4h5v16H4zM10 4h5v10h-5zM16 4h5v13h-5z" />,
+  "#/sandbox/results": <path d="m5 12 4 4 10-10" />,
+  "#/sandbox/guardrails": <path d="M12 3l8 3v6c0 4-3 7-8 9-5-2-8-5-8-9V6z" />,
+  "#/sandbox/quota": (
+    <>
+      <path d="M5 18a7 7 0 1 1 14 0" />
+      <path d="m12 18 4-5" />
+    </>
+  ),
+  "#/sandbox/stats": <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  "#/sandbox/chat": <path d="M4 5h16v11H9l-5 4z" />,
+  "#/sandbox/setup": (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" />
+    </>
+  ),
+  "#/sandbox/llm": <path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" />,
   "#/feedback": (
     <>
       <rect x="6" y="4" width="12" height="17" rx="2" />

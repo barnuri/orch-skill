@@ -6309,6 +6309,454 @@
         }
       }
     },
+    "/api/stats": {
+      "get": {
+        "summary": "Orch run stats",
+        "description": "Finished nodes of normal orch runs (done or covered vs error), per model, harness/profile and node kind: success rate, failure causes, median and p90 duration, tokens and cost where recorded. `since` is an ISO time.",
+        "tags": [
+          "stats"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "since",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stats view.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "since": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "generatedAt": {
+                      "type": "string"
+                    },
+                    "totals": {
+                      "type": "object",
+                      "properties": {
+                        "nodes": {
+                          "type": "number"
+                        },
+                        "succeeded": {
+                          "type": "number"
+                        },
+                        "failed": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "nodes",
+                        "succeeded",
+                        "failed"
+                      ]
+                    },
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "tasks": {
+                            "type": "number"
+                          },
+                          "attempts": {
+                            "type": "number"
+                          },
+                          "succeeded": {
+                            "type": "number"
+                          },
+                          "prOpened": {
+                            "type": "number"
+                          },
+                          "merged": {
+                            "type": "number"
+                          },
+                          "successRate": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "failures": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "number"
+                            }
+                          },
+                          "attemptMs": {
+                            "type": "object",
+                            "properties": {
+                              "median": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "p90": {
+                                "type": "number",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "median",
+                              "p90"
+                            ]
+                          },
+                          "successMs": {
+                            "type": "object",
+                            "properties": {
+                              "median": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "p90": {
+                                "type": "number",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "median",
+                              "p90"
+                            ]
+                          },
+                          "timeToPrMs": {
+                            "type": "object",
+                            "properties": {
+                              "median": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "p90": {
+                                "type": "number",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "median",
+                              "p90"
+                            ]
+                          },
+                          "tokensIn": {
+                            "type": "number"
+                          },
+                          "tokensOut": {
+                            "type": "number"
+                          },
+                          "costUsd": {
+                            "type": "number"
+                          },
+                          "lastUsed": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "tasks",
+                          "attempts",
+                          "succeeded",
+                          "prOpened",
+                          "merged",
+                          "successRate",
+                          "failures",
+                          "attemptMs",
+                          "successMs",
+                          "timeToPrMs",
+                          "tokensIn",
+                          "tokensOut",
+                          "costUsd",
+                          "lastUsed"
+                        ]
+                      }
+                    },
+                    "harnesses": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "tasks": {
+                            "type": "number"
+                          },
+                          "attempts": {
+                            "type": "number"
+                          },
+                          "succeeded": {
+                            "type": "number"
+                          },
+                          "prOpened": {
+                            "type": "number"
+                          },
+                          "merged": {
+                            "type": "number"
+                          },
+                          "successRate": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "failures": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "number"
+                            }
+                          },
+                          "attemptMs": {
+                            "type": "object",
+                            "properties": {
+                              "median": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "p90": {
+                                "type": "number",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "median",
+                              "p90"
+                            ]
+                          },
+                          "successMs": {
+                            "type": "object",
+                            "properties": {
+                              "median": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "p90": {
+                                "type": "number",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "median",
+                              "p90"
+                            ]
+                          },
+                          "timeToPrMs": {
+                            "type": "object",
+                            "properties": {
+                              "median": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "p90": {
+                                "type": "number",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "median",
+                              "p90"
+                            ]
+                          },
+                          "tokensIn": {
+                            "type": "number"
+                          },
+                          "tokensOut": {
+                            "type": "number"
+                          },
+                          "costUsd": {
+                            "type": "number"
+                          },
+                          "lastUsed": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "tasks",
+                          "attempts",
+                          "succeeded",
+                          "prOpened",
+                          "merged",
+                          "successRate",
+                          "failures",
+                          "attemptMs",
+                          "successMs",
+                          "timeToPrMs",
+                          "tokensIn",
+                          "tokensOut",
+                          "costUsd",
+                          "lastUsed"
+                        ]
+                      }
+                    },
+                    "kinds": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "tasks": {
+                            "type": "number"
+                          },
+                          "attempts": {
+                            "type": "number"
+                          },
+                          "succeeded": {
+                            "type": "number"
+                          },
+                          "prOpened": {
+                            "type": "number"
+                          },
+                          "merged": {
+                            "type": "number"
+                          },
+                          "successRate": {
+                            "type": "number",
+                            "nullable": true
+                          },
+                          "failures": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "number"
+                            }
+                          },
+                          "attemptMs": {
+                            "type": "object",
+                            "properties": {
+                              "median": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "p90": {
+                                "type": "number",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "median",
+                              "p90"
+                            ]
+                          },
+                          "successMs": {
+                            "type": "object",
+                            "properties": {
+                              "median": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "p90": {
+                                "type": "number",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "median",
+                              "p90"
+                            ]
+                          },
+                          "timeToPrMs": {
+                            "type": "object",
+                            "properties": {
+                              "median": {
+                                "type": "number",
+                                "nullable": true
+                              },
+                              "p90": {
+                                "type": "number",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "median",
+                              "p90"
+                            ]
+                          },
+                          "tokensIn": {
+                            "type": "number"
+                          },
+                          "tokensOut": {
+                            "type": "number"
+                          },
+                          "costUsd": {
+                            "type": "number"
+                          },
+                          "lastUsed": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "tasks",
+                          "attempts",
+                          "succeeded",
+                          "prOpened",
+                          "merged",
+                          "successRate",
+                          "failures",
+                          "attemptMs",
+                          "successMs",
+                          "timeToPrMs",
+                          "tokensIn",
+                          "tokensOut",
+                          "costUsd",
+                          "lastUsed"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "since",
+                    "generatedAt",
+                    "totals",
+                    "models",
+                    "harnesses",
+                    "kinds"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/hosts": {
       "get": {
         "summary": "List remote orch hosts",

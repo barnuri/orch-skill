@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { SandboxStatsRow } from "../../../shared/dto/sandbox";
+import type { StatsRow } from "./stats-view";
 import { Button, EmptyState, PageHead, Segmented } from "../../components";
 import { rel } from "../../lib/format";
 import { denyCandidates, failureTotal, fmtMs, fmtRate, KINDS, leaderboard, MIN_TASKS, RANGES, sortRows, type Sort, type SortKey } from "./stats-view";
@@ -11,13 +11,12 @@ const COLUMNS: ReadonlyArray<{ key: SortKey; label: string }> = [
   { key: "median", label: "Median" }, { key: "p90", label: "p90" }, { key: "failures", label: "Failures" }, { key: "lastUsed", label: "Last used" },
 ];
 
-function failureText(row: SandboxStatsRow): string {
-  const f = row.failures;
-  const parts = [["quota", f.quota], ["no changes", f.no_changes], ["timeout", f.timeout], ["harness", f.harness_error], ["rejected", f.rejected]].filter(([, n]) => Number(n) > 0);
-  return parts.length === 0 ? "none" : parts.map(([name, n]) => `${name} ${n}`).join(", ");
+function failureText(row: StatsRow): string {
+  const parts = Object.entries(row.failures).filter(([, n]) => n > 0).map(([name, n]) => `${name.replace("_", " ")} ${n}`);
+  return parts.length === 0 ? "none" : parts.join(", ");
 }
 
-function RateBar({ row }: { row: SandboxStatsRow }) {
+function RateBar({ row }: { row: StatsRow }) {
   const pct = row.successRate === null ? 0 : Math.round(row.successRate * 100);
   return (
     <span className="stats-bar" role="img" aria-label={`success rate ${fmtRate(row.successRate)}`}>
@@ -26,7 +25,7 @@ function RateBar({ row }: { row: SandboxStatsRow }) {
   );
 }
 
-export function StatsTable({ title, rows }: { title: string; rows: readonly SandboxStatsRow[] }) {
+export function StatsTable({ title, rows, cost = false }: { title: string; rows: readonly StatsRow[]; cost?: boolean }) {
   const [sort, setSort] = useState<Sort>({ key: "tasks", desc: true });
   const click = (key: SortKey): void => setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: key !== "key" }));
   const sorted = sortRows(rows, sort);
@@ -43,6 +42,7 @@ export function StatsTable({ title, rows }: { title: string; rows: readonly Sand
                     <Button className="stats-sort" onClick={() => click(c.key)}>{c.label}{sort.key === c.key ? (sort.desc ? " ▼" : " ▲") : ""}</Button>
                   </th>
                 ))}
+                {cost ? <th scope="col">Tokens / cost</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -55,6 +55,7 @@ export function StatsTable({ title, rows }: { title: string; rows: readonly Sand
                   <td>{fmtMs(r.attemptMs.p90)}</td>
                   <td className={failureTotal(r) > 0 ? "stats-fail" : ""}>{failureText(r)}</td>
                   <td>{r.lastUsed === null ? "—" : rel(r.lastUsed)}</td>
+                  {cost ? <td>{r.tokensIn + r.tokensOut > 0 ? `${r.tokensIn + r.tokensOut} tok` : "—"}{r.costUsd ? ` $${r.costUsd.toFixed(2)}` : ""}</td> : null}
                 </tr>
               ))}
             </tbody>

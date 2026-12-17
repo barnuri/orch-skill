@@ -1,5 +1,6 @@
 import { CapabilitiesDto } from "../../shared/dto/capabilities";
 import { ServerInfoDto } from "../../shared/dto/server-info";
+import { OrchStatsSchema, type OrchStats } from "../../shared/dto/orch-stats";
 import { HubRankingsSchema, type HubRankingsDto } from "../../shared/dto/hub-rankings";
 import { DashboardHealthSummaryDto, StatusSourcesEnvelopeDto } from "../../shared/dto/health";
 import type { DashboardHealthSummary, StatusSourcesEnvelope } from "../../shared/types/health";
@@ -96,6 +97,7 @@ const buildSchema = typed<BuildInfo>(BuildInfoDto.schema);
 const deployHistorySchema = typed<DeployHistory>(DeployHistoryDto.schema);
 const capabilitiesSchema = typed<CapabilitiesDto>(CapabilitiesDto.schema);
 const serverInfoSchema = typed<ServerInfoDto>(ServerInfoDto.schema);
+const orchStatsSchema = typed<OrchStats>(OrchStatsSchema);
 const hubRankingsSchema = typed<HubRankingsDto>(HubRankingsSchema);
 const restartSchema = typed<RestartAcceptedDto>(RestartAcceptedDto.schema);
 const schedulesSchema = typed<SchedulesEnvelope>(SchedulesEnvelopeDto.schema);
@@ -199,6 +201,10 @@ export class ApiClient {
 
   getHubRankings(refresh = false): Promise<ApiResult<HubRankingsDto>> {
     return this.request("GET", `${apiBase()}/hub-rankings${refresh ? "?refresh=1" : ""}`, hubRankingsSchema, { quiet: true, timeoutMs: 8_000 });
+  }
+
+  getOrchStats(since: string | null): Promise<ApiResult<OrchStats>> {
+    return this.request("GET", `${apiBase()}/stats${since === null ? "" : `?since=${encodeURIComponent(since)}`}`, orchStatsSchema, { quiet: true });
   }
 
   getServerInfo(): Promise<ApiResult<ServerInfoDto>> {

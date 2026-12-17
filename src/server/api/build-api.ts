@@ -17,6 +17,7 @@ import { ServerInfoController } from "./controllers/server-info.controller";
 import { ProjectsController } from "./controllers/projects.controller";
 import { DocumentsController, HarnessesController } from "./controllers/documents.controller";
 import { HealthController } from "./controllers/health.controller";
+import { OrchStatsController } from "./controllers/orch-stats.controller";
 import { HostsController } from "./controllers/hosts.controller";
 import { GitHubController } from "./controllers/github.controller";
 import { IntakeController } from "./controllers/intake.controller";
@@ -79,6 +80,7 @@ export function buildApi(ctx: ServerContext, loginRunner?: LoginRunner): OpenAPI
   const options = { middleware: [gate] };
 
   registerController(api, new HealthController(ctx), options);
+  registerController(api, new OrchStatsController(ctx), options);
   registerController(api, new HostsController(ctx), options);
   registerController(api, new CapabilitiesController(ctx), options);
   registerController(api, new SandboxChatController(ctx), { middleware: [gate, sandboxGuard(ctx) as unknown as MiddlewareHandler] });

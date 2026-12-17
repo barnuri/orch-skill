@@ -10,6 +10,7 @@ export type Route =
   | { kind: "harnesses" }
   | { kind: "sandbox"; screen: SandboxScreen }
   | { kind: "health" }
+  | { kind: "stats" }
   | { kind: "schedules" }
   | { kind: "memory" }
   | { kind: "learning" }
@@ -34,6 +35,7 @@ const SECTION_HASHES: Readonly<Record<string, Route>> = {
   "#/profiles": { kind: "profiles" },
   "#/harnesses": { kind: "harnesses" },
   "#/health": { kind: "health" },
+  "#/stats": { kind: "stats" },
   "#/schedules": { kind: "schedules" },
   "#/memory": { kind: "memory" },
   "#/learning": { kind: "learning" },
@@ -142,6 +144,7 @@ export const SECTION_HREF: Readonly<Record<RouteKind, string>> = {
   harnesses: "#/harnesses",
   sandbox: "#/sandbox",
   health: "#/health",
+  stats: "#/stats",
   schedules: "#/schedules",
   memory: "#/memory",
   learning: "#/learning",
@@ -174,6 +177,7 @@ export const NAV_LINKS: readonly { href: string; label: string }[] = [
   { href: "#/harnesses", label: "Harnesses" },
   { href: "#/sandbox", label: "Sandbox" },
   { href: "#/health", label: "Health" },
+  { href: "#/stats", label: "Stats" },
   { href: "#/schedules", label: "Schedules" },
   { href: "#/memory", label: "Memory" },
   { href: "#/learning", label: "Learning" },

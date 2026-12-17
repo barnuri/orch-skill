@@ -1,5 +1,8 @@
 import type { SandboxStatsRow } from "../../../shared/dto/sandbox";
 
+/** A stats row from the Sandbox dispatcher or from orch runs: failures are keyed by cause. */
+export type StatsRow = Omit<SandboxStatsRow, "failures"> & { readonly failures: Readonly<Record<string, number>>; readonly costUsd?: number };
+
 export const MIN_TASKS = 3;
 export type SortKey = "key" | "tasks" | "successRate" | "median" | "p90" | "failures" | "lastUsed";
 export interface Sort { readonly key: SortKey; readonly desc: boolean }
@@ -15,12 +18,12 @@ export function sinceOf(range: string, now: number): string | null {
   return new Date(Math.floor((now - hours * 3_600_000) / 60_000) * 60_000).toISOString();
 }
 
-export function failureTotal(row: SandboxStatsRow): number {
+export function failureTotal(row: StatsRow): number {
   return Object.values(row.failures).reduce((a, b) => a + b, 0);
 }
 
 /** Top performers: enough tasks, then highest success rate, then lowest median attempt time. */
-export function leaderboard(rows: readonly SandboxStatsRow[], minTasks = MIN_TASKS, limit = 5): SandboxStatsRow[] {
+export function leaderboard(rows: readonly StatsRow[], minTasks = MIN_TASKS, limit = 5): StatsRow[] {
   return rows
     .filter((r) => r.tasks >= minTasks && r.successRate !== null && r.succeeded > 0)
     .sort((a, b) => (b.successRate ?? 0) - (a.successRate ?? 0) || (a.successMs.median ?? Infinity) - (b.successMs.median ?? Infinity) || b.tasks - a.tasks)
@@ -28,11 +31,11 @@ export function leaderboard(rows: readonly SandboxStatsRow[], minTasks = MIN_TAS
 }
 
 /** Models that fail often: enough tasks, none or under a fifth succeeded. Candidates for the Smart Auto deny list. */
-export function denyCandidates(rows: readonly SandboxStatsRow[], minTasks = MIN_TASKS): SandboxStatsRow[] {
+export function denyCandidates(rows: readonly StatsRow[], minTasks = MIN_TASKS): StatsRow[] {
   return rows.filter((r) => r.tasks >= minTasks && (r.successRate ?? 1) < 0.2).sort((a, b) => b.tasks - a.tasks);
 }
 
-function valueOf(row: SandboxStatsRow, key: SortKey): number | string | null {
+function valueOf(row: StatsRow, key: SortKey): number | string | null {
   switch (key) {
     case "key": return row.key;
     case "tasks": return row.tasks;
@@ -45,7 +48,7 @@ function valueOf(row: SandboxStatsRow, key: SortKey): number | string | null {
 }
 
 /** Sorted copy. A missing value always sorts last. */
-export function sortRows(rows: readonly SandboxStatsRow[], sort: Sort): SandboxStatsRow[] {
+export function sortRows(rows: readonly StatsRow[], sort: Sort): StatsRow[] {
   return [...rows].sort((a, b) => {
     const x = valueOf(a, sort.key);
     const y = valueOf(b, sort.key);

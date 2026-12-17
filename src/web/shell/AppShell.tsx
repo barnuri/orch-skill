@@ -21,6 +21,7 @@ const UpdatesPage = lazy(() => import("../pages/updates/UpdatesPage").then((m) =
 const HarnessesPage = lazy(() => import("../pages/HarnessesPage").then((m) => ({ default: m.HarnessesPage })));
 const SandboxPage = lazy(() => import("../pages/sandbox/SandboxPage").then((m) => ({ default: m.SandboxPage })));
 const HealthPage = lazy(() => import("../pages/HealthPage").then((m) => ({ default: m.HealthPage })));
+const OrchStatsPage = lazy(() => import("../pages/stats/OrchStatsPage").then((m) => ({ default: m.OrchStatsPage })));
 const MemoryPage = lazy(() => import("../pages/MemoryPage").then((m) => ({ default: m.MemoryPage })));
 const BoardPage = lazy(() => import("../board/BoardPage").then((m) => ({ default: m.BoardPage })));
 const LearningPage = lazy(() => import("../pages/LearningPage").then((m) => ({ default: m.LearningPage })));
@@ -53,6 +54,8 @@ function Page({ route }: { route: Route }): ReactNode {
       return <SandboxRoute setup={route.screen === "setup"}><SandboxPage screen={route.screen} /></SandboxRoute>;
     case "health":
       return <HealthPage />;
+    case "stats":
+      return <OrchStatsPage />;
     case "schedules":
       return <SchedulesPage />;
     case "memory":
