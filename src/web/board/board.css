@@ -46,3 +46,7 @@
 .board-modal .sbx-embedded { display: grid; gap: var(--s3); }
 .board-plain { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .board-card .ref-link > span { white-space: normal; overflow-wrap: anywhere; }
+.board-modal .sbx-embedded, .board-modal .sbx-embedded > * { min-width: 0; max-width: 100%; }
+.board-modal .sbx-drawer-head { flex-wrap: wrap; min-width: 0; }
+.board-modal .sbx-drawer-head h2 { min-width: 0; max-width: 100%; }
+.board-modal .ref-link > span { white-space: normal; overflow-wrap: anywhere; }
