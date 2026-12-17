@@ -438,7 +438,9 @@ async function cmdInstall(args: string[]): Promise<number> {
   if (!persistServeConfig()) return 1;
   loadServeConfig();
 
-  if (unitInstalledForCheckout() && configSetArgs.length === 0) {
+  const winsEnv = backend === "winsw" ? win.buildServiceEnv(process.env, orchHome, bunPath() ?? "bun") : null;
+  const winCurrent = winsEnv === null || win.unitEnvCurrent(WIN_SERVICE_ID, winsEnv);
+  if (unitInstalledForCheckout() && configSetArgs.length === 0 && winCurrent) {
     out("service: already installed for this checkout (state and serve.json unchanged)\n");
     printConfigBlock();
     out(`\nDashboard: ${dashboardUrl()}\n`);
@@ -446,6 +448,10 @@ async function cmdInstall(args: string[]): Promise<number> {
   }
   const rc = backend === "launchd" ? await launchdInstall() : backend === "winsw" ? await winswInstall() : systemdInstall();
   if (rc) return 1;
+  if (backend === "winsw") {
+    const t = win.ensureDeployTask(bunPath() ?? "bun", dirname(import.meta.dir));
+    (t.code ? err : out)(`deploy task ${t.out}\n`);
+  }
   printConfigBlock();
   if (host === "0.0.0.0" && !allowRemote) out("  note: bound to 0.0.0.0 — reachable from your LAN with the token\n");
   else if (host === "0.0.0.0") out("  note: bound to 0.0.0.0 — reachable from your LAN without a token\n");
