@@ -23,7 +23,7 @@ export function useBudget(): BudgetState {
     refetchInterval: REFRESH_MS,
     retry: false,
     queryFn: async (): Promise<BudgetView | null> => {
-      const result = await sandboxApi.budget(host.id);
+      const result = await sandboxApi.budget();
       return result.kind === "ok" ? result.body : null;
     },
   });
