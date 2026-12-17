@@ -43,7 +43,7 @@ export function TaskTable({ tasks, selectedId, filters, onSelect, onFilter }: {
             <span role="cell"><FilterButton label={`Filter by state ${task.state}`} active={filters.state === task.state} onClick={() => onFilter({ state: filters.state === task.state ? null : task.state })}><Chip status={STATE_PALETTE[task.state]}>{task.state}</Chip></FilterButton>{task.dismissed ? <Chip status="skipped" title={`Dismissed by ${task.dismissed.by}`}>dismissed</Chip> : null}</span>
             <span role="cell" data-label="Repo" className="tt-repo">
               <FilterButton label={`Filter by repo ${task.repo}`} active={filters.repo === task.repo} onClick={() => onFilter({ repo: filters.repo === task.repo ? null : task.repo })}><strong>{task.repo}</strong></FilterButton>
-              <ExternalLink url={repoUrl(task.repo)} label={`Open ${task.repo} on GitHub`}>{""}</ExternalLink>
+              <ExternalLink kind="repo" url={repoUrl(task.repo)} label={`Open ${task.repo} on GitHub`}>{""}</ExternalLink>
               {task.test_repo === true ? <Chip status="skipped" title="Matches a test-repo pattern: it never counts toward Needs you">test repo</Chip> : null}
             </span>
             <IssuePrCells task={task} />

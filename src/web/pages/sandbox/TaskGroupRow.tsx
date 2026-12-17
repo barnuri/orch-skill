@@ -4,7 +4,7 @@ import type { SandboxGroup, SandboxGroupChild } from "../../../shared/dto/sandbo
 import { hostQueryKey } from "../../api/hosts";
 import { describeFailure } from "../../api/result";
 import { sandboxApi } from "../../api/sandbox";
-import { Button, Chip } from "../../components";
+import { Button, Chip, RefLink } from "../../components";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { useToast } from "../../components/Toast";
 import { ACTIVE_STATES, GROUP_PALETTE, issueLabel, RETRY_STATES, safeLink, shortModel, STATE_PALETTE } from "./task-view";
@@ -13,7 +13,7 @@ import { TASKS_KEY } from "./use-sandbox-tasks";
 
 function PrLink({ url }: { readonly url: string | null | undefined }) {
   const href = safeLink(url);
-  return href === null ? <span className="muted">no PR</span> : <a href={href} target="_blank" rel="noopener noreferrer">PR</a>;
+  return href === null ? <RefLink kind="pr">no PR</RefLink> : <RefLink kind="pr" href={href}>PR</RefLink>;
 }
 
 function useGroupAction(group: SandboxGroup) {
@@ -46,7 +46,7 @@ function ChildRow({ group, child, busy, onAction }: { readonly group: SandboxGro
   const cancel = ACTIVE_STATES.includes(child.state);
   return (
     <li className="sandbox-group-child" aria-label={`${child.repo} in ${group.title}`}>
-      <strong data-label="Repo">{child.repo}</strong>
+      <span data-label="Repo"><RefLink kind="repo" href={`https://github.com/${child.repo}`}>{child.repo}</RefLink></span>
       <span data-label="State"><Chip status={STATE_PALETTE[child.state]}>{child.state}</Chip></span>
       <span data-label="PR"><PrLink url={child.pr_url} /></span>
       <span data-label="Model" className="mono sandbox-model" title={child.model ?? undefined}>{shortModel(child.model)}</span>
@@ -84,7 +84,7 @@ export function TaskGroupRow({ group }: { readonly group: SandboxGroup }) {
         {group.children.map((child) => (
           <li key={child.repo}>
             <Chip status={STATE_PALETTE[child.state]} title={child.reason ?? undefined}>{child.repo.split("/").at(-1)} · {child.state}</Chip>
-            {safeLink(child.pr_url) === null ? null : <a href={safeLink(child.pr_url) ?? undefined} target="_blank" rel="noopener noreferrer" aria-label={`PR of ${child.repo}`}>PR</a>}
+            {safeLink(child.pr_url) === null ? null : <RefLink kind="pr" href={safeLink(child.pr_url)} label={`PR of ${child.repo}`}>PR</RefLink>}
           </li>
         ))}
       </ul>

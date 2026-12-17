@@ -26,3 +26,4 @@ export { Disclosure } from "./Disclosure";
 export { DeviceCodeModal } from "./DeviceCodeModal";
 export { SelectionBar } from "./SelectionBar";
 export { QuotaCard } from "./QuotaCard";
+export { RefLink, type RefKind } from "./RefLink";

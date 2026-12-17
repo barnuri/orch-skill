@@ -5,7 +5,7 @@ import { hostQueryKey } from "../../api/hosts";
 import { ApiFailure, queryClient } from "../../api/queries";
 import { describeFailure, type NonOk } from "../../api/result";
 import { sandboxApi } from "../../api/sandbox";
-import { Button, Chip, EmptyState } from "../../components";
+import { Button, Chip, EmptyState, RefLink } from "../../components";
 import { PageLoader } from "../../components/Skeleton";
 import { useToast } from "../../components/Toast";
 import { POLL_MS } from "../../lib/constants";
@@ -77,10 +77,10 @@ export function TaskDetail({ taskId, onClose }: { readonly taskId: string; reado
   return (
     <Shell title={`Task ${data.id}`}>
       <div className="sbx-drawer-head">
-        <h2>{data.repo} · {data.id}</h2>
+        <h2><RefLink kind="repo" href={`https://github.com/${data.repo}`}>{data.repo}</RefLink> <RefLink kind="task">{data.id}</RefLink></h2>
         <Button onClick={onClose} aria-label="Close task detail">Close</Button>
       </div>
-      <p className="sandbox-hint"><Chip status={STATE_PALETTE[data.state]}>{data.state}</Chip> {issueLabel(data)} {pr === null ? null : <a href={pr} target="_blank" rel="noopener noreferrer">Pull request</a>} · attempt {data.attempts}</p>
+      <p className="sandbox-hint"><Chip status={STATE_PALETTE[data.state]}>{data.state}</Chip> {issueLabel(data)} {pr === null ? null : <RefLink kind="pr" href={pr}>Pull request</RefLink>} · attempt {data.attempts}</p>
       <div className="sandbox-actions">
         <Button disabled={busy || !RETRY_STATES.includes(data.state)} onClick={() => { void act("Retry", () => sandboxApi.retryTask(taskId)); }}>Retry</Button>
         <Button variant="danger" disabled={busy || !ACTIVE_STATES.includes(data.state)} onClick={() => { void act("Cancel", () => sandboxApi.cancelTask(taskId)); }}>Cancel</Button>
