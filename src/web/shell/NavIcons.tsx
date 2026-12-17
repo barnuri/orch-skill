@@ -39,6 +39,7 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M5 6v6c0 1.7 3 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3 3 7 3s7-1.3 7-3v-6" />
     </>
   ),
+  "#/board": <path d="M4 4h5v16H4zM10 4h5v10h-5zM16 4h5v13h-5z" />,
   "#/learning": (
     <>
       <path d="M4 18V9M10 18V5M16 18v-7M22 18H2" />

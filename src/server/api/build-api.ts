@@ -22,6 +22,7 @@ import { GitHubController } from "./controllers/github.controller";
 import { IntakeController } from "./controllers/intake.controller";
 import { RunHealthController } from "./controllers/run-health.controller";
 import { RunRequirementsController } from "./controllers/run-requirements.controller";
+import { BoardController } from "./controllers/board.controller";
 import { RunQualityController } from "./controllers/run-quality.controller";
 import { RunProjectionController } from "./controllers/run-projection.controller";
 import { RunOverviewController } from "./controllers/run-overview.controller";
@@ -102,6 +103,7 @@ export function buildApi(ctx: ServerContext, loginRunner?: LoginRunner): OpenAPI
   registerController(api, new RunsController(ctx), options);
   registerController(api, new RunHealthController(ctx), options);
   registerController(api, new RunRequirementsController(ctx), options);
+  registerController(api, new BoardController(ctx), options);
   registerController(api, new RunQualityController(ctx), options);
   registerController(api, new RunProjectionController(ctx), options);
   registerController(api, new RunOverviewController(ctx), options);

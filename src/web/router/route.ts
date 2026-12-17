@@ -2,6 +2,7 @@ export type SandboxScreen = "overview" | "waiting" | "tasks" | "results" | "guar
 
 export type Route =
   | { kind: "list" }
+  | { kind: "board" }
   | { kind: "run"; runId: string }
   | { kind: "chats"; chatId: string | null; projectId?: string | null; draft?: boolean; folder?: string | null }
   | { kind: "project"; projectId: string }
@@ -28,6 +29,7 @@ const SANDBOX_HASH = /^#\/sandbox(?:\/(overview|waiting|chat|guardrails|setup(?:
 // Old Sandbox URLs: the removed pages (cluster, models, ...) and the `#/setup` prefix all land on a current page.
 const LEGACY_SANDBOX_HASH = /^#\/(?:sandbox|setup)(?:\/(?<screen>cluster|models|harnesses|accounts|github|repos|review|overview|tasks|chat))?(?:\?.*)?$/;
 const SECTION_HASHES: Readonly<Record<string, Route>> = {
+  "#/board": { kind: "board" },
   "#/chats": { kind: "chats", chatId: null },
   "#/profiles": { kind: "profiles" },
   "#/harnesses": { kind: "harnesses" },
@@ -132,6 +134,7 @@ export function routeKey(route: Route): string {
 export const SECTION_HREF: Readonly<Record<RouteKind, string>> = {
   list: "#/",
   run: "#/",
+  board: "#/board",
   chats: "#/chats",
   project: "#/chats",
   profiles: "#/profiles",
@@ -161,6 +164,7 @@ export const SANDBOX_LINKS: readonly { href: string; label: string; screen: Sand
 
 export const NAV_LINKS: readonly { href: string; label: string }[] = [
   { href: "#/", label: "Runs" },
+  { href: "#/board", label: "Board" },
   { href: "#/chats", label: "Chats" },
   { href: "#/profiles", label: "Profiles" },
   { href: "#/harnesses", label: "Harnesses" },

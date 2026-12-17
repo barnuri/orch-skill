@@ -157,3 +157,7 @@ is demanded from every peer.
 
 If a `~/.harness-orch/index.html` or `data/` directory is still around, it is a leftover from the
 retired `file://` dashboard; `orch init` points it out and you can trash it.
+
+## Board page (`#/board`)
+
+Cards of run nodes (`GET /api/board`, active runs) and agent-sandbox tasks (`/api/sandbox/tasks` of this host and every registered remote host) in six columns: Open, In progress, Stalled / depends on other task, Needs me / waiting for review, Cancelled / rejected, Done / merged. The column comes from `boardColumn` and `sandboxTaskColumn` in `src/shared/board/board-column.ts`. An `error` node is in Needs me; a `covered` node is Cancelled; PR state comes from the cached run overview (unknown counts as Done). Filters: source (run node, sandbox task) and Hide done, both kept in localStorage. A host that does not answer shows a notice. A card opens a modal that loads `GET /api/runs/{id}/nodes/{node}/trace`. Check: `bun scripts/verify/check-board-page.ts`.
