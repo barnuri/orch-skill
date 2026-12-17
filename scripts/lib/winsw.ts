@@ -75,6 +75,8 @@ export function buildServiceEnv(source: NodeJS.ProcessEnv, orchHome: string, bun
     HOME: source["HOME"] ?? home,
     PATH: pathValue,
     // Profiles such as opencode-hub name ${LLM_HUB_URL}; a service has no login shell to export it. 8888 is llm-hub's default port.
+    // Login Jobs mount this PVC; the agent-sandbox chart names it agent-sandbox-harness-logins, not the bare default.
+    ORCH_HARNESS_LOGINS_CLAIM: source["ORCH_HARNESS_LOGINS_CLAIM"] || "agent-sandbox-harness-logins",
     LLM_HUB_URL: source["LLM_HUB_URL"] || "http://127.0.0.1:8888",
   };
   for (const key of ["APPDATA", "LOCALAPPDATA"]) if (source[key]) env[key] = source[key] as string;
