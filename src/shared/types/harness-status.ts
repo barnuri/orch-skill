@@ -26,4 +26,5 @@ export interface HarnessLoginStatus {
   state: "running" | "success" | "failed" | "stopped" | "timeout";
   output: string;
   error?: string;
+  device?: { url?: string; code?: string };
 }

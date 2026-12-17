@@ -89,8 +89,10 @@ function KeyInput({ item, hostId, onSaved }: { readonly item: SetupItem; readonl
 function LoginButton({ item, onDone }: { readonly item: SetupItem; readonly onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [device, setDevice] = useState<{ url?: string; code?: string } | null>(null);
   const start = async (): Promise<void> => {
     setBusy(true);
+    setDevice(null);
     setNote(null);
     const res = item.harness === "cline" ? await api.startHarnessLogin("cline") : item.harness === "copilot" ? await api.startCopilotLogin("login") : await api.startHarnessAction(item.harness ?? item.id, "login");
     if (res.kind !== "ok") { setBusy(false); setNote("Could not start the login Job. Check that the sandbox cluster runs."); return; }
@@ -98,9 +100,7 @@ function LoginButton({ item, onDone }: { readonly item: SetupItem; readonly onDo
     const timer = window.setInterval(async () => {
       const read = await api.getHarnessLogin(id);
       if (read.kind !== "ok") return;
-      const url = /https?:\/\/\S+/.exec(read.body.output)?.[0];
-      const code = /\b([A-Z0-9]{4}-[A-Z0-9]{4})\b/.exec(read.body.output)?.[1];
-      if (url || code) setNote(`Open ${url ?? "the sign-in page"}${code ? ` and enter ${code}` : ""}.`);
+      if (read.body.device) setDevice(read.body.device);
       if (read.body.state !== "running") { window.clearInterval(timer); setBusy(false); onDone(); }
     }, 3000);
   };
@@ -108,6 +108,12 @@ function LoginButton({ item, onDone }: { readonly item: SetupItem; readonly onDo
     <>
       <Button disabled={busy} onClick={() => void start()}>{busy ? "Signing in…" : "Sign in"}</Button>
       {note ? <span role="status">{note}</span> : null}
+      {device ? (
+        <span role="status" className="device-login">
+          {device.url ? <a href={device.url} target="_blank" rel="noreferrer">Open the sign-in page</a> : null}
+          {device.code ? <> and enter <code aria-label="One-time code">{device.code}</code> <Button onClick={() => void navigator.clipboard?.writeText(device.code ?? "")}>Copy code</Button></> : null}
+        </span>
+      ) : null}
     </>
   );
 }

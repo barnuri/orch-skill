@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { parseDeviceCode, type DeviceCode } from "../../shared/device-code";
 import type { LoginJobRuntime, LoginJobSpec } from "./login-runtime";
 
 export const LOGIN_TIMEOUT_SECONDS: number = 10 * 60;
@@ -26,6 +27,7 @@ export interface LoginStatus {
   readonly state: "running" | "success" | "failed" | "stopped" | "timeout";
   readonly output: string;
   readonly error?: string;
+  readonly device?: DeviceCode;
 }
 
 type Subscriber = (event: LoginEvent) => void;
@@ -229,11 +231,13 @@ export class LoginRunner {
   }
 
   private status(session: ActiveLogin): LoginStatus {
+    const device = parseDeviceCode(session.output);
     return {
       id: session.id,
       harness: session.harness,
       state: session.state,
       output: session.output,
+      ...(device === null ? {} : { device }),
       ...(session.error === undefined ? {} : { error: session.error }),
     };
   }

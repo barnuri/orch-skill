@@ -68,6 +68,15 @@ describe("LoginRunner", () => {
     expect(runtime.stopped).toEqual([started.id]);
   });
 
+  test("status carries the parsed device URL and code", async () => {
+    const runtime = new FakeLoginRuntime();
+    runtime.chunks = ["First copy your code: 8F43-6FCF\n", "Open https://github.com/login/device\n"];
+    const runner = new LoginRunner({ runtime });
+    const started = await runner.start({ harness: "copilot" });
+    await waitFor(() => runner.get(started.id)?.state === "success");
+    expect(runner.get(started.id)?.device).toEqual({ url: "https://github.com/login/device", code: "8F43-6FCF" });
+  });
+
   test("streams output and state events", async () => {
     const runtime = new FakeLoginRuntime();
     runtime.chunks = ["code: ABCD\n"];
