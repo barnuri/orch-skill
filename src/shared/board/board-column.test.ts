@@ -45,3 +45,14 @@ describe("sandboxTaskColumn", () => {
   for (const [state, column] of table) test(state, () => expect(sandboxTaskColumn({ state }) as string).toBe(column));
   test("pr-open merged", () => expect(sandboxTaskColumn({ state: "pr-open", merged: true })).toBe("done"));
 });
+
+import { runColumn } from "./board-column";
+describe("runColumn", () => {
+  const r = (o: Partial<Parameters<typeof runColumn>[0]>) => runColumn({ status: "running", waitingOnUser: 0, stale: 0, ...o });
+  const table: [string, ReturnType<typeof runColumn>, Partial<Parameters<typeof runColumn>[0]>][] = [
+    ["running", "in-progress", {}], ["asks", "needs-me", { waitingOnUser: 1 }], ["paused", "stalled", { paused: true }], ["stale", "stalled", { stale: 2 }],
+    ["error", "cancelled", { status: "error" }], ["cancelled", "cancelled", { status: "cancelled" }], ["stopped", "cancelled", { stopped: true }],
+    ["done", "done", { status: "done" }], ["covered", "cancelled", { status: "covered" }], ["unknown", "open", { status: "x" }],
+  ];
+  for (const [n, col, o] of table) test(n, () => expect(r(o)).toBe(col));
+});

@@ -71,3 +71,13 @@ export function useNodeTrace(runId: string | null, node: string | null) {
     },
   });
 }
+
+export function useRunRequirements(runId: string) {
+  return useQuery({
+    queryKey: ["board-requirements", runId],
+    queryFn: async (): Promise<{ id: string; status: string }[]> => {
+      const r = await api.request("GET", `/api/runs/${encodeURIComponent(runId)}/requirements`, any<{ requirements?: { id: string; status: string }[] }>(), { quiet: true });
+      return r.kind === "ok" ? (r.body.requirements ?? []) : [];
+    },
+  });
+}

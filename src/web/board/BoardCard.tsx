@@ -8,7 +8,30 @@ export function formatDuration(ms: number | null): string {
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
+export function ageOf(iso: string | null, now = Date.now()): string {
+  const t = iso === null ? Number.NaN : Date.parse(iso);
+  return Number.isNaN(t) ? "" : `${formatDuration(Math.max(0, now - t))} ago`;
+}
+
+function RunCardView({ card, onOpen }: { card: Card; onOpen: (card: Card) => void }) {
+  const r = card.run;
+  return (
+    <div className="board-card" data-testid="board-card" role="button" tabIndex={0} onClick={() => onOpen(card)} onKeyDown={(e) => { if (e.key === "Enter") onOpen(card); }}>
+      <div className="board-card-top"><span className="board-badge board-badge-run-card">run</span><span>{card.status}</span></div>
+      <div className="board-card-label" title={card.label}>{card.label}</div>
+      <div className="board-card-meta">
+        {r === undefined ? null : <span>{r.done} done · {r.running} running · {r.failed} failed</span>}
+        <span>{ageOf(card.updated ?? r?.started ?? null)}</span>
+        <span onClick={(e) => e.stopPropagation()}><RefLink kind="task" href={`#/run/${encodeURIComponent(card.group)}`}>run page</RefLink></span>
+        {card.pr_url === null ? null : <span onClick={(e) => e.stopPropagation()}><RefLink kind="pr" href={card.pr_url}>PR</RefLink></span>}
+        {card.issue_url === null ? null : <span onClick={(e) => e.stopPropagation()}><RefLink kind="issue" href={card.issue_url}>issue</RefLink></span>}
+      </div>
+    </div>
+  );
+}
+
 export function BoardCardView({ card, onOpen }: { card: Card; onOpen: (card: Card) => void }) {
+  if (card.source === "run-card") return <RunCardView card={card} onOpen={onOpen} />;
   return (
     <div className="board-card" data-testid="board-card" role="button" tabIndex={0} onClick={() => onOpen(card)} onKeyDown={(e) => { if (e.key === "Enter") onOpen(card); }}>
       <div className="board-card-top">

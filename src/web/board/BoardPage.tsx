@@ -3,11 +3,12 @@ import { useEffect, useMemo, useState } from "react";
 import { BOARD_COLUMNS, BOARD_COLUMN_LABELS, type BoardColumn } from "../../shared/board/board-column";
 import type { BoardCard } from "../../shared/dto/board";
 import { PageHead } from "../components/PageHead";
-import { Button, Select, Toggle } from "../components";
+import { Button, Segmented, Select, Toggle } from "../components";
 import { BoardCardView } from "./BoardCard";
 import { BoardTraceModal, cardFromHash, cardHash } from "./BoardTraceModal";
 import { HIDE_DONE_KEY, SANDBOX_HIDE_DONE_KEY, loadHideDone, loadSource, saveHideDone, saveSource, type SourceFilter } from "./board-prefs";
-import { visibleColumns } from "./board-prefs";
+import { LINK_KEY, SANDBOX_LINK_KEY, loadLinkFilters, saveLinkFilters, visibleColumns } from "./board-prefs";
+import { applyFilters, type LinkFilter } from "../../shared/board/board-filters";
 import { useBoard } from "./queries";
 
 const COLUMN_CAP = 50;
@@ -19,6 +20,9 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
   const [hideDone, setHideDone] = useState(() => loadHideDone(doneKey));
   const [savedSource, setSource] = useState<SourceFilter>(loadSource);
   const source: SourceFilter = preset === "sandbox" ? "sandbox" : savedSource;
+  const linkKey = preset === "sandbox" ? SANDBOX_LINK_KEY : LINK_KEY;
+  const [links, setLinks] = useState(() => loadLinkFilters(linkKey));
+  const setLink = (k: "pr" | "issue", v: string): void => { const n = { ...links, [k]: v as LinkFilter }; setLinks(n); saveLinkFilters(n, linkKey); };
   const [more, setMore] = useState<Partial<Record<BoardColumn, number>>>({});
   const [hash, setHash] = useState(() => window.location.hash);
   useEffect(() => {
@@ -37,17 +41,21 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
 
   const columns = useMemo(() => {
     const out: Record<BoardColumn, BoardCard[]> = { open: [], "in-progress": [], stalled: [], "needs-me": [], cancelled: [], done: [] };
-    for (const c of board.data?.cards ?? []) if (source === "all" || c.source === source) out[c.column].push(c);
+    for (const c of applyFilters(board.data?.cards ?? [], { source, ...links })) out[c.column].push(c);
     out.done.sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? ""));
     return out;
-  }, [board.data, source]);
+  }, [board.data, source, links]);
+  const hidden = useMemo(() => {
+    const bySource = (board.data?.cards ?? []).filter((c) => source === "all" || c.source === source);
+    return bySource.length - applyFilters(bySource, { source: "all", ...links }).length;
+  }, [board.data, source, links]);
 
   const shown = visibleColumns(hideDone);
   return (
     <div className="board-page">
       <PageHead
         title="Board"
-        subtitle="Run nodes and sandbox tasks, by what needs to happen next."
+        subtitle="Runs, run nodes and sandbox tasks, by what needs to happen next."
         toolbar={
           <>
             {preset === "sandbox" ? null : (
@@ -57,10 +65,16 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
                   aria-label="Source filter"
                   value={source}
                   onChange={(v) => { setSource(v as SourceFilter); saveSource(v as SourceFilter); }}
-                  options={[{ value: "all", label: "All sources" }, { value: "run", label: "Run nodes" }, { value: "sandbox", label: "Sandbox tasks" }]}
+                  options={[{ value: "all", label: "All sources" }, { value: "run-card", label: "Runs" }, { value: "run", label: "Run nodes" }, { value: "sandbox", label: "Sandbox tasks" }]}
                 />
               </span>
             )}
+            {(["pr", "issue"] as const).map((k) => (
+              <span className="board-tool" key={k}>
+                <span>{k === "pr" ? "Pull request" : "Issue"}</span>
+                <Segmented label={k === "pr" ? "Pull request filter" : "Issue filter"} value={links[k]} onChange={(v) => setLink(k, v)} options={[{ value: "all", label: "All" }, { value: "has", label: "Has" }, { value: "none", label: "Has not" }]} />
+              </span>
+            ))}
             <span className="board-tool">
               <Toggle label="Hide done & cancelled" on={hideDone} onChange={(v) => { setHideDone(v); saveHideDone(v, doneKey); }} />
               <span>Hide done &amp; cancelled</span>
@@ -68,6 +82,7 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
           </>
         }
       />
+      {hidden > 0 ? <div className="board-hidden" role="status"><span>{hidden} hidden by filters</span><Button onClick={() => { const n = { pr: "all" as const, issue: "all" as const }; setLinks(n); saveLinkFilters(n, linkKey); }}>Clear</Button></div> : null}
       {board.data?.invalid === undefined ? null : <div className="board-notice is-warn" role="alert"><span>{board.data.invalid}</span><Button onClick={() => { void board.refetch(); }}>Retry</Button></div>}
       {(board.data?.unreachable ?? []).map((name) => (
         <div key={name} className="board-notice is-warn" role="alert">
