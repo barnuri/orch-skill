@@ -45,8 +45,10 @@ export async function freehandHubSession(env: Env, timeoutMs = HUB_TIMEOUT_MS): 
   if (!env.LLM_HUB_V1_URL || sid === "") return null;
   try {
     const res = await fetch(`${hubOrigin(env.LLM_HUB_V1_URL)}/s/${sid}/v1/models`, { headers: hubHeaders(env), signal: AbortSignal.timeout(timeoutMs) });
-    await res.body?.cancel().catch(() => {});
-    if (res.status !== 200) return null;
+    if (res.status !== 200) { await res.body?.cancel().catch(() => {}); return null; }
+    // An older hub answers unknown paths with its web UI (200, HTML): only a JSON model list means session paths work.
+    const body = await res.json().catch(() => null) as { data?: unknown } | null;
+    if (!Array.isArray(body?.data)) return null;
   } catch {
     return null;
   }

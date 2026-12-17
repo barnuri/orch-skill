@@ -193,6 +193,18 @@ describe("Freehand usage and llm-hub session", () => {
     expect(await freehandHubSession({ LLM_HUB_V1_URL: "http://127.0.0.1:1/v1", ORCH_JOB_DIR: "/x/job-3" }, 500)).toBeNull();
   });
 
+  test("probe: a hub that answers the session path with its web UI (200 HTML) keeps the plain URL", async () => {
+    const server = serve(() => new Response("<!doctype html><html></html>", { headers: { "content-type": "text/html" } }));
+    try {
+      const jobDir = join(tempDir("orch-fh-"), "job-4");
+      mkdirSync(jobDir);
+      const env: Record<string, string> = { LLM_HUB_V1_URL: `http://127.0.0.1:${server.port}/v1`, ORCH_JOB_DIR: jobDir };
+      expect(await freehandHubSession(env)).toBeNull();
+      expect(existsSync(join(jobDir, "hub_session"))).toBeFalse();
+      expect(freehandCommand("t", [], env).argv).toContain(`http://127.0.0.1:${server.port}/v1`);
+    } finally { server.stop(true); }
+  });
+
   test("a run writes usage.json to the job dir; a run without usage writes none", () => {
     const jobDir = tempDir("orch-fh-job-");
     const events = `{"type":"result","status":"done","summary":"ok","model":"m","usage":{"input_tokens":1406237,"cached_tokens":1300000,"cache_write_tokens":0,"output_tokens":10481,"cost_usd":1.5}}`;
