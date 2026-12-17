@@ -72,7 +72,7 @@ export interface AutopilotConfig {
 export type Action =
   | { kind: "verify"; req: string; profile: string }
   | { kind: "fix"; node: string; reqs: string[]; profile: string; prompt: string; attempt: number }
-  | { kind: "queue"; node: string; reqs: string[] }
+  | { kind: "queue"; node: string; reqs: string[]; reason?: string }
   | { kind: "needs-user"; req: string; reason: string }
   | { kind: "rollout"; node: string; reqs: string[]; profile: string; prompt: string; lines: number }
   | { kind: "message"; text: string; reqs: string[] };
@@ -305,6 +305,20 @@ export function fastFailedGapNodes(nodes: IdleNode[], reqs: IdleReq[]): Array<{ 
     if (by) out.push({ node: n.id, by });
   }
   return out;
+}
+
+/**
+ * Actions whose profile is tripped by the profile breaker (runs/profile-breaker.ts), or a fix or rollout with no
+ * profile left, become queue actions: the autopilot never dispatches onto a profile whose nodes keep dying.
+ */
+export function skipTripped(actions: Action[], tripped: ReadonlySet<string>): Action[] {
+  return actions.map((a): Action => {
+    if (a.kind !== "verify" && a.kind !== "fix" && a.kind !== "rollout") return a;
+    if (a.profile && !tripped.has(a.profile)) return a;
+    if (!a.profile && a.kind === "verify") return a;
+    const reason = a.profile ? `profile ${a.profile} is tripped by the profile breaker` : "every builder profile is tripped by the profile breaker";
+    return a.kind === "verify" ? { kind: "queue", node: `verify-${a.req}`, reqs: [a.req], reason } : { kind: "queue", node: a.node, reqs: a.reqs, reason };
+  });
 }
 
 /** Signature of a plan, for logging and duplicate checks. */

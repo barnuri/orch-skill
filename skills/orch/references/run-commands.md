@@ -105,6 +105,13 @@ An early end (error `ended early without handoff`) is retried first as one resum
 with a message that asks the node to finish and write `handoff.md`. When the node has already been resumed
 once after an early end, the automatic retry is a normal attempt.
 
+**Profile breaker.** When 3 or more nodes of a run died in under 60 s after they started running (status
+`error` or `stopped`, or the early-end error) on one profile within the last 60 minutes, that profile is
+tripped for the run: `node dispatch` and `node retry` refuse it with the count, the node ids and the newest
+error line, automatic retries skip the node, and the idle autopilot treats the profile as not runnable (it
+picks the next profile or queues the action). Pass `--force` to dispatch anyway, or pick another profile.
+The breaker clears by itself when the deaths fall out of the 60-minute window (`core/runs/profile-breaker.ts`).
+
 Retry continues when it can. If the same resumable harness is used and the node has a session id,
 orch resumes that session and sends a short continuation prompt. If the retry switches harnesses
 or has no resumable session, orch restarts from the stored original prompt with a warning that

@@ -28,6 +28,7 @@ import { captured } from "../io.ts";
 import { addFeedback, readFeedback } from "../feedback.ts";
 import { syncStuckAfterResult } from "./reap.ts";
 import { archiveFinishedRuns, isArchived } from "../runs/archive.ts";
+import { breakerRefusal, loadRunEvents } from "../runs/profile-breaker.ts";
 
 const RUN_STATUSES = ["done", "error", "cancelled"];
 const RUN_START_USAGE = 'dispatch.ts run start "<title>" [--id <run-id>] [--description "<text>"] [--limit <key>=<value>]...';
@@ -572,6 +573,11 @@ async function autoRetryErrors(home: string, runId: string): Promise<number> {
     // An early end first gets one resume of the same session that asks for the handoff, before any replacement attempt.
     const earlyEnd = n.error === EARLY_END_ERROR && Number(n.resumes ?? 0) === 0;
     if (earlyEnd) reason = "auto retry: early end, resume once for the handoff";
+    const tripped = override || profile ? breakerRefusal(cur, await loadRunEvents(home, runId), override || profile, Date.now()) : null;
+    if (tripped) {
+      errLine(`auto-retry: ${id} not retried: ${tripped}`);
+      continue;
+    }
     const r = await retryDispatch(home, runId, id, override, false, reason, "", false, earlyEnd);
     if (r.rc !== 0) return r.rc;
     retried.push(id);

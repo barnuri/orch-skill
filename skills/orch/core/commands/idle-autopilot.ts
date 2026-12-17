@@ -10,7 +10,8 @@ import { loadRun, writeJsonAtomic, type RunState } from "../state/store.ts";
 import { loadProfilesDoc } from "../state/settings.ts";
 import { acquireLock } from "../state/lock.ts";
 import { ev } from "../runs/node.ts";
-import { autopilotDefault, classify, DEFAULT_MAX_ATTEMPTS, unrolledLines, DEFAULT_MAX_FIX_NODES, fastFailedGapNodes, idleWithOpenWork, plan, planSignature, type Action, type AutopilotConfig, type IdleNode, type IdleReq } from "../runs/idle-autopilot.ts";
+import { loadTrippedProfiles } from "../runs/profile-breaker.ts";
+import { autopilotDefault, skipTripped, classify, DEFAULT_MAX_ATTEMPTS, unrolledLines, DEFAULT_MAX_FIX_NODES, fastFailedGapNodes, idleWithOpenWork, plan, planSignature, type Action, type AutopilotConfig, type IdleNode, type IdleReq } from "../runs/idle-autopilot.ts";
 import { errLine, mutateRun, resolveRun } from "./node.ts";
 import { loadLedger, reqFile } from "./req.ts";
 import { readSetupStates } from "../../../../src/server/setup/setup-status.ts";
@@ -37,10 +38,11 @@ export function rolloutTemplate(home: string, runId: string, run: Record<string,
 
 /**
  * The builder profile for fix and gap nodes: run.builder_profile, settings.builder_profile, the profile most used by
- * the requirement's implementer nodes that finished done, then settings.default_profile. Only an enabled profile with a model counts.
+ * the requirement's implementer nodes that finished done, then settings.default_profile. Only an enabled profile with a model
+ * that the profile breaker has not tripped counts.
  */
-export function builderProfile(run: Record<string, any>, doc: Record<string, any>, implementers: string[] = []): string {
-  const ok = (p: unknown): p is string => typeof p === "string" && p !== "" && profileRunnable(doc, p) && typeof doc.profiles?.[p]?.model === "string" && doc.profiles[p].model !== "";
+export function builderProfile(run: Record<string, any>, doc: Record<string, any>, implementers: string[] = [], tripped: ReadonlySet<string> = new Set()): string {
+  const ok = (p: unknown): p is string => typeof p === "string" && p !== "" && profileRunnable(doc, p) && !tripped.has(p) && typeof doc.profiles?.[p]?.model === "string" && doc.profiles[p].model !== "";
   const settings = doc.settings ?? {};
   if (ok(run.builder_profile)) return run.builder_profile;
   if (ok(settings.builder_profile)) return settings.builder_profile;
@@ -58,8 +60,8 @@ export function gapDispatchArgs(runId: string, node: string, profile: string, pr
   return ["node", "dispatch", runId, node, "--force", ...(profile ? ["--profile", profile] : []), prompt];
 }
 
-export function autopilotConfig(run: Record<string, any>, doc: Record<string, any>): AutopilotConfig {
-  const profiles = Object.entries<any>(doc.profiles ?? {}).filter(([k, p]) => profileRunnable(doc, k) && (p.usage ?? ["runs"]).includes("runs")).map(([k]) => k).sort();
+export function autopilotConfig(run: Record<string, any>, doc: Record<string, any>, tripped: ReadonlySet<string> = new Set()): AutopilotConfig {
+  const profiles = Object.entries<any>(doc.profiles ?? {}).filter(([k, p]) => profileRunnable(doc, k) && !tripped.has(k) && (p.usage ?? ["runs"]).includes("runs")).map(([k]) => k).sort();
   const settings = doc.settings ?? {};
   const rules = [
     `Read ${join(import.meta.dir, "..", "..", "references", "agent-rules.md")} first and follow it (no git commit, merge, rebase, stash, checkout or reset in the shared checkout).`,
@@ -67,7 +69,7 @@ export function autopilotConfig(run: Record<string, any>, doc: Record<string, an
   ].join("\n");
   const verify = [run.verify_profile, settings.verify_profile].find((p) => typeof p === "string" && profiles.includes(p)) ?? profiles[0] ?? "";
   return {
-    builderProfile: builderProfile(run, doc),
+    builderProfile: builderProfile(run, doc, [], tripped),
     verifyProfile: verify,
     profiles,
     maxFixNodes: Number.isInteger(run.max_fix_nodes) && run.max_fix_nodes > 0 ? run.max_fix_nodes : DEFAULT_MAX_FIX_NODES,
@@ -157,7 +159,7 @@ export function describe(a: Action): string {
   switch (a.kind) {
     case "verify": return `verify ${a.req} --profile ${a.profile}`;
     case "fix": return `fix ${a.node} (${a.reqs.join(",")}) --profile ${a.profile} attempt ${a.attempt}`;
-    case "queue": return `queue ${a.node} (${a.reqs.join(",")}): fix-node cap reached`;
+    case "queue": return `queue ${a.node} (${a.reqs.join(",")}): ${a.reason ?? "fix-node cap reached"}`;
     case "needs-user": return `needs-user ${a.req}: ${a.reason}`;
     case "rollout": return `rollout ${a.node} (${a.reqs.join(",")}) --profile ${a.profile}: ${a.lines} unrolled queue line(s)`;
     case "message": return `message: ${a.text}`;
@@ -186,19 +188,22 @@ export async function runAutopilot(args: string[]): Promise<number> {
   const classes = classify(nodes, reqs, pendingAskNodes(home, runId), join(paths.runs(home), runId, "out"), setupOk);
   for (const c of classes) w(`class ${c.id} ${c.cls}: ${c.reason}${c.gaps ? ` | gaps: ${c.gaps.split("\n")[0]!.slice(0, 160)}` : ""}`);
   const state = (run.idle_autopilot_state ?? {}) as { attempts?: Record<string, number>; last_message?: string };
-  const cfg = autopilotConfig(run, doc);
+  const tripped = new Set((await loadTrippedProfiles(home, runId, run)).keys());
+  for (const p of tripped) w(`profile ${p}: tripped by the profile breaker; skipped`);
+  const cfg = autopilotConfig(run, doc, tripped);
   const queueFile = join(paths.runs(home), runId, "rollout-queue.md");
   cfg.rolloutQueue = existsSync(queueFile) ? unrolledLines(readFileSync(queueFile, "utf8")) : [];
   const tpl = rolloutTemplate(home, runId, run);
-  cfg.rolloutProfile = tpl.profile;
+  cfg.rolloutProfile = tripped.has(tpl.profile) ? "" : tpl.profile;
   cfg.rolloutPrompt = tpl.prompt;
-  const actions = idle || force ? plan(runId, nodes, reqs, classes, state.attempts ?? {}, cfg) : [];
+  let actions = idle || force ? plan(runId, nodes, reqs, classes, state.attempts ?? {}, cfg) : [];
   // Each fix node builds with its own group's implementer profile (run or settings builder_profile still win).
   for (const a of actions) {
     if (a.kind !== "fix") continue;
     const group = classes.find((c) => c.id === a.reqs[0])?.group ?? "";
-    a.profile = builderProfile(run, doc, nodes.some((n) => n.id === group) ? [group] : []) || a.profile;
+    a.profile = builderProfile(run, doc, nodes.some((n) => n.id === group) ? [group] : [], tripped) || a.profile;
   }
+  actions = skipTripped(actions, tripped);
   if (!idle && !force) w(`idle-autopilot: ${runId} is not idle with open work; no action`);
   for (const c of covers) w(`${dry ? "dry-run " : ""}action: cover ${c.node} by ${c.by} (gap dispatch failed in under 60 s)`);
   for (const a of actions) w(`${dry ? "dry-run " : ""}action: ${describe(a)}`);
