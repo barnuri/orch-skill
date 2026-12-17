@@ -16,7 +16,7 @@ import { SplitPanel } from "./SplitPanel";
 import { useTaskEvents } from "./use-task-events";
 
 /** Row detail: live event stream, last log lines, Retry, Cancel and the "Continue this task" box. */
-export function TaskDetail({ taskId, onClose }: { readonly taskId: string; readonly onClose: () => void }) {
+export function TaskDetail({ taskId, onClose, embedded = false }: { readonly taskId: string; readonly onClose: () => void; readonly embedded?: boolean }) {
   const push = useToast();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -33,10 +33,11 @@ export function TaskDetail({ taskId, onClose }: { readonly taskId: string; reado
   const { events, stream, error } = useTaskEvents(taskId);
 
   useEffect(() => {
+    if (embedded) return;
     const onKey = (event: KeyboardEvent): void => { if (event.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, embedded]);
 
   const refresh = async (): Promise<void> => {
     await queryClient.invalidateQueries({ queryKey: [detailKey] });
@@ -54,7 +55,7 @@ export function TaskDetail({ taskId, onClose }: { readonly taskId: string; reado
     await refresh();
   };
 
-  const Shell = ({ title, children }: { readonly title: string; readonly children: React.ReactNode }) => (
+  const Shell = ({ title, children }: { readonly title: string; readonly children: React.ReactNode }) => embedded ? <div className="sbx-embedded" aria-label={title}>{children}</div> : (
     <>
       <div className="sbx-scrim" onClick={onClose} aria-hidden="true" />
       <aside className="sbx-drawer" role="dialog" aria-modal="true" aria-label={title}>{children}</aside>
@@ -78,7 +79,7 @@ export function TaskDetail({ taskId, onClose }: { readonly taskId: string; reado
     <Shell title={`Task ${data.id}`}>
       <div className="sbx-drawer-head">
         <h2><RefLink kind="repo" href={`https://github.com/${data.repo}`}>{data.repo}</RefLink> <RefLink kind="task">{data.id}</RefLink></h2>
-        <Button onClick={onClose} aria-label="Close task detail">Close</Button>
+        {embedded ? null : <Button onClick={onClose} aria-label="Close task detail">Close</Button>}
       </div>
       <p className="sandbox-hint"><Chip status={STATE_PALETTE[data.state]}>{data.state}</Chip> {issueLabel(data)} {pr === null ? null : <RefLink kind="pr" href={pr}>Pull request</RefLink>} · attempt {data.attempts}</p>
       <div className="sandbox-actions">

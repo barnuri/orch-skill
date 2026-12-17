@@ -73,6 +73,7 @@ export function canonicalSandboxHash(hash: string): string | null {
 }
 
 export function parseRoute(hash: string): Route {
+  if (hash.startsWith("#/board?")) return { kind: "board" };
   const section = SECTION_HASHES[hash];
   if (section !== undefined) {
     return section;

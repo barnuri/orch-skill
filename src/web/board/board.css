@@ -30,3 +30,19 @@
 .board-modal pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; background: var(--mutebg); padding: 8px; border-radius: 6px; font-family: var(--mono); font-size: var(--fs-meta); }
 @media (max-width: 600px) { .board-page { padding: var(--s3); } .board-grid { grid-template-columns: minmax(0, 1fr) !important; min-width: 0; } }
 .board-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.board-card-top > *, .board-card-meta > * { min-width: 0; max-width: 100%; }
+.board-card, .board-card-group, .board-card-summary, .board-card-label { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.board-card-group { flex: 1 1 0; overflow: hidden; }
+.board-card .ref-link { min-height: 0; }
+.board-modal { width: min(1100px, 96vw); max-width: 96vw; max-height: 92vh; overflow-y: auto; overflow-x: hidden; padding: var(--s4); box-sizing: border-box; }
+.board-modal::backdrop { background: rgba(0, 0, 0, 0.5); }
+.board-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }
+.board-modal-head h2 { margin: 0; min-width: 0; flex: 1 1 240px; overflow-wrap: anywhere; font-size: var(--fs-lg); }
+.board-modal-actions { display: flex; align-items: center; gap: var(--s3); }
+.board-modal pre, .board-modal .md { max-width: 100%; }
+.board-modal .md a, .board-modal .md .ref-link { display: inline; min-height: 0; white-space: normal; overflow-wrap: anywhere; }
+.board-modal .md .ref-link > span { white-space: normal; overflow: visible; }
+.board-modal .md .ref-ico, .board-modal .md .ref-ext { display: none; }
+.board-modal .sbx-embedded { display: grid; gap: var(--s3); }
+.board-plain { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.board-card .ref-link > span { white-space: normal; overflow-wrap: anywhere; }

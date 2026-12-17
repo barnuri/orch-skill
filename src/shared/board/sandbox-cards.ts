@@ -28,6 +28,7 @@ export function sandboxCards(hostId: string, hostName: string, tasks: readonly S
       group: hostId,
       group_title: hostName,
       label: title,
+      repo: t.repo,
       summary: (t.reason ?? t.state).slice(0, 200),
       column: sandboxTaskColumn({ state: t.state, merged }),
       status: t.state,

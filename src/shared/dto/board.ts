@@ -16,6 +16,8 @@ export interface BoardCard {
   issue_url: string | null;
   pr_url: string | null;
   pr_state: BoardPrState;
+  /** owner/repo of the task or node, when known. */
+  repo?: string | null;
   /** Newest activity, ISO. */
   updated: string | null;
 }

@@ -1,11 +1,11 @@
 import "./board.css";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BOARD_COLUMNS, BOARD_COLUMN_LABELS, type BoardColumn } from "../../shared/board/board-column";
 import type { BoardCard } from "../../shared/dto/board";
 import { PageHead } from "../components/PageHead";
 import { Button, Select, Toggle } from "../components";
 import { BoardCardView } from "./BoardCard";
-import { BoardTraceModal } from "./BoardTraceModal";
+import { BoardTraceModal, cardFromHash, cardHash } from "./BoardTraceModal";
 import { HIDE_DONE_KEY, SANDBOX_HIDE_DONE_KEY, loadHideDone, loadSource, saveHideDone, saveSource, type SourceFilter } from "./board-prefs";
 import { visibleColumns } from "./board-prefs";
 import { useBoard } from "./queries";
@@ -20,7 +20,20 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
   const [savedSource, setSource] = useState<SourceFilter>(loadSource);
   const source: SourceFilter = preset === "sandbox" ? "sandbox" : savedSource;
   const [more, setMore] = useState<Partial<Record<BoardColumn, number>>>({});
-  const [open, setOpen] = useState<BoardCard | null>(null);
+  const [hash, setHash] = useState(() => window.location.hash);
+  useEffect(() => {
+    const on = (): void => setHash(window.location.hash);
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  const wanted = cardFromHash(hash);
+  const open = wanted === null ? null : (board.data?.cards.find((c) => c.source === wanted.source && c.group === wanted.group && c.id === wanted.id) ?? null);
+  const setOpen = (c: BoardCard | null): void => {
+    const base = preset === "sandbox" ? "#/sandbox/board" : "#/board";
+    const next = c === null ? base : cardHash(c, preset === "sandbox");
+    window.location.hash = next;
+    setHash(next);
+  };
 
   const columns = useMemo(() => {
     const out: Record<BoardColumn, BoardCard[]> = { open: [], "in-progress": [], stalled: [], "needs-me": [], cancelled: [], done: [] };
@@ -55,6 +68,7 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
           </>
         }
       />
+      {board.data?.invalid === undefined ? null : <div className="board-notice is-warn" role="alert"><span>{board.data.invalid}</span><Button onClick={() => { void board.refetch(); }}>Retry</Button></div>}
       {(board.data?.unreachable ?? []).map((name) => (
         <div key={name} className="board-notice is-warn" role="alert">
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8 2 1.5 13.5h13zM8 6.5v3.5M8 12v.01" /></svg>

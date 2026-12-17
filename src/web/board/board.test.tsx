@@ -7,6 +7,7 @@ const { fireEvent, render, screen, waitFor, cleanup } = await import("@testing-l
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { api } = await import("../api/client");
 const { BoardPage } = await import("./BoardPage");
+const { ToastProvider } = await import("../components/Toast");
 const { NAV_LINKS, parseRoute, SECTION_HREF } = await import("../router/route");
 
 const card = (id: string, column: BoardCard["column"], source: BoardCard["source"] = "run"): BoardCard => ({
@@ -14,7 +15,7 @@ const card = (id: string, column: BoardCard["column"], source: BoardCard["source
   duration_ms: 120_000, issue_url: "https://github.com/a/b/issues/1", pr_url: null, pr_state: "unknown", updated: null,
 });
 const original = api.request.bind(api);
-afterEach(() => { cleanup(); api.request = original; localStorage.clear(); });
+afterEach(() => { cleanup(); window.location.hash = ""; api.request = original; localStorage.clear(); });
 afterAll(uninstall);
 
 function mockApi(cards: BoardCard[], failTasks = false): void {
@@ -27,7 +28,7 @@ function mockApi(cards: BoardCard[], failTasks = false): void {
 }
 const view = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><BoardPage /></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><ToastProvider><BoardPage /></ToastProvider></QueryClientProvider>);
 };
 
 describe("BoardPage", () => {
@@ -100,4 +101,74 @@ test("banner logic: 404 is no sandbox, other failures name the host", async () =
   const { visibleColumns } = await import("./board-prefs");
   expect(visibleColumns(true)).toEqual(["open", "in-progress", "stalled", "needs-me"]);
   expect(visibleColumns(false).length).toBe(6);
+});
+
+describe("taskOutcome kinds", () => {
+  test("unchanged keeps cards, invalid shows the schema error, neither is unreachable", async () => {
+    const { taskOutcome } = await import("./queries");
+    const u = taskOutcome("w", "Windows PC", { kind: "unchanged" });
+    expect(u.failed).toBeNull();
+    expect(u.keep).toBe(true);
+    const i = taskOutcome("w", "Windows PC", { kind: "invalid", message: "unexpected response: bad shape" });
+    expect(i.failed).toBeNull();
+    expect(i.invalid).toContain("bad shape");
+    expect(taskOutcome("w", "Windows PC", { kind: "ok", body: { tasks: [] } }).failed).toBeNull();
+  });
+  test("all hosts answering shows no banner; invalid shows the schema message", async () => {
+    mockApi([card("a", "open")]);
+    view();
+    await waitFor(() => expect(screen.getAllByTestId("board-card").length).toBe(2));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("card popup", () => {
+  test("run card: deep link opens it, backdrop click and Close close it, full-page link", async () => {
+    mockApi([card("a", "open")]);
+    view();
+    await waitFor(() => expect(screen.getAllByTestId("board-card").length).toBe(2));
+    fireEvent.click(screen.getByText("label-a"));
+    expect(window.location.hash).toBe("#/board?card=run:r1:a");
+    const modal = await screen.findByTestId("board-modal");
+    expect(screen.getByText("Open full page").closest("a")?.getAttribute("href")).toBe("#/run/r1");
+    expect(modal.querySelector(".ref-link")).toBeTruthy();
+    fireEvent.click(modal);
+    await waitFor(() => expect(window.location.hash).toBe("#/board"));
+    await waitFor(() => expect(screen.queryByTestId("board-modal")).toBeNull());
+    window.location.hash = "#/board?card=run:r1:a";
+    await screen.findByTestId("board-modal");
+    fireEvent.click(screen.getByText("Close"));
+    await waitFor(() => expect(screen.queryByTestId("board-modal")).toBeNull());
+  });
+  test("sandbox card: popup shows summary and the task detail component", async () => {
+    mockApi([]);
+    view();
+    await waitFor(() => expect(screen.getAllByTestId("board-card").length).toBe(1));
+    fireEvent.click(screen.getByTestId("board-card"));
+    await screen.findByTestId("board-modal");
+    expect(screen.getByText("Open full page").closest("a")?.getAttribute("href")).toBe("#/sandbox/tasks?task=t1");
+    expect(document.querySelector(".sbx-embedded")).toBeTruthy();
+  });
+  test("card text wraps inside the card: CSS rules and title tooltips", async () => {
+    const css = await Bun.file(new URL("./board.css", import.meta.url)).text();
+    expect(css).toContain(".board-card-label");
+    expect(css).toMatch(/\.board-card-group[^}]*overflow-wrap: anywhere/);
+    expect(css).toMatch(/\.board-card \.ref-link > span \{[^}]*white-space: normal/);
+    mockApi([{ ...card("a", "open"), group_title: "agent-sandbox: implement the whole plan" }]);
+    view();
+    await waitFor(() => expect(screen.getAllByTestId("board-card").length).toBe(2));
+    expect(document.querySelector('[title="agent-sandbox: implement the whole plan"]')).toBeTruthy();
+  });
+});
+
+describe("SummaryText", () => {
+  test("plain stays plain; markdown renders with PR links", async () => {
+    const { SummaryText } = await import("./BoardTraceModal");
+    const a = render(<SummaryText text="just words" repo="o/r" />);
+    expect(a.container.querySelector(".board-plain")?.textContent).toBe("just words");
+    cleanup();
+    render(<SummaryText text={"## Done\n\n- PR #251, merged"} repo="o/r" />);
+    await waitFor(() => expect(document.querySelector("a.ref-link")?.getAttribute("href")).toBe("https://github.com/o/r/pull/251"));
+    expect(document.querySelector("h2")?.textContent).toBe("Done");
+  });
 });

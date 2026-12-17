@@ -1,4 +1,5 @@
 import { Checkbox } from "../components/Checkbox";
+import { RefLink, type RefKind } from "../components/RefLink";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Streamdown } from "streamdown";
@@ -55,16 +56,21 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
   );
 }
 
-export default function Markdown({ text, live = false }: { text: string; live?: boolean }) {
+function refKind(href: string): RefKind {
+  return /\/pull\/\d+/.test(href) ? "pr" : /\/issues\/\d+/.test(href) ? "issue" : "external";
+}
+
+/** `refLinks` renders links as RefLink (accent, underline, inline) instead of a plain anchor. */
+export default function Markdown({ text, live = false, refLinks = false }: { text: string; live?: boolean; refLinks?: boolean }) {
   return (
-    <div className={live ? "md is-live" : "md"}>
+    <div className={`${live ? "md is-live" : "md"}${refLinks ? " md-reflinks" : ""}`}>
       <Streamdown
         mode={live ? "streaming" : "static"}
         isAnimating={live}
         dir="auto"
         controls={false}
         components={{
-          a: ({ href, children }) => (
+          a: ({ href, children }) => refLinks && href !== undefined ? <RefLink kind={refKind(href)} href={href}>{children}</RefLink> : (
             <a href={href} target="_blank" rel="noopener noreferrer nofollow">
               {children}
             </a>

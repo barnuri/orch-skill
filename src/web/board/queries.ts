@@ -10,7 +10,7 @@ import { POLL_MS } from "../lib/constants";
 
 const any = <T>(): z.ZodType<T> => z.any() as unknown as z.ZodType<T>;
 
-export interface BoardData { cards: BoardCard[]; unreachable: string[] }
+export interface BoardData { cards: BoardCard[]; unreachable: string[]; invalid?: string }
 
 async function runCards(): Promise<BoardCard[]> {
   const r = await api.request("GET", "/api/board?scope=active", any<BoardResponse>(), { quiet: true });
@@ -18,15 +18,25 @@ async function runCards(): Promise<BoardCard[]> {
   return r.body.cards;
 }
 
-async function hostTasks(id: string, name: string): Promise<{ cards: BoardCard[]; failed: string | null }> {
+export interface TaskOutcome { cards: BoardCard[]; failed: string | null; keep?: boolean; invalid?: string }
+
+async function hostTasks(id: string, name: string): Promise<TaskOutcome> {
   const r = await api.request("GET", `${hostApiBase(id)}/sandbox/tasks`, SandboxTaskListSchema as unknown as z.ZodType<z.infer<typeof SandboxTaskListSchema>>, { quiet: true, timeoutMs: 8_000 });
-  return taskOutcome(id, name, r);
+  const out = taskOutcome(id, name, r);
+  if (out.keep === true) return { ...out, cards: lastCards.get(id) ?? [] };
+  if (r.kind === "ok") lastCards.set(id, out.cards);
+  return out;
 }
 
+/** Last cards per host: an "unchanged" answer (304) keeps them. */
+const lastCards = new Map<string, BoardCard[]>();
+
 /** A host that answers 404 has no sandbox endpoint (this Mac runs none): that is "no tasks", not an unreachable host. */
-export function taskOutcome(id: string, name: string, r: { kind: string; status?: number; body?: unknown }): { cards: BoardCard[]; failed: string | null } {
+export function taskOutcome(id: string, name: string, r: { kind: string; status?: number; body?: unknown; message?: string }): TaskOutcome {
   if (r.kind === "ok") return { cards: sandboxCards(id, name, (r.body as { tasks: SandboxTaskLike[] }).tasks), failed: null };
   if (r.kind === "error" && r.status === 404) return { cards: [], failed: null };
+  if (r.kind === "unchanged") return { cards: [], failed: null, keep: true };
+  if (r.kind === "invalid") return { cards: [], failed: null, invalid: `${name} answered in an unexpected format: ${r.message ?? "schema mismatch"}` };
   return { cards: [], failed: name };
 }
 
@@ -40,9 +50,10 @@ export async function loadBoard(): Promise<BoardData> {
     // no remote list: local only
   }
   const [runs, ...tasks] = await Promise.all([runCards().catch(() => null), ...hosts.map((h) => hostTasks(h.id, h.name))]);
+  const invalid = tasks.flatMap((t) => (t.invalid === undefined ? [] : [t.invalid])).join("; ");
   const unreachable = tasks.flatMap((t) => (t.failed === null ? [] : [t.failed]));
   if (runs === null) unreachable.push("run nodes");
-  return { cards: [...(runs ?? []), ...tasks.flatMap((t) => t.cards)], unreachable };
+  return { cards: [...(runs ?? []), ...tasks.flatMap((t) => t.cards)], unreachable, ...(invalid === "" ? {} : { invalid }) };
 }
 
 export function useBoard() {
