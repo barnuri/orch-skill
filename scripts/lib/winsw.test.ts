@@ -40,6 +40,7 @@ describe("winsw service xml", () => {
 
   test("gives the service the llm-hub url profiles reference, the shell value winning", () => {
     const bun = "C:\\\\bun\\\\bun.exe";
+    expect(buildServiceEnv({ USERPROFILE: "C:\\\\u" }, "C:\\\\h", bun)["ORCH_HARNESS_LOGINS_CLAIM"]).toBe("agent-sandbox-harness-logins");
     expect(buildServiceEnv({ USERPROFILE: "C:\\\\u" }, "C:\\\\h", bun)["LLM_HUB_URL"]).toBe("http://127.0.0.1:8888");
     expect(buildServiceEnv({ USERPROFILE: "C:\\\\u", LLM_HUB_URL: "http://hub:1" }, "C:\\\\h", bun)["LLM_HUB_URL"]).toBe("http://hub:1");
   });
