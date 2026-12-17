@@ -34,6 +34,9 @@ export class LoginStatusDto extends ZodDto {
 
   @ZodField(z.string().optional(), { description: "Failure reason when available." })
   error?: string;
+
+  @ZodField(z.object({ url: z.string().optional(), code: z.string().optional() }).optional(), { description: "Device URL and one-time code parsed from the Job log." })
+  device?: { url?: string; code?: string };
 }
 
 @ZodObject({ description: "Path to a login Job." })
