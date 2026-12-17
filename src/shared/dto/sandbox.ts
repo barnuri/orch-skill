@@ -566,5 +566,8 @@ export const MatrixOptionsSchema = z.object({ options: z.array(MatrixOptionSchem
 export type MatrixOptions = z.infer<typeof MatrixOptionsSchema>;
 
 export const SandboxRolloutInputSchema = z.object({ commit: z.string().regex(/^[0-9a-f]{7,40}$/) }).strict();
+export const SandboxHostUpdateInputSchema = z.object({ commit: z.string().regex(/^[0-9a-f]{7,40}$/).optional() }).strict();
+export const SandboxRestartInputSchema = z.object({ component: z.enum(["dispatcher", "llm-hub", "orch-sidecar"]) }).strict();
+export const SandboxChildParamsSchema = z.object({ id: z.string().uuid(), source: z.string().regex(/^[A-Za-z0-9._:-]{1,80}$/) });
 export const SandboxRolloutParamsSchema = z.object({ id: z.string().uuid() });
 export const SandboxOpsLogSchema = z.record(z.string(), z.unknown());

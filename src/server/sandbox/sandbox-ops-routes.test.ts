@@ -42,4 +42,21 @@ describe("/api/sandbox ops", () => {
     expect(last().path).toBe(`/ops/rollout/${ID}`);
     expect((await srv.api("/api/sandbox/ops/rollout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ commit: "nope!" }) })).status).toBe(400);
   });
+  test("O5-O10 forward to the dispatcher with the admin token", async () => {
+    const post = (path: string, body?: unknown) => srv.api(`/api/sandbox${path}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Ops-Admin-Token": "adm" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    await srv.api("/api/sandbox/ops/status");
+    expect(last().path).toBe("/ops/status");
+    await post("/ops/host-orch/update", { commit: "abcdef1" });
+    expect(last()).toMatchObject({ path: "/ops/host-orch/update", adminToken: "adm", body: { commit: "abcdef1" } });
+    await post("/ops/restart", { component: "llm-hub" });
+    expect(last()).toMatchObject({ path: "/ops/restart", body: { component: "llm-hub" } });
+    await srv.api(`/api/sandbox/tasks/${ID}/workspace`);
+    expect(last().path).toBe(`/tasks/${ID}/workspace`);
+    await srv.api(`/api/sandbox/tasks/${ID}/raw`);
+    expect(last().path).toBe(`/tasks/${ID}/raw`);
+    await post(`/tasks/${ID}/children/src1/retry`);
+    expect(last()).toMatchObject({ path: `/tasks/${ID}/children/src1/retry`, adminToken: "adm" });
+    await post(`/tasks/${ID}/children/src1/cancel`);
+    expect(last().path).toBe(`/tasks/${ID}/children/src1/cancel`);
+  });
 });

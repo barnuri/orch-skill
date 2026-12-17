@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Post, Response as ResponseSchema } from "@barnuri/hono-decorators";
 
 import { ErrorDto } from "../../../shared/dto/common";
-import { SandboxOpsLogSchema, SandboxRolloutInputSchema, SandboxRolloutParamsSchema, SandboxTaskIdParamsSchema } from "../../../shared/dto/sandbox";
+import { SandboxChildParamsSchema, SandboxHostUpdateInputSchema, SandboxRestartInputSchema, SandboxOpsLogSchema, SandboxRolloutInputSchema, SandboxRolloutParamsSchema, SandboxTaskIdParamsSchema } from "../../../shared/dto/sandbox";
 import { forwardToDispatcher } from "../../sandbox/proxy";
 import type { ServerContext } from "../../types/server-context";
 import type { ApiContext } from "../pipeline";
@@ -47,6 +47,59 @@ export class SandboxOpsController {
   @ResponseSchema(SandboxOpsLogSchema, { description: "The rollout." })
   rollout(c: ApiContext): Promise<Response> {
     return this.forward(c, "GET", `/ops/rollout/${encodeURIComponent(valid<{ id: string }>(c, "param").id)}`);
+  }
+
+  @Get("/ops/status", { summary: "PC sandbox status", description: "Image tag of every deployment in agent-system, pod phases and restarts, llm-hub health, host orch commit, whether port 6724 serves, disk free on E: and D:." })
+  @ResponseSchema(SandboxOpsLogSchema, { description: "cluster, llmHub, host." })
+  status(c: ApiContext): Promise<Response> {
+    return this.forward(c, "GET", "/ops/status");
+  }
+
+  @Post("/ops/host-orch/update", { summary: "Update the Windows host orch", description: "Needs X-Ops-Admin-Token. Body {commit?}: default origin/master. The host rollout-agent runs git fetch, checkout and deploy --skip-checks. Poll GET /ops/rollout/{id}." })
+  @Body(SandboxHostUpdateInputSchema)
+  @ResponseSchema(SandboxOpsLogSchema, { status: 202, description: "The queued job." })
+  hostOrchUpdate(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", "/ops/host-orch/update", valid(c, "json"));
+  }
+
+  @Post("/ops/restart", { summary: "Restart a sandbox component", description: "Needs X-Ops-Admin-Token. component: dispatcher, llm-hub or orch-sidecar." })
+  @Body(SandboxRestartInputSchema)
+  @ResponseSchema(SandboxOpsLogSchema, { status: 202, description: "Restart requested." })
+  restart(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", "/ops/restart", valid(c, "json"));
+  }
+
+  @Get("/tasks/{id}/workspace", { summary: "Live worker workspace", description: "git status --short, diff --stat and the last 3 commits of /workspace/repo and of the task WIP branch." })
+  @Param(SandboxTaskIdParamsSchema)
+  @ResponseSchema(SandboxOpsLogSchema, { description: "repo and wip." })
+  workspace(c: ApiContext): Promise<Response> {
+    return this.forward(c, "GET", `/tasks/${encodeURIComponent(valid<{ id: string }>(c, "param").id)}/workspace`);
+  }
+
+  @Get("/tasks/{id}/raw", { summary: "Raw task row and events", description: "Store row, event table and attempts, secrets redacted." })
+  @Param(SandboxTaskIdParamsSchema)
+  @ResponseSchema(SandboxOpsLogSchema, { description: "task, events, attempts." })
+  raw(c: ApiContext): Promise<Response> {
+    return this.forward(c, "GET", `/tasks/${encodeURIComponent(valid<{ id: string }>(c, "param").id)}/raw`);
+  }
+
+  @Post("/tasks/{id}/children/{source}/retry", { summary: "Retry one matrix child", description: "Needs X-Ops-Admin-Token." })
+  @Param(SandboxChildParamsSchema)
+  @ResponseSchema(SandboxOpsLogSchema, { description: "The child state." })
+  retryChild(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", this.childPath(c, "retry"));
+  }
+
+  @Post("/tasks/{id}/children/{source}/cancel", { summary: "Cancel one matrix child", description: "Needs X-Ops-Admin-Token." })
+  @Param(SandboxChildParamsSchema)
+  @ResponseSchema(SandboxOpsLogSchema, { description: "The child state." })
+  cancelChild(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", this.childPath(c, "cancel"));
+  }
+
+  private childPath(c: ApiContext, action: string): string {
+    const p = valid<{ id: string; source: string }>(c, "param");
+    return `/tasks/${encodeURIComponent(p.id)}/children/${encodeURIComponent(p.source)}/${action}`;
   }
 
   private forward(c: ApiContext, method: "GET" | "POST", path: string, body?: unknown): Promise<Response> {
