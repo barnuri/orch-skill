@@ -16,6 +16,8 @@ import {
   applyAdd,
   applyReport,
   applyResult,
+  applyReviewed,
+  REVIEWED_USAGE,
   parseResultArgs,
   RESULT_USAGE,
   resultText,
@@ -220,6 +222,22 @@ export async function nodeResult(args: string[]): Promise<number> {
     reportNodeOutcome(home, runId, a.id);
   }
   return code;
+}
+
+// `node reviewed <run> <node> --reason T`: mark a finished node reviewed. The verdict stays as recorded.
+export async function nodeReviewed(args: string[]): Promise<number> {
+  const ri = args.indexOf("--reason");
+  const reason = ri >= 0 ? (args[ri + 1] ?? "") : "";
+  const pos = ri < 0 ? args : args.filter((_, i) => i !== ri && i !== ri + 1);
+  const [runArg, id] = pos;
+  if (!runArg || !id || reason.trim() === "" || pos.some((p) => p.startsWith("-"))) {
+    errLine(`usage: ${REVIEWED_USAGE}`);
+    return 2;
+  }
+  const home = orchHome();
+  const runId = await resolveRun(home, runArg);
+  if (runId === null) return 1;
+  return mutateRun(home, runId, (run, ctx) => applyReviewed(run, id, reason, ctx));
 }
 
 // `node show <run> <node>`: the node's result in full, then the node as JSON.

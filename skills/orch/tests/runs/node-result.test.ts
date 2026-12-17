@@ -106,3 +106,24 @@ test("node brief tells the agent to write the result after the handoff", () => {
   expect(b).toMatch(/right after it/);
   expect(b).toMatch(/only when the result says partial, blocked or has a follow_up/);
 });
+
+test("node reviewed keeps the verdict and clears needs-me", () => {
+  const { home, o, R, finish } = setup();
+  finish("a");
+  o("node", "update", R, "a", "done");
+  o("node", "result", R, "a", "--verdict", "partial", "--summary", "half", "--follow-up", "more");
+  const r = o("node", "reviewed", R, "a", "--reason", "read handoff, R1 closed");
+  expect(r.rc).toBe(0);
+  const n = nodeOf(home, R, "a");
+  expect(n.reviewed).toBe(true);
+  expect(n.reviewed_reason).toBe("read handoff, R1 closed");
+  expect(n.result.verdict).toBe("partial");
+});
+
+test("node reviewed needs a reason and a finished node", () => {
+  const { o, R } = setup();
+  expect(o("node", "reviewed", R, "a").rc).toBe(2);
+  const r = o("node", "reviewed", R, "b", "--reason", "x");
+  expect(r.rc).not.toBe(0);
+  expect(r.all).toMatch(/only a done or error node can be reviewed/);
+});

@@ -119,6 +119,7 @@ export const COMMANDS: Record<string, Handler> = {
   "node update": L(node, (m) => m.nodeUpdate),
   "node report": L(node, (m) => m.nodeReport),
   "node result": L(node, (m) => m.nodeResult),
+  "node reviewed": L(node, (m) => m.nodeReviewed),
   "delivery run": L(() => import("./commands/delivery.ts"), (m) => m.deliveryRun),
   "delivery status": L(() => import("./commands/delivery.ts"), (m) => m.deliveryStatus),
   "delivery enqueue": L(() => import("./commands/delivery.ts"), (m) => m.deliveryEnqueue),

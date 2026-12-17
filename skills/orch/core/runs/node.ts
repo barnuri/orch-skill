@@ -558,6 +558,23 @@ export function applyResult(run: RunState, a: ResultArgs, ctx: Ctx): string {
   return `result ${a.id}`;
 }
 
+export const REVIEWED_USAGE = 'dispatch.ts node reviewed <run-id> <node-id> --reason "<what you checked>"';
+
+// `node reviewed`: the coordinator read a finished node's handoff and acted on it. Keeps the node's verdict
+// (unlike `node result --verdict full`) and enqueues nothing for delivery; it only clears "needs me" on the board.
+export function applyReviewed(run: RunState, id: string, reason: string, ctx: Ctx): string {
+  const n = requireNode(run, id);
+  const why = oneLine(reason);
+  if (why === "") fail("node reviewed: --reason is required");
+  if (n.status !== "done" && n.status !== "error") fail(`node reviewed: ${id} is ${String(n.status)}; only a done or error node can be reviewed`);
+  n.reviewed = true;
+  n.reviewed_at = ctx.now;
+  n.reviewed_reason = why;
+  n.updated = ctx.now;
+  ev(ctx, "note", id, "", "", `reviewed: ${why}`);
+  return `reviewed ${id}`;
+}
+
 export function doneVerify(run: RunState, id: string, ctx: Ctx): void {
   const n = requireNode(run, id);
   if (isEngineNode(ctx.runId, n)) return;

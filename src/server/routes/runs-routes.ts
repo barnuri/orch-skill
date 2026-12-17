@@ -154,9 +154,9 @@ export function markNodeDone(ctx: ServerContext, runId: string, nodeId: string, 
   return dispatchSubcommand(ctx, ["node", "update", runId, nodeId, "done", "--force", "--reason", reason.trim() || "marked done by hand"]);
 }
 
-/** Marks a done node reviewed: `node result <run> <node> --verdict full --summary T`. */
+/** Marks a done node reviewed: `node reviewed <run> <node> --reason T`. Keeps its verdict and enqueues nothing. */
 export function markNodeReviewed(ctx: ServerContext, runId: string, nodeId: string, reason: string): Promise<Response> {
-  return dispatchSubcommand(ctx, ["node", "result", runId, nodeId, "--verdict", "full", "--summary", reason]);
+  return dispatchSubcommand(ctx, ["node", "reviewed", runId, nodeId, "--reason", reason]);
 }
 
 function runVerbHandler(ctx: ServerContext, verb: string): RouteHandler {

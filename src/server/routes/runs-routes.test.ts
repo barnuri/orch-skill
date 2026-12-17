@@ -408,12 +408,12 @@ describe.concurrent("run finish by hand", () => {
     expect(read(srv).nodes[0]?.status).toBe("done");
   });
 
-  test("node reviewed records a full result", async () => {
+  test("node reviewed marks it reviewed and keeps the verdict", async () => {
     const srv = server();
-    seed(srv, RUN_ID, runState({ nodes: [node("a", "done")], edges: [] }));
+    seed(srv, RUN_ID, runState({ nodes: [{ ...node("a", "done"), result: { verdict: "partial", summary: "half", follow_up: "more", at: "x" } }], edges: [] }));
     expect((await post(srv, `/api/runs/${RUN_ID}/nodes/a/reviewed`, { reason: "read the diff" })).status).toBe(200);
-    const done = read(srv).nodes[0] as { result?: { verdict: string; summary: string } };
-    expect(done.result).toMatchObject({ verdict: "full", summary: "read the diff" });
+    const done = read(srv).nodes[0] as { reviewed?: boolean; reviewed_reason?: string; result?: { verdict: string } };
+    expect(done).toMatchObject({ reviewed: true, reviewed_reason: "read the diff", result: { verdict: "partial" } });
   });
 });
 

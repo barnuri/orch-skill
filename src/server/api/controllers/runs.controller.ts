@@ -197,7 +197,7 @@ export class RunsController {
 
   @Post("/runs/{id}/nodes/{node}/reviewed", {
     summary: "Mark a done node reviewed",
-    description: "Runs `node result <id> <node> --verdict full --summary <reason>`. The reason is required.",
+    description: "Runs `node reviewed <id> <node> --reason <reason>`. Keeps the verdict. The reason is required.",
   })
   @Param(RunNodeParamsDto.schema)
   @Body(ReasonInputDto.schema)
