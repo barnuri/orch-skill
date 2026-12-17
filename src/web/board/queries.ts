@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { SandboxTaskListSchema } from "../../shared/dto/sandbox";
 import type { BoardCard, BoardResponse, NodeTrace } from "../../shared/dto/board";
-import { sandboxCards } from "../../shared/board/sandbox-cards";
+import { sandboxCards, type SandboxTaskLike } from "../../shared/board/sandbox-cards";
 import { api } from "../api/client";
 import { LOCAL_HOST, hostApiBase, hostsApi } from "../api/hosts";
 import { isSandboxHostId } from "../../shared/sandbox-host";
@@ -20,7 +20,14 @@ async function runCards(): Promise<BoardCard[]> {
 
 async function hostTasks(id: string, name: string): Promise<{ cards: BoardCard[]; failed: string | null }> {
   const r = await api.request("GET", `${hostApiBase(id)}/sandbox/tasks`, SandboxTaskListSchema as unknown as z.ZodType<z.infer<typeof SandboxTaskListSchema>>, { quiet: true, timeoutMs: 8_000 });
-  return r.kind === "ok" ? { cards: sandboxCards(id, name, r.body.tasks), failed: null } : { cards: [], failed: name };
+  return taskOutcome(id, name, r);
+}
+
+/** A host that answers 404 has no sandbox endpoint (this Mac runs none): that is "no tasks", not an unreachable host. */
+export function taskOutcome(id: string, name: string, r: { kind: string; status?: number; body?: unknown }): { cards: BoardCard[]; failed: string | null } {
+  if (r.kind === "ok") return { cards: sandboxCards(id, name, (r.body as { tasks: SandboxTaskLike[] }).tasks), failed: null };
+  if (r.kind === "error" && r.status === 404) return { cards: [], failed: null };
+  return { cards: [], failed: name };
 }
 
 /** Run nodes of this host plus sandbox tasks of the Mac (local) and every registered remote host. A host that fails is listed, never thrown. */

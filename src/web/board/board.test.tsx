@@ -37,10 +37,11 @@ describe("BoardPage", () => {
     await waitFor(() => expect(screen.getAllByTestId("board-card").length).toBe(3));
     expect(document.querySelectorAll(".board-col").length).toBe(6);
     expect(screen.getByText("sandbox task")).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("Hide done"));
-    expect(document.querySelectorAll(".board-col").length).toBe(5);
+    fireEvent.click(screen.getByLabelText("Hide done & cancelled"));
+    expect(document.querySelectorAll(".board-col").length).toBe(4);
+    expect(document.querySelector('[data-column="cancelled"]')).toBeNull();
     expect(localStorage.getItem("orch.board.hideDone")).toBe("1");
-    fireEvent.click(screen.getByLabelText("Hide done"));
+    fireEvent.click(screen.getByLabelText("Hide done & cancelled"));
     fireEvent.click(screen.getByText("label-a"));
     await waitFor(() => expect(screen.getByText("FULL HANDOFF")).toBeTruthy());
   });
@@ -70,8 +71,8 @@ describe("Sandbox Board preset", () => {
     await waitFor(() => expect(screen.getAllByTestId("board-card").length).toBe(1));
     expect(screen.queryByLabelText("Source filter")).toBeNull();
     expect(document.querySelectorAll(".board-col").length).toBe(6);
-    fireEvent.click(screen.getByLabelText("Hide done"));
-    expect(document.querySelectorAll(".board-col").length).toBe(5);
+    fireEvent.click(screen.getByLabelText("Hide done & cancelled"));
+    expect(document.querySelectorAll(".board-col").length).toBe(4);
     expect(localStorage.getItem("orch.sandboxBoard.hideDone")).toBe("1");
     expect(localStorage.getItem("orch.board.source")).toBe("run");
     cleanup();
@@ -89,4 +90,14 @@ test("route and nav", () => {
   expect(parseRoute("#/board")).toEqual({ kind: "board" });
   expect(SECTION_HREF.board).toBe("#/board");
   expect(NAV_LINKS.map((l) => l.href).indexOf("#/board")).toBe(1);
+});
+
+test("banner logic: 404 is no sandbox, other failures name the host", async () => {
+  const { taskOutcome } = await import("./queries");
+  expect(taskOutcome("local", "This host", { kind: "error", status: 404 }).failed).toBeNull();
+  expect(taskOutcome("w", "Windows PC", { kind: "network" }).failed).toBe("Windows PC");
+  expect(taskOutcome("w", "Windows PC", { kind: "error", status: 502 }).failed).toBe("Windows PC");
+  const { visibleColumns } = await import("./board-prefs");
+  expect(visibleColumns(true)).toEqual(["open", "in-progress", "stalled", "needs-me"]);
+  expect(visibleColumns(false).length).toBe(6);
 });

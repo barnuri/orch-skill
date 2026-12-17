@@ -1,3 +1,4 @@
+import { BOARD_COLUMNS, type BoardColumn } from "../../shared/board/board-column";
 export const HIDE_DONE_KEY = "orch.board.hideDone";
 export const SOURCE_KEY = "orch.board.source";
 export type SourceFilter = "all" | "run" | "sandbox";
@@ -27,3 +28,6 @@ export function loadSource(): SourceFilter {
   return v === "run" || v === "sandbox" ? v : "all";
 }
 export const saveSource = (v: SourceFilter): void => set(SOURCE_KEY, v);
+
+/** "Hide done" (key unchanged) hides both finished columns: done and cancelled. */
+export const visibleColumns = (hideDone: boolean): BoardColumn[] => BOARD_COLUMNS.filter((c) => !(hideDone && (c === "done" || c === "cancelled")));

@@ -7,6 +7,7 @@ import { Button, Select, Toggle } from "../components";
 import { BoardCardView } from "./BoardCard";
 import { BoardTraceModal } from "./BoardTraceModal";
 import { HIDE_DONE_KEY, SANDBOX_HIDE_DONE_KEY, loadHideDone, loadSource, saveHideDone, saveSource, type SourceFilter } from "./board-prefs";
+import { visibleColumns } from "./board-prefs";
 import { useBoard } from "./queries";
 
 const COLUMN_CAP = 50;
@@ -28,7 +29,7 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
     return out;
   }, [board.data, source]);
 
-  const shown = BOARD_COLUMNS.filter((c) => !(hideDone && c === "done"));
+  const shown = visibleColumns(hideDone);
   return (
     <div className="board-page">
       <PageHead
@@ -48,8 +49,8 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
               </span>
             )}
             <span className="board-tool">
-              <Toggle label="Hide done" on={hideDone} onChange={(v) => { setHideDone(v); saveHideDone(v, doneKey); }} />
-              <span>Hide done</span>
+              <Toggle label="Hide done & cancelled" on={hideDone} onChange={(v) => { setHideDone(v); saveHideDone(v, doneKey); }} />
+              <span>Hide done &amp; cancelled</span>
             </span>
           </>
         }
@@ -62,7 +63,8 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
         </div>
       ))}
       {board.isError ? <div className="board-notice is-warn" role="alert"><span>Could not load the board.</span><Button onClick={() => { void board.refetch(); }}>Retry</Button></div> : null}
-      <div className="board-grid" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(240px, 1fr))` }}>
+      <div className="board-scroll" tabIndex={0} role="region" aria-label="Board columns">
+      <div className="board-grid" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(220px, 1fr))` }}>
         {shown.map((col) => {
           const cards = columns[col];
           const limit = COLUMN_CAP + (more[col] ?? 0);
@@ -74,6 +76,7 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
             </section>
           );
         })}
+      </div>
       </div>
       {open === null ? null : <BoardTraceModal card={open} onClose={() => setOpen(null)} />}
     </div>
