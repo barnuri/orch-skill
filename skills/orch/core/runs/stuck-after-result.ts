@@ -33,6 +33,18 @@ export const stuckAfterResultMinutes = (doc: Doc): number => minutesSetting(doc,
 /** settings.reap_after_result_min: idle minutes before `run sync` reaps the node by itself (default 0 = off, report only). */
 export const reapAfterResultMinutes = (doc: Doc): number => minutesSetting(doc, "reap_after_result_min", 0);
 
+/** settings.result_grace_sec: seconds a job may live after `node result` before `run sync` kills its process group (default 30, 0 = off). */
+export const RESULT_GRACE_DEFAULT_SEC = 30;
+export const resultGraceSeconds = (doc: Doc): number => minutesSetting(doc, "result_grace_sec", RESULT_GRACE_DEFAULT_SEC);
+
+/** Seconds since this attempt recorded its result, or null when it has none. */
+export function resultAgeSec(n: Record<string, any>, nowMs: number): number | null {
+  if (typeof n.result?.verdict !== "string" || n.result.verdict === "unknown") return null;
+  const at = epochOf(String(n.result.at ?? ""));
+  if (at === null || at * 1000 < (attemptStartMs(n) ?? 0) - 1000) return null;
+  return Math.floor((nowMs - at * 1000) / 1000);
+}
+
 function attemptStartMs(n: Record<string, any>): number | null {
   const t = epochOf(String(n.dispatched_at ?? n.started_at ?? n.started ?? ""));
   return t === null ? null : t * 1000;
@@ -63,8 +75,10 @@ function logMtimeMs(jobDir: string): number | null {
 }
 
 /** The finished-but-alive evidence of one node, or null. `minutes` 0 turns detection off. */
-export function stuckAfterResultOf(home: string, runId: string, n: Record<string, any>, nowMs: number, minutes: number): StuckAfterResult | null {
+export function stuckAfterResultOf(home: string, runId: string, n: Record<string, any>, nowMs: number, minutes: number, graceSec = 0): StuckAfterResult | null {
   if (minutes <= 0 || n.status !== "running" || !n.job_id) return null;
+  const age = resultAgeSec(n, nowMs);
+  if (age !== null && age < graceSec) return null; // grace: the job is still exiting
   const job = String(n.job_id);
   const start = attemptStartMs(n) ?? 0;
   const resultAt = typeof n.result?.verdict === "string" && n.result.verdict !== "unknown" ? epochOf(String(n.result.at ?? "")) : null;
@@ -83,8 +97,8 @@ export function stuckAfterResultOf(home: string, runId: string, n: Record<string
 }
 
 /** Every finished-but-alive node of a run. */
-export function findStuckAfterResult(home: string, runId: string, run: { nodes: Array<Record<string, any>> }, nowMs: number, minutes: number): StuckAfterResult[] {
-  return run.nodes.map((n) => stuckAfterResultOf(home, runId, n, nowMs, minutes)).filter((x): x is StuckAfterResult => x !== null);
+export function findStuckAfterResult(home: string, runId: string, run: { nodes: Array<Record<string, any>> }, nowMs: number, minutes: number, graceSec = 0): StuckAfterResult[] {
+  return run.nodes.map((n) => stuckAfterResultOf(home, runId, n, nowMs, minutes, graceSec)).filter((x): x is StuckAfterResult => x !== null);
 }
 
 export const reapCommand = (runId: string, node: string): string => `dispatch.ts node reap ${runId} ${node}`;
