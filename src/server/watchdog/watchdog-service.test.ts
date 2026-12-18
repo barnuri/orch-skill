@@ -867,3 +867,24 @@ describe("watchdog", () => {
     }
   });
 });
+
+describe("silent run", () => {
+  test("a run with an active node and no events for stall_minutes gets one nudge per silent episode", async () => {
+    const f = fixture({ alive: true });
+    f.home.write("runs/r1/events.jsonl", "{}\n");
+    const at = (ms: number): void => utimesSync(f.home.resolve("runs/r1/events.jsonl"), new Date(ms), new Date(ms));
+    at(T0 - 60_000);
+    f.set([{ id: "a", status: "running", job_id: "j1", owner_kind: "job" }]);
+    at(T0 - 60_000);
+    await f.tick();
+    const silent = (): string[] => f.log().filter((x) => x.rule === "silent").map((x) => x.action);
+    expect(silent()).toEqual([]);
+    f.clock.ms += 15 * 60_000;
+    await f.tick();
+    expect(silent()).toEqual(["node tell"]);
+    f.clock.ms += 60_000;
+    await f.tick();
+    expect(silent()).toEqual(["node tell"]);
+    f.home.dispose();
+  });
+});

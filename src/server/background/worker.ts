@@ -9,6 +9,9 @@ import { startWatchdog } from "../watchdog/watchdog-service";
 import { startOrchestratorRotation } from "../watchdog/orchestrator-rotation";
 import { startHubModelSync } from "../models/hub-sync";
 import { isMainThread } from "node:worker_threads";
+import { closeSync, mkdirSync, openSync, utimesSync } from "node:fs";
+import { dirname } from "node:path";
+import { heartbeatFile } from "./bridge";
 import type { MainMessage, WorkerMessage } from "./bridge";
 
 export const SNAPSHOT_EVERY_MS: number = 3_000;
@@ -29,7 +32,16 @@ export function startBackgroundWatchers(home: string, send: (m: WorkerMessage) =
   const stopRunWatcher = startRunWatcher(home, (category, input) => send({ type: "notify", category, input }));
   startBootResume(home);
   startHubModelSync(home);
+  const beat = heartbeatFile(home);
   const publish = (): void => {
+    try {
+      mkdirSync(dirname(beat), { recursive: true });
+      closeSync(openSync(beat, "a"));
+      const now = new Date();
+      utimesSync(beat, now, now);
+    } catch {
+      // Retried at the next tick; a stale heartbeat makes the API process restart this worker.
+    }
     try {
       send({ type: "watchdog", status: watchdog.status() });
       send({ type: "herdr", health: herdrWatcherFor(home).latest() });
