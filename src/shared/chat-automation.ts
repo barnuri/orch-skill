@@ -1,3 +1,4 @@
+import { parseWhen as parseRemindWhen } from "./remind-parse";
 /** Schedules, loops and monitors that belong to a chat. Bun-free: used by the CLI, the server and the web. */
 
 export type AutomationMode = "message" | "fresh";
@@ -18,7 +19,7 @@ export const LIMITS = {
 
 /** One line for the agent, once per session. It may suggest; the user confirms. No tool creates anything. */
 export const AUTOMATION_INSTRUCTION =
-  "You may suggest /schedule, /loop or /watch (the user confirms first). /goal runs toward an objective; /feedback records feedback on orch";
+  "You may suggest /schedule, /loop, /remind or /watch (the user confirms first). /remind <when> <text> sets a fixed-time reminder. /goal runs toward an objective; /feedback records feedback on orch";
 
 /** Label prefix of a loop started by /goal. */
 export const GOAL_PREFIX = "Goal: ";
@@ -122,11 +123,22 @@ export function durationSecs(text: string): number | null {
   return Number(m[1]) * ({ "": 1, s: 1, m: 60, h: 3600, d: 86400 } as Record<string, number>)[m[2]!.toLowerCase()]!;
 }
 
+/** The longest leading words that read as a time, then the text. Null when no prefix parses or the text is empty. */
+export function splitRemind(rest: string): { when: string; text: string } | null {
+  const words = rest.trim().split(/\s+/).filter((w) => w !== "");
+  for (let n = words.length - 1; n >= 1; n--) {
+    const when = words.slice(0, n).join(" ");
+    if (parseRemindWhen(when).ok) return { when, text: words.slice(n).join(" ") };
+  }
+  return null;
+}
+
 export type SlashCommand =
   | { cmd: "schedules" | "loops" | "monitors" }
   | { cmd: "schedule"; cron: string; prompt: string }
   | { cmd: "loop"; every: string; prompt: string }
   | { cmd: "watch"; what: string }
+  | { cmd: "remind"; when: string; text: string }
   | { cmd: "goal"; objective: string }
   | { cmd: "goal-stop" | "goal-show" }
   | { cmd: "feedback-add"; text: string }
@@ -135,7 +147,7 @@ export type SlashCommand =
 
 /** A composer line that starts with one of the automation commands, or null for ordinary text. */
 export function parseSlash(text: string): SlashCommand | null {
-  const m = /^\/(schedules|schedule|loops|loop|monitors|watch|goal|feedback)\b\s*(.*)$/is.exec(text.trim());
+  const m = /^\/(schedules|schedule|loops|loop|monitors|watch|goal|feedback|remind)\b\s*(.*)$/is.exec(text.trim());
   if (m === null) {
     return null;
   }
@@ -154,6 +166,10 @@ export function parseSlash(text: string): SlashCommand | null {
     if (rest.toLowerCase() === "list") return { cmd: "feedback-list" };
     if (rest.toLowerCase() === "work") return { cmd: "feedback-work" };
     return { cmd: "feedback-add", text: rest };
+  }
+  if (name === "remind") {
+    const split = splitRemind(rest);
+    return split === null ? { cmd: "error", message: "Use /remind <when> <text>, for example /remind tomorrow 9am call the landlord" } : { cmd: "remind", ...split };
   }
   if (name === "schedule") {
     const w = parseWhen(rest);

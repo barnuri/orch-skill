@@ -16,6 +16,7 @@ import type { NotifyInput } from "../push/hub";
 import { readSchedules } from "../schedules/schedule-reader";
 import type { ServerContext } from "../types/server-context";
 import { pushHubFor } from "../push/hub";
+import { listEntries, patchEntry } from "../reminders/inbox-store";
 import { goalClosing } from "../../shared/chat-automation";
 import { HttpError, chatServiceFor } from "./service";
 import type { ChatService } from "./service";
@@ -352,7 +353,26 @@ export class ChatAutomation {
    * a due run once. A run missed while the server was down fires once if it is inside the grace window, else it is
    * skipped and logged. The claim file makes a fire happen once even with two servers or a double tick.
    */
+  /** Posts reminder inbox entries into their attached chat (the ticker cannot reach the chat service). A gone chat leaves a note. */
+  sweepReminders(): void {
+    for (const e of listEntries(this.home)) {
+      if (e.chat_id === null || e.chat_posted === true || e.note === "chat gone") continue;
+      const chat = this.service.store.getChat(e.chat_id);
+      if (chat === null) {
+        patchEntry(this.home, e.id, (x) => { x.note = "chat gone"; x.chat_id = null; });
+        continue;
+      }
+      try {
+        this.service.postBlock(e.chat_id, { content: `Reminder: ${e.text}`, part: { type: "automation", kind: "schedule", level: "info", title: `Reminder: ${e.title}`, item_id: e.schedule_id, link: "#/reminders" } });
+        patchEntry(this.home, e.id, (x) => { x.chat_posted = true; });
+      } catch {
+        // retried at the next sweep
+      }
+    }
+  }
+
   async evaluate(): Promise<void> {
+    this.sweepReminders();
     const nowMs = this.now();
     for (const s of readSchedules(this.home)) {
       if (s.target?.kind !== "chat" || !s.enabled) {

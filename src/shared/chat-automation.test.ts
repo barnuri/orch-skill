@@ -50,6 +50,14 @@ describe("parseSlash", () => {
     expect(parseSlash("/monitors")).toEqual({ cmd: "monitors" });
   });
 
+  test("/remind splits the time from the text", () => {
+    expect(parseSlash("/remind tomorrow 9am call the landlord")).toEqual({ cmd: "remind", when: "tomorrow 9am", text: "call the landlord" });
+    expect(parseSlash("/remind every 7 days repost listings")).toEqual({ cmd: "remind", when: "every 7 days", text: "repost listings" });
+    expect(parseSlash("/remind soonish do it")?.cmd).toBe("error");
+    expect(parseSlash("/remind tomorrow")?.cmd).toBe("error");
+    expect(parseSlash("/remind")?.cmd).toBe("error");
+  });
+
   test("/schedule needs a time and a prompt", () => {
     expect(parseSlash("/schedule every day at 09:00 summarise the news")).toEqual({ cmd: "schedule", cron: "0 9 * * *", prompt: "summarise the news" });
     expect(parseSlash("/schedule summarise")?.cmd).toBe("error");

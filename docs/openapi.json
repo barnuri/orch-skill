@@ -771,7 +771,8 @@
             "type": "string",
             "enum": [
               "prompt",
-              "command"
+              "command",
+              "reminder"
             ],
             "description": "What a run does."
           },
@@ -886,6 +887,26 @@
             "type": "string",
             "nullable": true,
             "description": "Why a chat schedule paused itself."
+          },
+          "trigger": {
+            "nullable": true,
+            "description": "Reminders: when it fires, {type:at|every|cron}."
+          },
+          "payload": {
+            "nullable": true,
+            "description": "Reminders: {type:message,text} or {type:prompt,prompt,run_in,...}."
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Reminders: extra channels by name."
+          },
+          "snoozed_until": {
+            "type": "number",
+            "nullable": true,
+            "description": "Reminders: epoch seconds until which the reminder is snoozed."
           }
         },
         "required": [
@@ -924,6 +945,7 @@
             "enum": [
               "prompt",
               "command",
+              "reminder",
               "chat"
             ],
             "description": "Whether this run was a prompt, a command or a prompt posted into a chat."
@@ -1026,7 +1048,8 @@
             "type": "string",
             "enum": [
               "prompt",
-              "command"
+              "command",
+              "reminder"
             ],
             "description": "What each run does."
           },
@@ -1106,7 +1129,8 @@
             "type": "string",
             "enum": [
               "prompt",
-              "command"
+              "command",
+              "reminder"
             ],
             "description": "What each run does. Omit to keep the current kind."
           },
@@ -5058,7 +5082,8 @@
                 "questions",
                 "failures",
                 "runs",
-                "schedules"
+                "schedules",
+                "reminder"
               ]
             },
             "description": "Categories."
@@ -5167,7 +5192,8 @@
                 "questions",
                 "failures",
                 "runs",
-                "schedules"
+                "schedules",
+                "reminder"
               ]
             },
             "description": "Categories to send; all when omitted."
@@ -5250,7 +5276,8 @@
                 "questions",
                 "failures",
                 "runs",
-                "schedules"
+                "schedules",
+                "reminder"
               ]
             },
             "description": "Categories to send."
@@ -29192,6 +29219,751 @@
           },
           "404": {
             "description": "No such schedule.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reminders": {
+      "get": {
+        "summary": "List reminders",
+        "description": "Every reminder schedule with its trigger, payload and next fire.",
+        "tags": [
+          "reminders"
+        ],
+        "responses": {
+          "200": {
+            "description": "The reminders.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "reminders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "Schedule id."
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "Name."
+                          },
+                          "enabled": {
+                            "type": "boolean",
+                            "description": "False once a one-shot has fired."
+                          },
+                          "next_at": {
+                            "type": "number",
+                            "nullable": true,
+                            "description": "Epoch seconds of the next fire."
+                          },
+                          "trigger": {
+                            "nullable": true,
+                            "description": "{type:at|every|cron,...}."
+                          },
+                          "payload": {
+                            "nullable": true,
+                            "description": "{type:message|prompt,...}."
+                          },
+                          "channels": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Extra channels."
+                          },
+                          "chat_id": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Attached chat id."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "enabled",
+                          "next_at",
+                          "channels",
+                          "chat_id"
+                        ],
+                        "description": "One reminder."
+                      },
+                      "description": "The reminders."
+                    }
+                  },
+                  "required": [
+                    "reminders"
+                  ],
+                  "description": "Every reminder."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a reminder",
+        "description": "Parses `when` once to a fixed time, interval or cron (Asia/Jerusalem unless `tz`), through `dispatch.ts remind`. Answers 400 for a phrase it cannot parse.",
+        "tags": [
+          "reminders"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "when": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "English or Hebrew phrase: `tomorrow 9am`, `in 2 hours`, `every 7 days`, `on 2026-12-25 10:00`."
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000,
+                    "description": "The message, or the prompt when `prompt` is true."
+                  },
+                  "prompt": {
+                    "type": "boolean",
+                    "description": "True when `text` is a prompt to run instead of a fixed message."
+                  },
+                  "chat_id": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Attach the reminder to this chat."
+                  },
+                  "profile": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Profile for a prompt that runs in a new session."
+                  },
+                  "auto_run": {
+                    "type": "boolean",
+                    "description": "Run the prompt when the reminder fires, without waiting for Do it for me."
+                  },
+                  "channels": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "push",
+                        "slack"
+                      ]
+                    },
+                    "maxItems": 5,
+                    "description": "Extra channels. The inbox always receives."
+                  },
+                  "tz": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "description": "IANA time zone. Default Asia/Jerusalem."
+                  }
+                },
+                "required": [
+                  "when",
+                  "text"
+                ],
+                "description": "A new reminder. `when` is parsed once to a fixed time (or an interval or cron)."
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "Schedule id."
+                    },
+                    "when": {
+                      "type": "string",
+                      "description": "The resolved time, for the person to confirm."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "when"
+                  ],
+                  "description": "A created reminder."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unparseable time or bad input.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reminders/inbox": {
+      "get": {
+        "summary": "The reminder inbox",
+        "description": "Every delivered reminder, newest first. Action tokens are not listed.",
+        "tags": [
+          "reminders"
+        ],
+        "responses": {
+          "200": {
+            "description": "The entries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "description": "<schedule id>@<fire time>."
+                          },
+                          "schedule_id": {
+                            "type": "string",
+                            "description": "Schedule id."
+                          },
+                          "fire_at": {
+                            "type": "number",
+                            "description": "Epoch seconds the fire was due."
+                          },
+                          "title": {
+                            "type": "string",
+                            "description": "Reminder name."
+                          },
+                          "text": {
+                            "type": "string",
+                            "description": "Message or prompt."
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "open",
+                              "done",
+                              "snoozed"
+                            ],
+                            "description": "State."
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "message",
+                              "prompt"
+                            ],
+                            "description": "Payload kind. A prompt entry offers Do it for me."
+                          },
+                          "chat_id": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Attached chat id, null when none or gone."
+                          },
+                          "note": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "Delivery note, e.g. `chat gone`."
+                          },
+                          "ran": {
+                            "type": "boolean",
+                            "description": "True once Do it for me ran."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "schedule_id",
+                          "fire_at",
+                          "title",
+                          "text",
+                          "state",
+                          "kind",
+                          "chat_id",
+                          "note",
+                          "ran"
+                        ],
+                        "description": "One inbox entry. The action token is never listed."
+                      },
+                      "description": "Entries."
+                    }
+                  },
+                  "required": [
+                    "entries"
+                  ],
+                  "description": "The reminder inbox, newest first."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reminders/inbox/{id}/action": {
+      "post": {
+        "summary": "Done, snooze or do it for me",
+        "description": "With `token` (from a notification): single use, 7 days. Without it the request needs the dashboard session, which the API guard already checked. `do` runs the prompt in the attached chat, else in a new session with the default profile.",
+        "tags": [
+          "reminders"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300,
+              "description": "Inbox entry id."
+            },
+            "required": true,
+            "description": "Inbox entry id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "done",
+                      "snooze",
+                      "do"
+                    ],
+                    "description": "done, snooze or do (run the prompt)."
+                  },
+                  "snooze": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "description": "For snooze: 10m, 1h, tomorrow. Default 10m."
+                  },
+                  "token": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "The single-use token of the notification. Without it the request needs the dashboard session."
+                  }
+                },
+                "required": [
+                  "action"
+                ],
+                "description": "An action on an inbox entry."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "description": "Done."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What happened."
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "description": "Result of an action."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad action.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such entry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Action link (Slack)",
+        "description": "Same as POST, for a link button: `?action=done|snooze|do&token=...`. The token is required.",
+        "tags": [
+          "reminders"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300,
+              "description": "Inbox entry id."
+            },
+            "required": true,
+            "description": "Inbox entry id.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "description": "Done."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "What happened."
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "description": "Result of an action."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Token rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reminders/channels": {
+      "get": {
+        "summary": "Reminder channels",
+        "description": "Webhook URLs are masked.",
+        "tags": [
+          "reminders"
+        ],
+        "responses": {
+          "200": {
+            "description": "Channels.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "base_url": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Base URL of action links (LAN or Tailscale address)."
+                    },
+                    "slack": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Slack webhook, masked."
+                    }
+                  },
+                  "required": [
+                    "base_url",
+                    "slack"
+                  ],
+                  "description": "Reminder channels. Webhook URLs are masked."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Change reminder channels",
+        "description": "Stored in `reminders/channels.json` (0600). Answers 400 for a non-https webhook.",
+        "tags": [
+          "reminders"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "base_url": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "description": "Base URL of action links."
+                  },
+                  "slack_webhook_url": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "Slack incoming-webhook URL (https)."
+                  }
+                },
+                "description": "Change channels. Omitted fields stay; an empty string clears."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Channels.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "base_url": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Base URL of action links (LAN or Tailscale address)."
+                    },
+                    "slack": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Slack webhook, masked."
+                    }
+                  },
+                  "required": [
+                    "base_url",
+                    "slack"
+                  ],
+                  "description": "Reminder channels. Webhook URLs are masked."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
             "content": {
               "application/json": {
                 "schema": {

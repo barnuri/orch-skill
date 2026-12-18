@@ -27,6 +27,7 @@ const BoardPage = lazy(() => import("../board/BoardPage").then((m) => ({ default
 const LearningPage = lazy(() => import("../pages/LearningPage").then((m) => ({ default: m.LearningPage })));
 const ProfilesPage = lazy(() => import("../pages/ProfilesPage").then((m) => ({ default: m.ProfilesPage })));
 const SchedulesPage = lazy(() => import("../pages/SchedulesPage").then((m) => ({ default: m.SchedulesPage })));
+const RemindersPage = lazy(() => import("../pages/RemindersPage").then((m) => ({ default: m.RemindersPage })));
 const FeedbackPage = lazy(() => import("../pages/FeedbackPage").then((m) => ({ default: m.FeedbackPage })));
 const HowPage = lazy(() => import("../pages/HowPage").then((m) => ({ default: m.HowPage })));
 const SuggestionsPage = lazy(() => import("../pages/SuggestionsPage").then((m) => ({ default: m.SuggestionsPage })));
@@ -58,6 +59,8 @@ function Page({ route }: { route: Route }): ReactNode {
       return <OrchStatsPage />;
     case "schedules":
       return <SchedulesPage />;
+    case "reminders":
+      return <RemindersPage />;
     case "memory":
       return <MemoryPage />;
     case "board":

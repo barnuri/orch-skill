@@ -60,7 +60,7 @@ function withMonitor(h: Handler): Handler {
 export const HERDR_VERB_KEYS = ["on", "off", "auto", "status", "attach", "ensure", "stop", "health", "sweep", "enabled", "start-job", "close-tab", "close-ended", "job-gone-note", "serve-boot", "cli", "cleanup"];
 // `loop` and `schedule` handler keys, as exported by their modules (a test checks they match).
 export const LOOP_KEYS = ["loop start", "loop list", "loop stop", "loop resume", "loop tail", "loop recover", "loop prune", "loop __run", "loop", "watch start", "watch wait", "watch events", "watch list", "watch stop", "watch status-of", "watch __run", "watch", "active", "ghosts"];
-export const SCHEDULE_KEYS = ["schedule add", "schedule edit", "schedule list", "schedule show", "schedule enable", "schedule disable", "schedule mute", "schedule unmute", "schedule remove", "schedule run", "schedule log", "schedule tick", "schedule next", "schedule record", "schedule pause", "schedule __runcmd", "schedule"];
+export const SCHEDULE_KEYS = ["schedule add", "schedule edit", "schedule list", "schedule show", "schedule enable", "schedule disable", "schedule mute", "schedule unmute", "schedule remove", "schedule run", "schedule log", "schedule tick", "schedule next", "schedule record", "schedule ack", "schedule fired", "schedule pause", "schedule __runcmd", "schedule"];
 
 export const COMMANDS: Record<string, Handler> = {
   "run start": withMonitor(L(runs, (m) => m.runStart)), "run describe": L(() => import("./commands/overview.ts"), (m) => m.runDescribe), "run overview": L(() => import("./commands/overview.ts"), (m) => m.runOverview), "run list": L(runs, (m) => m.runList), "run retry": L(runs, (m) => m.runRetry), "run sync": L(runs, (m) => m.runSync), "run sync-batch": L(() => import("./commands/sync-batch.ts"), (m) => m.runSyncBatch),
@@ -202,13 +202,14 @@ export const COMMANDS: Record<string, Handler> = {
   demo: L(() => import("./commands/demo.ts"), (m) => m.demoCommand),
   sync: L(() => import("./commands/suggest.ts"), (m) => m.syncCommand),
   ...Object.fromEntries(LOOP_KEYS.map((k): [string, Handler] => [k, L(loops, (m) => (m.loopCommands as Record<string, Handler>)[k]!)])),
+  remind: L(() => import("./commands/remind.ts"), (m) => m.remind),
   ...Object.fromEntries(SCHEDULE_KEYS.map((k): [string, Handler] => [k, L(schedules, (m) => (m.scheduleCommands as Record<string, Handler>)[k]!)])),
   announce: L(() => import("./commands/announce.ts"), (m) => m.announce),
   // `feedback <verb>`: the module takes the verb as its first argument.
   ...Object.fromEntries(["add", "list", "show", "update", "work"].map((v): [string, Handler] => [`feedback ${v}`, L(() => import("./commands/feedback.ts"), (m) => (a) => m.feedbackCommand([v, ...a]))])),
 };
 
-const ONE_WORD = new Set(["__run-cancel", "prune", "init", "serve", "ui", "artifact", "suggest", "demo", "sync", "use", "ghosts"]);
+const ONE_WORD = new Set(["__run-cancel", "prune", "init", "serve", "ui", "artifact", "suggest", "demo", "sync", "use", "ghosts", "remind"]);
 // Commands the dashboard server answers on its socket (same core function, in its process).
 const SOCKET_KEYS = new Set(["suggest", "serve status", "serve config"]);
 

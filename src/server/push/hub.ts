@@ -17,6 +17,8 @@ export interface NotifyInput {
   actions?: { action: string; title: string }[];
   /** Counts toward the badge of chats that wait for the person. */
   waiting?: boolean;
+  /** Extra fields for the notification's `data` (e.g. a reminder's action token). */
+  extra?: Record<string, unknown>;
 }
 
 export interface NotifyReport {
@@ -33,6 +35,8 @@ export interface HubOptions {
 }
 
 const MAX_ACTIONS = 2;
+/** A reminder shows Done, Snooze and Do it for me; the body click opens the page, so it has no Open button. */
+const MAX_REMINDER_ACTIONS = 3;
 
 export class PushHub {
   private keys: VapidKeys | null = null;
@@ -87,9 +91,9 @@ export class PushHub {
   }
 
   message(category: PushCategory, input: NotifyInput): PushMessage {
-    const actions = (input.actions ?? []).slice(0, MAX_ACTIONS);
+    const actions = (input.actions ?? []).slice(0, category === "reminder" ? MAX_REMINDER_ACTIONS : MAX_ACTIONS);
     const icon = input.icon ?? (input.chatId === undefined ? "dashboard" : "chat");
-    const data = { url: input.url, tag: input.tag, category, ...(input.chatId === undefined ? {} : { chat_id: input.chatId }), ...(input.runId === undefined ? {} : { run_id: input.runId }) };
+    const data = { ...(input.extra ?? {}), url: input.url, tag: input.tag, category, ...(input.chatId === undefined ? {} : { chat_id: input.chatId }), ...(input.runId === undefined ? {} : { run_id: input.runId }) };
     return {
       title: redactSecrets(input.title ?? "Orch").slice(0, 80),
       body: notificationBody(redactSecrets(input.body), 140),
@@ -98,7 +102,7 @@ export class PushHub {
       category,
       badge: input.chatId === undefined ? null : this.waiting.size,
       icon,
-      actions: [{ action: "open", title: "Open" }, ...actions.slice(0, MAX_ACTIONS - 1)],
+      actions: category === "reminder" ? actions : [{ action: "open", title: "Open" }, ...actions.slice(0, MAX_ACTIONS - 1)],
       data,
     };
   }

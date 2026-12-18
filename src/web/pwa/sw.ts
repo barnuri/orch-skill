@@ -1,5 +1,5 @@
 import { safeClickUrl } from "../../shared/push";
-import { OFFLINE_URL, appOfScope, cacheName, classify, planNotification, staleCaches } from "./sw-strategy";
+import { OFFLINE_URL, appOfScope, cacheName, classify, planNotification, reminderActionRequest, staleCaches } from "./sw-strategy";
 
 // Bundled by the server (src/server/pwa/sw-build.ts) into /sw.js (scope /) and /chat/sw.js (scope /chat/).
 declare const __SW_VERSION__: string;
@@ -15,7 +15,8 @@ interface PushEv extends Ev {
   data: { json(): unknown } | null;
 }
 interface ClickEv extends Ev {
-  notification: Notification & { data?: { url?: string } };
+  notification: Notification & { data?: { url?: string; reminder?: { id: string; token: string } } };
+  action?: string;
 }
 interface Win {
   url: string;
@@ -91,6 +92,12 @@ sw.addEventListener("push", ((e: PushEv) => {
 
 sw.addEventListener("notificationclick", ((e: ClickEv) => {
   e.notification.close();
+  const act = reminderActionRequest(e.action ?? "", e.notification.data);
+  if (act !== null) {
+    // Done, Snooze, Do it for me: answer the server with the single-use token and do not open a window.
+    e.waitUntil(fetch(act.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(act.body) }).then(() => undefined).catch(() => undefined));
+    return;
+  }
   const url = safeClickUrl(e.notification.data?.url, sw.location.origin);
   e.waitUntil(
     sw.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (wins) => {

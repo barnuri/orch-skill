@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Schedule, ScheduleKind, ScheduleRun } from "../../shared/types/schedule";
+import type { Schedule, ScheduleRun } from "../../shared/types/schedule";
 import { api } from "../api/client";
 import { describeFailure } from "../api/result";
 import { invalidateSchedules, useDocument, useSchedules } from "../api/queries";
@@ -514,7 +514,7 @@ function ScheduleForm({
                 { value: "command", label: "Shell command" },
               ]}
               onChange={(next) => {
-                set({ kind: next as ScheduleKind });
+                set({ kind: next === "command" ? "command" : "prompt" });
               }}
             />
           </Labelled>

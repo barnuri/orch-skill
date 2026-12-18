@@ -1,5 +1,5 @@
 // Shared by the server, the page and the service workers: must stay Bun-free and DOM-free.
-export const PUSH_CATEGORIES = ["replies", "questions", "failures", "runs", "schedules"] as const;
+export const PUSH_CATEGORIES = ["replies", "questions", "failures", "runs", "schedules", "reminder"] as const;
 export type PushCategory = (typeof PUSH_CATEGORIES)[number];
 
 export const PUSH_CATEGORY_LABELS: Readonly<Record<PushCategory, string>> = {
@@ -8,6 +8,7 @@ export const PUSH_CATEGORY_LABELS: Readonly<Record<PushCategory, string>> = {
   failures: "Failures",
   runs: "Orch runs",
   schedules: "Schedules",
+  reminder: "Reminders",
 };
 
 export interface QuietHours {
@@ -28,6 +29,8 @@ export interface PushData {
   category: PushCategory;
   chat_id?: string;
   run_id?: string;
+  /** A reminder notification: the inbox entry and its single-use action token. */
+  reminder?: { id: string; token: string };
 }
 
 export interface PushMessage {
@@ -72,6 +75,7 @@ export const CATEGORY_URGENCY: Readonly<Record<PushCategory, "very-low" | "low" 
   failures: "high",
   runs: "low",
   schedules: "low",
+  reminder: "high",
 };
 
 export const CATEGORY_TTL_S: Readonly<Record<PushCategory, number>> = {
@@ -80,6 +84,7 @@ export const CATEGORY_TTL_S: Readonly<Record<PushCategory, number>> = {
   failures: 6 * 60 * 60,
   runs: 60 * 60,
   schedules: 30 * 60,
+  reminder: 24 * 60 * 60,
 };
 
 /** First `max` characters of a reply as one line; markdown fences and tool output never reach a notification. */

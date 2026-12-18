@@ -127,7 +127,7 @@ export function draftOf(schedule: Schedule): ScheduleDraft {
   return {
     name: schedule.name,
     description: schedule.description ?? "",
-    kind: schedule.kind,
+    kind: schedule.kind === "command" ? "command" : "prompt",
     cron: schedule.cron,
     profile: schedule.profile ?? "",
     model: schedule.model ?? "",

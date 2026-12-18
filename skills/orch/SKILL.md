@@ -292,6 +292,7 @@ Rules in these files are not repeated here.
 - Read `references/requirements-and-delivery.md` before you record a user ask, mark a requirement implemented, deliver (commit, push, PR), finish or review a run, or delegate plan, code and review.
 - Read `references/watching-runs.md` before you act on a `run wait` or health event (stalled, dead, unowned, needs-user, held).
 - Read `references/loops-and-schedules.md` before you start, stop or debug a loop, watch, ghost runner or schedule.
+- "Remind me ..." (a fixed time, interval or cron, delivered to the inbox, the chat, push or Slack): run `dispatch.ts remind "<when>" "<text>"`, echo the resolved time, add `--chat <id>` inside an orch chat. See the Reminders section of the same file.
 - Read `references/dashboard-and-ops.md` before bootstrap, dashboard down or restart, a run artifact, orch feedback, pruning, or exposing the server.
 - Read `references/state-and-config.md` before you read or change `profiles.json`, `memory.json` or run state.
 - Read `references/serve-and-cli.md` before you change `serve.json` or the Serve API, or need a subcommand's full grammar.

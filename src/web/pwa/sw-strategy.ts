@@ -54,11 +54,19 @@ export function planNotification(raw: unknown): NotificationPlan {
   const p = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   const str = (v: unknown, d: string): string => (typeof v === "string" && v !== "" ? v : d);
   const icon = p["icon"] === "chat" ? "/pwa/icons/chat-192.png" : "/pwa/icons/dashboard-192.png";
-  const actions = Array.isArray(p["actions"]) ? (p["actions"] as { action?: unknown; title?: unknown }[]).filter((a) => typeof a.action === "string" && typeof a.title === "string").slice(0, 2).map((a) => ({ action: a.action as string, title: a.title as string })) : [];
+  const actions = Array.isArray(p["actions"]) ? (p["actions"] as { action?: unknown; title?: unknown }[]).filter((a) => typeof a.action === "string" && typeof a.title === "string").slice(0, p["category"] === "reminder" ? 3 : 2).map((a) => ({ action: a.action as string, title: a.title as string })) : [];
   const tag = str(p["tag"], "orch");
   return {
     title: str(p["title"], "Orch"),
     options: { body: str(p["body"], ""), tag, icon, badge: "/pwa/icons/badge-96.png", data: p["data"] ?? { url: str(p["url"], "/"), tag }, actions, renotify: true, dir: "auto" },
     badge: typeof p["badge"] === "number" ? p["badge"] : null,
   };
+}
+
+/** The POST a reminder notification button sends, or null when the click is not a reminder action (then it only navigates). */
+export function reminderActionRequest(action: string, data: unknown): { url: string; body: { action: string; token: string } } | null {
+  if (action !== "done" && action !== "snooze" && action !== "do") return null;
+  const r = (data as { reminder?: { id?: unknown; token?: unknown } } | null | undefined)?.reminder;
+  if (r === undefined || typeof r.id !== "string" || typeof r.token !== "string") return null;
+  return { url: `/api/reminders/inbox/${encodeURIComponent(r.id)}/action`, body: { action, token: r.token } };
 }

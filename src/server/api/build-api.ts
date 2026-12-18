@@ -29,6 +29,7 @@ import { RunProjectionController } from "./controllers/run-projection.controller
 import { RunOverviewController } from "./controllers/run-overview.controller";
 import { RunRetroController } from "./controllers/run-retro.controller";
 import { RunsController } from "./controllers/runs.controller";
+import { RemindersController } from "./controllers/reminders.controller";
 import { SchedulesController } from "./controllers/schedules.controller";
 import { SkillsController } from "./controllers/skills.controller";
 import { SuggestionsController } from "./controllers/suggestions.controller";
@@ -104,6 +105,7 @@ export function buildApi(ctx: ServerContext, loginRunner?: LoginRunner): OpenAPI
   registerController(api, new HubRankingsController(ctx), options);
   registerController(api, new ServerInfoController(ctx), options);
   registerController(api, new SchedulesController(ctx), options);
+  registerController(api, new RemindersController(ctx), options);
   registerController(api, new RunsController(ctx), options);
   registerController(api, new RunHealthController(ctx), options);
   registerController(api, new RunRequirementsController(ctx), options);

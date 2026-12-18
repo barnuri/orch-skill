@@ -15,6 +15,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "goal", usage: "/goal <objective>", description: "Keep working toward an objective until it is met" },
   { name: "loop", usage: "/loop <interval> <prompt>", description: "Repeat a prompt on an interval, for example /loop 10m check the build" },
   { name: "schedule", usage: "/schedule <when> <prompt>", description: "Run a prompt at a set time, for example /schedule every day at 09:00 summarise the news" },
+  { name: "remind", usage: "/remind <when> <text>", description: "Remind you at a fixed time, for example /remind tomorrow 9am call the landlord" },
   { name: "watch", usage: "/watch <url|path|command>", description: "Watch a URL, file or command and report changes" },
   { name: "schedules", usage: "/schedules", description: "List the schedules of this chat" },
   { name: "loops", usage: "/loops", description: "List the loops of this chat" },

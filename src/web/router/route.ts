@@ -12,6 +12,7 @@ export type Route =
   | { kind: "health" }
   | { kind: "stats" }
   | { kind: "schedules" }
+  | { kind: "reminders" }
   | { kind: "memory" }
   | { kind: "learning" }
   | { kind: "suggestions" }
@@ -37,6 +38,7 @@ const SECTION_HASHES: Readonly<Record<string, Route>> = {
   "#/health": { kind: "health" },
   "#/stats": { kind: "stats" },
   "#/schedules": { kind: "schedules" },
+  "#/reminders": { kind: "reminders" },
   "#/memory": { kind: "memory" },
   "#/learning": { kind: "learning" },
   "#/suggestions": { kind: "suggestions" },
@@ -146,6 +148,7 @@ export const SECTION_HREF: Readonly<Record<RouteKind, string>> = {
   health: "#/health",
   stats: "#/stats",
   schedules: "#/schedules",
+  reminders: "#/reminders",
   memory: "#/memory",
   learning: "#/learning",
   suggestions: "#/suggestions",
@@ -179,6 +182,7 @@ export const NAV_LINKS: readonly { href: string; label: string }[] = [
   { href: "#/health", label: "Health" },
   { href: "#/stats", label: "Stats" },
   { href: "#/schedules", label: "Schedules" },
+  { href: "#/reminders", label: "Reminders" },
   { href: "#/memory", label: "Memory" },
   { href: "#/learning", label: "Learning" },
   { href: "#/suggestions", label: "Suggestions" },
