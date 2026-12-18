@@ -3,6 +3,7 @@
 import { herdrWatcherFor, startHerdrWatcher } from "../health/herdr-watcher";
 import { startBootResume } from "../runs/boot-resume";
 import { startTicker } from "../schedules/ticker";
+import { deliverReminder } from "../reminders/deliver";
 import { startRunWatcher } from "../push/run-watcher";
 import { startWatchdog } from "../watchdog/watchdog-service";
 import { startOrchestratorRotation } from "../watchdog/orchestrator-rotation";
@@ -17,7 +18,11 @@ const post = (m: WorkerMessage): void => postMessage(m);
 
 /** Starts every watcher and the snapshot loop; returns the stop function. */
 export function startBackgroundWatchers(home: string, send: (m: WorkerMessage) => void): () => void {
-  startTicker(home);
+  // Reminders are delivered here (inbox, push, Slack). Posting into the attached chat needs the chat service, so the API
+  // process does it: ChatAutomation sweeps inbox entries that name a chat and are not yet posted.
+  startTicker(home, (h, schedule, at) =>
+    deliverReminder(h, schedule as never, at, { notify: (category, input) => send({ type: "notify", category, input }) }),
+  );
   startHerdrWatcher(home);
   const watchdog = startWatchdog(home);
   startOrchestratorRotation(home);

@@ -16,12 +16,15 @@ export interface Ticker {
 }
 
 interface ScheduleFile {
+  kind?: string;
   enabled?: boolean;
   next_at?: number | null;
   runs?: { started_at?: string; status?: string }[];
 }
 
 type Spawner = (args: string[], home: string) => void;
+/** Delivers one reminder fire in-process (inbox, chat, channels). The full schedule record is passed through. */
+export type ReminderDeliver = (home: string, schedule: Record<string, unknown>, fireAt: number) => void | Promise<unknown>;
 
 function readSchedule(path: string): ScheduleFile | null {
   try {
@@ -74,7 +77,7 @@ function ranSince(sched: ScheduleFile, atMs: number): boolean {
  * 3. Catch-up: the newest claim of a schedule that is past the grace period and has no run is
  *    fired once through `schedule run`, guarded by a `.caughtup` marker.
  */
-export function evaluateSchedules(home: string, nowMs: number, spawn: Spawner = detachedSpawn): void {
+export function evaluateSchedules(home: string, nowMs: number, spawn: Spawner = detachedSpawn, deliver?: ReminderDeliver): void {
   let wonClaim = false;
   const catchUps: string[] = [];
   for (const id of scheduleIds(home)) {
@@ -85,6 +88,21 @@ export function evaluateSchedules(home: string, nowMs: number, spawn: Spawner = 
     }
     const claims = join(dir, "claims");
     const next = sched.next_at ?? 0;
+    if (sched.kind === "reminder") {
+      // Reminders are delivered in-process and never spawn a run. A missed fire is caught up once whatever its age:
+      // next_at stays put until `schedule fired` advances it, so the claim marker is the only thing that stops a double fire.
+      if (deliver !== undefined && next > 0 && next * 1000 <= nowMs) {
+        try {
+          mkdirSync(claims, { recursive: true });
+        } catch {
+          continue;
+        }
+        if (claimOnce(join(claims, String(next)), { fire: `${id}@${next}`, claimed_at: nowMs })) {
+          fireReminder(home, id, dir, next, deliver, spawn);
+        }
+      }
+      continue;
+    }
     if (next > 0 && next * 1000 <= nowMs) {
       try {
         mkdirSync(claims, { recursive: true });
@@ -108,6 +126,19 @@ export function evaluateSchedules(home: string, nowMs: number, spawn: Spawner = 
   }
   for (const id of catchUps) {
     spawn(["schedule", "run", id], home);
+  }
+}
+
+function fireReminder(home: string, id: string, dir: string, at: number, deliver: ReminderDeliver, spawn: Spawner): void {
+  const full = readSchedule(join(dir, "schedule.json")) as Record<string, unknown> | null;
+  if (full === null) return;
+  const done = (): void => spawn(["schedule", "fired", id, "--at", String(at)], home);
+  try {
+    const r = deliver(home, full, at);
+    if (r instanceof Promise) void r.catch(() => undefined).finally(done);
+    else done();
+  } catch {
+    done();
   }
 }
 
@@ -139,10 +170,10 @@ function newestClaim(claims: string, nowMs: number): { at: number; claimedAt: nu
 
 // The server is the scheduler's clock. Each evaluation hands due fires to a detached
 // `dispatch.ts schedule tick`, so a restart never kills a tick and never repeats one.
-export function startTicker(home: string): Ticker {
+export function startTicker(home: string, deliver?: ReminderDeliver): Ticker {
   const tick = (): void => {
     try {
-      evaluateSchedules(home, Date.now());
+      evaluateSchedules(home, Date.now(), detachedSpawn, deliver);
     } catch (err) {
       process.stderr.write(`schedule tick error: ${err instanceof Error ? err.message : String(err)}\n`);
     }

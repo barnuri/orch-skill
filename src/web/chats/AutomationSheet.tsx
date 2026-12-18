@@ -6,6 +6,7 @@ import { machineZone } from "../../shared/cron-next";
 import type { ChatLoop, ChatMonitor, LogEntry } from "../../shared/types/chat-automation";
 import type { Schedule } from "../../shared/types/schedule";
 import { automationApi } from "../api/automation";
+import { remindersApi } from "../api/reminders";
 import { feedbackChatApi } from "../api/feedback-chat";
 import { describeFailure } from "../api/result";
 import type { ApiResult } from "../api/result";
@@ -117,6 +118,12 @@ export function AutomationHost({ chatId, children }: { chatId: string; children:
     }
     if (cmd.cmd === "schedules" || cmd.cmd === "loops" || cmd.cmd === "monitors") {
       setList(cmd.cmd);
+      return null;
+    }
+    if (cmd.cmd === "remind") {
+      const res = await remindersApi.create({ when: cmd.when, text: cmd.text, chat_id: chatId, channels: ["push"] });
+      if (res.kind !== "ok") return describeFailure(res, "could not set the reminder");
+      toast("ok", `Reminder set for ${res.body.when}`);
       return null;
     }
     if (cmd.cmd === "schedule") {

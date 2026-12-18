@@ -146,3 +146,20 @@ orch watch list --chat <chat-id>
 - **Monitors.** `--meta` carries `{spec, once, debounce, then}`; `spec.type` is `file`, `url`, `command`, `stream`, `run` or `git`. The check is a shell command the watch engine already runs (cksum for a file or folder, `curl` for a URL, `ghx run list` for CI). `--baseline` skips the first reading so only a change triggers. At most 20 active per chat; at least 10 s between local checks and 60 s for a URL; only http and https URLs, no credentials, and link-local and metadata addresses (169.254.0.0/16, fe80::/10, `metadata.google.internal`) are refused, also after DNS resolution, unless `settings.monitor_allow_link_local` is true. A trigger posts a short message and pushes; `then: {mode: "act", prompt}` also sends that prompt into the chat. `debounce` folds triggers into one message; `once` stops after the first.
 - **Chat API.** `GET|POST /api/chats/{id}/schedules|loops|monitors`, `PATCH|DELETE .../schedules/{sid}`, `POST .../{sid}/run-now|pause|resume` (loops: `stop`, `resume`; monitors: `stop`, `pause`, `resume`, `run-now`), `GET .../{sid}/log` (last 20), `POST /api/chats/{id}/read` (clears the unread dot). The global Schedules and Active pages show these items with a Chat column.
 - **Agent.** The first turn of a session gets one line: it may suggest a schedule, loop or monitor, must ask the user to confirm, and the user creates it with `/schedule`, `/loop` or `/watch`. No tool lets the agent create one alone.
+
+## Reminders
+
+A reminder is a schedule with `kind: "reminder"`. It fires at one fixed time (`at`), every fixed interval (`every`, stepped from an anchor so it never drifts) or on a cron. The "when" phrase is parsed once, at creation, to an absolute trigger; the stored value never moves. Default zone `Asia/Jerusalem`; "tomorrow" without a time means 09:00. Unparseable input is an error, never a guess.
+
+```
+orch remind "<when>" "<text>" [--chat ID] [--prompt] [--profile P] [--run-in chat|new] [--auto-run] [--channel push|slack]... [--tz ZONE] [--json]
+orch schedule add --kind reminder --name N (--at ISO|EPOCH | --every DUR | --cron C) (--message TEXT | --prompt TEXT) ...
+orch schedule ack <id> [--done | --snooze 10m|1h|tomorrow|DUR]
+```
+
+- **Agent rule.** On "remind me ...", run `orch remind "<when>" "<text>"`, echo the resolved absolute time it prints, and add `--chat <id>` when you run inside an orch chat. Do not compute the time yourself.
+- **Delivery.** The dashboard server delivers in-process, with no LLM and no spawned run. The fire always lands in the inbox (`<home>/reminders/inbox/`). It also posts into the attached chat when that chat exists; a gone chat is noted (`chat gone`) and the inbox keeps the fire. Extra channels: browser push (category `reminder`) and a Slack incoming webhook (`<home>/reminders/channels.json`, mode 0600). Discord is not supported.
+- **Actions.** Done, Snooze (10m, 1h, tomorrow) and, for a prompt reminder, "Do it for me". Notification buttons and Slack links carry a single-use token (stored as a sha256 hash, valid 7 days). Action links work on the LAN or Tailscale only: set the base URL in the channels settings.
+- **Prompt reminders.** `auto_run` runs the prompt at the fire; otherwise it waits for "Do it for me". The prompt runs in the attached chat when it exists, else in a new session with the default profile.
+- **Catch-up.** A fire missed while the server was down is delivered once on boot, whatever its age. A claim file per fire (`schedules/<id>/claims/<next_at>`) stops a double fire. `schedule fired <id>` (written by the server) records the run and moves `next_at`; a one-shot disables itself.
+- **API.** `GET|POST /api/reminders`, `GET /api/reminders/inbox`, `POST /api/reminders/inbox/{id}/action`, `GET|PUT /api/reminders/channels`. Page: `#/reminders`. Chat command: `/remind <when> <text>`.

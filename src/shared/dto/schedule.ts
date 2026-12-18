@@ -2,8 +2,8 @@ import { ZodDto, ZodField, ZodObject } from "@barnuri/zod-decorators";
 import { z } from "zod";
 
 const STATUS = z.enum(["running", "ok", "failed", "lost", "skipped"]);
-const KIND = z.enum(["prompt", "command"]);
-const RUN_KIND = z.enum(["prompt", "command", "chat"]);
+const KIND = z.enum(["prompt", "command", "reminder"]);
+const RUN_KIND = z.enum(["prompt", "command", "reminder", "chat"]);
 
 @ZodObject({ description: "One run of a schedule." })
 export class ScheduleRunDto extends ZodDto {
@@ -14,7 +14,7 @@ export class ScheduleRunDto extends ZodDto {
   ended_at!: string | null;
 
   @ZodField(RUN_KIND, { description: "Whether this run was a prompt, a command or a prompt posted into a chat." })
-  kind!: "prompt" | "command" | "chat";
+  kind!: "prompt" | "command" | "reminder" | "reminder" | "chat";
 
   @ZodField(z.string(), { description: "A job id for a prompt run, a run directory for a command run." })
   ref!: string;
@@ -56,7 +56,7 @@ export class ScheduleDto extends ZodDto {
   cron!: string;
 
   @ZodField(KIND, { description: "What a run does." })
-  kind!: "prompt" | "command";
+  kind!: "prompt" | "command" | "reminder";
 
   @ZodField(z.boolean(), { description: "A paused schedule never fires." })
   enabled!: boolean;
@@ -108,6 +108,18 @@ export class ScheduleDto extends ZodDto {
 
   @ZodField(z.string().nullable().optional(), { description: "Why a chat schedule paused itself." })
   pause_reason?: string | null;
+
+  @ZodField(z.any().optional(), { description: "Reminders: when it fires, {type:at|every|cron}." })
+  trigger?: unknown;
+
+  @ZodField(z.any().optional(), { description: "Reminders: {type:message,text} or {type:prompt,prompt,run_in,...}." })
+  payload?: unknown;
+
+  @ZodField(z.array(z.string()).optional(), { description: "Reminders: extra channels by name." })
+  channels?: string[];
+
+  @ZodField(z.number().nullable().optional(), { description: "Reminders: epoch seconds until which the reminder is snoozed." })
+  snoozed_until?: number | null;
 }
 
 @ZodObject({ description: "Every schedule, newest first." })
@@ -131,7 +143,7 @@ export class ScheduleInputDto extends ZodDto {
   cron!: string;
 
   @ZodField(KIND, { description: "What each run does." })
-  kind!: "prompt" | "command";
+  kind!: "prompt" | "command" | "reminder";
 
   @ZodField(z.string().max(20000).optional(), { description: "The prompt, for kind=prompt." })
   prompt?: string;
@@ -167,7 +179,7 @@ export class ScheduleEditDto extends ZodDto {
   cron?: string;
 
   @ZodField(KIND.optional(), { description: "What each run does. Omit to keep the current kind." })
-  kind?: "prompt" | "command";
+  kind?: "prompt" | "command" | "reminder";
 
   @ZodField(z.string().min(1).max(20000).optional(), { description: "The prompt, for kind=prompt." })
   prompt?: string;

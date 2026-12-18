@@ -1,4 +1,15 @@
-export type ScheduleKind = "prompt" | "command";
+export type ScheduleKind = "prompt" | "command" | "reminder";
+
+/** When a reminder fires: once at an absolute epoch (seconds), on a fixed interval, or on a cron. */
+export type ReminderTrigger =
+  | { type: "at"; at: number }
+  | { type: "every"; every_secs: number; anchor: number }
+  | { type: "cron"; cron: string };
+
+/** What a reminder carries: a fixed message, or a prompt that runs in the chat or in a new session. */
+export type ReminderPayload =
+  | { type: "message"; text: string }
+  | { type: "prompt"; prompt: string; profile?: string; model?: string; run_in: "chat" | "new"; auto_run?: boolean };
 export type ScheduleRunStatus = "running" | "ok" | "failed" | "lost" | "skipped";
 
 export interface ScheduleRun {
@@ -24,6 +35,7 @@ export interface Schedule {
   name: string;
   /** Optional note on what the schedule is for; null or absent when none. */
   description?: string | null;
+  /** Empty for a reminder that is not cron-triggered. */
   cron: string;
   kind: ScheduleKind;
   enabled: boolean;
@@ -53,6 +65,13 @@ export interface Schedule {
   consecutive_failures?: number;
   retry_at?: number | null;
   pause_reason?: string | null;
+  /** Reminders only. */
+  trigger?: ReminderTrigger;
+  payload?: ReminderPayload;
+  /** Extra channels by name (e.g. "push", "slack"); the inbox always receives. */
+  channels?: string[];
+  snoozed_until?: number | null;
+  last_ack?: { at: number; action: "done" | "snooze" } | null;
 }
 
 export interface SchedulesEnvelope {

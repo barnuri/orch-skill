@@ -130,3 +130,49 @@ describe("detachedSpawn", () => {
     expect(line).toContain("schedule tick");
   });
 });
+
+describe("reminders", () => {
+  const delivered = (): { list: string[]; deliver: (h: string, s: Record<string, unknown>, at: number) => void } => {
+    const list: string[] = [];
+    return { list, deliver: (_h, s, at) => void list.push(`${String(s["id"])}@${at}`) };
+  };
+
+  test("a due reminder is delivered in-process once under a double tick, then marked fired", () => {
+    const home = makeHome();
+    writeSchedule(home, "r1", { kind: "reminder", next_at: T });
+    const r = recorder();
+    const d = delivered();
+    evaluateSchedules(home, AT, r.spawn, d.deliver);
+    evaluateSchedules(home, AT, r.spawn, d.deliver);
+    expect(d.list).toEqual([`r1@${T}`]);
+    expect(r.calls).toEqual([`schedule fired r1 --at ${T}`]);
+  });
+
+  test("a reminder never spawns a schedule tick", () => {
+    const home = makeHome();
+    writeSchedule(home, "r1", { kind: "reminder", next_at: T });
+    const r = recorder();
+    evaluateSchedules(home, AT, r.spawn);
+    expect(r.calls).toEqual([]);
+  });
+
+  test("a missed fire is caught up once whatever its age (restart)", () => {
+    const home = makeHome();
+    writeSchedule(home, "r1", { kind: "reminder", next_at: T });
+    const d = delivered();
+    const r = recorder();
+    const later = AT + 10 * 24 * 3600_000;
+    evaluateSchedules(home, later, r.spawn, d.deliver);
+    evaluateSchedules(home, later + 60_000, r.spawn, d.deliver);
+    expect(d.list).toHaveLength(1);
+  });
+
+  test("a snoozed reminder waits for next_at; a disabled one-shot never fires", () => {
+    const home = makeHome();
+    writeSchedule(home, "snz", { kind: "reminder", next_at: T + 3600 });
+    writeSchedule(home, "off", { kind: "reminder", next_at: null, enabled: false });
+    const d = delivered();
+    evaluateSchedules(home, AT, recorder().spawn, d.deliver);
+    expect(d.list).toEqual([]);
+  });
+});

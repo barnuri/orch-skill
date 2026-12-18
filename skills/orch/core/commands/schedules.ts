@@ -8,6 +8,7 @@ import { orchHome, paths } from "../state/home.ts";
 import { nowIso } from "../state/clock.ts";
 import { trashPath } from "../state/trash.ts";
 import { cronNextIn, machineZone, validZone } from "../../../../src/shared/cron-next.ts";
+import { nextFire, parseSnooze, DEFAULT_TZ } from "../../../../src/shared/reminder.ts";
 import { LIMITS } from "../../../../src/shared/chat-automation.ts";
 import { usageRefusal } from "../../../../src/shared/profile-usage.ts";
 import { readCatalog, modelIdAllowed, hasHarnessDisabled, effectiveHarness } from "../adapters/routing.ts";
@@ -20,7 +21,7 @@ const CMD_TIMEOUT_DEFAULT = 3600;
 const NEXT_DAYS = 366;
 const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity freehand gemini amp grok dsh droid qwen kimi crush hermes junie mini openhands auggie letta roo".split(" ");
 export const SCHEDULE_USAGE =
-  'dispatch.ts schedule add --name N [--description D] --cron "<m h dom mon dow>" (--prompt TEXT|@file --profile P [--model M] | --command CMD [--workdir DIR] [--timeout DUR]) | edit <id> [--name N] [--description D] [--cron C] [--prompt TEXT|@file] [--profile P] [--model M] [--command CMD] [--workdir DIR] [--timeout DUR] | list [--json] | show <id> | enable|disable|mute|unmute <id> | remove <id> | run <id> | log <id> [index] | tick | next "<cron>" | record <id> --status ok|failed|skipped [--message-id M] [--duration-ms N] [--error E] [--advance] [--note T] [--at EPOCH]\n  chat target: add --chat <id> [--mode message|fresh] [--tz ZONE] [--once] --name N --cron C --prompt P; list --chat <id>';
+  'dispatch.ts schedule add --name N [--description D] --cron "<m h dom mon dow>" (--prompt TEXT|@file --profile P [--model M] | --command CMD [--workdir DIR] [--timeout DUR]) | edit <id> [--name N] [--description D] [--cron C] [--prompt TEXT|@file] [--profile P] [--model M] [--command CMD] [--workdir DIR] [--timeout DUR] | list [--json] | show <id> | enable|disable|mute|unmute <id> | remove <id> | run <id> | log <id> [index] | tick | next "<cron>" | record <id> --status ok|failed|skipped [--message-id M] [--duration-ms N] [--error E] [--advance] [--note T] [--at EPOCH]\n  reminder: add --kind reminder --name N (--at ISO|EPOCH | --every DUR | --cron C) (--message TEXT | --prompt TEXT [--run-in chat|new] [--profile P] [--auto-run]) [--channel NAME]... [--chat ID] [--tz ZONE] | ack <id> [--done|--snooze 10m|1h|tomorrow|DUR] | fired <id> [--at EPOCH]\n  chat target: add --chat <id> [--mode message|fresh] [--tz ZONE] [--once] --name N --cron C --prompt P; list --chat <id>';
 
 const out = (s: string) => process.stdout.write(s);
 const err = (s: string) => process.stderr.write(s);
@@ -211,7 +212,111 @@ async function modelOk(profile: string, model: string): Promise<boolean> {
   return modelIdAllowed(cat, profile, model);
 }
 
+async function addReminder(args: string[]): Promise<number> {
+  const f: Record<string, string> = {};
+  const channels: string[] = [];
+  let autoRun = false;
+  for (let i = 0; i < args.length; ) {
+    const k = args[i]!;
+    if (k === "--auto-run") { autoRun = true; i += 1; continue; }
+    if (k === "--kind") { i += 2; continue; }
+    if (!["--name", "--at", "--every", "--cron", "--message", "--prompt", "--run-in", "--profile", "--model", "--channel", "--chat", "--tz"].includes(k) || i + 1 >= args.length) {
+      err(`schedule add: bad reminder argument: ${k}\n`);
+      return 2;
+    }
+    if (k === "--channel") channels.push(args[i + 1]!);
+    else f[k.slice(2)] = args[i + 1]!;
+    i += 2;
+  }
+  const name = f.name ?? "";
+  const tz = f.tz || DEFAULT_TZ;
+  if (!name) { err(`usage: ${SCHEDULE_USAGE}\n`); return 2; }
+  if (!validZone(tz)) { err(`schedule add: unknown time zone: ${tz}\n`); return 2; }
+  if ((f.message ? 1 : 0) + (f.prompt ? 1 : 0) !== 1) { err("schedule add: a reminder needs --message or --prompt, not both\n"); return 2; }
+  if ([f.at, f.every, f.cron].filter(Boolean).length !== 1) { err("schedule add: a reminder needs exactly one of --at, --every, --cron\n"); return 2; }
+  const now = nowEpoch();
+  let trigger: any;
+  if (f.at) {
+    const at = /^\d+$/.test(f.at) ? Number(f.at) : Math.floor(Date.parse(f.at) / 1000);
+    if (!Number.isFinite(at)) { err(`schedule add: bad --at: ${f.at}\n`); return 2; }
+    trigger = { type: "at", at };
+  } else if (f.every) {
+    const d = parseDuration(f.every);
+    if (d === null || d <= 0) { err(`schedule add: bad --every: ${f.every}\n`); return 2; }
+    trigger = { type: "every", every_secs: d, anchor: now + d };
+  } else {
+    trigger = { type: "cron", cron: f.cron };
+  }
+  const first = nextFire(trigger, tz, trigger.type === "at" ? now : now);
+  if (first === null) { err("schedule add: that time is in the past or never matches\n"); return 2; }
+  let payload: any;
+  if (f.message) payload = { type: "message", text: f.message };
+  else {
+    const runIn = f["run-in"] ?? (f.chat ? "chat" : "new");
+    if (runIn !== "chat" && runIn !== "new") { err("schedule add: --run-in must be chat or new\n"); return 2; }
+    const p = await resolvePrompt(f.prompt!, "schedule add");
+    if (p === null) return 2;
+    payload = { type: "prompt", prompt: p, run_in: runIn, ...(f.profile ? { profile: f.profile } : {}), ...(f.model ? { model: f.model } : {}), ...(autoRun ? { auto_run: true } : {}) };
+  }
+  const id = `sch-${stampUtc()}-${hex4()}`;
+  ensureDir(schedDir(id));
+  const o = {
+    id, name, description: null, cron: trigger.type === "cron" ? trigger.cron : "", kind: "reminder", enabled: true, muted: false, created_at: nowIso(),
+    prompt: null, profile: null, model: null, command: null, workdir: null, timeout: 0, next_at: first, last_run_at: null, runs: [],
+    trigger, payload, channels, snoozed_until: null, last_ack: null, timezone: tz,
+    ...(f.chat ? { target: { kind: "chat", chat_id: f.chat, mode: "message" } } : {}),
+  };
+  writeFileSync(schedFile(id), JSON.stringify(o, null, 2) + "\n");
+  out(`${id}\n`);
+  return 0;
+}
+
+// Called by the dashboard server after it delivered a reminder: records the run and moves next_at.
+function fired(args: string[]): number {
+  const id = args[0] ?? "";
+  if (!exists(id) || read(id).kind !== "reminder") { err(`unknown reminder: ${id}\n`); return 2; }
+  const ai = args.indexOf("--at");
+  const at = ai >= 0 && isUint(args[ai + 1] ?? "") ? Number(args[ai + 1]) : nowEpoch();
+  const s = read(id);
+  const t = nowIso();
+  const n = s.trigger?.type === "at" ? null : nextFire(s.trigger, s.timezone || DEFAULT_TZ, Math.max(at, nowEpoch()));
+  patch(id, (o) => {
+    // A snooze answered at or after the fire time wins: it already set next_at/enabled. Advance only when next_at is still the fired time.
+    const snoozedAfter = o.last_ack?.action === "snooze" && o.last_ack.at >= at;
+    const advance = !snoozedAfter && o.next_at === at;
+    o.runs = [{ started_at: t, ended_at: t, kind: "reminder", ref: "", status: "ok", exit: null, model: null }, ...o.runs].slice(0, RUNS_KEEP);
+    o.last_run_at = t;
+    if (advance) {
+      o.snoozed_until = null;
+      o.next_at = n;
+      if (n === null) { o.enabled = false; o.pause_reason = "ran once"; }
+    }
+  });
+  out(`fired: ${id}\n`);
+  return 0;
+}
+
+// `schedule ack <id> [--done | --snooze DUR]`: the user answered a reminder.
+function ack(args: string[]): number {
+  const id = args[0] ?? "";
+  if (!exists(id) || read(id).kind !== "reminder") { err(`unknown reminder: ${id}\n`); return 2; }
+  const now = nowEpoch();
+  const si = args.indexOf("--snooze");
+  if (si >= 0) {
+    const until = parseSnooze(args[si + 1] ?? "", now, read(id).timezone || DEFAULT_TZ);
+    if (until === null) { err(`schedule ack: bad --snooze: ${args[si + 1] ?? ""}\n`); return 2; }
+    patch(id, (o) => { o.snoozed_until = until; o.next_at = until; o.enabled = true; o.pause_reason = null; o.last_ack = { at: now, action: "snooze" }; });
+    out(`${id}: snoozed until ${until}\n`);
+    return 0;
+  }
+  patch(id, (o) => { o.last_ack = { at: now, action: "done" }; });
+  out(`${id}: done\n`);
+  return 0;
+}
+
 async function add(args: string[]): Promise<number> {
+  const ki = args.indexOf("--kind");
+  if (ki >= 0 && args[ki + 1] === "reminder") return addReminder(args);
   let name = "", cron = "", prompt = "", profile = "", model = "", command = "", workdir = "", timeout = "", chat = "", mode = "message", tz = "", description = "";
   let once = false;
   for (let i = 0; i < args.length; ) {
@@ -500,7 +605,7 @@ async function tick(): Promise<number> {
   for (const id of loadIds()) {
     reap(id);
     const s = read(id);
-    if (s.enabled !== true || s.target?.kind === "chat") continue;
+    if (s.enabled !== true || s.target?.kind === "chat" || s.kind === "reminder") continue;
     const next = Number(s.next_at ?? 0);
     if (!(next > 0 && next <= now)) continue;
     setNext(id);
@@ -608,6 +713,8 @@ export const scheduleCommands = {
   "schedule tick": () => tick(),
   "schedule next": next,
   "schedule record": record,
+  "schedule ack": ack,
+  "schedule fired": fired,
   "schedule pause": pauseWith,
   "schedule __runcmd": scheduleRunCmd,
   schedule: () => scheduleUsage(),
