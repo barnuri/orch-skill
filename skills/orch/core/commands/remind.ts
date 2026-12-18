@@ -5,7 +5,7 @@ import { DEFAULT_TZ } from "../../../../src/shared/reminder.ts";
 import { scheduleCommands } from "./schedules.ts";
 
 export const REMIND_USAGE =
-  'dispatch.ts remind "<when>" "<text>" [--chat ID] [--prompt] [--profile P] [--run-in chat|new] [--auto-run] [--channel C]... [--tz ZONE] [--json]';
+  'dispatch.ts remind "<when>" "<text>" [--chat ID] [--prompt] [--profile P] [--run-in chat|new] [--auto-run] [--channel C]... [--tz ZONE] [--if-age FILE:PATH DUR | --if-cmd CMD [--if-cwd DIR] [--if-timeout DUR]] [--json]';
 
 const out = (s: string) => process.stdout.write(s);
 const err = (s: string) => process.stderr.write(s);
@@ -22,6 +22,8 @@ export async function remind(args: string[]): Promise<number> {
     else if (k === "--prompt") prompt = true;
     else if (k === "--auto-run") pass.push(k);
     else if (["--chat", "--profile", "--run-in", "--channel", "--model"].includes(k) && i + 1 < args.length) pass.push(k, args[++i]!);
+    else if (k === "--if-age" && i + 2 < args.length) pass.push(k, args[++i]!, args[++i]!);
+    else if (["--if-cmd", "--if-cwd", "--if-timeout"].includes(k) && i + 1 < args.length) pass.push(k, args[++i]!);
     else if (k === "--tz" && i + 1 < args.length) tz = args[++i]!;
     else if (k.startsWith("--")) { err(`remind: unknown argument: ${k}\nusage: ${REMIND_USAGE}\n`); return 2; }
     else pos.push(k);

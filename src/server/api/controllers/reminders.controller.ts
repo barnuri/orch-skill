@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, Post, Put, Response as ResponseSchema } f
 
 import { ErrorDto } from "../../../shared/dto/common";
 import { ChannelsDto, ChannelsPutDto, InboxActionDto, InboxActionResultDto, InboxDto, InboxIdParamsDto, ReminderCreateDto, ReminderCreatedDto, RemindersDto } from "../../../shared/dto/reminders";
+import type { ReminderCondition } from "../../../shared/types/schedule";
 import { parseSnooze } from "../../../shared/reminder";
 import { chatServiceFor } from "../../chats/service";
 import { dispatchRunner } from "../../chats/automation";
@@ -32,7 +33,7 @@ export class RemindersController {
   list(): Response {
     const reminders = readSchedules(this.home)
       .filter((s) => s.kind === "reminder")
-      .map((s) => ({ id: s.id, name: s.name, enabled: s.enabled, next_at: s.next_at, trigger: s.trigger ?? null, payload: s.payload ?? null, channels: s.channels ?? [], chat_id: s.target?.kind === "chat" ? s.target.chat_id : null }));
+      .map((s) => ({ id: s.id, name: s.name, enabled: s.enabled, next_at: s.next_at, condition: s.condition, last_check: s.last_check ?? undefined, trigger: s.trigger ?? null, payload: s.payload ?? null, channels: s.channels ?? [], chat_id: s.target?.kind === "chat" ? s.target.chat_id : null }));
     return jsonResponse(200, { reminders });
   }
 
@@ -41,13 +42,20 @@ export class RemindersController {
   @ResponseSchema(ReminderCreatedDto.schema, { status: 201, description: "Created." })
   @ResponseSchema(ErrorDto.schema, { status: 400, description: "Unparseable time or bad input." })
   async create(c: ApiContext): Promise<Response> {
-    const b = valid<{ when: string; text: string; prompt?: boolean; chat_id?: string; profile?: string; auto_run?: boolean; channels?: string[]; tz?: string }>(c, "json");
+    const b = valid<{ when: string; text: string; prompt?: boolean; chat_id?: string; profile?: string; auto_run?: boolean; channels?: string[]; tz?: string; condition?: ReminderCondition }>(c, "json");
     const args = ["remind", b.when, b.text, "--json"];
     if (b.prompt === true) args.push("--prompt");
     if (b.chat_id) args.push("--chat", b.chat_id);
     if (b.profile) args.push("--profile", b.profile);
     if (b.auto_run === true) args.push("--auto-run");
     if (b.tz) args.push("--tz", b.tz);
+    const cd = b.condition;
+    if (cd?.type === "age") args.push("--if-age", `${cd.file}:${cd.path}`, cd.older_than);
+    if (cd?.type === "command") {
+      args.push("--if-cmd", cd.cmd);
+      if (cd.cwd) args.push("--if-cwd", cd.cwd);
+      if (cd.timeout) args.push("--if-timeout", cd.timeout);
+    }
     for (const ch of b.channels ?? []) args.push("--channel", ch);
     const r = await this.run(args);
     if (r.code !== 0) return jsonResponse(400, { error: (r.err.trim() || r.out.trim() || "remind failed").slice(0, 300) });

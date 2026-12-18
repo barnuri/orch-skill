@@ -176,3 +176,19 @@ describe("reminders", () => {
     expect(d.list).toEqual([]);
   });
 });
+
+test("reminder condition: a skipped fire is not delivered and records last_check", async () => {
+  const { evaluateSchedules } = await import("./ticker");
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const home = mkdtempSync(join(tmpdir(), "tk-"));
+  mkdirSync(join(home, "schedules", "r9"), { recursive: true });
+  writeFileSync(join(home, "schedules", "r9", "schedule.json"), JSON.stringify({ id: "r9", kind: "reminder", enabled: true, next_at: 1000, condition: { type: "command", cmd: "exit 1" } }));
+  const delivered: string[] = [];
+  const calls: string[][] = [];
+  evaluateSchedules(home, 2_000_000, (a) => { calls.push(a); }, (_h, s) => { delivered.push(String(s["id"])); });
+  await new Promise((r) => setTimeout(r, 300));
+  expect(delivered).toEqual([]);
+  expect(calls).toEqual([["schedule", "fired", "r9", "--at", "1000", "--check", "skipped", "--detail", "exit 1"]]);
+});
