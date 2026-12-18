@@ -29,7 +29,9 @@ export function guard(ctx: ServerContext): MiddlewareHandler<ApiEnv> {
     if (!hostAllowed(req.headers.get("host"), ctx.bindHost, ctx.hostname)) {
       return badHost();
     }
-    if (!authorized(ctx, req, c.env.server)) {
+    // The Slack action link carries its own single-use token (verifyToken is the only auth there); no bearer header can be sent from a link.
+    const tokenLink = req.method === "GET" && /^\/api\/reminders\/inbox\/[^/]+\/action$/.test(new URL(req.url).pathname);
+    if (!tokenLink && !authorized(ctx, req, c.env.server)) {
       return unauthorized();
     }
     await next();

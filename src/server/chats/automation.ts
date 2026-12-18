@@ -16,6 +16,7 @@ import type { NotifyInput } from "../push/hub";
 import { readSchedules } from "../schedules/schedule-reader";
 import type { ServerContext } from "../types/server-context";
 import { pushHubFor } from "../push/hub";
+import { runReminderPrompt } from "../reminders/do-action";
 import { listEntries, patchEntry } from "../reminders/inbox-store";
 import { goalClosing } from "../../shared/chat-automation";
 import { HttpError, chatServiceFor } from "./service";
@@ -371,8 +372,20 @@ export class ChatAutomation {
     }
   }
 
+  /** auto_run: a prompt reminder with auto_run runs once, the same path as "Do it for me". */
+  async autoRunReminders(): Promise<void> {
+    for (const e of listEntries(this.home)) {
+      if (e.kind !== "prompt" || e.ran || e.state !== "open" || e.note?.startsWith("auto-run failed")) continue;
+      const sched = readSchedules(this.home).find((x) => x.id === e.schedule_id);
+      if (sched?.payload?.type !== "prompt" || sched.payload.auto_run !== true) continue;
+      const r = await runReminderPrompt(this.home, this.service, this.run, e, sched);
+      if (!r.ok && r.status !== 409) patchEntry(this.home, e.id, (x) => { x.note = `auto-run failed: ${r.error}`; });
+    }
+  }
+
   async evaluate(): Promise<void> {
     this.sweepReminders();
+    await this.autoRunReminders();
     const nowMs = this.now();
     for (const s of readSchedules(this.home)) {
       if (s.target?.kind !== "chat" || !s.enabled) {

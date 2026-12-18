@@ -77,6 +77,8 @@ export function parseWhen(input: string, tz: string = DEFAULT_TZ, nowMs: number 
   }
   if ((m = /^(?:every |כל )(.+)$/.exec(text))) {
     const rest = m[1]!;
+    if (rest === "day" || rest === "יום") return { ok: true, trigger: { type: "cron", cron: `0 ${DEFAULT_HOUR} * * *` } };
+    if (rest === "week" || rest === "שבוע") return { ok: true, trigger: { type: "cron", cron: `0 ${DEFAULT_HOUR} * * 1` } };
     const secs = duration(rest) ?? (UNIT[rest] ?? null);
     if (secs !== null) return { ok: true, trigger: { type: "every", every_secs: secs, anchor: now + secs } };
     const dm = /^(\S+?)(?: (.+))?$/.exec(rest)!;

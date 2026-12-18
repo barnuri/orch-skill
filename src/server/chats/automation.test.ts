@@ -597,3 +597,18 @@ describe("the agent hears about it once", () => {
     expect(s.plan.prompts[1]).not.toContain("You may suggest /schedule");
   });
 });
+
+describe("reminder auto_run", () => {
+  test("a prompt reminder with auto_run runs once and sets ran", async () => {
+    const s = setup();
+    const { deliverReminder } = await import("../reminders/deliver");
+    const { listEntries } = await import("../reminders/inbox-store");
+    const sch = { id: "r1", name: "r", kind: "reminder", enabled: true, payload: { type: "prompt", prompt: "do it", run_in: "chat", auto_run: true }, target: { kind: "chat", chat_id: s.chat.id, mode: "message" }, channels: [], runs: [], created_at: "2026-01-01T00:00:00Z" } as never;
+    await deliverReminder(s.home.path, sch, 1000, { chatExists: () => true, postToChat: () => {} });
+    s.home.write("schedules/r1/schedule.json", JSON.stringify(sch));
+    await s.auto.autoRunReminders();
+    expect(listEntries(s.home.path)[0]!.ran).toBe(true);
+    await s.auto.autoRunReminders();
+    expect(listEntries(s.home.path)[0]!.ran).toBe(true);
+  });
+});

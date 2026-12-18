@@ -8,6 +8,7 @@ import { dispatchRunner } from "../../chats/automation";
 import { jsonResponse } from "../../http/responses";
 import { maskUrl, readChannels, writeChannels } from "../../reminders/channels/store";
 import { listEntries, patchEntry, publicEntry, readEntry } from "../../reminders/inbox-store";
+import { runReminderPrompt } from "../../reminders/do-action";
 import { verifyToken } from "../../reminders/tokens";
 import { readSchedules } from "../../schedules/schedule-reader";
 import type { ServerContext } from "../../types/server-context";
@@ -96,11 +97,14 @@ export class RemindersController {
     if (!["done", "snooze", "do"].includes(b.action)) return jsonResponse(400, { error: "action: must be done, snooze or do" });
     if (b.token !== undefined && b.token !== "") {
       if (!verifyToken(e, b.token)) return jsonResponse(403, { error: "token rejected" });
-      patchEntry(this.home, id, (x) => { x.token_used = true; });
     }
+    const markUsed = (): void => {
+      if (b.token !== undefined && b.token !== "") patchEntry(this.home, id, (x) => { x.token_used = true; });
+    };
     if (b.action === "done") {
       patchEntry(this.home, id, (x) => { x.state = "done"; });
       await this.run(["schedule", "ack", e.schedule_id, "--done"]);
+      markUsed();
       return jsonResponse(200, { ok: true, message: "done" });
     }
     if (b.action === "snooze") {
@@ -110,25 +114,14 @@ export class RemindersController {
       const r = await this.run(["schedule", "ack", e.schedule_id, "--snooze", dur]);
       if (r.code !== 0) return jsonResponse(400, { error: r.err.trim().slice(0, 300) || "snooze failed" });
       patchEntry(this.home, id, (x) => { x.state = "snoozed"; x.snoozed_until = until; });
+      markUsed();
       return jsonResponse(200, { ok: true, message: `snoozed until ${new Date(until * 1000).toISOString()}` });
     }
     // do
-    if (e.kind !== "prompt") return jsonResponse(400, { error: "this reminder has no prompt to run" });
-    const sched = readSchedules(this.home).find((s) => s.id === e.schedule_id);
-    const payload = sched?.payload;
-    if (payload?.type !== "prompt") return jsonResponse(400, { error: "this reminder has no prompt to run" });
-    const chatId = e.chat_id;
-    if (chatId !== null && chatServiceFor(this.ctx).store.getChat(chatId) !== null) {
-      chatServiceFor(this.ctx).sendMessage(chatId, { content: payload.prompt });
-    } else {
-      const args = ["start"];
-      if (payload.profile) args.push("--profile", payload.profile);
-      args.push(payload.prompt);
-      const r = await this.run(args);
-      if (r.code !== 0) return jsonResponse(400, { error: (r.err.trim() || "start failed").slice(0, 300) });
-    }
-    patchEntry(this.home, id, (x) => { x.state = "done"; x.ran = true; });
-    return jsonResponse(200, { ok: true, message: chatId !== null ? "sent to the chat" : "started a new session" });
+    const r = await runReminderPrompt(this.home, chatServiceFor(this.ctx), this.run, e, readSchedules(this.home).find((x) => x.id === e.schedule_id));
+    if (!r.ok) return jsonResponse(r.status, { error: r.error });
+    markUsed();
+    return jsonResponse(200, { ok: true, message: r.message });
   }
 
   @Get("/reminders/channels", { summary: "Reminder channels", description: "Webhook URLs are masked." })

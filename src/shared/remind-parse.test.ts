@@ -30,3 +30,9 @@ test("errors, never a guess", () => {
     expect(parseWhen(s, TZ, NOW).ok).toBe(false);
   }
 });
+test("every day / every week are wall-clock cron at 09:00", () => {
+  expect(at("every day")).toEqual({ type: "cron", cron: "0 9 * * *" });
+  expect(at("כל יום")).toEqual({ type: "cron", cron: "0 9 * * *" });
+  expect(at("every week")).toEqual({ type: "cron", cron: "0 9 * * 1" });
+  expect(at("כל שבוע")).toEqual({ type: "cron", cron: "0 9 * * 1" });
+});

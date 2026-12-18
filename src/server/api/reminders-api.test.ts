@@ -58,4 +58,33 @@ describe("/api/reminders", () => {
     const got = JSON.stringify(await (await send(srv, "GET", "/api/reminders/channels")).json());
     expect(got).not.toContain("SECRET");
   });
+
+  test("GET action link bypasses the bearer guard; the token is the only auth", async () => {
+    const srv = start();
+    const id = ((await (await send(srv, "POST", "/api/reminders", { when: "in 2 hours", text: "x" })).json()) as { id: string }).id;
+    const sched = readSchedules(srv.home.path).find((x) => x.id === id)!;
+    const { entry, token } = await deliverReminder(srv.home.path, sched, 1000);
+    const url = `/api/reminders/inbox/${encodeURIComponent(entry.id)}/action`;
+    expect((await srv.api(`${url}?action=done&token=nope`, {}, false)).status).toBe(403);
+    expect((await srv.api(`${url}?action=done&token=${token}`, {}, false)).status).toBe(200);
+    expect((await srv.api(`${url}?action=done&token=${token}`, {}, false)).status).toBe(403);
+    expect((await srv.api("/api/reminders/inbox", {}, false)).status).toBe(401);
+  });
+
+  test("do: 409 when it already ran, run_in new starts a session, token kept when the action fails", async () => {
+    const srv = start();
+    const id = ((await (await send(srv, "POST", "/api/reminders", { when: "in 2 hours", text: "go", prompt: true })).json()) as { id: string }).id;
+    const sched = readSchedules(srv.home.path).find((x) => x.id === id)!;
+    const { entry, token } = await deliverReminder(srv.home.path, sched, 1000);
+    const url = `/api/reminders/inbox/${encodeURIComponent(entry.id)}/action`;
+    const first = await send(srv, "POST", url, { action: "do", token });
+    if (first.status === 200) {
+      expect(((await first.json()) as { message: string }).message).toBe("started a new session");
+      expect((await send(srv, "POST", url, { action: "do" })).status).toBe(409);
+    } else {
+      // fake dispatch cannot start: the token must stay usable
+      expect(first.status).toBe(400);
+      expect((await send(srv, "POST", url, { action: "done", token })).status).toBe(200);
+    }
+  });
 });

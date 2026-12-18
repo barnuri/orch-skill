@@ -16,10 +16,8 @@ test("schedule add --kind reminder, ack snooze and fired", () => {
   expect(s.next_at).toBe(at);
   expect(s.payload).toEqual({ type: "message", text: "hi" });
   expect(s.channels).toEqual(["slack"]);
-  expect(o("schedule", "ack", id, "--snooze", "10m").rc).toBe(0);
-  expect(readJson(file).snoozed_until).toBeGreaterThan(at - 3600);
   expect(o("schedule", "ack", id, "--snooze", "bogus").rc).toBe(2);
-  expect(o("schedule", "fired", id).rc).toBe(0);
+  expect(o("schedule", "fired", id, "--at", String(at)).rc).toBe(0);
   const f = readJson(file);
   expect(f.enabled).toBe(false);
   expect(f.next_at).toBeNull();
@@ -44,4 +42,19 @@ test("remind parses the phrase and writes a reminder", () => {
   expect(s.timezone).toBe("Asia/Jerusalem");
   expect(o("remind", "soonish", "x").rc).toBe(2);
   expect(o("remind", "every 7 days", "repost", "--prompt", "--chat", "chat-1").rc).toBe(0);
+});
+
+test("fired does not overwrite a snooze that won the race", () => {
+  const home = seedHome();
+  const o = orch(home);
+  const at = Math.floor(Date.now() / 1000) + 3600;
+  const id = o("schedule", "add", "--kind", "reminder", "--name", "r", "--at", String(at), "--message", "hi").out.trim();
+  const file = join(home, "schedules", id, "schedule.json");
+  expect(o("schedule", "ack", id, "--snooze", "10m").rc).toBe(0);
+  const snoozedTo = readJson(file).next_at;
+  expect(o("schedule", "fired", id, "--at", String(at)).rc).toBe(0);
+  const f = readJson(file);
+  expect(f.enabled).toBe(true);
+  expect(f.next_at).toBe(snoozedTo);
+  expect(f.runs[0].kind).toBe("reminder");
 });

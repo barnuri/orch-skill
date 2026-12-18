@@ -281,11 +281,16 @@ function fired(args: string[]): number {
   const t = nowIso();
   const n = s.trigger?.type === "at" ? null : nextFire(s.trigger, s.timezone || DEFAULT_TZ, Math.max(at, nowEpoch()));
   patch(id, (o) => {
+    // A snooze answered at or after the fire time wins: it already set next_at/enabled. Advance only when next_at is still the fired time.
+    const snoozedAfter = o.last_ack?.action === "snooze" && o.last_ack.at >= at;
+    const advance = !snoozedAfter && o.next_at === at;
     o.runs = [{ started_at: t, ended_at: t, kind: "reminder", ref: "", status: "ok", exit: null, model: null }, ...o.runs].slice(0, RUNS_KEEP);
     o.last_run_at = t;
-    o.snoozed_until = null;
-    o.next_at = n;
-    if (n === null) { o.enabled = false; o.pause_reason = "ran once"; }
+    if (advance) {
+      o.snoozed_until = null;
+      o.next_at = n;
+      if (n === null) { o.enabled = false; o.pause_reason = "ran once"; }
+    }
   });
   out(`fired: ${id}\n`);
   return 0;
