@@ -355,6 +355,8 @@ export class WatchdogService {
   private readonly ownersAt = new Map<string, number>();
   private readonly ownersBusy = new Set<string>();
   private readonly deadSince = new Map<string, number>();
+  /** Last silent-run nudge per run, keyed by the events.jsonl mtime it fired for. */
+  private readonly silentNudged = new Map<string, string>();
   /** Last seen job log size per `<run>/<node>/<job>`, to tell a growing log from a quiet one. */
   private readonly logSize = new Map<string, number>();
   private readonly lastStatus = new Map<string, Map<string, string>>();
@@ -504,6 +506,7 @@ export class WatchdogService {
       }
     }
     this.checkGoalStalls(runId, state, nodes);
+    this.checkSilentRun(runId, nodes);
     this.checkFinish(runId, state, nodes);
     this.checkSettled(runId, state, nodes);
     if (orchestratorAbsent(state, (sid) => this.sessionAlive(sid), (sid) => this.sessionIdle(sid))) {
@@ -870,6 +873,26 @@ export class WatchdogService {
       return;
     }
     this.flag(runId, node.id, "stalled", `idle ${idle ?? "?"} min`, "running");
+  }
+
+  /** silent: the run has active nodes but its events.jsonl was not written for stall_minutes. Nudges the coordinator
+   * once per silent episode (keyed by the events file mtime), so a run nobody watches is woken up. */
+  private checkSilentRun(runId: string, nodes: WatchNode[]): void {
+    if (!nodes.some((n) => ["running", "waiting", "dispatching"].includes(n.status ?? ""))) return;
+    let mtime: number;
+    try {
+      mtime = statSync(join(this.home, "runs", runId, "events.jsonl")).mtimeMs;
+    } catch {
+      return;
+    }
+    const quietMs = this.now().getTime() - mtime;
+    const key = `${runId}@${Math.floor(mtime)}`;
+    if (quietMs < stallMinutes(this.home) * 60_000 || this.silentNudged.get(runId) === key) return;
+    this.silentNudged.set(runId, key);
+    const min = Math.floor(quietMs / 60_000);
+    this.chain(runId, "silent", async () => {
+      await this.act(runId, null, "silent", ["node", "tell", runId, "coordinator", `silent-run: no run events for ${min} min while nodes are active; check the run`, "--from", "watchdog"], `no events for ${min} min`);
+    });
   }
 
   /** Reports a node `run sync` marked finished-but-alive (`stuck_after_result`); only `node reap` or the user ends it. */
