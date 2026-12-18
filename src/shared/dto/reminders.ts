@@ -1,6 +1,12 @@
 import { ZodDto, ZodField, ZodObject } from "@barnuri/zod-decorators";
 import { z } from "zod";
 
+const duration = z.string().regex(/^\d+[smhdw]$/, "duration like 30s, 5m, 12h, 3d, 2w");
+export const ReminderConditionSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("age"), file: z.string().min(1).max(500), path: z.string().min(1).max(300), older_than: duration }),
+  z.object({ type: z.literal("command"), cmd: z.string().min(1).max(2000), cwd: z.string().max(500).optional(), timeout: duration.optional() }),
+]);
+
 @ZodObject({ description: "A new reminder. `when` is parsed once to a fixed time (or an interval or cron)." })
 export class ReminderCreateDto extends ZodDto {
   @ZodField(z.string().min(1).max(200), { description: "English or Hebrew phrase: `tomorrow 9am`, `in 2 hours`, `every 7 days`, `on 2026-12-25 10:00`." })
@@ -26,6 +32,9 @@ export class ReminderCreateDto extends ZodDto {
 
   @ZodField(z.string().max(60).optional(), { description: "IANA time zone. Default Asia/Jerusalem." })
   tz?: string;
+
+  @ZodField(ReminderConditionSchema.optional(), { description: "Optional gate checked at each fire, no LLM. `age`: fire only when the newest date at a JSON path is older than a duration (missing data fires). `command`: fire only on exit 0 (timeout or error does not fire)." })
+  condition?: z.infer<typeof ReminderConditionSchema>;
 }
 
 @ZodObject({ description: "A created reminder." })
@@ -62,6 +71,12 @@ export class ReminderDto extends ZodDto {
 
   @ZodField(z.string().nullable(), { description: "Attached chat id." })
   chat_id!: string | null;
+
+  @ZodField(z.any(), { description: "The condition, or absent." })
+  condition?: unknown;
+
+  @ZodField(z.any(), { description: "{at,result:fired|skipped|error,detail} of the last condition check, or absent." })
+  last_check?: unknown;
 }
 
 @ZodObject({ description: "Every reminder." })

@@ -114,7 +114,7 @@ export function RemindersPage() {
       {reminders.length === 0 ? <EmptyState title="No reminders">Add one above, or tell an agent: remind me ...</EmptyState> : (
         <ul className="reminder-list">
           {reminders.map((r) => (
-            <li key={r.id}><strong>{r.name}</strong> <span className="sub">{r.enabled ? `next ${when(r.next_at)}` : "done"}{r.channels.length > 0 ? ` · ${r.channels.join(", ")}` : ""}</span></li>
+            <li key={r.id}><strong>{r.name}</strong> <span className="sub">{r.enabled ? `next ${when(r.next_at)}` : "done"}{r.channels.length > 0 ? ` · ${r.channels.join(", ")}` : ""}</span>{r.condition !== undefined ? <span className="sub"> · if {describeCondition(r.condition)}{r.last_check !== undefined ? ` · last check ${r.last_check.result} (${r.last_check.detail}) ${when(r.last_check.at)}` : " · not checked yet"}</span> : null}</li>
           ))}
         </ul>
       )}
@@ -128,4 +128,8 @@ export function RemindersPage() {
       </div>
     </section>
   );
+}
+
+function describeCondition(c: Record<string, unknown>): string {
+  return c["type"] === "age" ? `${String(c["path"])} older than ${String(c["older_than"])}` : `command succeeds: ${String(c["cmd"])}`;
 }

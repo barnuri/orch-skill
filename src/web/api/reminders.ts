@@ -1,9 +1,10 @@
+import type { ReminderCondition } from "../../shared/types/schedule";
 import { z } from "zod";
 import { apiBase } from "./hosts";
 import { api } from "./client";
 import type { ApiResult } from "./result";
 
-const reminder = z.looseObject({ id: z.string(), name: z.string(), enabled: z.boolean(), next_at: z.number().nullable(), channels: z.array(z.string()) });
+const reminder = z.looseObject({ id: z.string(), name: z.string(), enabled: z.boolean(), next_at: z.number().nullable(), channels: z.array(z.string()), condition: z.looseObject({ type: z.string() }).optional(), last_check: z.looseObject({ at: z.number(), result: z.string(), detail: z.string() }).optional() });
 const entry = z.looseObject({ id: z.string(), title: z.string(), text: z.string(), state: z.enum(["open", "done", "snoozed"]), kind: z.enum(["message", "prompt"]), fire_at: z.number(), note: z.string().nullable() });
 const listSchema = z.object({ reminders: z.array(reminder) });
 const inboxSchema = z.object({ entries: z.array(entry) });
@@ -22,7 +23,7 @@ const base = (): string => `${apiBase()}/reminders`;
 export const remindersApi = {
   list: (): Promise<ApiResult<RemindersList>> => api.request("GET", base(), listSchema, { quiet: true }),
   inbox: (): Promise<ApiResult<Inbox>> => api.request("GET", `${base()}/inbox`, inboxSchema, { quiet: true }),
-  create: (body: { when: string; text: string; prompt?: boolean; chat_id?: string; channels?: ("push" | "slack")[]; auto_run?: boolean }): Promise<ApiResult<{ id: string; when: string }>> =>
+  create: (body: { when: string; text: string; prompt?: boolean; chat_id?: string; channels?: ("push" | "slack")[]; auto_run?: boolean; condition?: ReminderCondition }): Promise<ApiResult<{ id: string; when: string }>> =>
     api.request("POST", base(), createdSchema, { body }),
   act: (id: string, action: "done" | "snooze" | "do", snooze?: string): Promise<ApiResult<{ ok: boolean; message?: string }>> =>
     api.request("POST", `${base()}/inbox/${encodeURIComponent(id)}/action`, actionSchema, { body: { action, ...(snooze === undefined ? {} : { snooze }) } }),

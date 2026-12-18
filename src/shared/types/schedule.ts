@@ -10,6 +10,16 @@ export type ReminderTrigger =
 export type ReminderPayload =
   | { type: "message"; text: string }
   | { type: "prompt"; prompt: string; profile?: string; model?: string; run_in: "chat" | "new"; auto_run?: boolean };
+/** Optional deterministic gate, evaluated at each fire (no LLM). A skipped fire is not delivered. */
+export type ReminderCondition =
+  | { type: "age"; file: string; path: string; older_than: string }
+  | { type: "command"; cmd: string; cwd?: string; timeout?: string };
+
+export interface ReminderLastCheck {
+  at: number;
+  result: "fired" | "skipped" | "error";
+  detail: string;
+}
 export type ScheduleRunStatus = "running" | "ok" | "failed" | "lost" | "skipped";
 
 export interface ScheduleRun {
@@ -70,6 +80,8 @@ export interface Schedule {
   payload?: ReminderPayload;
   /** Extra channels by name (e.g. "push", "slack"); the inbox always receives. */
   channels?: string[];
+  condition?: ReminderCondition;
+  last_check?: ReminderLastCheck | null;
   snoozed_until?: number | null;
   last_ack?: { at: number; action: "done" | "snooze" } | null;
 }
