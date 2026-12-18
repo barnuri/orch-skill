@@ -7,6 +7,7 @@ export type ParseResult = { ok: true; trigger: ReminderTrigger } | { ok: false; 
 const UNIT: Record<string, number> = {
   second: 1, seconds: 1, sec: 1, secs: 1, minute: 60, minutes: 60, min: 60, mins: 60, hour: 3600, hours: 3600, hr: 3600, hrs: 3600,
   day: 86400, days: 86400, week: 604800, weeks: 604800,
+  s: 1, m: 60, h: 3600, d: 86400, w: 604800,
   "שניה": 1, "שניות": 1, "דקה": 60, "דקות": 60, "שעה": 3600, "שעות": 3600, "יום": 86400, "ימים": 86400, "שבוע": 604800, "שבועות": 604800,
 };
 const DOW: Record<string, number> = {

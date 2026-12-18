@@ -15,6 +15,8 @@ test("tomorrow with a time", () => {
 });
 test("in N units and absolute date", () => {
   expect(at("in 2 hours")).toEqual({ type: "at", at: NOW / 1000 + 7200 });
+  expect(at("in 1m")).toEqual({ type: "at", at: NOW / 1000 + 60 });
+  expect(at("in 3h")).toEqual({ type: "at", at: NOW / 1000 + 10800 });
   expect(at("on 2026-12-25 10:00")).toEqual({ type: "at", at: Date.UTC(2026, 11, 25, 8, 0) / 1000 });
 });
 test("every", () => {
