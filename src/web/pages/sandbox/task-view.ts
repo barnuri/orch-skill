@@ -6,9 +6,11 @@ export const STATE_PALETTE: Readonly<Record<SandboxTaskState, string>> = {
   "waiting-quota": "skipped",
   running: "waiting",
   "pr-open": "blocked-user",
+  "waiting-review": "blocked-user",
   done: "done",
   failed: "error",
   cancelled: "skipped",
+  rejected: "skipped",
 };
 
 export const ACTIVE_STATES: readonly SandboxTaskState[] = ["queued", "waiting-quota", "running"];

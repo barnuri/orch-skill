@@ -5,7 +5,7 @@ const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/);
 
 /** Same pattern as the dispatcher ui-api (agent-sandbox src/ui-api/schemas.ts CHAT_ID_PATTERN). */
 export const CHAT_ID_PATTERN = /^[a-z0-9][a-z0-9-]{7,39}$/;
-export const TASK_STATES = ["queued", "waiting-quota", "running", "pr-open", "done", "failed", "cancelled"] as const;
+export const TASK_STATES = ["queued", "waiting-quota", "running", "pr-open", "waiting-review", "done", "failed", "cancelled", "rejected"] as const;
 export const TASK_TITLE_MAX = 200;
 export const TASK_BODY_MAX = 20_000;
 
@@ -156,7 +156,7 @@ export type SandboxDismissFailedResult = z.infer<typeof SandboxDismissFailedResu
 export const SandboxTaskCreatedSchema = z.looseObject({ id: z.string(), issue_url: z.string().nullable().optional() });
 export const SandboxAcceptedSchema = z.looseObject({});
 
-const overviewState = z.enum(["queued", "waiting-quota", "running", "pr-open", "done", "failed", "cancelled"]);
+const overviewState = z.enum(TASK_STATES);
 const count = z.number().int().nonnegative();
 
 /** Worker capacity the dispatcher reads from the node (`workers.limit: auto`). */
