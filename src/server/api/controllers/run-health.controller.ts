@@ -1,6 +1,7 @@
 import { Controller, Get, Param, Response as ResponseSchema } from "@barnuri/hono-decorators";
 
 import { healthSummaryHandler, readRunHealthHandler } from "../../health/health-route";
+import { runFindingsHandler } from "../../health/findings-route";
 import type { RouteHandler } from "../../http/route";
 import type { ServerContext } from "../../types/server-context";
 import { ErrorDto } from "../../../shared/dto/common";
@@ -13,10 +14,12 @@ import { call } from "./support";
 export class RunHealthController {
   private readonly health: RouteHandler;
   private readonly summary: RouteHandler;
+  private readonly findings: RouteHandler;
 
   constructor(ctx: ServerContext) {
     this.health = readRunHealthHandler(ctx);
     this.summary = healthSummaryHandler(ctx);
+    this.findings = runFindingsHandler(ctx);
   }
 
   @Get("/health/summary", {
@@ -39,5 +42,15 @@ export class RunHealthController {
   @ResponseSchema(ErrorDto.schema, { status: 404, description: "No such run." })
   getRunHealth(c: ApiContext): Promise<Response> {
     return call(this.health, c);
+  }
+
+  @Get("/runs/{id}/findings", {
+    summary: "A run's findings summary",
+    description: "Counts of the run's findings by code and by label (caught, missed, false_positive, unlabelled), read from the run's findings.jsonl. Feeds the health tile. Answers 404 for an unknown run.",
+  })
+  @Param(RunIdParamsDto.schema)
+  @ResponseSchema(ErrorDto.schema, { status: 404, description: "No such run." })
+  getRunFindings(c: ApiContext): Promise<Response> {
+    return call(this.findings, c);
   }
 }

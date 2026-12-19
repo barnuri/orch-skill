@@ -4,7 +4,11 @@ import { appendFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { paths } from "../state/home.ts";
 
-export interface Finding { at: string; code: string; text: string; evidence: string[] }
+export const LABELS = ["caught", "missed", "false_positive"] as const;
+export type DetectionLabel = (typeof LABELS)[number];
+
+// `label` is set by a reviewer (run finding --label) or by the complaint intake; absent means unlabelled.
+export interface Finding { at: string; code: string; text: string; evidence: string[]; label?: DetectionLabel }
 
 export function findingsFile(home: string, runId: string): string {
   return join(paths.runs(home), runId, "findings.jsonl");
