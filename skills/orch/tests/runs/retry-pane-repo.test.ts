@@ -199,7 +199,7 @@ test("node dispatch CLI: a person's cwd repo wins, ORCH_AUTO_DISPATCH ignores th
   writeFileSync(fake, 'await Bun.write(process.env.HARNESS_ORCH_HOME + "/cwd-" + process.env.ORCH_NODE_ID, process.cwd()); console.log("fj-" + process.env.ORCH_NODE_ID);\n');
   const cwdOf = async (id: string) => realpathSync((await Bun.file(join(home, `cwd-${id}`)).text()).trim());
   const run = (env: Record<string, string>, id: string, cwd: string) =>
-    Bun.spawnSync([process.execPath, join(import.meta.dir, "../../scripts/dispatch.ts"), "node", "dispatch", "rr", id, "claude-native", "go"], { cwd, env: { ...process.env, HARNESS_ORCH_HOME: home, ORCH_DISPATCH: fake, ...env } });
+    Bun.spawnSync([process.execPath, join(import.meta.dir, "../../scripts/dispatch.ts"), "node", "dispatch", "rr", id, "claude-native", "go"], { cwd, env: { ...process.env, HARNESS_ORCH_HOME: home, ORCH_DISPATCH: fake, ORCH_AUTO_DISPATCH: "", ORCH_DISPATCH_REPO: "", ORCH_DISPATCH_REPO_HINT: "", ...env } });
   const caller = gitRepo();
   expect(run({}, "p", caller).exitCode).toBe(0);
   expect(await cwdOf("p")).toBe(realpathSync(caller));

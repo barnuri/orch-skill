@@ -7,7 +7,7 @@ import { nowIso } from "../state/clock.ts";
 import { loadProfilesDoc } from "../state/settings.ts";
 import { captured, out } from "../io.ts";
 import { doneVerify, ev, findNode, setStatus } from "../runs/node.ts";
-import { findStuckAfterResult, jobChildBusy, reapAfterResultMinutes, reapCommand, stuckAfterResultMinutes, stuckAfterResultOf } from "../runs/stuck-after-result.ts";
+import { findStuckAfterResult, jobChildBusy, reapAfterResultMinutes, reapCommand, resultAgeSec, resultGraceSeconds, stuckAfterResultMinutes, stuckAfterResultOf } from "../runs/stuck-after-result.ts";
 import { hubNodeSettle } from "../adapters/hub.ts";
 import { errLine, mutateRun, resolveRun } from "./node.ts";
 import { stopKillJob } from "./pause.ts";
@@ -79,9 +79,23 @@ export async function syncStuckAfterResult(home: string, runId: string): Promise
   const run = await loadRun(home, runId);
   if (!run) return [];
   const now = Date.now();
+  const grace = resultGraceSeconds(doc);
+  const lines: string[] = [];
+  const reapedIds = new Set<string>();
+  if (grace > 0) {
+    // After the grace a job that recorded its result is ended: its process group is terminated, the result is kept.
+    for (const n of run.nodes) {
+      const age = resultAgeSec(n, now);
+      if (n.status !== "running" || !n.job_id || age === null || age < grace) continue;
+      if (stuckAfterResultOf(home, runId, n, now + 365 * 86_400_000, 1) === null) continue; // job already gone
+      const r = await reapNode(home, runId, String(n.id), `result-exit: job ${n.job_id} still alive ${age}s after node result (settings.result_grace_sec ${grace})`);
+      reapedIds.add(String(n.id));
+      lines.push(`reaped-after-result: ${n.id} alive ${age}s after result${r.rc === 0 ? "" : " (failed)"}`);
+    }
+  }
   const detect = reapMin > 0 ? Math.min(minutes > 0 ? minutes : reapMin, reapMin) : minutes;
   // A job whose child still works (a build, a rollout) is not stuck: no mark, no message, no reap.
-  const stuck = findStuckAfterResult(home, runId, run, now, detect).filter((s) => !jobChildBusy(home, runId, run.nodes.find((n) => String(n.id) === s.node) ?? {}, now));
+  const stuck = findStuckAfterResult(home, runId, run, now, detect, grace).filter((s) => !reapedIds.has(s.node) && !jobChildBusy(home, runId, run.nodes.find((n) => String(n.id) === s.node) ?? {}, now));
   const ids = new Set(stuck.map((s) => s.node));
   const cleared = run.nodes.filter((n) => n.stuck_after_result && n.status === "running" && !ids.has(String(n.id))).map((n) => String(n.id));
   if (cleared.length) {
@@ -92,7 +106,6 @@ export async function syncStuckAfterResult(home: string, runId: string): Promise
       }
     });
   }
-  const lines: string[] = [];
   for (const s of stuck) {
     if (reapMin > 0 && s.idleMin >= reapMin) {
       const r = await reapNode(home, runId, s.node, `auto-reap: finished but alive, idle ${s.idleMin} min (settings.reap_after_result_min ${reapMin})`);

@@ -154,6 +154,7 @@ A reminder is a schedule with `kind: "reminder"`. It fires at one fixed time (`a
 ```
 orch remind "<when>" "<text>" [--chat ID] [--prompt] [--profile P] [--run-in chat|new] [--auto-run] [--channel push|slack]... [--tz ZONE] [--json]
 orch schedule add --kind reminder --name N (--at ISO|EPOCH | --every DUR | --cron C) (--message TEXT | --prompt TEXT) ...
+orch remind ... [--if-age FILE:PATH DUR | --if-cmd CMD [--if-cwd DIR] [--if-timeout DUR]]
 orch schedule ack <id> [--done | --snooze 10m|1h|tomorrow|DUR]
 ```
 
@@ -161,5 +162,6 @@ orch schedule ack <id> [--done | --snooze 10m|1h|tomorrow|DUR]
 - **Delivery.** The dashboard server delivers in-process, with no LLM and no spawned run. The fire always lands in the inbox (`<home>/reminders/inbox/`). It also posts into the attached chat when that chat exists; a gone chat is noted (`chat gone`) and the inbox keeps the fire. Extra channels: browser push (category `reminder`) and a Slack incoming webhook (`<home>/reminders/channels.json`, mode 0600). Discord is not supported.
 - **Actions.** Done, Snooze (10m, 1h, tomorrow) and, for a prompt reminder, "Do it for me". Notification buttons and Slack links carry a single-use token (stored as a sha256 hash, valid 7 days). Action links work on the LAN or Tailscale only: set the base URL in the channels settings.
 - **Prompt reminders.** `auto_run` runs the prompt at the fire; otherwise it waits for "Do it for me". The prompt runs in the attached chat when it exists, else in a new session with the default profile.
+- **Condition (optional, no LLM).** Checked at each fire; `schedule add` and `POST /api/reminders` (`condition`) take the same fields. `--if-age FILE:PATH DUR` (`{type:"age",file,path,older_than}`): read the JSON file, take the newest date among the values at PATH (`links.groups[*].lastPostedAt`; ISO strings or epoch), fire only when now minus newest >= DUR. A missing file, path or date fires, and `last_check.detail` starts with `note:`. `--if-cmd CMD` (`{type:"command",cmd,cwd?,timeout?}`, timeout default 30s, `--if-timeout`): fire only on exit 0; a non-zero exit is `skipped`, a timeout or spawn error is `error` and does not fire. A skipped or error fire is not delivered and not put in the inbox; the schedule records `last_check {at,result:fired|skipped|error,detail}` and a run row, and a recurring trigger moves on to its next time. The Reminders page shows the condition and last check.
 - **Catch-up.** A fire missed while the server was down is delivered once on boot, whatever its age. A claim file per fire (`schedules/<id>/claims/<next_at>`) stops a double fire. `schedule fired <id>` (written by the server) records the run and moves `next_at`; a one-shot disables itself.
 - **API.** `GET|POST /api/reminders`, `GET /api/reminders/inbox`, `POST /api/reminders/inbox/{id}/action`, `GET|PUT /api/reminders/channels`. Page: `#/reminders`. Chat command: `/remind <when> <text>`.

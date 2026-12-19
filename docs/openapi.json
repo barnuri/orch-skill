@@ -29296,6 +29296,14 @@
                             "type": "string",
                             "nullable": true,
                             "description": "Attached chat id."
+                          },
+                          "condition": {
+                            "nullable": true,
+                            "description": "The condition, or absent."
+                          },
+                          "last_check": {
+                            "nullable": true,
+                            "description": "{at,result:fired|skipped|error,detail} of the last condition check, or absent."
                           }
                         },
                         "required": [
@@ -29409,6 +29417,70 @@
                     "type": "string",
                     "maxLength": 60,
                     "description": "IANA time zone. Default Asia/Jerusalem."
+                  },
+                  "condition": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "age"
+                            ]
+                          },
+                          "file": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500
+                          },
+                          "path": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 300
+                          },
+                          "older_than": {
+                            "type": "string",
+                            "pattern": "^\\d+[smhdw]$"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "file",
+                          "path",
+                          "older_than"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "command"
+                            ]
+                          },
+                          "cmd": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2000
+                          },
+                          "cwd": {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          "timeout": {
+                            "type": "string",
+                            "pattern": "^\\d+[smhdw]$"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "cmd"
+                        ]
+                      }
+                    ],
+                    "description": "Optional gate checked at each fire, no LLM. `age`: fire only when the newest date at a JSON path is older than a duration (missing data fires). `command`: fire only on exit 0 (timeout or error does not fire)."
                   }
                 },
                 "required": [

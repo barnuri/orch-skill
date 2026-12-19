@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import type { WatchdogStatus } from "../../shared/types/watchdog";
 
 /** Messages the background worker posts to the API process. */
@@ -26,4 +27,9 @@ export function remoteWatchdogStatus(home: string): WatchdogStatus | null {
 
 export function clearRemoteWatchdogStatus(home: string): void {
   watchdog.delete(home);
+}
+
+/** Touched by the background worker on every snapshot tick (see supervisor.ts). */
+export function heartbeatFile(home: string): string {
+  return join(home, "watchdog", "heartbeat");
 }

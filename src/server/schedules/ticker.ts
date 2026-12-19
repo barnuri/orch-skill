@@ -1,3 +1,5 @@
+import { evaluateCondition, type CheckOutcome } from "../reminders/condition";
+import type { ReminderCondition } from "../../shared/types/schedule";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -132,14 +134,32 @@ export function evaluateSchedules(home: string, nowMs: number, spawn: Spawner = 
 function fireReminder(home: string, id: string, dir: string, at: number, deliver: ReminderDeliver, spawn: Spawner): void {
   const full = readSchedule(join(dir, "schedule.json")) as Record<string, unknown> | null;
   if (full === null) return;
-  const done = (): void => spawn(["schedule", "fired", id, "--at", String(at)], home);
-  try {
-    const r = deliver(home, full, at);
-    if (r instanceof Promise) void r.catch(() => undefined).finally(done);
-    else done();
-  } catch {
-    done();
+  const cond = full["condition"] as ReminderCondition | undefined;
+  const done = (check?: CheckOutcome): void =>
+    spawn(["schedule", "fired", id, "--at", String(at), ...(check ? ["--check", check.result, "--detail", check.detail] : [])], home);
+  if (cond === undefined) {
+    try {
+      const r = deliver(home, full, at);
+      if (r instanceof Promise) void r.catch(() => undefined).finally(() => done());
+      else done();
+    } catch {
+      done();
+    }
+    return;
   }
+  void (async () => {
+    let check: CheckOutcome | undefined;
+    if (cond !== undefined) {
+      check = await evaluateCondition(cond, Date.now());
+      if (check.result !== "fired") return done(check);
+    }
+    try {
+      await deliver(home, full, at);
+    } catch {
+      // delivery errors never block the advance
+    }
+    done(check);
+  })();
 }
 
 function newestClaim(claims: string, nowMs: number): { at: number; claimedAt: number } | null {

@@ -14,6 +14,7 @@ function setup(id: string) {
   const home = seedHome();
   const shim = fakeBin({ claude: "sleep 60" });
   const o = orch(home, { PATH: `${shim}:${process.env.PATH}` });
+  if (id !== "grace-1" && id !== "grace-2") editJson(join(home, "profiles.json"), (d) => { d.settings = { ...(d.settings ?? {}), result_grace_sec: 0 }; });
   o("run", "start", "Reap test", "--id", id);
   o("node", "add", id, "p2", "finished but alive");
   const job = o("node", "dispatch", id, "p2", "claude", "do it").out.trim();
@@ -88,4 +89,27 @@ test("a handoff alone counts; settings.reap_after_result_min reaps on sync", () 
   const n = nodeOf(home, "reap-3", "p2");
   expect(n.status).toBe("done");
   expect(n.reaped.reason).toMatch(/auto-reap/);
+});
+
+test("grace: no finished-but-alive flag right after node result", () => {
+  const { home, o, pid } = setup("grace-1");
+  o("node", "result", "grace-1", "p2", "--verdict", "full", "--summary", "s", "--follow-up", "none");
+  ageLog(home, (nodeOf(home, "grace-1", "p2") as any).job_id, 10);
+  const r = o("run", "sync", "grace-1");
+  expect(r.out).not.toMatch(/stuck-after-result|reaped-after-result/);
+  expect(nodeOf(home, "grace-1", "p2").status).toBe("running");
+  expect(pidAlive(pid)).toBe(true);
+  o("run", "stop", "grace-1");
+});
+
+test("kill: after the grace the job is terminated and the result is kept", () => {
+  const { home, o, pid } = setup("grace-2");
+  o("node", "result", "grace-2", "p2", "--verdict", "full", "--summary", "s", "--follow-up", "none");
+  editJson(join(home, "runs", "grace-2", "state.json"), (d: any) => { const n = d.nodes.find((x: any) => x.id === "p2"); const old = new Date(Date.now() - 240_000).toISOString().replace(/\.\d+Z$/, "Z"); for (const k of ["dispatched_at", "started_at", "started"]) if (n[k]) n[k] = old; n.result.at = new Date(Date.now() - 120_000).toISOString().replace(/\.\d+Z$/, "Z"); });
+  const r = o("run", "sync", "grace-2");
+  expect(r.out).toMatch(/^reaped-after-result: p2 alive/m);
+  expect(pidAlive(pid)).toBe(false);
+  const n = nodeOf(home, "grace-2", "p2");
+  expect(n.status).toBe("done");
+  expect(n.result.verdict).toBe("full");
 });

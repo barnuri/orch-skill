@@ -30,3 +30,7 @@ no question tool, report length, test budget. `agent-rules.md` already says all 
 | Newest job, a job prefix, or a node's job: exit code and log tail | `bun scripts/job-tail.ts [prefix\|--node id] [--bytes N]` |
 
 The run id defaults to `$ORCH_RUN_ID`, then `/tmp/orch-run-id`, then the newest running run.
+
+## Exit after `node result`
+
+`node result` is your last command. Before it, stop every background command you started (`--watch`, dev servers, tails, `&` jobs). After it, write nothing more and exit at once. The dispatcher ends a job that is still alive 30 s after `node result` (`settings.result_grace_sec`, 0 = off).
