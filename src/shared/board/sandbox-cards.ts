@@ -31,7 +31,7 @@ export function sandboxCards(hostId: string, hostName: string, tasks: readonly S
     const started = Date.parse(t.started ?? "");
     const ended = t.state === "running" || t.state === "queued" ? now : Date.parse(t.updated ?? "");
     const merged = t.merged === true;
-    const title = typeof t.title === "string" && t.title !== "" ? t.title : `${t.repo}${t.issue != null ? `#${t.issue}` : ""}`;
+    const title = typeof t.title === "string" && t.title !== "" ? t.title : (t.issue != null ? `issue ${t.repo}#${t.issue}` : t.repo);
     return {
       id: t.id,
       source: "sandbox",

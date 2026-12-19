@@ -8,7 +8,7 @@ test("maps tasks to cards", () => {
   ], 0);
   expect(a?.column).toBe("needs-me");
   expect(a?.duration_ms).toBe(300_000);
-  expect(a?.label).toBe("o/r#5");
+  expect(a?.label).toBe("issue o/r#5");
   expect(a?.source).toBe("sandbox");
   expect(b?.column).toBe("stalled");
   expect(b?.duration_ms).toBeNull();

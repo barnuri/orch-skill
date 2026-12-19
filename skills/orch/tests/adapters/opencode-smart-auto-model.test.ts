@@ -23,3 +23,28 @@ test("opencode-smart-auto passes <provider>/<model> to opencode, never a bare ca
   expect(model).not.toBe("hub-free-auto");
   expect(model).toBe("llm-hub/free/auto");
 }, 60000);
+
+test("a missing hub alias fails before run or start, but an explicit native model wins", () => {
+  const home = seedHome();
+  editJson(join(home, "profiles.json"), (p) => {
+    delete p.models["hub-free-auto"];
+    p.models.stale = { slug: "hub-free-auto", harnesses: ["opencode"] };
+    p.profiles["opencode-smart-auto"].model = "hub-free-auto";
+  });
+  const bin = fakeBin({ opencode: `echo launched "$@"` });
+  const call = orch(home, { PATH: `${bin}:${process.env.PATH}`, LLM_HUB_URL: "http://127.0.0.1:9" });
+  for (const verb of ["run", "start"]) {
+    const result = call(verb, "--profile", "opencode-smart-auto", "work");
+    expect(result.rc).toBe(2);
+    expect(result.err).toContain("invalid hub model");
+    expect(result.out).not.toContain("launched");
+  }
+  editJson(join(home, "profiles.json"), (p) => { delete p.models.stale; });
+  const missing = call("run", "--profile", "opencode-smart-auto", "work");
+  expect(missing.rc, missing.all).toBe(2);
+  expect(missing.err).toContain("invalid hub model");
+  const native = call("run", "--profile", "opencode-smart-auto", "work", "--model=native/mine");
+  expect(native.rc, native.all).toBe(0);
+  expect(native.out).toContain("--model=native/mine");
+  expect(native.out).not.toContain("hub-free-auto");
+});

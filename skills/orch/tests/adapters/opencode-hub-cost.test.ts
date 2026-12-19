@@ -77,9 +77,9 @@ test("hub API sends the task data policy header to llm-hub", async () => {
   }
 });
 
-test("a missing catalog, a failed catalog load or an unlisted id keeps the default entry", async () => {
+test("a missing catalog or a failed catalog load keeps the default entry", async () => {
   const unchanged = { id: "copilot/mai-code-2", limit: { context: 131072, output: 32768 } };
-  for (const load of [async () => null, async () => { throw new Error("down"); }, async () => [{ id: "other" }]]) {
+  for (const load of [async () => null, async () => { throw new Error("down"); }]) {
     const e = routeEnv("http://hub.invalid/v1");
     expect(await opencodeSmartAutoConfig(e, ["-m", "llm-hub/copilot/mai-code-2"], load)).toBe(true);
     expect(JSON.parse(e.OPENCODE_CONFIG_CONTENT!).provider["orch-llm-hub"].models["copilot/mai-code-2"]).toEqual(unchanged);
@@ -106,4 +106,31 @@ test("hubModelList returns null without a hub URL, or when the hub fails and no 
   answer = () => new Response("boom", { status: 500 });
   expect(await hubModelList({ LLM_HUB_V1_URL: `http://127.0.0.1:${hub.port}/v1` }, home)).toBeNull();
   expect(await hubModelList({ LLM_HUB_V1_URL: "http://127.0.0.1:1/v1" }, join(home, "other"))).toBeNull();
+});
+
+test("reject bare aliases and confirmed misses, not native routes", async () => {
+  const e = routeEnv("http://hub.invalid/v1");
+  for (const id of ["hub-free-auto", "llm-hub/hub-free-auto", "hub/", "free/auto"]) {
+    const args = ["-m", id];
+    await expect(opencodeSmartAutoConfig(e, args, async () => [MAI])).rejects.toThrow("invalid hub model");
+    expect(args).toEqual(["-m", id]);
+    expect(e.OPENCODE_CONFIG_CONTENT).toBeUndefined();
+  }
+  e.ORCH_SMART_AUTO_HUB_ROUTE = "0";
+  expect(await opencodeSmartAutoConfig(e, ["-m", "native"], async () => [MAI])).toBe(false);
+});
+
+test("a cached miss requires confirmation, and a stale listing cannot block a valid route offline", async () => {
+  const home = tempDir();
+  const e = routeEnv(`http://127.0.0.1:${hub.port}/v1`);
+  answer = () => Response.json({ data: [MAI] });
+  expect(await hubModelList(e, home, 1)).toEqual([MAI]);
+  const id = "local/new/model";
+  answer = () => Response.json({ data: [{ id }] });
+  expect(await hubModelList(e, home, 2, id)).toEqual([{ id }]);
+  answer = () => new Response("down", { status: 503 });
+  expect(await hubModelList(e, home, 4_000_000, MAI.id)).toBeNull();
+  expect(await hubModelList(e, home, 4_000_000)).toEqual([{ id }]);
+  answer = () => Response.json({ error: "not a catalog" });
+  expect(await hubModelList(e, home, 4_000_001, MAI.id)).toBeNull();
 });

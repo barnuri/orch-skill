@@ -36,6 +36,9 @@ before choosing a profile or model. Rules in the local overlay override this fil
 A harness can cut a long tool result (opencode keeps the first 32,768 bytes). When a Read result
 says it was cut or truncated, read the rest with `offset` before you act on the file.
 
+For 1–5 tasks, work in this session unless the user requested dispatch or the work needs isolation,
+a different environment, or independent review. See [Small runs](#small-runs-1-5-nodes).
+
 ## Step 0 — Bootstrap (once per machine, idempotent)
 
 orch requires Bun. Check it first: `command -v bun`. If it prints nothing, tell the user: "orch requires bun: install it from https://bun.sh (curl -fsSL https://bun.sh/install | bash), then run this command again", and stop. `dispatch.ts` exits 127 with the same message when bun is missing.
@@ -56,6 +59,9 @@ into it.
 5. Check `--after` against the plan before `node add`. Fix a wrong link with `node remove`, then re-add the node.
 
 ## Step 1 — Choose a profile
+
+Check the final hub model after overrides. Use a `<profile>/<model>` ID listed by the hub.
+If a model is invalid, correct the mapping before retrying. Do not retry the same invalid-model 400.
 
 Precedence, highest first:
 
@@ -115,13 +121,12 @@ Loop until every node is terminal:
 1. For each id in `ready:` — `orch node dispatch <run-id> <node-id> "<prompt>"` (uses the node's
    own `--profile`; pass `--profile P` or an adapter to override). It starts the job and marks
    the node `running`. A `claude-native` node is done inline (Step 2) with `node update` instead.
-   End every dispatched prompt with the handoff instruction: **"Write your handoff — what you
-   did, what the next task needs to know, and any file it must read — into `$ORCH_NODE_OUT`."**
-   That variable is exported into the node; you never interpolate the path.
+   End the prompt with a reference to [agent rule 12](references/agent-rules.md):
+   write `$ORCH_NODE_OUT/handoff.md` and record the node result before exiting.
 2. Native Tier: `Monitor` the dispatched jobs only for progress and failure signatures. Never
    tail a job log into the conversation. Fallback Tier: nothing to attach.
 3. `orch run sync <run-id>` — flips finished jobs to `done`/`error`, prints the next `ready:`
-   set. Its output is bounded by design. Poll with `run sync`, not by reading files.
+   set. Use it to reconcile state after an event. Wait with `run watch` or `run wait`, not a poll loop.
 4. When a node finishes and you need to judge it, `orch node digest <run-id> <node-id>` — status,
    exit code, size, and a head+tail excerpt. Never `tail` or `TaskOutput` the whole log.
 5. Skip a node the plan no longer needs: `orch node update <run-id> <node-id> skipped`.
@@ -229,7 +234,7 @@ Pick the form by what this session can do:
 
 ## Small runs (1-5 nodes)
 
-Do not start an orchestrator session. Add the nodes, then run `orch run advance <run> --until-done` as one background command and wait for its single notification. Use a full orchestrator only for 6 or more nodes.
+If dispatch is necessary, do not start a separate orchestrator session. Add the nodes. Run `orch run advance <run> --until-done` as one background command and wait for its single notification. Use a full orchestrator only for 6 or more nodes.
 
 ## Short prompts and shell commands
 

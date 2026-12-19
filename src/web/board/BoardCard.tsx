@@ -1,9 +1,21 @@
 import { RefLink } from "../components/RefLink";
+import { refFromUrl } from "../../shared/board/linkify";
 import type { BoardCard as Card } from "../../shared/dto/board";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "../components";
 import { ACTION_LABEL, cardAction, runCardAction } from "./board-actions";
+
+/** `issue [owner/repo#n](url)` or `PR [owner/repo#n](url)`: the kind word sits outside the link. Falls back to the bare word for a non-GitHub URL. */
+function RefChip({ kind, url }: { kind: "pr" | "issue"; url: string }) {
+  const r = refFromUrl(url);
+  return (
+    <span onClick={(e) => e.stopPropagation()}>
+      <span className="board-ref-word">{r?.word ?? (kind === "pr" ? "PR" : "issue")}</span>{" "}
+      <RefLink kind={kind} href={url}>{r?.ref ?? url}</RefLink>
+    </span>
+  );
+}
 
 /** Retry or Start on one card. Clicks never open the card. */
 function CardActionButton({ card }: { card: Card }) {
@@ -46,8 +58,8 @@ function RunCardView({ card, onOpen }: { card: Card; onOpen: (card: Card) => voi
         {r === undefined ? null : <span>{r.done} done · {r.running} running · {r.failed} failed</span>}
         <span>{ageOf(card.updated ?? r?.started ?? null)}</span>
         <span onClick={(e) => e.stopPropagation()}><RefLink kind="task" href={`#/run/${encodeURIComponent(card.group)}`}>run page</RefLink></span>
-        {card.pr_url === null ? null : <span onClick={(e) => e.stopPropagation()}><RefLink kind="pr" href={card.pr_url}>PR</RefLink></span>}
-        {card.issue_url === null ? null : <span onClick={(e) => e.stopPropagation()}><RefLink kind="issue" href={card.issue_url}>issue</RefLink></span>}
+        {card.pr_url === null ? null : <span onClick={(e) => e.stopPropagation()}><RefChip kind="pr" url={card.pr_url} /></span>}
+        {card.issue_url === null ? null : <span onClick={(e) => e.stopPropagation()}><RefChip kind="issue" url={card.issue_url} /></span>}
         <CardActionButton card={card} />
       </div>
     </div>
@@ -67,8 +79,8 @@ export function BoardCardView({ card, onOpen }: { card: Card; onOpen: (card: Car
       <div className="board-card-meta">
         <span>{card.status}</span>
         {card.duration_ms === null ? null : <span>{formatDuration(card.duration_ms)}</span>}
-        {card.issue_url === null ? null : <span onClick={(e) => e.stopPropagation()}><RefLink kind="issue" href={card.issue_url}>issue</RefLink></span>}
-        {card.pr_url === null ? null : <span onClick={(e) => e.stopPropagation()}><RefLink kind="pr" href={card.pr_url}>PR</RefLink></span>}
+        {card.issue_url === null ? null : <span onClick={(e) => e.stopPropagation()}><RefChip kind="issue" url={card.issue_url} /></span>}
+        {card.pr_url === null ? null : <span onClick={(e) => e.stopPropagation()}><RefChip kind="pr" url={card.pr_url} /></span>}
         <CardActionButton card={card} />
       </div>
     </div>
