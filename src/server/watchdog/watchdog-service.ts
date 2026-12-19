@@ -327,6 +327,8 @@ function counterFor(rule: WatchdogRule, action: string): keyof WatchdogCounters 
   return null;
 }
 
+const REQ_CLOSED = ["done", "superseded", "waived"];
+
 export class WatchdogService {
   readonly engine: RunEngine;
   /** Pending actions, so tests can await them. */
@@ -1189,6 +1191,22 @@ export class WatchdogService {
       return;
     }
     this.gateSig.set(runId, sig);
+    const open = this.readRequirements(runId).filter((r) => !REQ_CLOSED.includes(r.status));
+    if (open.length > 0) {
+      // Settled nodes do not mean the run is done: name the open requirements and the next action instead.
+      const list = open.map((r) => `${r.id} (${r.status})`).join(", ");
+      const next = open.every((r) => r.status === "implemented" || r.status === "verifying")
+        ? "get each one verified by another node: run verify"
+        : "handle each open requirement: start a node for it or close it with req status";
+      this.chain(runId, "settled", async () => {
+        await this.act(runId, null, "gate", ["node", "tell", runId, "coordinator", `not finished: requirements open: ${list}. Next: ${next}.`, "--from", "watchdog"], `every node settled but ${open.length} requirement(s) open`);
+      });
+      // Auto-log the false ping as a finding in the run's retro (read by the run-end self-review).
+      this.chain(runId, "settled", async () => {
+        await this.act(runId, null, "gate", ["run", "finding", runId, "false-settled-ping", "watchdog would have said all nodes settled with open requirements: " + list], "false settled ping logged");
+      });
+      return;
+    }
     this.chain(runId, "settled", async () => {
       if (absent) {
         await this.act(runId, null, "gate", ["run", "gate", runId], "every node settled and no orchestrator: watchdog ran verify");

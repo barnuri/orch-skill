@@ -25,6 +25,18 @@ function fixture(idle = false) {
   return { home, set, tick, gateCalls: () => calls("run gate"), tellCalls: () => calls("node tell") };
 }
 
+describe("watchdog close step with open requirements", () => {
+  test("settled nodes with an open requirement do not ping 'all nodes settled'; the ping names the requirement", async () => {
+    const f = fixture(false);
+    f.set(nodes());
+    f.home.write(`runs/${RUN}/requirements.json`, JSON.stringify({ requirements: [{ id: "R2", status: "open", nodes: [], text: "x" }] }));
+    await f.tick();
+    await f.tick();
+    expect(f.tellCalls().some((c) => /all nodes settled/.test(c))).toBe(false);
+    expect(f.tellCalls().some((c) => /requirements open: R2 \(open\)/.test(c))).toBe(true);
+  });
+});
+
 describe("watchdog close step without a gate node", () => {
   test("a present orchestrator gets one message when every node is settled, not a verify run", async () => {
     const f = fixture(false);

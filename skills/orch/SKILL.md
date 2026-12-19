@@ -171,6 +171,18 @@ The dashboard shows what the graph says, not what is happening. Keep it honest:
 - After you review a finished node (read its handoff, checked its evidence), mark it: `node reviewed <run> <node> --reason "<what you checked>"`. It sets `reviewed`, keeps the verdict, enqueues nothing, and moves the node out of "needs me" on the board. Never use `node result --verdict full` to mark a review: it overwrites the verdict and enqueues delivery.
 - Mistakes to avoid: [watching-runs.md](references/watching-runs.md#mistakes-to-avoid).
 
+## Finding intake and self-check
+
+- Every complaint from the user about the run (a missed step, a wrong status, a false "settled" ping, a result that
+  does not hold) is recorded at once: `dispatch.ts req add <run-id> "<complaint>"`. A complaint is not a requirement
+  only when the user withdraws it.
+- A false "all nodes settled" ping is logged by the watchdog as a finding (`run finding`, code `false-settled-ping`)
+  in `<run>/findings.jsonl`. Run `dispatch.ts run retro <run-id>` to read them.
+- On node end, `node result` runs a mechanical log check: a `full` verdict whose job log tail shows an error marker
+  (`Exit code N`, `failed`, `ETARGET`, `Error:`) is downgraded to `partial`, and the matched line is the follow-up.
+- At run end, the self-review compares each handoff's success claims with the recorded evidence and writes a
+  `self-review` finding for every mismatch.
+
 ## Learn from runs, and keep them fast
 
 How to review finished runs: [requirements-and-delivery.md](references/requirements-and-delivery.md#finish-and-learn).

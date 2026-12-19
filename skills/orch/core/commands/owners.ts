@@ -671,7 +671,9 @@ export async function ownersBindRun(home: string, runId: string): Promise<string
     if (child === "" && ix.length > 0) {
       if (idx === null) {
         const t = new Set([...run.nodes.map((n) => n.owner_id).filter(Boolean), ...taken]);
-        idx = ix.filter((s) => s.parent != null && !t.has(s.id)).map((s) => ({ child: s.id, title: s.title, created: s.created }));
+        // Only children of this run's own harness session. Any other parent is another run's session (the leak: tokens of
+        // a session started elsewhere were bound here).
+        idx = ix.filter((s) => s.parent != null && !t.has(s.id) && parent.startsWith("ses_") && s.parent === parent).map((s) => ({ child: s.id, title: s.title, created: s.created }));
       }
       const m2 = ownerBindMatch(nodesJson, node, idx, true);
       if (m2.child) { child = m2.child; how = `index-${m2.how}`; }

@@ -119,6 +119,24 @@ export function startRetroWriter(home: string, runId: string): string {
   return `retro-writer started on ${pick.profile} (${pick.reason})`;
 }
 
+// Run-end self-review: handoff claims vs recorded evidence, written as findings. Best-effort.
+async function runSelfReview(home: string, runId: string): Promise<void> {
+  const { selfReview, readHandoff } = await import("../runs/self-review.ts");
+  const { appendFinding } = await import("../runs/findings.ts");
+  const state = readJson(join(paths.runs(home), runId, "state.json")) ?? {};
+  const nodes = Array.isArray(state.nodes) ? state.nodes : [];
+  const out = selfReview(
+    nodes,
+    (id) => readHandoff(paths.runOutDir(home, runId, id)),
+    (id) => {
+      const job = nodes.find((n: { id: string; job_id?: string }) => n.id === id)?.job_id;
+      if (!job) return null;
+      try { return readFileSync(join(paths.jobs(home), job, "log"), "utf8").slice(-8000); } catch { return null; }
+    },
+  );
+  for (const f of out) appendFinding(home, runId, { at: new Date().toISOString(), code: "self-review", text: `${f.node}: handoff claims "${f.claim}", ${f.evidence}`, evidence: [f.node] });
+}
+
 export async function retroAfterDone(home: string, runId: string): Promise<void> {
   try {
     const data = buildRetroFor(home, runId);
@@ -126,6 +144,7 @@ export async function retroAfterDone(home: string, runId: string): Promise<void>
     writeRetro(home, runId, data);
     const state = readJson(join(paths.runs(home), runId, "state.json")) ?? {};
     await saveRetroLessons(home, data, String(state.repo ?? ""));
+    await runSelfReview(home, runId);
     const note = startRetroWriter(home, runId);
     process.stderr.write(`retro: ${join(paths.runs(home), runId, "retro.md")} (idle ${data.idle.pct_of_wall}%, ${data.findings.length} finding(s)); ${note}\n`);
   } catch (e) {

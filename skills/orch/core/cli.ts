@@ -170,6 +170,7 @@ export const COMMANDS: Record<string, Handler> = {
   "lessons apply": L(() => import("./commands/lessons.ts"), (m) => (a) => m.lessonsCommand(["apply", ...a])),
   "lessons revert": L(() => import("./commands/lessons.ts"), (m) => (a) => m.lessonsCommand(["revert", ...a])),
   "run gate": L(() => import("./commands/gate.ts"), (m) => m.runGateCmd),
+  "run finding": L(() => import("./commands/finding.ts"), (m) => m.runFindingCmd),
   "run advance": L(() => import("./commands/advance.ts"), (m) => m.runAdvance),
   init: L(config, (m) => m.init),
   ...Object.fromEntries(HERDR_VERB_KEYS.map((v): [string, Handler] => [`herdr ${v}`, L(herdr, (m) => (a) => m.herdrCommand(v, a))])),

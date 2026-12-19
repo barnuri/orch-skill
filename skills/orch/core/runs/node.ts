@@ -3,7 +3,7 @@
 // per-op rules in lib/runs/batch.sh. Works on an in-memory run object. The caller loads and saves
 // state.json under the run lock. Each op validates everything before it mutates, so a failing op
 // leaves the run as it was. Messages match the bash text byte for byte.
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { epochOf, nowIso } from "../state/clock.ts";
 import { paths } from "../state/home.ts";
@@ -575,10 +575,40 @@ export function applyReviewed(run: RunState, id: string, reason: string, ctx: Ct
   return `reviewed ${id}`;
 }
 
+// Error markers in a node's log tail. A "full" verdict that the log contradicts is downgraded to "partial".
+export const LOG_ERROR_MARKERS: RegExp[] = [/Exit code [1-9]\d*/i, /\bfailed\b/i, /ETARGET/, /\bError:/];
+const LOG_TAIL_LINES = 60;
+
+export function logTailEvidence(text: string): string | null {
+  const lines = text.split("\n").slice(-LOG_TAIL_LINES);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!;
+    if (LOG_ERROR_MARKERS.some((re) => re.test(line))) return oneLine(line).slice(0, 200);
+  }
+  return null;
+}
+
+// Mechanical result check: a node recorded "full" whose job log tail shows an error marker becomes "partial",
+// with the matched line as evidence. Nodes without a job log are not checked.
+export function checkResultAgainstLog(n: Record<string, any>, logText: string | null, now: string): void {
+  const r = n.result;
+  if (!r || r.verdict !== "full" || logText === null) return;
+  const evidence = logTailEvidence(logText);
+  if (evidence === null) return;
+  n.result = { ...r, verdict: "partial", follow_up: `log check: ${evidence}`, at: now, downgraded_from: "full" };
+  n.result_reason = `full downgraded to partial: log tail shows an error marker`;
+}
+
 export function doneVerify(run: RunState, id: string, ctx: Ctx): void {
   const n = requireNode(run, id);
   if (isEngineNode(ctx.runId, n)) return;
   ensureResult(run, id, ctx);
+  const jobLog = typeof n.job_id === "string" && n.job_id !== "" ? join(paths.jobs(ctx.home), n.job_id, "log") : null;
+  let logText: string | null = null;
+  if (jobLog !== null && existsSync(jobLog)) {
+    try { logText = readFileSync(jobLog, "utf8"); } catch { logText = null; }
+  }
+  checkResultAgainstLog(n, logText, ctx.now);
   const recorded = typeof n.out_dir === "string" && n.out_dir !== "" ? n.out_dir : "";
   const handoff = join(recorded || paths.runOutDir(ctx.home, ctx.runId, id), "handoff.md");
   const why = handoffProblem(handoff, n);
