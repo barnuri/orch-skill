@@ -221,3 +221,20 @@ describe("card actions", () => {
     expect(["", "#/board"]).toContain(window.location.hash);
   });
 });
+
+describe("card kind and repo reference", () => {
+  test("issue and PR chips show the kind word and owner/repo#n linked", async () => {
+    const both: BoardCard = { ...card("k1", "open"), issue_url: "https://github.com/barnuri/herdr-vscode/issues/47", pr_url: "https://github.com/barnuri/herdr-vscode/pull/48" };
+    mockApi([both]);
+    view();
+    await waitFor(() => expect(screen.getByText("label-k1")).toBeTruthy());
+    const issue = document.querySelector('a.ref-link[data-kind="issue"]');
+    const pr = document.querySelector('a.ref-link[data-kind="pr"]');
+    expect(issue?.getAttribute("href")).toBe("https://github.com/barnuri/herdr-vscode/issues/47");
+    expect(issue?.textContent).toBe("barnuri/herdr-vscode#47");
+    expect(pr?.getAttribute("href")).toBe("https://github.com/barnuri/herdr-vscode/pull/48");
+    expect(pr?.textContent).toBe("barnuri/herdr-vscode#48");
+    expect(issue?.parentElement?.textContent).toBe("issue barnuri/herdr-vscode#47");
+    expect(pr?.parentElement?.textContent).toBe("PR barnuri/herdr-vscode#48");
+  });
+});
