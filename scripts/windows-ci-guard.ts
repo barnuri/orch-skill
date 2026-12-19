@@ -22,6 +22,7 @@ const excluded = new Map([
   ["kilo-cline.test.ts", "uses fakeBin POSIX shell executables and PATH shims"],
   ["llm-hub-native.test.ts", "uses fakeBin POSIX shell executables and PATH shims"],
   ["opencode-args.test.ts", "uses fakeBin POSIX shell executables and PATH shims"],
+  ["opencode-smart-auto-model.test.ts", "uses fakeBin POSIX shell executables and PATH shims"],
   ["routing-claude.test.ts", "uses POSIX shell, symlink, and detached-job semantics"],
   ["smart-auto-policy.test.ts", "uses fakeBin POSIX shell executables and PATH shims"],
 ]);
