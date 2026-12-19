@@ -7,7 +7,7 @@ import { mergeEvents } from "../lib/run-activity";
 import type { RunProjection } from "../../../skills/orch/core/runs/projection";
 import type { RunOverview } from "../../shared/types/run-overview";
 import type { HealthSummary, RunHealth } from "../../shared/types/run-health";
-import { eventsSchema, healthSummarySchema, runHealthSchema, runOverviewSchema, runProjectionSchema, runRetroSchema, watchdogStatusSchema, type RunRetroEnvelope } from "./schemas";
+import { eventsSchema, healthSummarySchema, runFindingsSchema, runHealthSchema, runOverviewSchema, runProjectionSchema, runRetroSchema, watchdogStatusSchema, type RunFindingsSummary, type RunRetroEnvelope } from "./schemas";
 import type { WatchdogStatus } from "../../shared/types/watchdog";
 import type { ProfilesDocument } from "../../shared/types/profiles-document";
 import { api } from "../api/client";
@@ -454,6 +454,21 @@ export function useRunRetro(runId: string, enabled: boolean, live: boolean) {
       if (result.kind !== "ok") {
         throw new ApiFailure(result as NonOk);
       }
+      return result.body;
+    },
+    refetchInterval: live ? 30_000 : false,
+    retry: false,
+  });
+}
+
+/** A run's findings summary (`GET /api/runs/{id}/findings`), the health tile's counts. Refreshed every 30 s while the run is live. */
+export function useRunFindings(runId: string, live: boolean, node?: string) {
+  return useQuery({
+    queryKey: [`run-findings:${runId}:${node ?? ""}`],
+    queryFn: async (): Promise<RunFindingsSummary> => {
+      const q = node === undefined ? "" : `?node=${encodeURIComponent(node)}`;
+      const result = await api.request("GET", `${apiBase()}/runs/${encodeURIComponent(runId)}/findings${q}`, runFindingsSchema, { quiet: true });
+      if (result.kind !== "ok") throw new ApiFailure(result as NonOk);
       return result.body;
     },
     refetchInterval: live ? 30_000 : false,

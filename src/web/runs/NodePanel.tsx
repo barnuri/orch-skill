@@ -19,6 +19,7 @@ import type { Metric } from "../lib/node-metrics";
 import { coveredHref, coveredTarget } from "../lib/covered-node";
 import { activeStageSummary, formatSelectionLine, timelineEvents } from "../lib/selection-timeline";
 import { Ago } from "./RunActivity";
+import { NodeHealthTile } from "./HealthTile";
 import { useJobChat, useJobLog, useNodeActivity, useRunNode } from "./queries";
 import { useActivityThread, type ActivityThread } from "./use-activity-thread";
 import { refetchRun } from "./run-actions";
@@ -143,7 +144,8 @@ function ActivityRows({ node }: { node: RunNode }) {
   );
 }
 
-function DetailList({ node, run, maxAttempts, waitingOn = [] }: { node: RunNode; run?: TimedRun | null; maxAttempts: number; waitingOn?: readonly string[] }) {
+function DetailList({ node, run, runId, maxAttempts, waitingOn = [] }: { node: RunNode; run?: TimedRun | null; runId?: string; maxAttempts: number; waitingOn?: readonly string[] }) {
+  const orch = isOrchSelection(node.id);
   const duration = useNodeDuration(node, run);
   const effort = effortText(node);
   const wait = waitReason(node, waitingOn);
@@ -184,6 +186,7 @@ function DetailList({ node, run, maxAttempts, waitingOn = [] }: { node: RunNode;
       <Row k="finished" value={fmtTime(node.finished)} />
       {node.cost === undefined || node.cost === null ? null : <CostRows cost={node.cost} />}
       <ReportRows node={node} />
+      {runId && !orch ? <NodeHealthTile runId={runId} node={node.id} /> : null}
       {node.error === null ? null : <Row k="error" value={node.error} cls="err" />}
     </dl>
   );
@@ -766,7 +769,7 @@ export function NodePanel({ run, selectedId, maxAttempts, flash, onClose }: { ru
             ) : (
               <>
                 <ModelBlock node={node} />
-                <DetailList node={node} run={run} maxAttempts={maxAttempts} waitingOn={waitingOn} />
+                <DetailList node={node} run={run} runId={run.run_id} maxAttempts={maxAttempts} waitingOn={waitingOn} />
                 <Attempts node={node} />
               </>
             )}

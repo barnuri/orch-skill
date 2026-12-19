@@ -33,6 +33,7 @@ import { RunStateNotice } from "./RunAttention";
 import { useNow } from "./use-now";
 import { RunTable, ViewSwitch } from "./RunTable";
 import { RunRetro } from "./RunRetro";
+import { RunHealthTile } from "./HealthTile";
 import { hashWithView, loadRunView, parseViewParam, saveRunView, type RunView } from "../lib/run-table";
 import { CoveredByLink, CoversBlock } from "./RunCover";
 import { ActiveStrip } from "./ActiveStrip";
@@ -298,6 +299,7 @@ function RunBody({ run, live }: { run: RunState; live: LiveState }) {
         <RequirementsPanel requirements={projection?.requirements ?? []} onSelect={setSelected} />
         <NextActions actions={projection?.next_actions ?? []} onSelect={setSelected} />
         <RunOverview runId={run.run_id} />
+        <RunHealthTile runId={run.run_id} live={run.status === "running"} />
       </div>
       <div className="layout run-layout">
         {runView === "retro" ? (

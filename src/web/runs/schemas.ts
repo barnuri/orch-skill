@@ -150,3 +150,14 @@ export interface RunRetroEnvelope {
 export const runRetroSchema = typed<RunRetroEnvelope>(
   z.looseObject({ retro: z.looseObject({ run_id: z.string(), findings: z.array(z.looseObject({ code: z.string() })) }), markdown: z.string(), next: z.string().nullable() }),
 );
+
+/** `GET /api/runs/{id}/findings`: the health tile's counts (see src/server/health/findings-route.ts). */
+export interface RunFindingsSummary {
+  run: string;
+  total: number;
+  by_code: { code: string; count: number }[];
+  labels: Record<"caught" | "missed" | "false_positive" | "unlabelled", number>;
+}
+export const runFindingsSchema = typed<RunFindingsSummary>(
+  z.looseObject({ run: z.string(), total: z.number(), by_code: z.array(z.looseObject({ code: z.string(), count: z.number() })), labels: z.looseObject({}) }),
+);
