@@ -4,6 +4,7 @@
 // section comes from a retro-writer job and is appended when its file exists.
 
 import { nodeTimelines, quickDeaths, QUICK_DEATH_SECS, type TimelineEvent } from "./quick-deaths.ts";
+import { detectionSection, renderDetectionMd, type DetectionSection } from "./detection.ts";
 
 export { QUICK_DEATH_SECS };
 export const RETRO_IDLE_MIN_SECS = 120;
@@ -21,6 +22,8 @@ export interface RetroInput {
   requirements: any[];
   rolloutQueue?: RolloutLine[];
   rolloutDone?: RolloutLine[];
+  stored?: { code: string; at: string; label?: string }[];
+  lessonCodes?: string[];
   now: string;
 }
 
@@ -67,6 +70,7 @@ export interface RetroData {
     requirements: { id: string; usd: number | null; tokens: number | null }[];
   };
   findings: Finding[];
+  detection?: DetectionSection;
 }
 
 const ms = (iso: string | null | undefined): number | null => {
@@ -312,6 +316,7 @@ export function buildRetro(input: RetroInput): RetroData {
     findings: [],
   };
   data.findings = findingsFor(data, nodes.length);
+  if (input.stored) data.detection = detectionSection(input.stored as any, state.finished ?? null, input.lessonCodes ?? []);
   return data;
 }
 
@@ -418,6 +423,7 @@ export function renderRetroMd(d: RetroData, next: string | null): string {
     const ev = [f.evidence.nodes.length ? `nodes ${f.evidence.nodes.join(", ")}` : "", f.evidence.event_lines.length ? `events.jsonl lines ${f.evidence.event_lines.join(", ")}` : ""].filter(Boolean).join("; ");
     L.push(`- **${f.code}** ${f.rule} (value ${f.value}${f.detail ? `, ${f.detail}` : ""}). Fix: ${f.fix}${ev ? ` Evidence: ${ev}.` : ""}`);
   }
+  if (d.detection) L.push(...renderDetectionMd(d.detection));
   if (next && next.trim()) L.push("", "## What to change next run", "", next.trim());
   return L.join("\n") + "\n";
 }

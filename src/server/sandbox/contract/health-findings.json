@@ -1,0 +1,21 @@
+{
+  "generatedAt": "2026-12-19T12:00:00.000Z",
+  "checks": {
+    "contract": "ok",
+    "sha": "flagged",
+    "stale-running": "ok",
+    "cause-group": "ok",
+    "image-layers": "ok"
+  },
+  "counts": { "info": 0, "warn": 1, "error": 0 },
+  "findings": [
+    {
+      "id": "sha:deployed-behind-master",
+      "check": "sha",
+      "severity": "warn",
+      "title": "Deployed sha differs from master",
+      "evidence": { "deployed": "aaaa111", "master": "bbbb222" },
+      "suggestedFix": "Run the rollout from master (bun scripts/rollout-pc.ts is operator-only), then confirm the sha."
+    }
+  ]
+}
