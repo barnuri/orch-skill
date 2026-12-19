@@ -152,13 +152,14 @@ async function checkMonitor(home: string, runId: string, evf: string): Promise<E
 
 export async function runWait(args: string[]): Promise<number> {
   const home = orchHome();
-  let runId = "", timeoutS = "0", stallArg = "", json = false, follow = false, notes = false;
+  let cursorName = "", runId = "", timeoutS = "0", stallArg = "", json = false, follow = false, notes = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? "";
     if (a === "--timeout") timeoutS = args[++i] ?? "";
     else if (a === "--stall-min") stallArg = args[++i] ?? "";
     else if (a === "--json") json = true;
     else if (a === "--follow") follow = true;
+    else if (a === "--cursor") cursorName = args[++i] ?? "";
     else if (a === "--include-notes") notes = true;
     else if (a.startsWith("-")) { process.stderr.write(`run wait: unknown argument ${a}\n  usage: ${RUN_WAIT_USAGE}\n`); return 2; }
     else if (runId) { process.stderr.write(`usage: ${RUN_WAIT_USAGE}\n`); return 2; }
@@ -173,15 +174,15 @@ export async function runWait(args: string[]): Promise<number> {
   // --follow is single-instance per run: a second follower would repeat the same sync and health reads.
   const followLock = follow ? new OrchLock(home, `run-follow-${runId}`) : null;
   if (followLock && !(await followLock.acquire())) { process.stdout.write(`already watched by pid ${(await lockHolder(home, `run-follow-${runId}`)) ?? "?"}\n`); return 0; }
-  try { return await waitLoop(home, runId, { timeoutS, stallArg, stallMin, json, follow, notes }); } finally { await followLock?.release(); }
+  try { return await waitLoop(home, runId, { timeoutS, stallArg, stallMin, json, follow, notes, cursorName }); } finally { await followLock?.release(); }
 }
 
-async function waitLoop(home: string, runId: string, o: { timeoutS: string; stallArg: string; stallMin: number; json: boolean; follow: boolean; notes: boolean }): Promise<number> {
+async function waitLoop(home: string, runId: string, o: { timeoutS: string; stallArg: string; stallMin: number; json: boolean; follow: boolean; notes: boolean; cursorName: string }): Promise<number> {
   const { timeoutS, stallMin, json, follow, notes } = o;
   const evf = paths.runEvents(home, runId);
   const sharedCursor = join(home, "runs", runId, "wait.cursor");
-  const cursorFile = follow ? join(home, "runs", runId, "wait.follow.cursor") : sharedCursor;
-  if (follow && !existsSync(cursorFile) && existsSync(sharedCursor)) { try { copyFileSync(sharedCursor, cursorFile); } catch {} }
+  const cursorFile = /^[a-z0-9-]+$/.test(o.cursorName) ? join(home, "runs", runId, `wait.${o.cursorName}.cursor`) : follow ? join(home, "runs", runId, "wait.follow.cursor") : sharedCursor;
+  if (cursorFile !== sharedCursor && !existsSync(cursorFile) && existsSync(sharedCursor)) { try { copyFileSync(sharedCursor, cursorFile); } catch {} }
   let rescan = Number(process.env.ORCH_WAIT_RESCAN_SECS ?? RESCAN_DEFAULT);
   if (!(Number.isInteger(rescan) && rescan >= 1)) rescan = RESCAN_DEFAULT;
   const poll = Number(process.env.ORCH_WAIT_POLL_SECS ?? POLL_DEFAULT);
@@ -212,7 +213,7 @@ async function waitLoop(home: string, runId: string, o: { timeoutS: string; stal
     if (now >= nextBridge) {
       nextBridge = now + COORD_SWEEP_SECS;
       if ((run as any).coordinator == null) await quiet(() => coordinatorAutoRecord(home, runId));
-      await quiet(() => coordSweep(home, runId));
+      try { await coordSweep(home, runId); } catch (e) { process.stderr.write(`run wait: coordSweep failed: ${e instanceof Error ? e.message : String(e)}\n`); }
     }
     if (now >= nextHealth) {
       nextHealth = now + every;

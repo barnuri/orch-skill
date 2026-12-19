@@ -15,11 +15,19 @@ export interface SandboxTaskLike {
   merged?: unknown;
   isTest?: boolean;
   test_repo?: boolean;
+  attempt_history?: readonly { task_id: string }[];
+}
+
+/** Tasks without the earlier attempts that another listed task names in its attempt_history. Shared by the board and the tasks page. */
+export function foldAttempts<T extends { id: string; attempt_history?: readonly { task_id: string }[] }>(tasks: readonly T[]): T[] {
+  const superseded = new Set<string>();
+  for (const t of tasks) for (const a of t.attempt_history ?? []) if (a.task_id !== t.id) superseded.add(a.task_id);
+  return tasks.filter((t) => !superseded.has(t.id));
 }
 
 /** Board cards for the tasks of one agent-sandbox host. */
 export function sandboxCards(hostId: string, hostName: string, tasks: readonly SandboxTaskLike[], now = Date.now()): BoardCard[] {
-  return tasks.map((t) => {
+  return foldAttempts(tasks).map((t) => {
     const started = Date.parse(t.started ?? "");
     const ended = t.state === "running" || t.state === "queued" ? now : Date.parse(t.updated ?? "");
     const merged = t.merged === true;

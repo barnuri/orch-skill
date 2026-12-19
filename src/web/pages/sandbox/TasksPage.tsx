@@ -1,3 +1,4 @@
+import { foldAttempts } from "../../../shared/board/sandbox-cards";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { SandboxTask } from "../../../shared/dto/sandbox";
 import { sandboxErrorText } from "./sandbox-error";
@@ -97,8 +98,8 @@ function TasksContent() {
 
   const showTest = useShowTest();
   const all = tasks.data ?? [];
-  const list = showTest ? all : all.filter((task) => !isTestItem(task));
-  const hiddenTest = all.length - list.length;
+  const list = foldAttempts(showTest ? all : all.filter((task) => !isTestItem(task)));
+  const hiddenTest = all.length - (showTest ? all : all.filter((task) => !isTestItem(task))).length;
   const titles = useMemo(() => new Map((overview.data?.running ?? []).map((entry) => [entry.task_id, entry.title])), [overview.data]);
   const counts = { tasks: list.length, live: list.filter(isLive).length, needs: needsTotal(overview.data) };
 

@@ -27,7 +27,7 @@ export function selfReview(
     const log = logTailFor(n.id) ?? "";
     for (const c of claims) {
       if (n.downgraded_from === "full") out.push({ node: n.id, claim: c, evidence: "result downgraded from full by the log check" });
-      else if (/\b(tests? pass|passed)\b/i.test(c) && /\b(Exit code [1-9]|failed|ETARGET|Error:)\b/.test(log)) out.push({ node: n.id, claim: c, evidence: "log tail shows an error marker" });
+      else if (/\b(tests? pass|passed)\b/i.test(c) && /(?:Exit code [1-9]|[1-9]\d* failed|\(fail\)|ETARGET|Error:)/.test(log)) out.push({ node: n.id, claim: c, evidence: "log tail shows an error marker" });
     }
   }
   return out;

@@ -133,7 +133,7 @@ test("session index, stall, umbrella, refresh, final, backfill, co-owners", asyn
   insertSession(d, "ses_aaaaaaaaaaaa1XXXXXXXXXXXXX", "ses_root", "prefix work", "prov/m1", 1.5, now, now, true);
   insertSession(d, "ses_bbbbbbbbbbbb1XXXXXXXXXXXXX", "ses_root", "one", "prov/m1", 0, now, now, true);
   insertSession(d, "ses_bbbbbbbbbbbb2XXXXXXXXXXXXX", "ses_root", "two", "prov/m1", 0, now, now, true);
-  insertSession(d, "ses_chatXXXXXXXXXXXXXXXXXXXXXX", "ses_other", "Persistent chat turns across restarts", "prov/m1", 0.75, now, now, true);
+  insertSession(d, "ses_chatXXXXXXXXXXXXXXXXXXXXXX", "ses_parent", "Persistent chat turns across restarts", "prov/m1", 0.75, now, now, true);
   insertSession(d, "ses_noiseXXXXXXXXXXXXXXXXXXXXX", "ses_other", "unrelated words entirely", "prov/m1", 0, now, now, true);
   insertSession(d, "ses_stallXXXXXXXXXXXXXXXXXXXXX", "ses_root", "stall", "prov/m2", 0, old, old, false);
   insertSession(d, "ses_busyoldXXXXXXXXXXXXXXXXXXX", "ses_root", "busy old", "prov/m2", 0, old, old, true);
@@ -154,7 +154,7 @@ test("session index, stall, umbrella, refresh, final, backfill, co-owners", asyn
   expect(nf(R, "amb").owner_reason).toMatch(/ambiguous: ses_bbbbbbbbbbbb1X+, ses_bbbbbbbbbbbb2X+/);
   const c = nf(R, "chats");
   expect([c.owner_id, c.owner_bind, c.session, c.model, c.model_id, c.session_stats.cost, c.session_stats.tokens.input, c.report.usd, c.cost.usd, c.cost.cost_basis, c.cost.input_tokens])
-    .toEqual(["ses_chatXXXXXXXXXXXXXXXXXXXXXX", "index-title", "ses_chatXXXXXXXXXXXXXXXXXXXXXX", "prov/m1", "prov/m1", 0.75, 100, 0.75, 0.75, "opencode-session", 100]);
+    .toEqual(["ses_chatXXXXXXXXXXXXXXXXXXXXXX", "listing-title", "ses_chatXXXXXXXXXXXXXXXXXXXXXX", "prov/m1", "prov/m1", 0.75, 100, 0.75, 0.75, "opencode-session", 100]);
   expect(nf(R, "p1").model).toBe("prov/m1");
   expect(nf(R, "st").stalled).toBe(true);
   expect(nf(R, "st").stalled_reason).toMatch(/^no activity since 20/);
