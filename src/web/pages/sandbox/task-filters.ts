@@ -2,7 +2,7 @@ import type { SandboxTask, SandboxTaskState } from "../../../shared/dto/sandbox"
 
 export const TASK_TABS = ["tasks", "live", "needs"] as const;
 export type TaskTab = (typeof TASK_TABS)[number];
-export const TASK_STATES: readonly SandboxTaskState[] = ["queued", "waiting-quota", "running", "pr-open", "done", "failed", "cancelled"];
+export const TASK_STATES: readonly SandboxTaskState[] = ["queued", "waiting-quota", "running", "pr-open", "waiting-review", "done", "failed", "cancelled", "rejected"];
 export const FILTER_STORAGE_KEY = "orch.sandbox.tasks.filters";
 
 export type Yes = "yes" | "no";
