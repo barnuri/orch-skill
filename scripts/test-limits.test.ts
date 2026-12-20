@@ -36,3 +36,30 @@ test("missing/invalid budgets fail", () => {
   expect(run(bf({ profiles: {} }), "true").exitCode).toBe(2);
   expect(run(bf({ profiles: { ci: { suite_wall_s: -1, per_test_s: 1, top_slow: 1 } } }), "true").exitCode).toBe(2);
 });
+
+const fx = (body: string) => {
+  const f = join(dir, `fx${Math.random()}.test.ts`);
+  writeFileSync(f, body);
+  return f;
+};
+test("{per_test_ms} reaches bun test: one slow test times out alone, others pass", () => {
+  const f = fx(`import {test} from "bun:test";test("fast",()=>{});test("slow",async()=>{await Bun.sleep(3000)});`);
+  const r = run(bf({ profiles: { ci: { suite_wall_s: 20, per_test_s: 1, top_slow: 3 } } }), process.execPath, "test", "--timeout", "{per_test_ms}", f);
+  const out = r.stderr.toString();
+  expect(r.exitCode).not.toBe(0);
+  expect(out).toContain("timed out after 1000ms");
+  expect(out).toMatch(/1 pass/);
+  expect(out).not.toContain("suite wall time exceeded");
+});
+test("suite wall limit fails separately when each test is under its cap", () => {
+  const f = fx(`import {test} from "bun:test";for(let i=0;i<4;i++)test("t"+i,async()=>{await Bun.sleep(700)});`);
+  const r = run(bf({ profiles: { ci: { suite_wall_s: 1, per_test_s: 5, top_slow: 3 } } }), process.execPath, "test", "--timeout", "{per_test_ms}", f);
+  expect(r.exitCode).toBe(124);
+  expect(r.stderr.toString()).not.toContain("timed out after");
+});
+test("slow tests are printed from real bun output", () => {
+  const f = fx(`import {test} from "bun:test";test("zzslow",async()=>{await Bun.sleep(400)});`);
+  const r = run(bf(ok), process.execPath, "test", f);
+  expect(r.stderr.toString()).toContain("zzslow");
+  expect(r.stderr.toString()).toMatch(/slow \d\.\ds .*zzslow/);
+});

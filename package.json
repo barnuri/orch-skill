@@ -11,6 +11,7 @@
   "scripts": {
     "test": "ORCH_HERDR=0 bun scripts/heavy-test-lock.ts run -- bun test --timeout 300000 --parallel=6 --retry=1 --timings=${TMPDIR:-/tmp}/orch-bun-test-timings.json --update-timings src",
     "test:limits": "bun scripts/test-limits.ts --profile local -- bun skills/orch/tests/run.ts",
+    "test:limits:src": "ORCH_HERDR=0 bun scripts/test-limits.ts --profile src-local -- bun test --timeout {per_test_ms} --parallel=6 --retry=1 src",
     "test:fast": "bun scripts/test-fast.ts",
     "test:budget": "bun scripts/test-budget.ts",
     "test:resume": "bun scripts/test-budget.ts --resume",

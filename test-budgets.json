@@ -1,6 +1,24 @@
 {
   "profiles": {
-    "local": { "suite_wall_s": 60, "per_test_s": 30, "top_slow": 5 },
-    "ci": { "suite_wall_s": 120, "per_test_s": 60, "top_slow": 10 }
+    "local": {
+      "suite_wall_s": 60,
+      "per_test_s": 30,
+      "top_slow": 5
+    },
+    "ci": {
+      "suite_wall_s": 120,
+      "per_test_s": 60,
+      "top_slow": 10
+    },
+    "src-local": {
+      "suite_wall_s": 290,
+      "per_test_s": 60,
+      "top_slow": 10
+    },
+    "src-ci": {
+      "suite_wall_s": 290,
+      "per_test_s": 60,
+      "top_slow": 10
+    }
   }
 }

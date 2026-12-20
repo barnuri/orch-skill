@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // Enforce a suite wall time and a per-test timeout around a test command.
 // Usage: bun scripts/test-limits.ts --profile local|ci [--budgets FILE] -- <command...>
+// "{per_test_ms}" in the command becomes the per-test cap in ms (for `bun test --timeout`).
 // Budgets come from test-budgets.json. A missing file, profile or invalid number exits 2.
 // The child's own failure exit code is kept; a wall-time overrun exits 124.
 import { readFileSync } from "node:fs";
@@ -51,7 +52,8 @@ if (import.meta.main) {
     process.exit(2);
   }
   const t0 = Date.now();
-  const p = Bun.spawn(cmd, {
+  const resolved = cmd.map((x) => x.replaceAll("{per_test_ms}", String(b.per_test_s * 1000)));
+  const p = Bun.spawn(resolved, {
     stdout: "pipe",
     stderr: "pipe",
     env: { ...process.env, ORCH_TEST_FILE_CAP: String(b.per_test_s), ORCH_TEST_PER_TEST_S: String(b.per_test_s) },

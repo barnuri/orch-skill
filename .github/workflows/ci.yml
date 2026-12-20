@@ -32,6 +32,10 @@ jobs:
         run: bun scripts/test-limits.ts --profile ci -- bun skills/orch/tests/run.ts
         env:
           ORCH_TEST_FILE_CAP: "180"
+      - name: bun test src (per-test cap, wall limit)
+        run: bun scripts/test-limits.ts --profile src-ci -- bun test --timeout {per_test_ms} --parallel=4 --retry=1 src
+        env:
+          ORCH_HERDR: "0"
 
   windows:
     runs-on: windows-latest
