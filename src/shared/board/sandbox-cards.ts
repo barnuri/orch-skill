@@ -1,5 +1,6 @@
 import type { BoardCard } from "../dto/board";
 import { sandboxTaskColumn } from "./board-column";
+import { groupFailures } from "./group-failures";
 
 export interface SandboxTaskLike {
   id: string;
@@ -11,11 +12,13 @@ export interface SandboxTaskLike {
   started?: string | null;
   updated?: string | null;
   reason?: string | null;
+  attempts?: number;
   title?: unknown;
   merged?: unknown;
   isTest?: boolean;
   test_repo?: boolean;
   attempt_history?: readonly { task_id: string }[];
+  children?: readonly { task_id: string | null }[] | null;
 }
 
 /** Tasks without the earlier attempts that another listed task names in its attempt_history. Shared by the board and the tasks page. */
@@ -25,9 +28,19 @@ export function foldAttempts<T extends { id: string; attempt_history?: readonly 
   return tasks.filter((t) => !superseded.has(t.id));
 }
 
+// FNV-1a keeps failure versions synchronous even on origins without Web Crypto.
+export function failureFingerprint(text: string): string {
+  let hash = 0xcbf29ce484222325n;
+  const prime = 0x100000001b3n;
+  for (let i = 0; i < text.length; i++) {
+    hash = BigInt.asUintN(64, (hash ^ BigInt(text.charCodeAt(i))) * prime);
+  }
+  return hash.toString(16);
+}
+
 /** Board cards for the tasks of one agent-sandbox host. */
 export function sandboxCards(hostId: string, hostName: string, tasks: readonly SandboxTaskLike[], now = Date.now()): BoardCard[] {
-  return foldAttempts(tasks).map((t) => {
+  const cards = foldAttempts(tasks).map((t) => {
     const started = Date.parse(t.started ?? "");
     const ended = t.state === "running" || t.state === "queued" ? now : Date.parse(t.updated ?? "");
     const merged = t.merged === true;
@@ -40,7 +53,8 @@ export function sandboxCards(hostId: string, hostName: string, tasks: readonly S
       label: title,
       repo: t.repo,
       summary: (t.reason ?? t.state).slice(0, 200),
-      column: sandboxTaskColumn({ state: t.state, merged }),
+      failure_id: t.state === "failed" ? failureFingerprint(JSON.stringify([t.reason, t.attempts, t.started])) : undefined,
+      column: sandboxTaskColumn({ state: t.state, merged, reason: t.reason }),
       status: t.state,
       duration_ms: Number.isNaN(started) || Number.isNaN(ended) ? null : Math.max(0, ended - started),
       issue_url: t.issue_url ?? null,
@@ -50,4 +64,5 @@ export function sandboxCards(hostId: string, hostName: string, tasks: readonly S
       test_repo: t.isTest === true || t.test_repo === true,
     } satisfies BoardCard;
   });
+  return groupFailures(tasks, cards);
 }

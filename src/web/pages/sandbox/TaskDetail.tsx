@@ -17,7 +17,9 @@ import { SplitPanel } from "./SplitPanel";
 import { useTaskEvents } from "./use-task-events";
 
 /** Row detail: live event stream, last log lines, Retry, Cancel and the "Continue this task" box. */
-export function TaskDetail({ taskId, onClose, embedded = false }: { readonly taskId: string; readonly onClose: () => void; readonly embedded?: boolean }) {
+export function TaskDetail({ taskId, onClose, embedded = false, hideRetry = false }: {
+  readonly taskId: string; readonly onClose: () => void; readonly embedded?: boolean; readonly hideRetry?: boolean;
+}) {
   const push = useToast();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -85,7 +87,7 @@ export function TaskDetail({ taskId, onClose, embedded = false }: { readonly tas
       <p className="sandbox-hint"><Chip status={STATE_PALETTE[data.state]}>{data.state}</Chip> {issueLabel(data)} {pr === null ? null : <RefLink kind="pr" href={pr}>Pull request</RefLink>} · attempt {data.attempts}</p>
       {pr === null ? null : <div className="sandbox-actions"><MergeButton taskId={taskId} /><AutoMergeToggle taskId={taskId} initial={data.auto_merge_pr === true} /></div>}
       <div className="sandbox-actions">
-        <Button disabled={busy || !RETRY_STATES.includes(data.state)} onClick={() => { void act("Retry", () => sandboxApi.retryTask(taskId)); }}>Retry</Button>
+        {hideRetry ? null : <Button disabled={busy || !RETRY_STATES.includes(data.state)} onClick={() => { void act("Retry", () => sandboxApi.retryTask(taskId)); }}>Retry</Button>}
         <Button variant="danger" disabled={busy || !ACTIVE_STATES.includes(data.state)} onClick={() => { void act("Cancel", () => sandboxApi.cancelTask(taskId)); }}>Cancel</Button>
       </div>
       {(data.attempt_history ?? []).length === 0 ? null : (

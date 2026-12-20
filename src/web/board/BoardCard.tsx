@@ -5,6 +5,8 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "../components";
 import { ACTION_LABEL, cardAction, runCardAction } from "./board-actions";
+import { canAcknowledge } from "./acknowledgments";
+import { RelatedFailures } from "./RelatedFailures";
 
 /** `issue [owner/repo#n](url)` or `PR [owner/repo#n](url)`: the kind word sits outside the link. Falls back to the bare word for a non-GitHub URL. */
 function RefChip({ kind, url }: { kind: "pr" | "issue"; url: string }) {
@@ -66,7 +68,14 @@ function RunCardView({ card, onOpen }: { card: Card; onOpen: (card: Card) => voi
   );
 }
 
-export function BoardCardView({ card, onOpen }: { card: Card; onOpen: (card: Card) => void }) {
+interface BoardCardProps {
+  readonly card: Card;
+  readonly onOpen: (card: Card) => void;
+  readonly acknowledged: boolean;
+  readonly onAcknowledge: (card: Card, value: boolean) => void;
+}
+
+export function BoardCardView({ card, onOpen, acknowledged, onAcknowledge }: BoardCardProps) {
   if (card.source === "run-card") return <RunCardView card={card} onOpen={onOpen} />;
   return (
     <div className="board-card" data-testid="board-card" role="button" tabIndex={0} onClick={() => onOpen(card)} onKeyDown={(e) => { if (e.key === "Enter") onOpen(card); }}>
@@ -76,12 +85,19 @@ export function BoardCardView({ card, onOpen }: { card: Card; onOpen: (card: Car
       </div>
       <div className="board-card-label" title={card.label}>{card.label}</div>
       <div className="board-card-summary" title={card.summary}>{card.summary}</div>
+      <RelatedFailures card={card} />
       <div className="board-card-meta">
         <span>{card.status}</span>
         {card.duration_ms === null ? null : <span>{formatDuration(card.duration_ms)}</span>}
         {card.issue_url === null ? null : <span onClick={(e) => e.stopPropagation()}><RefChip kind="issue" url={card.issue_url} /></span>}
         {card.pr_url === null ? null : <span onClick={(e) => e.stopPropagation()}><RefChip kind="pr" url={card.pr_url} /></span>}
-        <CardActionButton card={card} />
+        {acknowledged ? null : <CardActionButton card={card} />}
+        {canAcknowledge(card) ? (
+          <Button className="board-card-action" onKeyDown={(event) => event.stopPropagation()}
+            onClick={(event) => { event.stopPropagation(); onAcknowledge(card, !acknowledged); }}>
+            {acknowledged ? "Undo acknowledgment" : "Acknowledge"}
+          </Button>
+        ) : null}
       </div>
     </div>
   );
