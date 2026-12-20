@@ -1,3 +1,4 @@
+import { hostname } from "node:os";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -91,6 +92,8 @@ describe("StackUpdateRunner", () => {
     expect(() => new StackUpdateRunner(home, script).start({ confirmRunningTasks: false })).toThrow("Another orch process");
     await settle(runner);
     writeFileSync(join(dir, "owner.lock"), JSON.stringify({ pid: 999999999, id: "dead" }));
+    expect(() => new StackUpdateRunner(home, script).start({ confirmRunningTasks: false })).toThrow("Another orch process");
+    writeFileSync(join(dir, "owner.lock"), JSON.stringify({ pid: 999999999, id: "dead", host: hostname() }));
     const stale = new StackUpdateRunner(home, script);
     expect(stale.start({ confirmRunningTasks: false }).state).toBe("running");
     await settle(stale);

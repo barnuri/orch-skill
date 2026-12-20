@@ -8868,9 +8868,11 @@
                                     "waiting-quota",
                                     "running",
                                     "pr-open",
+                                    "waiting-review",
                                     "done",
                                     "failed",
-                                    "cancelled"
+                                    "cancelled",
+                                    "rejected"
                                   ]
                                 },
                                 "pr_url": {
@@ -13186,9 +13188,11 @@
                 "waiting-quota",
                 "running",
                 "pr-open",
+                "waiting-review",
                 "done",
                 "failed",
-                "cancelled"
+                "cancelled",
+                "rejected"
               ]
             },
             "required": false,
@@ -13219,6 +13223,46 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "attempt_history": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "task_id": {
+                                  "type": "string"
+                                },
+                                "attempt": {
+                                  "type": "number"
+                                },
+                                "source": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string"
+                                },
+                                "started": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "updated": {
+                                  "type": "string"
+                                },
+                                "reason": {
+                                  "type": "string",
+                                  "nullable": true
+                                }
+                              },
+                              "required": [
+                                "task_id",
+                                "attempt",
+                                "source",
+                                "state",
+                                "started",
+                                "updated",
+                                "reason"
+                              ]
+                            }
+                          },
                           "id": {
                             "type": "string"
                           },
@@ -13249,9 +13293,11 @@
                               "waiting-quota",
                               "running",
                               "pr-open",
+                              "waiting-review",
                               "done",
                               "failed",
-                              "cancelled"
+                              "cancelled",
+                              "rejected"
                             ]
                           },
                           "pr_url": {
@@ -13676,9 +13722,11 @@
                                     "waiting-quota",
                                     "running",
                                     "pr-open",
+                                    "waiting-review",
                                     "done",
                                     "failed",
-                                    "cancelled"
+                                    "cancelled",
+                                    "rejected"
                                   ]
                                 },
                                 "pr_url": {
@@ -13888,9 +13936,11 @@
                               "waiting-quota",
                               "running",
                               "pr-open",
+                              "waiting-review",
                               "done",
                               "failed",
-                              "cancelled"
+                              "cancelled",
+                              "rejected"
                             ]
                           },
                           "pr_url": {
@@ -14101,9 +14151,11 @@
                               "waiting-quota",
                               "running",
                               "pr-open",
+                              "waiting-review",
                               "done",
                               "failed",
-                              "cancelled"
+                              "cancelled",
+                              "rejected"
                             ]
                           },
                           "pr_url": {
@@ -14304,9 +14356,11 @@
                               "waiting-quota",
                               "running",
                               "pr-open",
+                              "waiting-review",
                               "done",
                               "failed",
-                              "cancelled"
+                              "cancelled",
+                              "rejected"
                             ]
                           },
                           "pr_url": {
@@ -14423,6 +14477,46 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "attempt_history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "task_id": {
+                            "type": "string"
+                          },
+                          "attempt": {
+                            "type": "number"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "started": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "updated": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "task_id",
+                          "attempt",
+                          "source",
+                          "state",
+                          "started",
+                          "updated",
+                          "reason"
+                        ]
+                      }
+                    },
                     "id": {
                       "type": "string"
                     },
@@ -14453,9 +14547,11 @@
                         "waiting-quota",
                         "running",
                         "pr-open",
+                        "waiting-review",
                         "done",
                         "failed",
-                        "cancelled"
+                        "cancelled",
+                        "rejected"
                       ]
                     },
                     "pr_url": {
@@ -17029,6 +17125,46 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "attempt_history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "task_id": {
+                            "type": "string"
+                          },
+                          "attempt": {
+                            "type": "number"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "started": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "updated": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "task_id",
+                          "attempt",
+                          "source",
+                          "state",
+                          "started",
+                          "updated",
+                          "reason"
+                        ]
+                      }
+                    },
                     "id": {
                       "type": "string"
                     },
@@ -17059,9 +17195,11 @@
                         "waiting-quota",
                         "running",
                         "pr-open",
+                        "waiting-review",
                         "done",
                         "failed",
-                        "cancelled"
+                        "cancelled",
+                        "rejected"
                       ]
                     },
                     "pr_url": {
@@ -17243,6 +17381,46 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "attempt_history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "task_id": {
+                            "type": "string"
+                          },
+                          "attempt": {
+                            "type": "number"
+                          },
+                          "source": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "started": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "updated": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "task_id",
+                          "attempt",
+                          "source",
+                          "state",
+                          "started",
+                          "updated",
+                          "reason"
+                        ]
+                      }
+                    },
                     "id": {
                       "type": "string"
                     },
@@ -17273,9 +17451,11 @@
                         "waiting-quota",
                         "running",
                         "pr-open",
+                        "waiting-review",
                         "done",
                         "failed",
-                        "cancelled"
+                        "cancelled",
+                        "rejected"
                       ]
                     },
                     "pr_url": {
@@ -22215,6 +22395,79 @@
                               "startedAt"
                             ]
                           }
+                        },
+                        "chart": {
+                          "type": "object",
+                          "properties": {
+                            "runningRevision": {
+                              "type": "string"
+                            },
+                            "desiredRevision": {
+                              "type": "string"
+                            },
+                            "desiredDigest": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "runningRevision",
+                            "desiredRevision",
+                            "desiredDigest"
+                          ]
+                        },
+                        "values": {
+                          "type": "object",
+                          "properties": {
+                            "runningDigest": {
+                              "type": "string"
+                            },
+                            "desiredDigest": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "runningDigest",
+                            "desiredDigest"
+                          ]
+                        },
+                        "drift": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "chart",
+                                  "values",
+                                  "image",
+                                  "health"
+                                ]
+                              },
+                              "actual": {
+                                "type": "string"
+                              },
+                              "desired": {
+                                "type": "string"
+                              },
+                              "action": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "actual",
+                              "desired",
+                              "action"
+                            ]
+                          }
+                        },
+                        "imagesVerified": {
+                          "type": "boolean"
+                        },
+                        "healthy": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -22317,6 +22570,112 @@
                           "applied"
                         ]
                       }
+                    },
+                    "reconciler": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "absent",
+                            "fresh",
+                            "stale",
+                            "dry-run",
+                            "error"
+                          ]
+                        },
+                        "error": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "ageMs": {
+                          "type": "number",
+                          "nullable": true
+                        },
+                        "report": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "schemaVersion": {
+                              "type": "number",
+                              "enum": [
+                                1
+                              ]
+                            },
+                            "at": {
+                              "type": "string"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "result": {
+                              "type": "string",
+                              "enum": [
+                                "disabled",
+                                "dry-run",
+                                "locked",
+                                "busy",
+                                "in-sync",
+                                "applied",
+                                "failed",
+                                "rolled-back",
+                                "rollback-skipped"
+                              ]
+                            },
+                            "desiredSha": {
+                              "type": "string"
+                            },
+                            "desired": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "deployed": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "drift": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "lastFailure": {
+                              "type": "object",
+                              "properties": {
+                                "at": {
+                                  "type": "string"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "at",
+                                "reason"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "schemaVersion",
+                            "at",
+                            "enabled",
+                            "result",
+                            "desired",
+                            "deployed",
+                            "drift"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "error",
+                        "ageMs",
+                        "report"
+                      ]
                     }
                   },
                   "required": [
@@ -22590,6 +22949,79 @@
                               "startedAt"
                             ]
                           }
+                        },
+                        "chart": {
+                          "type": "object",
+                          "properties": {
+                            "runningRevision": {
+                              "type": "string"
+                            },
+                            "desiredRevision": {
+                              "type": "string"
+                            },
+                            "desiredDigest": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "runningRevision",
+                            "desiredRevision",
+                            "desiredDigest"
+                          ]
+                        },
+                        "values": {
+                          "type": "object",
+                          "properties": {
+                            "runningDigest": {
+                              "type": "string"
+                            },
+                            "desiredDigest": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "runningDigest",
+                            "desiredDigest"
+                          ]
+                        },
+                        "drift": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "chart",
+                                  "values",
+                                  "image",
+                                  "health"
+                                ]
+                              },
+                              "actual": {
+                                "type": "string"
+                              },
+                              "desired": {
+                                "type": "string"
+                              },
+                              "action": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "actual",
+                              "desired",
+                              "action"
+                            ]
+                          }
+                        },
+                        "imagesVerified": {
+                          "type": "boolean"
+                        },
+                        "healthy": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
@@ -22692,6 +23124,112 @@
                           "applied"
                         ]
                       }
+                    },
+                    "reconciler": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "absent",
+                            "fresh",
+                            "stale",
+                            "dry-run",
+                            "error"
+                          ]
+                        },
+                        "error": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "ageMs": {
+                          "type": "number",
+                          "nullable": true
+                        },
+                        "report": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "schemaVersion": {
+                              "type": "number",
+                              "enum": [
+                                1
+                              ]
+                            },
+                            "at": {
+                              "type": "string"
+                            },
+                            "enabled": {
+                              "type": "boolean"
+                            },
+                            "result": {
+                              "type": "string",
+                              "enum": [
+                                "disabled",
+                                "dry-run",
+                                "locked",
+                                "busy",
+                                "in-sync",
+                                "applied",
+                                "failed",
+                                "rolled-back",
+                                "rollback-skipped"
+                              ]
+                            },
+                            "desiredSha": {
+                              "type": "string"
+                            },
+                            "desired": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "deployed": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "drift": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "lastFailure": {
+                              "type": "object",
+                              "properties": {
+                                "at": {
+                                  "type": "string"
+                                },
+                                "reason": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "at",
+                                "reason"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "schemaVersion",
+                            "at",
+                            "enabled",
+                            "result",
+                            "desired",
+                            "deployed",
+                            "drift"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "error",
+                        "ageMs",
+                        "report"
+                      ]
                     }
                   },
                   "required": [
@@ -22778,6 +23316,12 @@
                       "type": "integer",
                       "minimum": 5,
                       "maximum": 1440
+                    },
+                    "approval": {
+                      "type": "string",
+                      "enum": [
+                        "owner-enabled"
+                      ]
                     },
                     "behind": {
                       "type": "integer"
@@ -22887,6 +23431,12 @@
                     "type": "integer",
                     "minimum": 5,
                     "maximum": 1440
+                  },
+                  "approval": {
+                    "type": "string",
+                    "enum": [
+                      "owner-enabled"
+                    ]
                   }
                 },
                 "required": [
@@ -22913,6 +23463,12 @@
                       "type": "integer",
                       "minimum": 5,
                       "maximum": 1440
+                    },
+                    "approval": {
+                      "type": "string",
+                      "enum": [
+                        "owner-enabled"
+                      ]
                     },
                     "behind": {
                       "type": "integer"
@@ -32047,6 +32603,69 @@
               }
             }
           },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{id}/findings": {
+      "get": {
+        "summary": "A run's findings summary",
+        "description": "Counts of the run's findings by code and by label (caught, missed, false_positive, unlabelled), read from the run's findings.jsonl. Feeds the health tile. Answers 404 for an unknown run.",
+        "tags": [
+          "runs"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Run id, `YYYYMMDD-HHMMSS-xxxx`."
+            },
+            "required": true,
+            "description": "Run id, `YYYYMMDD-HHMMSS-xxxx`.",
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
           "400": {
             "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
             "content": {
