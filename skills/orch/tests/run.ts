@@ -125,7 +125,7 @@ async function runOne(f: string): Promise<void> {
   // One tag per file: a runner that outlives its file is a leak of that file, reported and reaped under its id.
   const fileTag = `${RUN_TAG}-${id.replace("/", "-")}`;
   const traceFile = traceOn ? join(tmp, `orch-trace-${process.pid}-${id.replace("/", "-")}.tsv`) : "";
-  const proc = Bun.spawn(["bun", "test", "--timeout", String(cap * 1000), f], { env: { ...process.env, ORCH_NO_ANNOUNCE: "1", ORCH_TEST_HOME_TEMPLATE: homeTemplate, ORCH_TEST_RUN_TAG: fileTag, ...(traceOn ? { ORCH_TEST_TRACE: traceFile } : {}) }, stdout: "pipe", stderr: "pipe", detached: true } as any);
+  const proc = Bun.spawn(["bun", "test", "--timeout", String(cap * 1000), f], { env: { ...process.env, ORCH_HERDR: "0", ORCH_NO_ANNOUNCE: "1", ORCH_TEST_HOME_TEMPLATE: homeTemplate, ORCH_TEST_RUN_TAG: fileTag, ...(traceOn ? { ORCH_TEST_TRACE: traceFile } : {}) }, stdout: "pipe", stderr: "pipe", detached: true } as any);
   let why: Res["why"] = "ok";
   const killer = setInterval(() => {
     const now = Date.now();

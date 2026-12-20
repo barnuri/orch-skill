@@ -64,6 +64,12 @@ test("orchestrator start with E18 on uses the advisor coordinator model and tell
   const argv = JSON.parse(r.out);
   expect(argv[3]).toBe("llm-hub/copilot/claude-sonnet-5-5");
   expect(argv[4]).toContain("advise review");
+  const setModel = (id: string) => o("settings", "set", "advisor.coordinator_model", id);
+  expect(setModel("invalid").rc).toBe(2);
+  expect(setModel("llm-hub/example/custom").rc).toBe(0);
+  expect(JSON.parse(o("orchestrator", "start", R, "--dry-run").out)[3]).toBe("llm-hub/example/custom");
+  expect(setModel("default").rc).toBe(0);
+  expect(o("orchestrator", "start", R, "--dry-run").out).toBe(r.out);
 });
 
 test("advisor start and rotation require explicit permission for the large window", () => {

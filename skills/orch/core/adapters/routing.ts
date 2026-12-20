@@ -330,6 +330,9 @@ export function swappedModel(cat: Catalog, prof: any, modelId: string, tier: str
   const slug = String(m?.slug ?? "");
   const hubSlug = tags.includes("hub") && !tags.includes("hub-unserved") && slug.includes("/");
   if (hubSlug && (!served || served.has(slug))) return { model: slug, error: "" };
+  if (slug === "free/auto" && tags.includes("hub")) {
+    return { model: "", error: "The hub does not serve free/auto. Check free provider availability." };
+  }
   if ((cat.settings?.llm_hub?.mode ?? "") === "smart-auto") {
     const t = ["efficiency", "balance", "intelligence", "fast"].includes(tier) ? tier : String(prof?.smart_auto?.tier ?? "") || "balance";
     const model = `hub/smart-auto-${t}`;
