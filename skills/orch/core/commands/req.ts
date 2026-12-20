@@ -29,6 +29,7 @@ export const REQ_USAGE = {
 };
 
 export interface Req {
+  reopened?: number;
   id: string;
   text: string;
   status: string;
@@ -243,6 +244,7 @@ export async function reqStatus(args: string[]): Promise<number> {
       if (node.status !== "done" || node.result?.verdict !== "full") fail(`req status: verifier ${verifier} has not finished with a full result (it is ${node.status}${node.result?.verdict ? `, ${node.result.verdict}` : ""})`);
     }
     if (status === "done" && force) r.forced = c.p.f["--reason"] ?? null;
+    if (r.status !== status && ["done", "superseded", "waived"].includes(String(r.status)) && !["done", "superseded", "waived"].includes(status)) r.reopened = (Number(r.reopened) || 0) + 1;
     r.status = status;
     r.reason = c.p.f["--reason"] ?? r.reason;
     r.updated = now;

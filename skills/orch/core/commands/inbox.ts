@@ -12,7 +12,7 @@ import { acquireLock } from "../state/lock.ts";
 import { nowIso } from "../state/clock.ts";
 import { herdrCli, herdrEnabled } from "../adapters/herdr.ts";
 import { nudgeViaService, sessionGate, type SessionGate } from "../adapters/opencode-service.ts";
-import { goalAcks, goalKindOf, goalStallSignatures } from "./watchdog-ack.ts";
+import { goalAckEntries, goalKindOf, goalStallSignatures } from "./watchdog-ack.ts";
 import { findNode } from "../runs/node.ts";
 import { runComplaintCmd } from "./complaint.ts";
 import { formatTitle } from "../emoji.ts";
@@ -1033,10 +1033,10 @@ const REQ_DONE = ["done", "superseded", "waived"];
 // Only a node that is doing work owns a requirement. A waiting or blocked-user node still needs the coordinator.
 const NODE_WORKING = ["running", "dispatching"];
 
-type SettledFacts = { working: number; open: Map<string, { status: string; nodes: string[] }> };
+type SettledFacts = { working: number; open: Map<string, { status: string; nodes: string[]; gen: number }> };
 
 // Run facts for the settled-notice recheck. null when the run or its requirements file is unreadable or missing (fail open: keep the notice).
-async function settledFacts(home: string, run: string): Promise<SettledFacts | null> {
+export async function settledFacts(home: string, run: string): Promise<SettledFacts | null> {
   try {
     const st = await loadRun(home, run);
     if (!st || !Array.isArray(st.nodes)) {
@@ -1051,11 +1051,11 @@ async function settledFacts(home: string, run: string): Promise<SettledFacts | n
       return null;
     }
     const working = new Set<string>(st.nodes.filter((n: any) => NODE_WORKING.includes(String(n.status ?? ""))).map((n: any) => String(n.id)));
-    const open = new Map<string, { status: string; nodes: string[] }>();
+    const open = new Map<string, { status: string; nodes: string[]; gen: number }>();
     for (const r of reqs) {
       if (r && !REQ_DONE.includes(String(r.status ?? "open"))) {
         const nodes = Array.isArray(r.nodes) ? r.nodes.map(String) : [];
-        open.set(String(r.id), { status: String(r.status ?? "open"), nodes: nodes.filter((n: string) => working.has(n)) });
+        open.set(String(r.id), { status: String(r.status ?? "open"), nodes: nodes.filter((n: string) => working.has(n)), gen: Number(r.reopened) || 0 });
       }
     }
     return { working: working.size, open };
@@ -1102,6 +1102,8 @@ function settledDrop(m: Msg, r: { drop: string | null; text: string }, newest: M
   return last && last !== m && m.from === "watchdog" && SETTLED_NOTICE.test(String(m.text)) ? `superseded by ${last.id}` : null;
 }
 
+export const genTag = (g?: number): string => (g ? `#${g}` : "");
+
 // Drops the stale and superseded goal nudges among the pending gated tells, then sends the rest as one prompt.
 // Returns the outcome by message path (delivered | dropped); a path is missing when the service did not take the prompt.
 async function coordDigest(home: string, run: string, sid: string): Promise<Map<string, string>> {
@@ -1112,7 +1114,9 @@ async function coordDigest(home: string, run: string, sid: string): Promise<Map<
       pending.push({ path: f, m });
     }
   }
-  const [stalls, acks] = await Promise.all([goalStallSignatures(home, run), goalAcks(home, run)]);
+  const [stalls, ackRead] = await Promise.all([goalStallSignatures(home, run), goalAckEntries(home, run)]);
+  const acks = ackRead.sigs;
+  const ackedSnaps = ackRead.snaps;
   const newest = new Map<string, Msg>();
   for (const { m } of pending) {
     const kind = watchdogGoalKind(m);
@@ -1131,11 +1135,28 @@ async function coordDigest(home: string, run: string, sid: string): Promise<Map<
       newestSettled.set(r.text, m);
     }
   }
+  const stallOf = (k: string) => stalls?.[k];
+  const snapAcked = (text: string, facts: SettledFacts | null): boolean => {
+    // Producer contract (watchdog-service.ts:1229): `Next: handle each open requirement: start a node for it or close it with req status.`; any other action is always delivered.
+    if (!text.endsWith(". Next: handle each open requirement: start a node for it or close it with req status.")) return false;
+    const items = text.startsWith(OPEN_PREFIX) ? text.slice(OPEN_PREFIX.length).split(/\. Next:/)[0]!.split(", ").map((x) => /^(\S+) \((.*)\)$/.exec(x)) : [];
+    if (facts === null || stalls === null || items.length === 0 || items.some((x) => x === null)) return false;
+    const cur = items.map((x) => `${x![1]}=${x![2]}${genTag(facts?.open.get(x![1]!)?.gen)}`).sort().join(",");
+    const curIds = items.map((x) => x![1]!).sort().join(",");
+    // Exact match of ack signature, live stall signature, ack-time snapshot ids and current actionable ids and states; anything else delivers.
+    return ["requirements-unowned", "requirements-waiting"].some((k) => {
+      const sn = ackedSnaps[k];
+      const sig = acks[k];
+      return sn !== undefined && sig !== undefined && stallOf(k) === sig && sig === curIds && sn === cur && sn.split(",").map((e) => e.split("=")[0]).sort().join(",") === sig;
+    });
+  };
   const result = new Map<string, string>();
   const keep: Array<{ path: string; m: Msg }> = [];
   const dropped: string[] = [];
   for (const p of pending) {
-    const why = goalDropReason(p.m, stalls, acks, newest) ?? settledDrop(p.m, rendered.get(p.path)!, newestSettled);
+    const rp = rendered.get(p.path)!;
+    const exact = rp.drop === null && p.m.from === "watchdog" && String(p.m.text).startsWith(OPEN_PREFIX) && snapAcked(rp.text, facts);
+    const why = goalDropReason(p.m, stalls, acks, newest) ?? settledDrop(p.m, rp, newestSettled) ?? (exact ? "unchanged acknowledged blocker snapshot" : null);
     if (why === null) {
       keep.push(p);
       continue;
