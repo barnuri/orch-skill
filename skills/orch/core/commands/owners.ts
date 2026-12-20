@@ -231,7 +231,7 @@ export function jobStatus(home: string, id: string): string | null {
   if (pid !== "" && alive(Number(pid))) return "running";
   const ec2 = read("exit_code");
   if (ec2 !== null) return `done exit=${ec2}`;
-  if (pid === "" && (read("herdr_pane") ?? "") !== "" && existsSync(join(dir, "herdr-launch.sh"))) {
+  if (pid === "" && ((read("herdr_pane") ?? "") !== "" || (read("hc_term") ?? "") !== "") && existsSync(join(dir, "herdr-launch.sh"))) {
     const launched = Math.floor(statSync(join(dir, "herdr-launch.sh")).mtimeMs / 1000);
     if (Math.floor(Date.now() / 1000) - launched < HERDR_PID_WAIT_SECS) return "running";
   }

@@ -668,7 +668,7 @@ export function jobRunning(jobDir: string): boolean {
   const pid = Number(readTrim(join(jobDir, "pid")));
   if (pid && pidAlive(pid)) return true;
   if (existsSync(join(jobDir, "exit_code"))) return false;
-  if (!pid && existsSync(join(jobDir, "herdr_pane")) && existsSync(join(jobDir, "herdr-launch.sh"))) {
+  if (!pid && (existsSync(join(jobDir, "herdr_pane")) || readTrim(join(jobDir, "hc_term")) !== "") && existsSync(join(jobDir, "herdr-launch.sh"))) {
     try { return Date.now() / 1000 - statSync(join(jobDir, "herdr-launch.sh")).mtimeMs / 1000 < PID_WAIT_SECS; } catch { return false; }
   }
   return false;
