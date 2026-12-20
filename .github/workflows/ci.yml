@@ -32,8 +32,28 @@ jobs:
         run: bun scripts/test-limits.ts --profile ci -- bun skills/orch/tests/run.ts
         env:
           ORCH_TEST_FILE_CAP: "180"
-      - name: bun test src (per-test cap, wall limit)
-        run: bun scripts/test-limits.ts --profile src-ci -- bun test --timeout {per_test_ms} --parallel=4 --retry=1 src
+
+  src-tests:
+    name: src tests (shard ${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      - name: bun test src shard (per-test cap, wall limit, slow report)
+        run: bun scripts/test-limits.ts --profile src-ci-shard -- bun test --timeout {per_test_ms} --parallel=4 --retry=1 --shard=${{ matrix.shard }}/3 src
         env:
           ORCH_HERDR: "0"
 

@@ -15,6 +15,11 @@
       "per_test_s": 60,
       "top_slow": 10
     },
+    "src-ci-shard": {
+      "suite_wall_s": 150,
+      "per_test_s": 60,
+      "top_slow": 10
+    },
     "src-ci": {
       "suite_wall_s": 290,
       "per_test_s": 60,
