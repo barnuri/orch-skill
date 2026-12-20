@@ -22,11 +22,18 @@ export const StackImageRowSchema = z.object({
 
 export const RunningTaskSchema = z.object({ name: z.string(), kind: z.string(), startedAt: z.string().nullable() });
 
+export const DriftSchema = z.object({ kind: z.enum(["chart", "values", "image", "health"]), actual: z.string(), desired: z.string(), action: z.string() });
+
 export const StackPlanSchema = z.object({
   checkedAt: z.string(),
   rows: z.array(StackImageRowSchema),
   toBuild: z.array(z.enum(STACK_IMAGE_IDS)),
   runningTasks: z.array(RunningTaskSchema),
+  chart: z.object({ runningRevision: z.string(), desiredRevision: z.string(), desiredDigest: z.string().nullable() }).optional(),
+  values: z.object({ runningDigest: z.string(), desiredDigest: z.string() }).optional(),
+  drift: z.array(DriftSchema).optional(),
+  imagesVerified: z.boolean().optional(),
+  healthy: z.boolean().optional(),
 });
 
 export const AppliedImageSchema = z.object({ id: z.enum(STACK_IMAGE_IDS), tag: z.string() });
@@ -72,7 +79,7 @@ export type UpdateStatus = z.infer<typeof UpdateStatusSchema>;
 export type UpdateState = (typeof UPDATE_STATES)[number];
 export type UpdateInput = z.infer<typeof UpdateInputSchema>;
 
-export const AutoUpdateSettingsSchema = z.object({ enabled: z.boolean(), intervalMinutes: z.number().int().min(5).max(1440) }).strict();
+export const AutoUpdateSettingsSchema = z.object({ enabled: z.boolean(), intervalMinutes: z.number().int().min(5).max(1440), approval: z.literal("owner-enabled").optional() }).strict();
 export const AutoAuditSchema = z.object({ at: z.string(), action: z.enum(["skipped", "started", "done", "failed"]), reason: z.string(), behind: z.number().int() });
 /** The scheduled update of this host: settings, how far behind it is, the last auto update, the next check and the audit tail. */
 export const AutoUpdateStatusSchema = AutoUpdateSettingsSchema.extend({ behind: z.number().int(), lastAutoUpdateAt: z.string().nullable(), nextCheckAt: z.string().nullable(), audit: z.array(AutoAuditSchema) });

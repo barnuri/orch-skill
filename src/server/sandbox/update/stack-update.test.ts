@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -78,6 +78,22 @@ describe("StackUpdateRunner", () => {
     open();
     await settle(runner);
     expect(script.seen[0]?.confirmRunningTasks).toBe(true);
+  });
+
+  test("one live process owns the update, and stale owner state is taken over", async () => {
+    const home = mkdtempSync(join(tmpdir(), "orch-upd-owner-"));
+    const script = new FakeScript();
+    const runner = new StackUpdateRunner(home, script);
+    const dir = join(home, "sandbox-update");
+    mkdirSync(dir, { recursive: true });
+    const first = runner.start({ confirmRunningTasks: false });
+    expect(first.state).toBe("running");
+    expect(() => new StackUpdateRunner(home, script).start({ confirmRunningTasks: false })).toThrow("Another orch process");
+    await settle(runner);
+    writeFileSync(join(dir, "owner.lock"), JSON.stringify({ pid: 999999999, id: "dead" }));
+    const stale = new StackUpdateRunner(home, script);
+    expect(stale.start({ confirmRunningTasks: false }).state).toBe("running");
+    await settle(stale);
   });
 
   test("no result line is a failure", async () => {

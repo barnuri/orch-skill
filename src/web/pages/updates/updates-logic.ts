@@ -129,14 +129,16 @@ export function sandboxPressBlock(status: UpdateStatus | null, unsupported: bool
   if (status === null) return "Waiting for the host.";
   if (status.state === "running") return "An update is already running.";
   if (status.plan === null) return status.planError ?? "The update plan could not be read.";
-  if (status.plan.toBuild.length === 0) return "Every image already runs master.";
+  if (status.plan.imagesVerified === false) return "Mutable or unverified images block the update.";
+  if (status.plan.healthy === false) return "The current stack is unhealthy. Repair it before updating.";
+  if (status.plan.toBuild.length === 0 && (status.plan.drift?.length ?? 0) === 0) return "Every image, chart and value already matches master.";
   return null;
 }
 
 /** The confirm text: what is rebuilt and the running tasks it will cut. */
 export function sandboxConfirmBody(plan: StackPlan): string {
   const names = plan.rows.filter((r) => plan.toBuild.includes(r.id)).map((r) => r.label).join(", ");
-  const base = `This rebuilds ${names} from origin/master, loads them into minikube, runs helm upgrade and waits for the rollout. A failed rollout is rolled back.`;
+  const base = `This rebuilds ${names} from origin/master with verified immutable sha tags, reconciles the merged chart and values, loads local builds into minikube when a registry image is unavailable, and waits for rollout health. A failed rollout is rolled back.`;
   if (plan.runningTasks.length === 0) return base;
   return `${base} ${plan.runningTasks.length} ${plan.runningTasks.length === 1 ? "task is" : "tasks are"} running and will be cut: ${plan.runningTasks.map((t) => t.name).join(", ")}.`;
 }

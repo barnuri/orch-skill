@@ -33,12 +33,15 @@ const mk = (p: StackPlan, busy: string | null = null) => {
 };
 
 describe("AutoUpdater", () => {
-  test("default on, 30 min", () => {
-    expect(mk(plan()).auto.status()).toMatchObject({ enabled: true, intervalMinutes: 30 });
+  test("default off, 30 min, until the owner approves", () => {
+    const x = mk(plan());
+    expect(x.auto.status()).toMatchObject({ enabled: false, intervalMinutes: 30, nextCheckAt: null });
+    expect(() => x.auto.save({ enabled: true, intervalMinutes: 30 })).toThrow("explicitly enable");
   });
 
   test("idle and behind: runs the same update path without confirming tasks", async () => {
     const { auto, script, runner } = mk(plan());
+    auto.save({ enabled: true, intervalMinutes: 30, approval: "owner-enabled" });
     expect(await auto.tick()).toBe("started");
     for (let i = 0; i < 100 && runner.running; i += 1) await Bun.sleep(5);
     expect(script.applied).toEqual([{ confirmRunningTasks: false }]);
@@ -47,6 +50,7 @@ describe("AutoUpdater", () => {
 
   test("running tasks: skipped and audited", async () => {
     const { auto, script } = mk(plan({ runningTasks: [{ name: "t1", kind: "job", startedAt: null }] }));
+    auto.save({ enabled: true, intervalMinutes: 30, approval: "owner-enabled" });
     expect(await auto.tick()).toBe("skipped");
     expect(script.applied).toHaveLength(0);
     expect(auto.status().audit[0]?.reason).toContain("task");
@@ -54,6 +58,7 @@ describe("AutoUpdater", () => {
 
   test("rollout owner busy: skipped", async () => {
     const { auto, script } = mk(plan(), "node agent-sandbox/release-train is running");
+    auto.save({ enabled: true, intervalMinutes: 30, approval: "owner-enabled" });
     expect(await auto.tick()).toBe("skipped");
     expect(script.applied).toHaveLength(0);
     expect(auto.status().audit[0]?.reason).toContain("release-train");
@@ -69,7 +74,26 @@ describe("AutoUpdater", () => {
 
   test("up to date: nothing", async () => {
     const { auto, script } = mk(plan({ toBuild: [], rows: [{ ...row, state: "current", missingTotal: 0 }] }));
+    auto.save({ enabled: true, intervalMinutes: 30, approval: "owner-enabled" });
     expect(await auto.tick()).toBe("skipped");
+    expect(script.applied).toHaveLength(0);
+  });
+
+  test("chart or values drift is reconciled even with no image build", async () => {
+    const { auto, script } = mk(plan({ toBuild: [], drift: [{ kind: "values", actual: "old", desired: "new", action: "helm upgrade with merged values" }] }));
+    auto.save({ enabled: true, intervalMinutes: 30, approval: "owner-enabled" });
+    expect(await auto.tick()).toBe("started");
+    expect(script.applied).toHaveLength(1);
+  });
+
+  test("unverified images and unhealthy stacks are skipped with an action", async () => {
+    const { auto, script } = mk(plan({ imagesVerified: false }));
+    auto.save({ enabled: true, intervalMinutes: 30, approval: "owner-enabled" });
+    expect(await auto.tick()).toBe("skipped");
+    expect(auto.status().audit[0]?.reason).toContain("image digests");
+    script.p = plan({ healthy: false });
+    expect(await auto.tick()).toBe("skipped");
+    expect(auto.status().audit[0]?.reason).toContain("unhealthy");
     expect(script.applied).toHaveLength(0);
   });
 

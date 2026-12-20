@@ -13,7 +13,7 @@ export function AutoUpdateSettings({ hostId }: { hostId: string }) {
   const auto = query.data?.kind === "ok" ? query.data.body : null;
   if (auto === null) return null;
   const save = async (enabled: boolean, intervalMinutes: number): Promise<void> => {
-    const saved = await updateApi.saveAuto(hostId, { enabled, intervalMinutes });
+    const saved = await updateApi.saveAuto(hostId, enabled ? { enabled, intervalMinutes, approval: "owner-enabled" } : { enabled, intervalMinutes });
     if (saved.kind === "ok") toast("ok", enabled ? `Auto update on, every ${intervalMinutes} min.` : "Auto update off.");
     else toast("error", describeFailure(saved, "Could not save the auto update"));
     void query.refetch();
@@ -21,6 +21,7 @@ export function AutoUpdateSettings({ hostId }: { hostId: string }) {
   const last = auto.audit[0];
   return (
     <div className="updates-busy" data-testid="sandbox-auto">
+      {auto.enabled ? null : <p className="hint">Off by default. The owner must enable automatic updates.</p>}
       <p>
         <strong>Behind {auto.behind}</strong> · Last auto update: {auto.lastAutoUpdateAt === null ? "never" : when(auto.lastAutoUpdateAt)} · Next check: {auto.nextCheckAt === null ? "off" : when(auto.nextCheckAt)}
       </p>

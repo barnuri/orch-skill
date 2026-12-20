@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { StackPlan, UpdateHistoryItem, UpdateInput, UpdateState, UpdateStatus } from "../../../shared/dto/sandbox-update";
 import { UPDATE_STAGES } from "../../../shared/dto/sandbox-update";
 import type { ScriptEvent, ScriptResult, StackScript } from "./stack-script";
+import { UpdateOwnerLock } from "./update-owner-lock";
 
 const MAX_LINES = 1000;
 const TAIL_LINES = 200;
@@ -43,6 +44,7 @@ export class StackUpdateRunner {
   private refreshing: Promise<void> | null = null;
   private planAt = 0;
   private readonly dir: string;
+  private readonly owner: UpdateOwnerLock;
 
   constructor(
     private readonly home: string,
@@ -50,6 +52,7 @@ export class StackUpdateRunner {
     private readonly now: () => Date = () => new Date(),
   ) {
     this.dir = join(home, "sandbox-update");
+    this.owner = new UpdateOwnerLock(join(this.dir, "owner.lock"));
     this.saved = this.load();
   }
 
@@ -84,10 +87,11 @@ export class StackUpdateRunner {
   /** Starts the update in the background. Throws when one runs. */
   start(input: UpdateInput): UpdateStatus {
     if (this.running) throw new UpdateBusyError("An update is already running on this host.");
+    if (!this.owner.acquire()) throw new UpdateBusyError("Another orch process owns the sandbox update. Wait for it to finish; stale owner state is taken over automatically.");
     this.saved = { ...EMPTY, plan: this.saved.plan, state: "running", message: "Updating the sandbox stack.", startedAt: this.now().toISOString() };
     this.offset = 0;
     this.persist();
-    void this.execute(input);
+    void this.execute(input).finally(() => this.owner.release());
     return this.status();
   }
 

@@ -40,6 +40,7 @@ export const SAFE_DIRECTORY_ENV: Readonly<Record<string, string>> = { GIT_CONFIG
 
 const SCRIPT = join("scripts", "update-stack.ts");
 const PLAN_TIMEOUT_MS = 90_000;
+const IMMUTABLE_TAG = /^sha-(?:par)?[0-9a-f]{7,40}$/;
 
 export interface StackScriptOptions {
   readonly config: InstallerConfig;
@@ -105,6 +106,9 @@ export class BunStackScript implements StackScript {
     }
     if (typeof parsed === "object" && parsed !== null && "error" in parsed) throw new Error(String((parsed as { error: unknown }).error));
     const plan = StackPlanSchema.parse(parsed);
+    const invalid = plan.rows.filter((row) => row.state !== "current" && row.runningRef !== "" && !IMMUTABLE_TAG.test(row.runningRef.slice(row.runningRef.lastIndexOf(":") + 1)));
+    if (invalid.length > 0) plan.drift = [...(plan.drift ?? []), ...invalid.map((row) => ({ kind: "image" as const, actual: row.runningRef, desired: `immutable sha tag of ${row.masterSha ?? "master"}`, action: `Rebuild ${row.id} from verified origin/master and replace ${row.runningRef}.` }))];
+    if ((plan.imagesVerified === false) || invalid.length > 0) plan.imagesVerified = false;
     const get = ["--context", "minikube", "-n", "agent-system", "get", "deploy", "-o", "json"];
     // Windows has no standalone kubectl: minikube ships one.
     for (const argv of [["kubectl", ...get], ["minikube", "kubectl", "--", ...get]]) {
