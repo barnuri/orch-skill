@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "../helpers/index.ts";
 import { classify, nextRolloutNode, unrolledLines, waitKind, fastFailedGapNodes, idleWithOpenWork, plan, planSignature, verifierProfileFor, type AutopilotConfig, type IdleNode, type IdleReq } from "../../core/runs/idle-autopilot.ts";
@@ -207,6 +207,30 @@ describe("finished but alive: busy child suppresses the report", () => {
     writeFileSync(join(home, "runs", "r", "out", "n1", "build.log"), "x");
     expect(jobChildBusy(home, "r", n, now, [])).toBe(true);
     expect(jobChildBusy(home, "r", n, now + 6 * 60_000, [])).toBe(false);
+  });
+});
+
+describe("finished but alive: linked directories are not local work", () => {
+  test("symlinked dir ignored, file symlink and local edit count, old job is not busy", () => {
+    const home = tempDir();
+    mkdirSync(join(home, "jobs", "j1"), { recursive: true });
+    writeFileSync(join(home, "jobs", "j1", "pid"), "100\n");
+    const n = { id: "n1", job_id: "j1" };
+    const out = join(home, "runs", "r", "out", "n1");
+    mkdirSync(out, { recursive: true });
+    const ext = tempDir();
+    mkdirSync(join(ext, "d"));
+    writeFileSync(join(ext, "f.log"), "x");
+    symlinkSync(join(ext, "d"), join(out, "linked"));
+    const now = Date.now();
+    const old = new Date(now - 10 * 60_000);
+    expect(jobChildBusy(home, "r", n, now, [])).toBe(false);
+    symlinkSync(join(ext, "f.log"), join(out, "filelink.log"));
+    expect(jobChildBusy(home, "r", n, now, [])).toBe(true);
+    utimesSync(join(ext, "f.log"), old, old);
+    expect(jobChildBusy(home, "r", n, now, [])).toBe(false);
+    writeFileSync(join(out, "build.log"), "y");
+    expect(jobChildBusy(home, "r", n, now, [])).toBe(true);
   });
 });
 
