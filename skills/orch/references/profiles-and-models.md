@@ -90,7 +90,9 @@ Dispatch refuses to start a job when the resulting Smart Auto pool is empty. See
 
 
 Orchestrator sessions that orch starts use `settings.coordinator_model` in `profiles.json` (template
-`llm-hub/copilot/claude-sonnet-5-5`; when the key is missing, the code default is `copilot/mai-code-2-flash`).
+and code default: `llm-hub/copilot/claude-sonnet-5-5`, 200k). Start unrelated work in a separate session.
+For dependent work that needs 1M, append `[1m]` to the active coordinator model and set
+`settings.coordinator_allow_1m` to `true`. The same check applies at start and rotation.
 With the advisor (E18) on, `orchestrator start` uses the advisor coordinator model instead (see Advisor below).
 Start one with `orch orchestrator start <run>`. `orch orchestrator start <run> --dry-run` prints the
 command with the model that the current settings select.
@@ -108,7 +110,7 @@ Set `settings.coordinator_autocompact` to `false` to turn this off.
 ## Advisor (experiment E18)
 
 E18 is off in the code and the template. Turn it on with `settings.advisor.enabled: true` in `profiles.json` (optional keys: `model`,
-default `hub/smart-auto-intelligence` (llm-hub picks the model; the log records it as `served_model`); `coordinator_model`, default `llm-hub/copilot/claude-sonnet-5-5[1m]`;
+default `hub/smart-auto-intelligence` (llm-hub picks the model; the log records it as `served_model`); `coordinator_model`, default `llm-hub/copilot/claude-sonnet-5-5`;
 `max_output_tokens`, default 600). With E18 on, `orch orchestrator start` runs the orchestrator on the advisor
 coordinator model, and the orchestrator consults the advisor at two points only:
 

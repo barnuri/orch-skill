@@ -6,7 +6,7 @@ import { advisorSettingsFrom, advisorStats, callUsd, parseVerdict, reviewPrompt,
 autoCleanup();
 
 test("advisor settings default to E18 off on Opus with a capped output", () => {
-  expect(advisorSettingsFrom({})).toEqual({ enabled: false, model: ADVISOR_MODEL_DEFAULT, coordinatorModel: "llm-hub/copilot/claude-sonnet-5-5[1m]", maxOutput: 600 });
+  expect(advisorSettingsFrom({})).toEqual({ enabled: false, model: ADVISOR_MODEL_DEFAULT, coordinatorModel: "llm-hub/copilot/claude-sonnet-5-5", maxOutput: 600 });
   expect(advisorSettingsFrom({ settings: { advisor: { enabled: true, model: "x", max_output_tokens: 300 } } })).toMatchObject({ enabled: true, model: "x", maxOutput: 300 });
 });
 
@@ -62,6 +62,20 @@ test("orchestrator start with E18 on uses the advisor coordinator model and tell
   const r = o("orchestrator", "start", R, "--dry-run");
   expect(r.rc).toBe(0);
   const argv = JSON.parse(r.out);
-  expect(argv[3]).toBe("llm-hub/copilot/claude-sonnet-5-5[1m]");
+  expect(argv[3]).toBe("llm-hub/copilot/claude-sonnet-5-5");
   expect(argv[4]).toContain("advise review");
+});
+
+test("advisor start and rotation require explicit permission for the large window", () => {
+  const home = seedHome(), o = orch(home);
+  const run = o("run", "start", "advisor window").out.trim();
+  const file = join(home, "profiles.json");
+  const model = "llm-hub/copilot/claude-sonnet-5-5[1m]";
+  editJson(file, (d) => { d.settings.advisor = { enabled: true, coordinator_model: model }; });
+  expect(o("orchestrator", "start", run, "--dry-run").rc).toBe(2);
+  const rotate = () => o("orchestrator", "rotate", run, "--tokens", "200000", "--dry-run");
+  expect(rotate().err).toContain("no handoff written");
+  editJson(file, (d) => { d.settings.coordinator_allow_1m = true; });
+  expect(JSON.parse(o("orchestrator", "start", run, "--dry-run").out)[3]).toBe(model);
+  expect(rotate().out).toContain(model);
 });
