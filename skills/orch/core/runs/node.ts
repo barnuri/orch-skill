@@ -587,9 +587,9 @@ export function applyReviewed(run: RunState, id: string, reason: string, ctx: Ct
 }
 
 // Error markers in a node's log tail. A "full" verdict that the log contradicts is downgraded to "partial".
-export const LOG_ERROR_MARKERS: RegExp[] = [/Exit code [1-9]\d*/i, /\b[1-9]\d*\s+(?:failed|fail)\b/i, /^\s*(?:\(fail\)|✗|✘|FAIL\b)/, /\b(?:tests?|command|build|run) failed\b/i, /ETARGET/, /\bError:/];
+export const LOG_ERROR_MARKERS: RegExp[] = [/Exit code [1-9]\d*/i, /\b[1-9]\d*\s+(?:failed|fail)\b/i, /^\s*(?:\(fail\)|✗|✘|FAIL\b)/, /\b(?:tests?|command|build|run) failed\b/i, /ETARGET/, /\bError:/, /^\s*test \S.*\.\.\. FAILED\s*$/];
 // Lines that report success or a passing test (a test name may contain "failed") never count as evidence.
-const PASS_LINE = /^\s*(?:\(pass\)|✓|✔|PASS\b)/;
+const PASS_LINE = /^\s*(?:\(pass\)|✓|✔|PASS\b)|^\s*test \S.*\.\.\. (?:ok|ignored)\s*$|^\s*test result: ok\./;
 // A later final-success line (0 failed, "typecheck: ok") supersedes an earlier failed run in the tail.
 const LOG_TAIL_LINES = 60;
 

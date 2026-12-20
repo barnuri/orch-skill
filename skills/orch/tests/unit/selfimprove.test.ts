@@ -66,3 +66,16 @@ describe("log check false positives", () => {
     expect(logTailEvidence("\u001b[31m2 failed\u001b[0m\n\u001b[32m0 failed\u001b[0m\n")).toBeNull();
   });
 });
+
+describe("log check: cargo pass lines", () => {
+  const { logTailEvidence } = require("../../core/runs/node.ts");
+  const ok = "- `cargo test --lib availability`: 10 passed, 0 failed.";
+  test("passing cargo tests with failed/Error: in a test name are not evidence", () => {
+    expect(logTailEvidence(`test a::request failed_retry ... ok\ntest b::tests failed ... ok\ntest c::Error: x ... ok\ntest result: ok. 10 passed; 0 failed\n${ok}`)).toBeNull();
+  });
+  test("real errors stay detected, also mixed with passing lines", () => {
+    expect(logTailEvidence(`test a::x ... ok\nError: boom\n${ok}`)).toBe("Error: boom");
+    expect(logTailEvidence(`test a::x ... FAILED\ntest result: FAILED. 9 passed; 1 failed\n`)).toContain("1 failed");
+    expect(logTailEvidence(`${ok}\nExit code 1`)).toBe("Exit code 1");
+  });
+});
