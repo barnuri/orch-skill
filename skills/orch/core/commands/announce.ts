@@ -40,6 +40,12 @@ interface RunSummary {
   readonly handled: number;
   readonly total: number;
   readonly needsUser: boolean;
+  readonly openReqs: number;
+}
+
+/** A run is busy when nodes run, a gate is ready, it waits on the user, or has open requirements. */
+function isBusy(run: RunSummary): boolean {
+  return run.running + run.gates > 0 || run.needsUser || run.openReqs > 0;
 }
 
 export function hasOpenAsk(home: string, id: string): boolean {
@@ -89,8 +95,10 @@ export async function scan(home: string, runId: string, sid = "", pane = "") {
     gates += runGates;
     handled += runProgress.handled;
     total += runTotal;
+    const rc = p.counts.requirements;
     runs.push({
       id,
+      openReqs: (rc.open ?? 0) + (rc.in_progress ?? 0),
       running: runRunning,
       gates: runGates,
       handled: runProgress.handled,
@@ -135,16 +143,17 @@ async function announceOnce(o: Opts, env: NodeJS.ProcessEnv): Promise<number> {
   if (!sid || sid === "unknown") sid = `pid-${process.ppid}`;
   const pane = env.HERDR_PANE_ID ?? "";
   const { running, gates, handled, total, loops, watches, runs } = await scan(home, o.runId, sid, pane);
-  const busy = runs.filter((run) => run.running + run.gates > 0 || run.needsUser).length + loops + watches;
+  const busy = runs.filter((run) => isBusy(run)).length + loops + watches;
   let summary = "";
   let active = false;
   if (!o.clear && busy > 0) {
     active = true;
     const parts = runs
-      .filter((run) => run.running + run.gates > 0 || run.needsUser)
+      .filter((run) => isBusy(run))
       .map((run) => {
         let message = `${run.running} running, ${run.handled}/${run.total}`;
         if (run.gates > 0) message += `, ${run.gates} gate ready`;
+        if (run.openReqs > 0) message += ` · ${run.openReqs} open req${run.openReqs > 1 ? "s" : ""}`;
         return formatTitle({ status: run.needsUser ? "question" : "running", kind: "run", name: run.id, message });
       });
     if (loops > 0) parts.push(`${loops} loop${loops > 1 ? "s" : ""}`);
