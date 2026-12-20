@@ -1186,12 +1186,36 @@ export class WatchdogService {
       return;
     }
     const absent = orchestratorAbsent(state, (sid) => this.sessionAlive(sid), (sid) => this.sessionIdle(sid));
-    const sig = createHash("sha1").update(JSON.stringify([absent, nodes])).digest("hex");
+    const open = this.readRequirements(runId).filter((r) => !REQ_CLOSED.includes(r.status));
+    // Canonical signature: stable sorted id/status/attempt/verdict and open requirement id/status. Timestamps, heartbeats and notes are left out.
+    const verdictOf = (n: WatchNode): string => {
+      const r = (n as { result?: { verdict?: unknown } | null }).result;
+      return typeof r?.verdict === "string" ? r.verdict : "";
+    };
+    const sig = createHash("sha1")
+      .update(JSON.stringify([
+        open.length > 0 ? null : absent, // absence changes the action only when no requirement is open
+        nodes.map((n) => [n.id, n.status, attemptCount(n), verdictOf(n)]).sort((x, y) => String(x[0]).localeCompare(String(y[0]))),
+        open.map((r) => [r.id, r.status]).sort((x, y) => String(x[0]).localeCompare(String(y[0]))),
+      ]))
+      .digest("hex");
+    if (this.gateSig.get(runId) === undefined) {
+      this.gateSig.set(runId, this.readSettledSig(runId) ?? "");
+    }
     if (this.gateSig.get(runId) === sig) {
       return;
     }
+    const previous = this.gateSig.get(runId) ?? "";
     this.gateSig.set(runId, sig);
-    const open = this.readRequirements(runId).filter((r) => !REQ_CLOSED.includes(r.status));
+    const done = (rc: number): void => {
+      if (rc === 0) {
+        this.writeSettledSig(runId, sig);
+      } else {
+        if (this.gateSig.get(runId) === sig) {
+          this.gateSig.set(runId, previous); // delivery failed: try again on the next tick (unless a newer tick moved on)
+        }
+      }
+    };
     if (open.length > 0) {
       // Settled nodes do not mean the run is done: name the open requirements and the next action instead.
       const list = open.map((r) => `${r.id} (${r.status})`).join(", ");
@@ -1199,21 +1223,45 @@ export class WatchdogService {
         ? "get each one verified by another node: run verify"
         : "handle each open requirement: start a node for it or close it with req status";
       this.chain(runId, "settled", async () => {
-        await this.act(runId, null, "gate", ["node", "tell", runId, "coordinator", `not finished: requirements open: ${list}. Next: ${next}.`, "--from", "watchdog"], `every node settled but ${open.length} requirement(s) open`);
-      });
-      // Auto-log the false ping as a finding in the run's retro (read by the run-end self-review).
-      this.chain(runId, "settled", async () => {
-        await this.act(runId, null, "gate", ["run", "finding", runId, "false-settled-ping", "watchdog would have said all nodes settled with open requirements: " + list], "false settled ping logged");
+        const rc = await this.act(runId, null, "gate", ["node", "tell", runId, "coordinator", `not finished: requirements open: ${list}. Next: ${next}.`, "--from", "watchdog"], `every node settled but ${open.length} requirement(s) open`);
+        done(rc);
+        if (rc === 0) {
+          // Auto-log the false ping as a finding in the run's retro (read by the run-end self-review).
+          await this.act(runId, null, "gate", ["run", "finding", runId, "false-settled-ping", "watchdog would have said all nodes settled with open requirements: " + list], "false settled ping logged");
+        }
       });
       return;
     }
     this.chain(runId, "settled", async () => {
       if (absent) {
-        await this.act(runId, null, "gate", ["run", "gate", runId], "every node settled and no orchestrator: watchdog ran verify");
+        done(await this.act(runId, null, "gate", ["run", "gate", runId], "every node settled and no orchestrator: watchdog ran verify"));
       } else {
-        await this.act(runId, null, "gate", ["node", "tell", runId, "coordinator", "all nodes settled: run verify and finish", "--from", "watchdog"], "every node settled: orchestrator told");
+        done(await this.act(runId, null, "gate", ["node", "tell", runId, "coordinator", "all nodes settled: run verify and finish", "--from", "watchdog"], "every node settled: orchestrator told"));
       }
     });
+  }
+
+  private settledFile(runId: string): string {
+    return join(watchdogDir(this.home), runId, "settled.json");
+  }
+
+  private readSettledSig(runId: string): string | null {
+    try {
+      const v = JSON.parse(readFileSync(this.settledFile(runId), "utf8")) as { sig?: unknown };
+      return typeof v.sig === "string" ? v.sig : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Only the last successful notification is kept, so A-B-A notifies again. */
+  private writeSettledSig(runId: string, sig: string): void {
+    try {
+      mkdirSync(join(watchdogDir(this.home), runId), { recursive: true });
+      writeFileSync(this.settledFile(runId), JSON.stringify({ sig, at: this.now().toISOString() }));
+    } catch (err) {
+      this.log(`settled sig write failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   private claim(runId: string, name: string): boolean {
