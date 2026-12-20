@@ -293,6 +293,19 @@ describe("runAutopilot message branch (injected delivery)", () => {
     expect(queued(home).length).toBe(1);
   });
 
+  test("A mark fails, A retried, B, then A again: the recurring A is a new transition and queues", async () => {
+    const home = await setup();
+    const m = await mod();
+    const d = { deliver: async () => "pending" };
+    const failMark = async () => { throw new Error("x"); };
+    expect(await m.sendMessage(home, RUN, { text: "A" }, { ...d, beforeMark: failMark })).toBe("queued-despite-error");
+    expect(await m.sendMessage(home, RUN, { text: "A" }, d)).toBe("sent");
+    expect(queued(home).length).toBe(1); // retry of A before B reuses the receipt
+    expect(await m.sendMessage(home, RUN, { text: "B" }, d)).toBe("sent");
+    expect(await m.sendMessage(home, RUN, { text: "A" }, d)).toBe("sent");
+    expect(queued(home).length).toBe(3);
+  });
+
   test("concurrent identical texts enqueue once", async () => {
     const home = await setup();
     const m = await mod();

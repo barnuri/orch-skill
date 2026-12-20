@@ -181,7 +181,7 @@ async function sendMessageLocked(home: string, runId: string, a: { text: string 
     const cur = (await loadRun(home, runId)) as Record<string, any> | null;
     if (cur?.idle_autopilot_state?.last_message === a.text) return "deduped";
     const inbox = await import("./inbox.ts");
-    const idem = `idle-msg-${createHash("sha256").update(a.text).digest("hex").slice(0, 32)}`;
+    const idem = `idle-msg-${createHash("sha256").update(`${cur?.idle_autopilot_state?.last_message ?? ""}\0${a.text}`).digest("hex").slice(0, 32)}`; // bound to the transition (previous last_message -> text): a recurring A after B is a new message, a retry of A before B reuses the receipt
     let path: string;
     try {
       path = await inbox.inboxNew(home, runId, "orch", "watchdog", "tell", a.text, idem);
