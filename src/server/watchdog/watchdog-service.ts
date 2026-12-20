@@ -329,7 +329,6 @@ function counterFor(rule: WatchdogRule, action: string): keyof WatchdogCounters 
 
 const REQ_CLOSED = ["done", "superseded", "waived"];
 
-const IDLE_AUTOPILOT_PASSES = 3;
 const IDLE_AUTOPILOT_RETRY_MS = 15 * 60_000;
 
 export class WatchdogService {
@@ -1084,8 +1083,8 @@ export class WatchdogService {
     const current: GoalStallState = old?.signature === signature ? { ...old, ticks } : { signature, since: now, lastNudged: null, count: 0, ticks };
     next.stalls["run-idle-with-open-work"] = current;
     // One pass per signature was a missed wakeup: a pass that queued or failed left the run idle for hours with no retry.
-    // Retry the same idempotent pass (it has its own attempt bound) up to IDLE_AUTOPILOT_PASSES times, IDLE_AUTOPILOT_RETRY_MS apart.
-    if (ticks < 2 || current.count >= IDLE_AUTOPILOT_PASSES) return;
+    // Retry the same idempotent pass (it has its own attempt bound) up to GOAL_ACTION_LIMIT times, IDLE_AUTOPILOT_RETRY_MS apart.
+    if (ticks < 2 || current.count >= (GOAL_ACTION_LIMIT["run-idle-with-open-work"] ?? 1)) return;
     if (current.count > 0 && current.lastNudged !== null && now - current.lastNudged < IDLE_AUTOPILOT_RETRY_MS) return;
     next.stalls["run-idle-with-open-work"] = { ...current, count: current.count + 1, lastNudged: now };
     this.chain(runId, "idle-autopilot", async () => {
