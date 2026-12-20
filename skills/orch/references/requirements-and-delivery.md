@@ -19,9 +19,12 @@ The data is deterministic code (`core/runs/retro.ts`, no LLM), built from `state
 2. Idle: every interval of 120 s or more with no `running`/`starting` node while the run was running
    (not paused) and work was open (a non-terminal node or an open requirement). Each interval gets one
    cause, checked in this order: `waiting-input` (an ask with no later word to or from that node),
-   `waiting-quota` (a quota status or a quota/429 note), `rollout-queue-unrolled` (more queue lines than
-   done lines by then), `supervisor-dead` (30 min or more with less than one watchdog/health event per
-   hour: a likely cause, not a proof), `watchdog-ack-only`, else `no-next-round-queued`. Percent idle is
+   `waiting-quota` (a quota node status or status event; a note that only says "quota" gives `unknown`),
+   `rollout-queue-unrolled` (more queue lines than done lines by then), `supervisor-dead` (only with proof: a
+   shutdown-pause with no boot-resume after it), `held-no-action` (a watchdog held or open-requirements message
+   opened the gap and nobody acted), `watchdog-ack-only`, `unknown` (a long gap or a quota-word note with no
+   proof), else `no-next-round-queued`. A node in two requirements counts once in the second-round count. A
+   false alarm is a reap note ("reaped:" / "auto-reap:"), not any text with the phrase. Percent idle is
    of running time (wall minus paused).
 3. Waste: attempts that died in under 60 s, retried nodes, covered gap nodes, duplicate labels, partial
    nodes that needed a second round, verifier refusals (and those from the implementer's own profile),

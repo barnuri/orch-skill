@@ -28,7 +28,7 @@ test("the Retro tab shows facts, findings with fixes, idle intervals and the nex
   );
   expect(screen.getByText("T1")).toBeTruthy();
   expect(screen.getByText(/Turn on the idle autopilot/)).toBeTruthy();
-  expect(screen.getByText("supervisor-dead")).toBeTruthy();
+  expect(screen.getAllByText("unknown").length).toBeGreaterThan(0);
   expect(screen.getByText(/queue the next round early/)).toBeTruthy();
 });
 
