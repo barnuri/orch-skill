@@ -115,3 +115,58 @@ describe("AutoUpdater", () => {
     expect(behindCount(null)).toBe(0);
   });
 });
+
+describe("failed plan is not retried blindly", () => {
+  const settle = async (runner: StackUpdateRunner) => { for (let i = 0; i < 100 && runner.running; i += 1) await Bun.sleep(5); await Bun.sleep(2100); };
+  test("same plan after a failure: skipped; changed master sha or running ref: retried", async () => {
+    const { auto, script, runner } = mk(plan());
+    script.ok = false;
+    auto.save({ enabled: true, intervalMinutes: 30, approval: "owner-enabled" });
+    expect(await auto.tick()).toBe("started");
+    await settle(runner);
+    expect(await auto.tick()).toBe("skipped");
+    expect(auto.status().audit[0]?.reason).toContain("same plan");
+    expect(script.applied).toHaveLength(1);
+    script.p = plan({ rows: [{ ...row, masterSha: "c" }] });
+    expect(await auto.tick()).toBe("started");
+    await settle(runner);
+    script.p = plan({ rows: [{ ...row, masterSha: "c", runningRef: "x:sha-d" }] });
+    expect(await auto.tick()).toBe("started");
+    expect(script.applied).toHaveLength(3);
+  }, 15000);
+});
+
+describe("bounded recovery with a fake clock", () => {
+  const settle = async (runner: StackUpdateRunner) => { for (let i = 0; i < 100 && runner.running; i += 1) await Bun.sleep(5); await Bun.sleep(2100); };
+  test("same broken plan: backoff, then a probe retry, growing; success resets", async () => {
+    let t = Date.parse("2026-01-01T00:00:00Z");
+    const home = mkdtempSync(join(tmpdir(), "orch-auto-"));
+    const script = new Script(plan());
+    script.ok = false;
+    const runner = new StackUpdateRunner(home, script);
+    const auto = new AutoUpdater(home, runner, () => new Date(t), () => null);
+    auto.save({ enabled: true, intervalMinutes: 30, approval: "owner-enabled" });
+    expect(await auto.tick()).toBe("started");
+    await settle(runner);
+    t += 60_000;
+    expect(await auto.tick()).toBe("skipped"); // inside the cooldown: no storm
+    expect(script.applied).toHaveLength(1);
+    t += 15 * 60_000;
+    expect(await auto.tick()).toBe("started"); // probe without human input
+    await settle(runner);
+    t += 20 * 60_000;
+    expect(await auto.tick()).toBe("skipped"); // backoff doubled to 30 min
+    t += 11 * 60_000;
+    script.ok = true;
+    expect(await auto.tick()).toBe("started");
+    await settle(runner);
+    expect(script.applied).toHaveLength(3);
+  }, 20000);
+
+  test("a lock held by another owner still blocks a due retry", async () => {
+    const { auto, script } = mk(plan(), "rollout.lock is held");
+    auto.save({ enabled: true, intervalMinutes: 30, approval: "owner-enabled" });
+    expect(await auto.tick()).toBe("skipped");
+    expect(script.applied).toHaveLength(0);
+  });
+});

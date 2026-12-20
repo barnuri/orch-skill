@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import type { StackPlan } from "../../../shared/dto/sandbox-update";
 import { StackPlanSchema } from "../../../shared/dto/sandbox-update";
-import { readRunningRefs, reconcilePlan } from "./running-images";
+import { readRunningRefs, reconcilePlan, type DeploymentList } from "./running-images";
 import { WindowsMinikubeKey } from "./windows-minikube-key";
 import { INSTALLER_DIR_ENV, INSTALLER_DIR_FILE, readGithubToken, type InstallerConfig } from "../installer/installer-config";
 
@@ -78,6 +78,8 @@ export class BunStackScript implements StackScript {
     const env = this.env;
     if ((await run(["git", "-C", dir, "fetch", "--quiet", "origin", "master"], dir, env, 60_000)).code !== 0) return;
     if ((await run(["git", "-C", dir, "status", "--porcelain", "--untracked-files=no"], dir, env)).stdout.trim() !== "") return;
+    const head = (await run(["git", "-C", dir, "rev-parse", "HEAD", "origin/master"], dir, env)).stdout.trim().split(/\r?\n/);
+    if (head.length === 2 && head[0] === head[1]) return; // already at origin/master: nothing to merge
     await run(["git", "-C", dir, "merge", "--ff-only", "--quiet", "origin/master"], dir, env);
   }
 
@@ -96,6 +98,7 @@ export class BunStackScript implements StackScript {
 
   async plan(): Promise<StackPlan> {
     const path = await this.scriptPath();
+    const running = this.readDeployments(); // independent of the plan script: overlap them
     const result = await run([this.options.bun ?? process.execPath, path, "plan", ...this.flags()], this.options.config.dir, this.env, PLAN_TIMEOUT_MS);
     const line = result.stdout.trim().split(/\r?\n/).pop() ?? "";
     let parsed: unknown;
@@ -109,17 +112,22 @@ export class BunStackScript implements StackScript {
     const invalid = plan.rows.filter((row) => row.state !== "current" && row.runningRef !== "" && !IMMUTABLE_TAG.test(row.runningRef.slice(row.runningRef.lastIndexOf(":") + 1)));
     if (invalid.length > 0) plan.drift = [...(plan.drift ?? []), ...invalid.map((row) => ({ kind: "image" as const, actual: row.runningRef, desired: `immutable sha tag of ${row.masterSha ?? "master"}`, action: `Rebuild ${row.id} from verified origin/master and replace ${row.runningRef}.` }))];
     if ((plan.imagesVerified === false) || invalid.length > 0) plan.imagesVerified = false;
+    const deployments = await running;
+    return deployments === null ? plan : reconcilePlan(plan, readRunningRefs(deployments));
+  }
+
+  private async readDeployments(): Promise<DeploymentList | null> {
     const get = ["--context", "minikube", "-n", "agent-system", "get", "deploy", "-o", "json"];
     // Windows has no standalone kubectl: minikube ships one.
     for (const argv of [["kubectl", ...get], ["minikube", "kubectl", "--", ...get]]) {
       try {
-        const deployments = await run(argv, this.options.config.dir, this.env, 30_000);
-        if (deployments.code === 0) return reconcilePlan(plan, readRunningRefs(JSON.parse(deployments.stdout)));
+        const out = await run(argv, this.options.config.dir, this.env, 30_000);
+        if (out.code === 0) return JSON.parse(out.stdout) as DeploymentList;
       } catch {
         // try the next command
       }
     }
-    return plan;
+    return null;
   }
 
   async apply(args: ApplyArgs, onEvent: (event: ScriptEvent) => void): Promise<{ code: number; stderr: string }> {

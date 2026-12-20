@@ -24,6 +24,14 @@ export function behindCount(plan: StackPlan | null): number {
   return plan === null ? 0 : plan.rows.reduce((sum, row) => sum + (row.state === "current" ? 0 : Math.max(row.missingTotal, row.state === "behind" ? 1 : 0)), 0);
 }
 
+/** What an update would act on: each row's running ref and master sha, plus drift. Never the tag alone: the sha of master is part of it. */
+const RETRY_BASE_MS = 15 * 60_000;
+const RETRY_CAP_MS = 6 * 3_600_000;
+
+export function planSignature(plan: StackPlan): string {
+  return JSON.stringify([plan.rows.map((r) => [r.id, r.runningRef, r.masterSha, r.state]), plan.toBuild, (plan.drift ?? []).map((d) => [d.kind, d.actual, d.desired])]);
+}
+
 /** Why a rollout owner blocks the update, or null. Reads `rollout.lock` files and the run state of each run under the orch home. */
 export function rolloutOwnerBusy(home: string): string | null {
   if (existsSync(join(home, "rollout.lock"))) return "rollout.lock is held";
@@ -57,6 +65,11 @@ export class AutoUpdater {
   private nextAt: number | null = null;
   private lastAutoAt: string | null = null;
   private watching = false;
+  /** Signature of the plan the last automatic update failed on. The same plan is not retried; a changed input is. */
+  private failedOn: string | null = null;
+  private startedOn: string | null = null;
+  private failures = 0;
+  private retryAt = 0;
   private readonly dir: string;
 
   constructor(
@@ -114,7 +127,7 @@ export class AutoUpdater {
     const settings = this.settings();
     if (!settings.enabled || settings.approval !== OWNER_APPROVAL) return "skipped";
     if (this.runner.running) return this.log("skipped", "an update is already running", 0);
-    await this.runner.refreshPlan();
+    await this.runner.refreshPlan(true);
     const status = this.runner.status();
     const behind = behindCount(status.plan);
     if (status.plan === null) return this.log("skipped", `no plan: ${status.planError ?? "unknown"}`, 0);
@@ -127,6 +140,10 @@ export class AutoUpdater {
     if (reconcilerActive(readReconcilerStatus(this.home, new Date()))) return this.log("skipped", "the sandbox reconciler is active on this home", behind);
     const owner = this.ownerBusy(this.home);
     if (owner !== null) return this.log("skipped", `rollout owner busy: ${owner}`, behind);
+    const signature = planSignature(status.plan);
+    if (this.failedOn !== signature) this.failures = 0; // a fresh plan is tried at once
+    else if (this.now().getTime() < this.retryAt) return this.log("skipped", `the last automatic update failed on this same plan; next probe at ${new Date(this.retryAt).toISOString()}`, behind);
+    this.startedOn = signature;
     this.runner.start({ confirmRunningTasks: false });
     this.log("started", `applying ${status.plan.toBuild.length > 0 ? status.plan.toBuild.join(", ") : status.plan.drift?.map((item) => item.kind).join(", ") ?? "merged state"}`, behind);
     this.watch(behind);
@@ -144,6 +161,12 @@ export class AutoUpdater {
       this.watching = false;
       const s = this.runner.status();
       if (s.state === "done") this.lastAutoAt = s.finishedAt;
+      this.failedOn = s.state === "done" ? null : this.startedOn;
+      if (s.state === "done") this.failures = 0;
+      else {
+        this.failures += 1;
+        this.retryAt = this.now().getTime() + Math.min(RETRY_CAP_MS, RETRY_BASE_MS * 2 ** (this.failures - 1));
+      }
       this.log(s.state === "done" ? "done" : "failed", `${s.message}${s.rolledBack ? " (rolled back)" : ""}`, behind);
     };
     setTimeout(poll, 2000);
