@@ -334,7 +334,7 @@ describe("runAutopilot message branch (injected delivery)", () => {
     expect(posts.length).toBe(1);
   });
 
-  test("changed text after a failed mark is a new message; same text after success is new only once the receipt is closed", async () => {
+  test("changed text after a failed mark is a new message; a recurring a after b queues", async () => {
     const home = await setup();
     const m = await mod();
     const d = async () => "pending";
@@ -342,6 +342,6 @@ describe("runAutopilot message branch (injected delivery)", () => {
     expect(await m.sendMessage(home, RUN, { text: "b" }, { deliver: d })).toBe("sent");
     expect(queued(home).length).toBe(2);
     expect(await m.sendMessage(home, RUN, { text: "a" }, { deliver: d })).toBe("sent");
-    expect(queued(home).length).toBe(2);
+    expect(queued(home).length).toBe(3);
   });
 });
