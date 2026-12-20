@@ -12,5 +12,14 @@ export const hasIssue = (c: Pick<BoardCard, "issue_url">): boolean => typeof c.i
 const linkOk = (f: LinkFilter, has: boolean): boolean => f === "all" || (f === "has" ? has : !has);
 export const matchesLinks = (c: BoardCard, f: Pick<BoardFilters, "pr" | "issue">): boolean => linkOk(f.pr, hasPr(c)) && linkOk(f.issue, hasIssue(c));
 export const matchesSource = (c: BoardCard, source: SourceFilter): boolean => source === "all" || c.source === source;
+export function filterCandidates(cards: readonly BoardCard[], f: Pick<BoardFilters, "pr" | "issue">): readonly BoardCard[] {
+  if (f.pr === "all" && f.issue === "all") { return cards; }
+  return cards.flatMap((card) => {
+    if (!card.related_failures?.length) { return [card]; }
+    const { related_failures, ...parent } = card;
+    return [parent, ...related_failures];
+  });
+}
+
 export const applyFilters = (cards: readonly BoardCard[], f: BoardFilters, showTest = true): BoardCard[] =>
-  cards.filter((c) => (showTest || c.test_repo !== true) && matchesSource(c, f.source) && matchesLinks(c, f));
+  filterCandidates(cards, f).filter((c) => (showTest || c.test_repo !== true) && matchesSource(c, f.source) && matchesLinks(c, f));

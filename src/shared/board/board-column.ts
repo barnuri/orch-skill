@@ -61,6 +61,12 @@ export function isKnownNodeStatus(status: string): boolean {
   return (NODE_STATUSES as readonly string[]).includes(status);
 }
 
+const MODEL_POLICY_REFUSAL = /^Refused: the task pins sandbox-model: [^,\s]+, a may-train source, but this repository is no-train(?:[.!;:]| \(|$)/i;
+
+export function sandboxFailureColumn(reason?: string | null): "needs-me" | "failed" {
+  return MODEL_POLICY_REFUSAL.test(reason?.trim() ?? "") ? "needs-me" : "failed";
+}
+
 export interface SandboxTaskInput {
   state: string;
   pr_url?: string | null;
@@ -74,7 +80,7 @@ export function sandboxTaskColumn(task: SandboxTaskInput): BoardColumn {
     case "queued": return "open";
     case "running": return "in-progress";
     case "waiting-quota": return "stalled";
-    case "failed": return "failed";
+    case "failed": return sandboxFailureColumn(task.reason);
     case "pr-open": return task.merged === true ? "done" : "needs-me";
     case "merged":
     case "done": return "done";

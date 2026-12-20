@@ -22,6 +22,8 @@ export interface BoardCard {
   repo?: string | null;
   /** Sandbox tasks only: the task's repo is flagged as a test repo. */
   test_repo?: boolean;
+  failure_id?: string;
+  related_failures?: readonly BoardCard[];
   /** Newest activity, ISO. */
   updated: string | null;
   /** Run cards only: node counts and the run status. */

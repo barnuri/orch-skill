@@ -65,7 +65,7 @@ function RunCardBody({ card }: { card: BoardCard }) {
   );
 }
 
-export function BoardTraceModal({ card, onClose }: { card: BoardCard; onClose: () => void }) {
+export function BoardTraceModal({ card, acknowledged, onClose }: { card: BoardCard; acknowledged: boolean; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const isRun = card.source === "run";
   const isRunCard = card.source === "run-card";
@@ -95,7 +95,7 @@ export function BoardTraceModal({ card, onClose }: { card: BoardCard; onClose: (
         <>
           <h3>Summary</h3>
           <SummaryText text={card.summary} repo={card.repo ?? null} />
-          <TaskDetail taskId={card.id} onClose={onClose} embedded />
+          <TaskDetail taskId={card.id} onClose={onClose} embedded hideRetry={acknowledged} />
         </>
       )}
     </dialog>

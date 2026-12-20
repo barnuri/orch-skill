@@ -5,10 +5,11 @@ import type { BoardCard } from "../../shared/dto/board";
 import { PageHead } from "../components/PageHead";
 import { Button, Segmented, Select, Toggle } from "../components";
 import { BoardCardView } from "./BoardCard";
-import { BoardTraceModal, cardFromHash, cardHash } from "./BoardTraceModal";
+import { useAcknowledgments } from "./acknowledgments";
+import { BoardTraceModal, cardFromHash, cardHash, cardKey } from "./BoardTraceModal";
 import { HIDE_DONE_KEY, SANDBOX_HIDE_DONE_KEY, loadHideDone, loadSource, saveHideDone, saveSource, type SourceFilter } from "./board-prefs";
 import { LINK_KEY, SANDBOX_LINK_KEY, loadLinkFilters, saveLinkFilters, visibleColumns } from "./board-prefs";
-import { applyFilters, type LinkFilter } from "../../shared/board/board-filters";
+import { applyFilters, filterCandidates, matchesLinks, matchesSource, type LinkFilter } from "../../shared/board/board-filters";
 import { useBoard } from "./queries";
 import { ColumnActionButton } from "./ColumnActionButton";
 import { ShowTestToggle } from "../pages/sandbox/ShowTestToggle";
@@ -35,7 +36,11 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
     return () => window.removeEventListener("hashchange", on);
   }, []);
   const wanted = cardFromHash(hash);
-  const open = wanted === null ? null : (board.data?.cards.find((c) => c.source === wanted.source && c.group === wanted.group && c.id === wanted.id) ?? null);
+  const cards = board.data?.cards;
+  const filtered = useMemo(() => applyFilters(cards ?? [], { source, ...links }, showTest), [cards, source, links, showTest]);
+  const bySource = useMemo(() => filterCandidates(cards ?? [], links).filter((card) => matchesSource(card, source)), [cards, links, source]);
+  const matchesHash = (card: BoardCard): boolean => card.source === wanted?.source && card.group === wanted.group && card.id === wanted.id;
+  const open = wanted === null ? null : filtered.find(matchesHash) ?? cards?.find(matchesHash) ?? null;
   const setOpen = (c: BoardCard | null): void => {
     const base = preset === "sandbox" ? "#/sandbox/board" : "#/board";
     const next = c === null ? base : cardHash(c, preset === "sandbox");
@@ -43,14 +48,21 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
     setHash(next);
   };
 
-  const columns = useMemo(() => {
+  const { acknowledged, setAcknowledged } = useAcknowledgments();
+  const groups = useMemo(() => new Map(cards?.filter((card) => card.related_failures?.length).map((card) => [cardKey(card), card])), [cards]);
+  const original = (card: BoardCard): BoardCard => groups.get(cardKey(card)) ?? card;
+  const [showAcknowledged, setShowAcknowledged] = useState(false);
+  const { columns, acknowledgedCards } = useMemo(() => {
     const out: Record<BoardColumn, BoardCard[]> = { open: [], "in-progress": [], stalled: [], "needs-me": [], failed: [], cancelled: [], done: [] };
-    for (const c of applyFilters(board.data?.cards ?? [], { source, ...links }, showTest)) out[c.column].push(c);
+    const acknowledgedCards = new Set<BoardCard>();
+    for (const card of filtered) {
+      if (acknowledged(original(card))) { acknowledgedCards.add(card); }
+      if (showAcknowledged || !acknowledgedCards.has(card)) { out[card.column].push(card); }
+    }
     out.done.sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? ""));
-    return out;
-  }, [board.data, source, links, showTest]);
-  const bySource = useMemo(() => (board.data?.cards ?? []).filter((c) => source === "all" || c.source === source), [board.data, source]);
-  const hidden = useMemo(() => bySource.length - applyFilters(bySource, { source: "all", ...links }).length, [bySource, links]);
+    return { columns: out, acknowledgedCards };
+  }, [filtered, groups, acknowledged, showAcknowledged]);
+  const hidden = useMemo(() => bySource.filter((card) => !matchesLinks(card, links)).length, [bySource, links]);
   const hiddenTest = useMemo(() => (showTest ? 0 : bySource.filter((c) => c.test_repo === true).length), [bySource, showTest]);
 
   const shown = visibleColumns(hideDone);
@@ -79,6 +91,12 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
               </span>
             ))}
             <span className="board-tool"><ShowTestToggle hidden={hiddenTest} /></span>
+            {acknowledgedCards.size > 0 || showAcknowledged ? (
+              <span className="board-tool">
+                <Toggle label="Show acknowledged failures" on={showAcknowledged} onChange={setShowAcknowledged} />
+                <span>Show acknowledged failures ({acknowledgedCards.size})</span>
+              </span>
+            ) : null}
             <span className="board-tool">
               <Toggle label="Hide done & cancelled" on={hideDone} onChange={(v) => { setHideDone(v); saveHideDone(v, doneKey); }} />
               <span>Hide done &amp; cancelled</span>
@@ -103,15 +121,18 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
           const limit = COLUMN_CAP + (more[col] ?? 0);
           return (
             <section key={col} className="board-col" data-column={col}>
-              <h2><span>{BOARD_COLUMN_LABELS[col]}</span> <span className="board-col-head"><ColumnActionButton cards={cards} /><span className="board-count">{cards.length}</span></span></h2>
-              {cards.slice(0, limit).map((c) => <BoardCardView key={`${c.source}:${c.group}:${c.id}`} card={c} onOpen={setOpen} />)}
+              <h2><span>{BOARD_COLUMN_LABELS[col]}</span> <span className="board-col-head"><ColumnActionButton cards={cards.filter((card) => !acknowledgedCards.has(card))} /><span className="board-count">{cards.length}</span></span></h2>
+              {cards.slice(0, limit).map((c) => (
+                <BoardCardView key={`${c.source}:${c.group}:${c.id}`} card={c} onOpen={setOpen}
+                  acknowledged={acknowledgedCards.has(c)} onAcknowledge={(card, value) => setAcknowledged(original(card), value)} />
+              ))}
               {cards.length > limit ? <button type="button" onClick={() => setMore({ ...more, [col]: (more[col] ?? 0) + COLUMN_CAP })}>Show {cards.length - limit} more</button> : null}
             </section>
           );
         })}
       </div>
       </div>
-      {open === null ? null : <BoardTraceModal card={open} onClose={() => setOpen(null)} />}
+      {open === null ? null : <BoardTraceModal card={open} acknowledged={acknowledged(original(open))} onClose={() => setOpen(null)} />}
     </div>
   );
 }
