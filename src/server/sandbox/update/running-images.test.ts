@@ -36,6 +36,7 @@ describe("running images", () => {
     expect(dispatcher.runningSha).toBe("06724cc");
     expect(dispatcher.state).toBe("behind");
     expect(result.toBuild).toEqual(["dispatcher"]);
+    expect(result.drift).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "image", action: expect.stringContaining("approved update") })]));
   });
   test("a running image that matches helm keeps the row as it is", () => {
     const same = { orch: "ghcr.io/barnuri/orch-skill:sha-182d0ba7a1f6" };

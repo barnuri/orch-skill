@@ -87,6 +87,14 @@ export function SandboxUpdatePanel({ hostId, hostName }: { hostId: string; hostN
         </span>
       </div>
       <AutoUpdateSettings hostId={hostId} />
+      {status?.plan?.drift === undefined || status.plan.drift.length === 0 ? null : (
+        <div className="updates-fail" role="alert" data-testid="sandbox-drift">
+          <strong>Reconciliation drift.</strong>
+          <ul>{status.plan.drift.map((item, index) => <li key={`${index}-${item.kind}`}><code>{item.kind}</code>: {item.actual} → {item.desired}. {item.action}</li>)}</ul>
+        </div>
+      )}
+      {status?.plan?.healthy === false ? <p className="updates-fail" role="alert">The stack is unhealthy. Repair health before applying an update.</p> : null}
+      {status?.plan?.imagesVerified === false ? <p className="updates-fail" role="alert">An image is mutable or unverified. Rebuild it from origin/master before applying an update.</p> : null}
       {block !== null && !running ? <p className="hint" data-testid="update-reason">{block}</p> : null}
       <p className="hint" data-testid="parent-orch-link">
         The sandbox update runs on the orch of {parentName}. {unsupported ? <Button variant="primary" onClick={openParent}>Update orch on {parentName}</Button> : <Button onClick={openParent}>Orch update of {parentName}</Button>}

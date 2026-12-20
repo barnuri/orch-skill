@@ -4,7 +4,8 @@ import { join } from "node:path";
 import type { AutoUpdateSettings, AutoUpdateStatus, StackPlan } from "../../../shared/dto/sandbox-update";
 import type { StackUpdateRunner } from "./stack-update-runner";
 
-export const AUTO_DEFAULTS: AutoUpdateSettings = { enabled: true, intervalMinutes: 30 };
+export const AUTO_DEFAULTS: AutoUpdateSettings = { enabled: false, intervalMinutes: 30 };
+const OWNER_APPROVAL = "owner-enabled" as const;
 const AUDIT_LIMIT = 10;
 /** Nodes that own the PC rollout. While one runs, the auto update waits. */
 const ROLLOUT_OWNER = /release-train|rollout/i;
@@ -69,7 +70,8 @@ export class AutoUpdater {
 
   settings(): AutoUpdateSettings {
     try {
-      return { ...AUTO_DEFAULTS, ...(JSON.parse(readFileSync(join(this.dir, "auto.json"), "utf8")) as Partial<AutoUpdateSettings>) };
+      const s = { ...AUTO_DEFAULTS, ...(JSON.parse(readFileSync(join(this.dir, "auto.json"), "utf8")) as Partial<AutoUpdateSettings>) };
+      return s.enabled && s.approval !== OWNER_APPROVAL ? { enabled: false, intervalMinutes: s.intervalMinutes } : s;
     } catch {
       return AUTO_DEFAULTS;
     }
@@ -77,7 +79,8 @@ export class AutoUpdater {
 
   save(settings: AutoUpdateSettings): AutoUpdateStatus {
     mkdirSync(this.dir, { recursive: true });
-    writeFileSync(join(this.dir, "auto.json"), JSON.stringify(settings));
+    if (settings.enabled && settings.approval !== OWNER_APPROVAL) throw new Error("The owner must explicitly enable automatic updates.");
+    writeFileSync(join(this.dir, "auto.json"), JSON.stringify(settings.enabled ? settings : { enabled: false, intervalMinutes: settings.intervalMinutes }));
     if (this.timer !== null) this.schedule();
     return this.status();
   }
@@ -98,6 +101,7 @@ export class AutoUpdater {
 
   private schedule(): void {
     this.stop();
+    if (!this.settings().enabled || this.settings().approval !== OWNER_APPROVAL) { this.nextAt = null; return; }
     const ms = Math.max(1, this.settings().intervalMinutes) * 60_000;
     this.nextAt = this.now().getTime() + ms;
     this.timer = setTimeout(() => void this.tick().finally(() => this.schedule()), ms);
@@ -106,18 +110,21 @@ export class AutoUpdater {
 
   /** One check. Public for tests and for the "check now" path. */
   async tick(): Promise<AutoAudit["action"]> {
-    if (!this.settings().enabled) return "skipped";
+    const settings = this.settings();
+    if (!settings.enabled || settings.approval !== OWNER_APPROVAL) return "skipped";
     if (this.runner.running) return this.log("skipped", "an update is already running", 0);
     await this.runner.refreshPlan();
     const status = this.runner.status();
     const behind = behindCount(status.plan);
     if (status.plan === null) return this.log("skipped", `no plan: ${status.planError ?? "unknown"}`, 0);
-    if (status.plan.toBuild.length === 0) return "skipped";
+    if (status.plan.imagesVerified === false) return this.log("skipped", "immutable images are not verified; check registry availability and image digests", behind);
+    if (status.plan.healthy === false) return this.log("skipped", "the current stack is unhealthy; repair health before updating", behind);
+    if (status.plan.toBuild.length === 0 && (status.plan.drift?.length ?? 0) === 0) return "skipped";
     if (status.plan.runningTasks.length > 0) return this.log("skipped", `${status.plan.runningTasks.length} task(s) running`, behind);
     const owner = this.ownerBusy(this.home);
     if (owner !== null) return this.log("skipped", `rollout owner busy: ${owner}`, behind);
     this.runner.start({ confirmRunningTasks: false });
-    this.log("started", `applying ${status.plan.toBuild.join(", ")}`, behind);
+    this.log("started", `applying ${status.plan.toBuild.length > 0 ? status.plan.toBuild.join(", ") : status.plan.drift?.map((item) => item.kind).join(", ") ?? "merged state"}`, behind);
     this.watch(behind);
     return "started";
   }

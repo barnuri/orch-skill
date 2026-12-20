@@ -65,5 +65,9 @@ export function reconcilePlan(plan: StackPlan, running: RunningRefs): StackPlan 
     return { ...row, runningRef: actual, runningSha: sha, state: "behind" as const, missing, missingTotal: missing.length, note };
   });
   const toBuild = rows.filter((row) => row.state !== "current").map((row) => row.id);
-  return { ...plan, rows, toBuild };
+  const imageDrift = rows.filter((row) => row.note?.startsWith("Running ")).map((row) => ({
+    kind: "image" as const, actual: row.runningRef, desired: plan.rows.find((original) => original.id === row.id)?.runningRef ?? row.runningRef,
+    action: `Run the approved update to reconcile Helm values and the running ${row.label} image.`,
+  }));
+  return { ...plan, rows, toBuild, ...(imageDrift.length === 0 ? {} : { drift: [...(plan.drift ?? []), ...imageDrift] }) };
 }
