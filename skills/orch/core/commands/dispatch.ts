@@ -185,12 +185,20 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
     if (inject || answers) prompt = `${answers}${rawPrompt}\n\n${inject}`;
   }
   const passArgs: string[] = [];
+  let argDataPolicy = "";
+  let seenDataPolicy = false;
   const filters = { include: node.sa_include as string[] | undefined, exclude: node.sa_exclude as string[] | undefined };
   for (let i = promptIdx + 1; i < rest.length; i++) {
     const arg = rest[i]!;
     if (arg === "--") { passArgs.push(...rest.slice(i)); break; }
     if (arg === "--sa-include" || arg === "--sa-exclude") {
       filters[arg === "--sa-include" ? "include" : "exclude"] = nodeSmartAutoGlobs(rest[++i], `node dispatch: ${arg}`);
+    } else if (arg === "--data-policy") {
+      const v = rest[++i] ?? "";
+      if (seenDataPolicy) return fail("node dispatch: --data-policy given more than once");
+      seenDataPolicy = true;
+      if (v !== "no-train" && v !== "may-train") return fail("node dispatch: --data-policy must be no-train or may-train");
+      argDataPolicy = v;
     } else { passArgs.push(arg); }
   }
 
@@ -232,6 +240,8 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
   const smartRoute = hubRoute && isSmartAutoModel(targetModel);
   const { policy, includeOverride } = hubRoute ? mergeSmartAuto(profileSpec?.smart_auto, filters, loadedEnv) : { policy: {}, includeOverride: undefined };
   const tier = String(node.tier || policy.tier || smartAutoTierOf(targetModel));
+  const policies = [run.data_policy, node.data_policy, process.env.ORCH_TASK_DATA_POLICY, argDataPolicy].map(String).filter((v) => v === "no-train" || v === "may-train");
+  const effectiveDataPolicy = policies.includes("no-train") ? "no-train" : policies[0] ?? "";
   const env: Record<string, string> = {
     ORCH_NODE_OUT: outDir,
     ORCH_NODE_GOAL: nodeGoal,
@@ -247,7 +257,7 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
     ORCH_NODE_ACCEPTANCE: String(node.acceptance ?? ""),
     ORCH_NODE_SMART_AUTO_POLICY: JSON.stringify(policy),
     ORCH_SMART_AUTO_HUB_ROUTE: hubRoute ? "1" : "0",
-    ...(run.data_policy ? { ORCH_TASK_DATA_POLICY: String(run.data_policy) } : node.data_policy ? { ORCH_TASK_DATA_POLICY: String(node.data_policy) } : {}),
+    ...(effectiveDataPolicy ? { ORCH_TASK_DATA_POLICY: effectiveDataPolicy } : {}),
   };
   if ((run as any).muted === true) env.ORCH_MUTED = "1";
   if (ov.modelId) { env.ORCH_MODEL_ID = ov.modelId; }
@@ -297,6 +307,7 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
     if (modelId) n.model_id = modelId;
     n.prompt = rawPrompt;
     n.dispatch_args = passArgs;
+    if (effectiveDataPolicy) n.data_policy = effectiveDataPolicy;
   });
   if (rc !== 0) return { rc: 1, jobId };
   const pane = await readTrim(join(jobDir, "herdr_pane"));

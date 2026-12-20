@@ -198,6 +198,7 @@ export interface AddArgs {
   acceptance: string;
   /** Set by an engine that makes nodes itself (the loop runner): the watchdog never retries or verifies these. */
   origin?: string;
+  dataPolicy?: string;
 }
 
 
@@ -220,12 +221,14 @@ export function parseAddArgs(args: string[]): AddArgs {
       case "--task": a.planTask = nextValue(args, i); i++; break;
       case "--acceptance": a.acceptance = nextValue(args, i); i++; break;
       case "--origin": a.origin = nextValue(args, i); i++; break;
+      case "--data-policy": a.dataPolicy = nextValue(args, i); i++; break;
       default: fail(`node add: unknown argument ${k}`);
     }
     i++;
   }
   if (a.role && !WORK_ROLES.includes(a.role)) fail(`node add: --role must be one of: ${WORK_ROLES.join(" ")}`);
   if (a.tier && !SMART_AUTO_TIERS.includes(a.tier)) fail(`node add: --tier must be one of: ${SMART_AUTO_TIERS.join(" ")}`);
+  if (a.dataPolicy !== undefined && a.dataPolicy !== "no-train" && a.dataPolicy !== "may-train") fail("node add: --data-policy must be no-train or may-train");
   if (a.origin && !ENGINE_ORIGINS.includes(a.origin)) fail(`node add: --origin must be one of: ${ENGINE_ORIGINS.join(" ")}`);
   return a;
 }
@@ -282,6 +285,7 @@ export function applyAdd(run: RunState, a: AddArgs, ctx: Ctx): string {
     plan_backed: a.planBacked,
     acceptance: nn(a.acceptance),
     ...(a.origin ? { origin: a.origin } : {}),
+    ...(a.dataPolicy ? { data_policy: a.dataPolicy } : {}),
     ...((a as any).planFile && (a as any).planTask ? { plan: { file: (a as any).planFile, task: (a as any).planTask } } : {}),
   });
   run.edges = [...(run.edges ?? []), ...kept.map((d) => [d, a.id])];
