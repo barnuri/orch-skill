@@ -27,6 +27,11 @@ export async function newestMtime(paths_: Array<string | null | undefined>): Pro
     }
     if (!st.isDirectory()) return;
     for (const e of await readdir(p, { withFileTypes: true }).catch(() => [])) {
+      // Never follow a nested directory symlink (shared node_modules, loops). A symlink to a file counts.
+      if (e.isSymbolicLink()) {
+        const t = await stat(join(p, e.name)).catch(() => null);
+        if (!t || !t.isFile()) continue;
+      }
       await walk(join(p, e.name));
     }
   };
