@@ -1,0 +1,6 @@
+{
+  "profiles": {
+    "local": { "suite_wall_s": 60, "per_test_s": 30, "top_slow": 5 },
+    "ci": { "suite_wall_s": 120, "per_test_s": 60, "top_slow": 10 }
+  }
+}

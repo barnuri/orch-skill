@@ -7,7 +7,7 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -18,11 +18,18 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
+      - name: test budget self-test
+        run: bun test scripts/test-limits.test.ts
       - name: typecheck
         run: bun scripts/typecheck.ts
       - name: fast test tier
-        run: bun skills/orch/tests/run.ts
+        run: bun scripts/test-limits.ts --profile ci -- bun skills/orch/tests/run.ts
         env:
           ORCH_TEST_FILE_CAP: "180"
 
@@ -34,6 +41,11 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
       - name: install
         run: bun install --frozen-lockfile
       - name: typecheck

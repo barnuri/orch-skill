@@ -10,6 +10,7 @@
   "description": "orch dashboard server and client. The skill itself (skills/orch) needs none of this to run the CLI.",
   "scripts": {
     "test": "ORCH_HERDR=0 bun scripts/heavy-test-lock.ts run -- bun test --timeout 300000 --parallel=6 --retry=1 --timings=${TMPDIR:-/tmp}/orch-bun-test-timings.json --update-timings src",
+    "test:limits": "bun scripts/test-limits.ts --profile local -- bun skills/orch/tests/run.ts",
     "test:fast": "bun scripts/test-fast.ts",
     "test:budget": "bun scripts/test-budget.ts",
     "test:resume": "bun scripts/test-budget.ts --resume",
