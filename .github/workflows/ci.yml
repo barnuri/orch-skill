@@ -51,6 +51,22 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
+      - name: Linux tools the src tests call (trash, plutil)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y trash-cli libplist-utils
+          # trash-cli installs trash-put; the code calls `trash`.
+          command -v trash >/dev/null || sudo ln -s "$(command -v trash-put)" /usr/local/bin/trash
+          # libplist-utils has plistutil, no plutil. This wrapper gives `plutil -lint <file|->`
+          # the same exit semantics: non-zero when the plist does not parse.
+          printf '%s\n' '#!/bin/sh' \
+            '[ "$1" = "-lint" ] || { echo "plutil shim: only -lint" >&2; exit 2; }' \
+            'f=${2:--}; [ "$f" = "-" ] && f=/dev/stdin' \
+            'plistutil -i "$f" -o /dev/null && echo "$2: OK"' | sudo tee /usr/local/bin/plutil >/dev/null
+          sudo chmod +x /usr/local/bin/plutil
+          trash --version || trash-put --version
+          printf '<?xml version="1.0"?><plist version="1.0"><dict/></plist>' | plutil -lint -
+          ! printf 'junk' | plutil -lint -
       - run: bun install --frozen-lockfile
       - name: bun test src shard (per-test cap, wall limit, slow report)
         run: bun scripts/test-limits.ts --profile src-ci-shard -- bun test --timeout {per_test_ms} --parallel=4 --retry=1 --shard=${{ matrix.shard }}/3 src
