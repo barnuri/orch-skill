@@ -224,7 +224,8 @@ export async function runResume(args: string[]): Promise<number> {
   if (rc !== 0) return 1;
   out(`resumed: ${run}\n`);
   let code = 0;
-  for (const n of st.nodes.filter((x) => x.status === "running" || x.status === "stopped")) {
+  for (const n of st.nodes.filter((x) => x.status === "running" || (force && x.status === "stopped"))) {
+    // Plain `run resume` (boot-resume, limits resume) only recovers interrupted running jobs; a stopped node stays stopped unless --stopped.
     const pid = n.job_id ? jobPid(home, String(n.job_id)) : 0;
     if (pid && pidAlive(pid)) {
       out(`alive: ${n.id} ${n.job_id}\n`);
