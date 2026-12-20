@@ -110,8 +110,8 @@ describe("session-only orchestrator", () => {
 });
 
 describe("watchdog settled reminders dedupe", () => {
-  const reqs = (f: ReturnType<typeof fixture>, list: Array<{ id: string; status: string }>) =>
-    f.home.write(`runs/${RUN}/requirements.json`, JSON.stringify({ requirements: list.map((r) => ({ ...r, nodes: [], text: "x" })) }));
+  const reqs = (f: ReturnType<typeof fixture>, list: Array<{ id: string; status: string; reopened?: number; nodes?: string[] }>) =>
+    f.home.write(`runs/${RUN}/requirements.json`, JSON.stringify({ requirements: list.map((r) => ({ nodes: [], text: "x", ...r })) }));
   const nd = (extra: Record<string, unknown> = {}) => [{ id: "a", status: "done", ...extra }];
 
   test("heartbeat and note churn does not repeat the message", async () => {
@@ -134,12 +134,43 @@ describe("watchdog settled reminders dedupe", () => {
     reqs(f, [{ id: "R1", status: "open" }]); await f.tick();
     expect(f.tellCalls().length).toBe(3);
   });
-  test("a newly completed node and a retry wake", async () => {
-    const f = fixture(false); reqs(f, [{ id: "R1", status: "open" }]);
+  test("an unrelated settled node does not repeat; an actionable status change wakes", async () => {
+    const f = fixture(false); reqs(f, [{ id: "R1", status: "open", nodes: ["a"] }, { id: "R2", status: "open" }]);
     f.set(nd()); await f.tick();
     f.set([...nd(), { id: "b", status: "done" }]); await f.tick();
-    f.set([...nd(), { id: "b", status: "done", attempts: [{}] }]); await f.tick();
+    expect(f.tellCalls().length).toBe(1);
+    f.set([{ id: "a", status: "done" }, { id: "b", status: "done", attempts: [{}] }]); await f.tick();
+    expect(f.tellCalls().length).toBe(1);
+    reqs(f, [{ id: "R1", status: "implemented", nodes: ["a"] }, { id: "R2", status: "implemented" }]); await f.tick();
+    expect(f.tellCalls().length).toBe(2);
+  });
+  test("an old all-closed settled.json signature survives upgrade for a fresh instance", async () => {
+    const f = fixture(false); f.set(nd());
+    const { createHash } = await import("node:crypto");
+    const sig = createHash("sha1").update(JSON.stringify([false, [["a", "done", 0, ""]], []])).digest("hex");
+    f.home.write(`watchdog/${RUN}/settled.json`, JSON.stringify({ sig, at: "x" }));
+    await f.tick();
+    expect(f.tellCalls().length).toBe(0);
+  });
+  test("a linked node retry, completion and verdict wake", async () => {
+    const f = fixture(false); reqs(f, [{ id: "R1", status: "open", nodes: ["a", "b"] }]);
+    f.home.write(`runs/${RUN}/out/b/handoff.md`, "done"); // a real finished node has a handoff, else checkHandoff retries it and the busy guard defers the gate
+    f.set([{ id: "a", status: "done" }, { id: "b", status: "skipped" }]); await f.tick();
+    expect(f.tellCalls().length).toBe(1);
+    f.set([{ id: "a", status: "done" }, { id: "b", status: "done" }]); await f.tick();
+    expect(f.tellCalls().length).toBe(2);
+    f.set([{ id: "a", status: "done", attempts: [{}] }, { id: "b", status: "done" }]); await f.tick();
     expect(f.tellCalls().length).toBe(3);
+    f.set([{ id: "a", status: "done", attempts: [{}], result: { verdict: "partial" } }, { id: "b", status: "done" }]); await f.tick();
+    expect(f.tellCalls().length).toBe(4);
+  });
+  test("a requirement reopened without an intermediate closed tick wakes", async () => {
+    const f = fixture(false); reqs(f, [{ id: "R1", status: "open" }, { id: "R2", status: "open" }]);
+    f.set(nd()); await f.tick();
+    reqs(f, [{ id: "R1", status: "open", reopened: 1 }, { id: "R2", status: "open" }]); await f.tick();
+    expect(f.tellCalls().length).toBe(2);
+    await f.tick();
+    expect(f.tellCalls().length).toBe(2);
   });
   test("no open requirements and no coordinator still runs the gate once", async () => {
     const f = fixture(true);

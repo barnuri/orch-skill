@@ -146,3 +146,34 @@ describe("/api/sandbox/update routes", () => {
     expect(runner.status().state).toBe("done");
   });
 });
+
+describe("refreshPlan sharing", () => {
+  test("concurrent refreshes run one plan script", async () => {
+    let calls = 0;
+    const script = { plan: async () => { calls += 1; await Bun.sleep(20); return { checkedAt: "t", rows: [], toBuild: [], runningTasks: [] }; }, apply: async () => ({ code: 0, stderr: "" }) };
+    const runner = new StackUpdateRunner(mkdtempSync(join(tmpdir(), "share-")), script as never);
+    await Promise.all([runner.refreshPlan(), runner.refreshPlan(), runner.refreshPlan()]);
+    expect(calls).toBe(1);
+    await runner.refreshPlan();
+    expect(calls).toBe(2);
+  });
+});
+
+describe("refreshPlan concurrency", () => {
+  test("a fresh refresh during a read waits and then reads again; plain callers share", async () => {
+    const script = new FakeScript();
+    let reads = 0;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    (script as unknown as { plan: () => Promise<never> }).plan = async () => { reads += 1; if (reads === 1) await gate; return { checkedAt: `r${reads}`, rows: [], toBuild: [], runningTasks: [] } as never; };
+    const home = mkdtempSync(join(tmpdir(), "orch-su-"));
+    const runner = new StackUpdateRunner(home, script);
+    const a = runner.refreshPlan();
+    const b = runner.refreshPlan();
+    const c = runner.refreshPlan(true);
+    release();
+    await Promise.all([a, b, c]);
+    expect(reads).toBe(2);
+    expect(runner.status().plan?.checkedAt).toBe("r2");
+  });
+});

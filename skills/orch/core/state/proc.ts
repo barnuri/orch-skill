@@ -149,6 +149,7 @@ export function jobStatus(jobsHome: string, id: string): string | null {
     try {
       paneSet = statSync(join(dir, "herdr_pane")).size > 0;
     } catch {}
+    if (!paneSet) paneSet = (readTrim("hc_term") ?? "") !== "";
     const launched = mtimeSecs(join(dir, "herdr-launch.sh"));
     if (paneSet && launched !== null && Math.floor(Date.now() / 1000) - launched < HERDR_PID_WAIT_SECS) return "running";
   }

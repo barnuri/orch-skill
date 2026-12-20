@@ -1,7 +1,7 @@
 // Finished-but-alive nodes: the node recorded its result (or wrote its handoff) but its job process still lives and
 // its log stopped growing. Typical cause: the agent started a background shell job (`--watch`), and the harness does
 // not exit while that job lives. Detection only reads files; `run sync` records it and `node reap` ends it.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { paths } from "../state/home.ts";
 import { jobStatus } from "../state/proc.ts";
@@ -121,7 +121,13 @@ function newestMtime(dir: string): number {
   try {
     // The node's own reports are not activity: only another file (a build or rollout log) counts.
     for (const name of readdirSync(dir).filter((f) => !/^(handoff|evidence|result|goal)[.\w-]*$/i.test(f))) {
-      try { best = Math.max(best, statSync(join(dir, name)).mtimeMs); } catch { /* gone */ }
+      try {
+        // Like state/timing.ts: a symlink counts only when it points at a file; a linked directory's own timestamp is not local work.
+        const full = join(dir, name);
+        const st = lstatSync(full).isSymbolicLink() ? statSync(full) : lstatSync(full);
+        if (lstatSync(full).isSymbolicLink() && !st.isFile()) continue;
+        best = Math.max(best, st.mtimeMs);
+      } catch { /* gone */ }
     }
   } catch { /* no dir */ }
   return best;

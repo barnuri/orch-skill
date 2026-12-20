@@ -269,3 +269,83 @@ test("a failed send leaves notices pending; the retry sends them once", async ()
     expect(byId(home, run).m1).toMatchObject({ status: "delivered", via: "digest" });
   } finally { svc.stop(); }
 });
+
+// Watchdog ack exactness: the full producer action, synthetic ids only.
+const ACT = "Next: handle each open requirement: start a node for it or close it with req status.";
+async function ackSetup(reqs: Array<Record<string, unknown>>, stallSig = "R1,R2", ack = true) {
+  const s = await settledSetup(reqs);
+  writeJson(join(s.home, "watchdog", s.run, "goal-loop.json"), { stalls: { "requirements-waiting": { signature: stallSig, since: 1, lastNudged: 1, count: 1 } } });
+  if (ack) expect(s.o("watchdog", "ack", s.run, "requirements-waiting").out).toMatch(/acked/);
+  return s;
+}
+const two = [{ id: "R1", status: "open", nodes: [] }, { id: "R2", status: "open", nodes: [] }];
+const sweepOnce = (s: any, text: string) => { s.svc.setGate({ inbox: [{ id: "p1" }] }); tell(s.o, s.run, text); s.svc.setGate({}); s.o("run-util", "sweep", s.run); };
+
+test("ack: the unchanged acknowledged snapshot is dropped; a repeated identical message too", async () => {
+  const s = await ackSetup(two);
+  try {
+    sweepOnce(s, NF("R1 (open), R2 (open)", ACT));
+    sweepOnce(s, NF("R1 (open), R2 (open)", ACT));
+    expect(s.svc.posts().length).toBe(0);
+    expect(byId(s.home, s.run).m1.drop_reason).toBe("unchanged acknowledged blocker snapshot");
+  } finally { s.svc.stop(); }
+});
+
+test("ack: a status change, a different action or a changed ledger is delivered", async () => {
+  const s = await ackSetup(two);
+  try {
+    s.o("req", "status", s.run, "R1", "in_progress");
+    sweepOnce(s, NF("R1 (in_progress), R2 (open)", ACT));
+    expect(s.svc.posts().length).toBe(1);
+    sweepOnce(s, NF("R1 (in_progress), R2 (open)", "Next: do it."));
+    expect(s.svc.posts().length).toBe(2);
+  } finally { s.svc.stop(); }
+});
+
+test("ack: a same-second reopen is delivered (durable identity)", async () => {
+  const s = await ackSetup(two);
+  try {
+    s.o("req", "status", s.run, "R1", "waived", "--reason", "synthetic");
+    s.o("req", "status", s.run, "R1", "open");
+    sweepOnce(s, NF("R1 (open), R2 (open)", ACT));
+    expect(s.svc.posts().length).toBe(1);
+  } finally { s.svc.stop(); }
+});
+
+test("ack: a stale stall that differs from the ledger (disjoint ids) is delivered, and no snapshot is stored", async () => {
+  const s = await ackSetup(two, "R7,R8");
+  try {
+    const ack = JSON.parse(readFileSync(join(s.home, "watchdog", s.run, "goal-ack.json"), "utf8"));
+    expect(ack["requirements-waiting"].snapshot).toBeUndefined();
+    sweepOnce(s, NF("R1 (open), R2 (open)", ACT));
+    expect(s.svc.posts().length).toBe(1);
+  } finally { s.svc.stop(); }
+});
+
+test("ack: an unreadable ledger or a legacy ack (no snapshot) delivers", async () => {
+  const s = await ackSetup(two);
+  try {
+    writeFileSync(join(s.home, "runs", s.run, "requirements.json"), "{not json");
+    sweepOnce(s, NF("R1 (open), R2 (open)", ACT));
+    expect(s.svc.posts().length).toBe(1);
+  } finally { s.svc.stop(); }
+  const l = await ackSetup(two);
+  try {
+    writeJson(join(l.home, "watchdog", l.run, "goal-ack.json"), { "requirements-waiting": { signature: "R1,R2", at: "2026-12-10T00:00:00Z" } });
+    sweepOnce(l, NF("R1 (open), R2 (open)", ACT));
+    expect(l.svc.posts().length).toBe(1);
+  } finally { l.svc.stop(); }
+});
+
+test("ack: a failed delivery keeps the notice pending, then delivers", async () => {
+  const s = await ackSetup(two);
+  try {
+    s.o("req", "status", s.run, "R2", "in_progress");
+    s.svc.failPosts(true);
+    sweepOnce(s, NF("R1 (open), R2 (in_progress)", ACT));
+    expect(byId(s.home, s.run).m1.status).toBe("pending");
+    s.svc.failPosts(false);
+    s.o("run-util", "sweep", s.run);
+    expect(byId(s.home, s.run).m1.status).toBe("delivered");
+  } finally { s.svc.stop(); }
+});

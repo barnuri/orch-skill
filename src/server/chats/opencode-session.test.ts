@@ -1,13 +1,14 @@
 // test-tier: slow (real opencode CLI and server processes)
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import { orchPaths } from "../files/paths";
 import { digestToken } from "../http/auth";
 import { TempHome } from "../test-support/temp-home";
 import type { ServerContext } from "../types/server-context";
+import * as realOptions from "./options";
 import { ChatService } from "./service";
 import type { ChatStore } from "./store";
 import { blobPath } from "./uploads";
@@ -21,6 +22,11 @@ const PROFILES = {
   models: { m: { slug: "prov/m", harnesses: ["claude", "opencode"] } },
   profiles: { cl: { harness: "claude", model: "m" }, oc: { harness: "opencode", model: "m" } },
 };
+
+// Harness discovery (Bun.which) reads the PATH of the process start, so a runtime PATH edit cannot pin it.
+// Mock it for this test file only (each file runs in its own bun process): exactly these harnesses are "installed".
+const INSTALLED_HARNESSES: ReadonlySet<string> = new Set(["opencode"]);
+mock.module("./options", () => ({ ...realOptions, harnessAvailable: (id: string): boolean => INSTALLED_HARNESSES.has(id) }));
 
 const cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => {

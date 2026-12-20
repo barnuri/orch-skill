@@ -14,6 +14,8 @@ const HISTORY_LIMIT = 10;
 
 export class UpdateBusyError extends Error {}
 
+type UpdateOutcome = Pick<UpdateStatus, "state" | "finishedAt" | "message" | "rolledBack">;
+
 interface Saved {
   state: UpdateState;
   message: string;
@@ -43,6 +45,7 @@ export class StackUpdateRunner {
   private saved: Saved;
   private offset = 0;
   private refreshing: Promise<void> | null = null;
+  private inflight: Promise<void> | null = null;
   private planAt = 0;
   private readonly dir: string;
   private readonly owner: UpdateOwnerLock;
@@ -77,13 +80,27 @@ export class StackUpdateRunner {
     return this.status();
   }
 
-  async refreshPlan(): Promise<void> {
-    if (this.running) return;
+  /** One plan read at a time: a caller that arrives while one runs shares it instead of starting a second script. */
+  refreshPlan(fresh = false): Promise<void> {
+    if (this.running) return Promise.resolve();
+    if (this.inflight !== null && fresh) {
+      // a read that began before this call may hold stale inventory: wait for it, then read again
+      const prior = this.inflight;
+      return prior.then(() => this.refreshPlan(false), () => this.refreshPlan(false)).then(() => undefined);
+    }
+    if (this.inflight === null) this.inflight = this.readPlan().finally(() => (this.inflight = null));
+    return this.inflight;
+  }
+
+  private async readPlan(): Promise<void> {
     const before = this.saved.state;
     this.saved = { ...this.saved, state: "checking" };
     try {
-      this.saved = { ...this.saved, plan: await this.script.plan(), planError: null };
+      const plan = await this.script.plan();
+      if (this.running) return; // an update started during the read: its inventory is stale, never overwrite the running state
+      this.saved = { ...this.saved, plan, planError: null };
     } catch (error: unknown) {
+      if (this.running) return;
       this.saved = { ...this.saved, plan: null, planError: error instanceof Error ? error.message : "The plan failed." };
     }
     this.planAt = this.now().getTime();
@@ -91,17 +108,17 @@ export class StackUpdateRunner {
   }
 
   /** Starts the update in the background. Throws when one runs. */
-  start(input: UpdateInput): UpdateStatus {
+  start(input: UpdateInput, onFinish?: (outcome: UpdateOutcome) => void): UpdateStatus {
     if (this.running) throw new UpdateBusyError("An update is already running on this host.");
     if (!this.owner.acquire()) throw new UpdateBusyError("Another orch process owns the sandbox update. Wait for it to finish; stale owner state is taken over automatically.");
     this.saved = { ...EMPTY, plan: this.saved.plan, state: "running", message: "Updating the sandbox stack.", startedAt: this.now().toISOString() };
     this.offset = 0;
     this.persist();
-    void this.execute(input).finally(() => this.owner.release());
+    void this.execute(input).then(onFinish).finally(() => this.owner.release());
     return this.status();
   }
 
-  private async execute(input: UpdateInput): Promise<void> {
+  private async execute(input: UpdateInput): Promise<UpdateOutcome> {
     let result: ScriptResult | null = null;
     const onEvent = (event: ScriptEvent): void => {
       if (event.event === "result") result = event.result;
@@ -113,6 +130,8 @@ export class StackUpdateRunner {
     } catch (error: unknown) {
       this.finish(null, 1, error instanceof Error ? error.message : "The update script could not start.");
     }
+    const { state, finishedAt, message, rolledBack } = this.saved;
+    return { state, finishedAt, message, rolledBack };
   }
 
   private finish(result: ScriptResult | null, code: number, stderr: string): void {

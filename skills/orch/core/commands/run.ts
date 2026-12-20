@@ -92,12 +92,13 @@ export async function runStatusText(home: string, args: string[]): Promise<{ cod
     else return { code: 2, out: "", err: `run status: unknown argument ${a}\n` };
   }
   if (!runId) return { code: 2, out: "", err: RUN_STATUS_USAGE + "\n" };
+  const readIso = new Date().toISOString().replace(/\.\d+Z$/, "Z"); // when state.json is read
   const run = await loadRun(home, runId);
   if (!run) return { code: 2, out: "", err: `run ${runId}: unknown run\n` };
 
-  const now = Math.floor(Date.now() / 1000);
-  const nowIso = new Date(now * 1000).toISOString().replace(/\.\d+Z$/, "Z");
   const rows = await activityRows(home, runId, run);
+  const now = Math.floor(Date.now() / 1000); // sampled after the walk
+  const nowIso = readIso;
   const stale = new Set(staleNodes(rows, await staleMinutes(home), now));
   const byId = new Map(rows.map((r) => [r.id, r]));
 
@@ -113,8 +114,8 @@ export async function runStatusText(home: string, args: string[]): Promise<{ cod
         job_id: alt(n.job_id, null),
         owner_state: alt(n.owner_state, null),
         owner_reason: alt(n.owner_reason, null),
-        age_s: r.started === "-" || started === null ? null : now - started,
-        last_activity_s: r.last === null ? null : now - r.last,
+        age_s: r.started === "-" || started === null ? null : Math.max(0, now - started),
+        last_activity_s: r.last === null ? null : Math.max(0, now - r.last),
         stale: stale.has(r.id),
         note: alt(n.notes?.[n.notes.length - 1]?.text, null),
         progress: alt(n.progress, null),

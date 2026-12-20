@@ -2,9 +2,10 @@
 // requirement by data and acts with no human or LLM in the loop: B gets `req verify`, A and C get one fix node per
 // implementer group (capped by run.max_fix_nodes, the rest queued), D is the only class that sends a message.
 // Every action goes to events.jsonl with kind `idle-autopilot`. The watchdog calls it after 2 idle ticks.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
 import { profileRunnable } from "../adapters/routing.ts";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 import { orchHome, paths } from "../state/home.ts";
 import { loadRun, writeJsonAtomic, type RunState } from "../state/store.ts";
 import { loadProfilesDoc } from "../state/settings.ts";
@@ -155,6 +156,72 @@ async function parkForSetup(home: string, runId: string, ids: string[]): Promise
   });
 }
 
+export type MessageDeps = { deliver?: (home: string, runId: string, path: string) => Promise<string>; /** test seam: runs before the last_message mark */ beforeMark?: () => Promise<void> };
+export type MessageResult = "sent" | "deduped" | "enqueue-failed" | "queued-despite-error";
+
+/**
+ * Tell the coordinator once, in-process, with the steps and order of tellOrchestrator: inboxNew, coordDeliver, appendRunEvent.
+ * Acceptance is inboxNew returning the path. last_message is set right after it, so a later delivery or event error never
+ * causes a resend; an enqueue error leaves last_message as it was and the next tick retries. Check, enqueue and mark run
+ * under one per-run lock, so concurrent identical texts enqueue once. Logs hold no payload.
+ */
+const msgChain = new Map<string, Promise<unknown>>();
+/** Same-process callers queue behind each other (the pid lock is shared by one process); other processes use the file lock. */
+export function sendMessage(home: string, runId: string, a: { text: string }, deps: MessageDeps = {}): Promise<MessageResult> {
+  const key = `${home}\0${runId}`;
+  const next = (msgChain.get(key) ?? Promise.resolve()).catch(() => {}).then(() => sendMessageLocked(home, runId, a, deps));
+  msgChain.set(key, next);
+  return next;
+}
+
+/** Done idle-msg receipts of older generations never match again (the generation moved on): drop them so the dir stays bounded. Reads only inbox/.idem, never the queue. */
+function pruneDoneReceipts(home: string, runId: string, keep: string): void {
+  const dir = join(paths.runs(home), runId, "inbox", ".idem");
+  try {
+    for (const n of readdirSync(dir)) {
+      if (!n.startsWith("idle-msg-") || n === `${keep}.json`) continue;
+      try { if (JSON.parse(readFileSync(join(dir, n), "utf8")).state === "done") unlinkSync(join(dir, n)); } catch { /* keep unreadable or racing entries */ }
+    }
+  } catch { /* no receipt dir */ }
+}
+
+async function sendMessageLocked(home: string, runId: string, a: { text: string }, deps: MessageDeps): Promise<MessageResult> {
+  const lock = await acquireLock(home, `idle-msg-${runId}`, 400, 50);
+  if (!lock) { await logEvent(home, runId, "message not queued (enqueue error: lock busy); retry next tick"); return "enqueue-failed"; }
+  try {
+    const cur = (await loadRun(home, runId)) as Record<string, any> | null;
+    if (cur?.idle_autopilot_state?.last_message === a.text) return "deduped";
+    const inbox = await import("./inbox.ts");
+    const idem = `idle-msg-${createHash("sha256").update(`${cur?.idle_autopilot_state?.message_gen ?? 0}\0${a.text}`).digest("hex").slice(0, 32)}`; // bound to the persisted message generation (bumped with last_message in one mutation) and text: a recurring A is a new message even when the same B->A pair repeats, a retry before the mark reuses the receipt; a state with no generation counts as 0
+    let path: string;
+    try {
+      path = await inbox.inboxNew(home, runId, "orch", "watchdog", "tell", a.text, idem);
+    } catch (e) {
+      await logEvent(home, runId, `message not queued (enqueue error: ${(e as Error)?.name ?? "error"}); retry next tick`);
+      return "enqueue-failed";
+    }
+    try {
+      await deps.beforeMark?.();
+      await logEvent(home, runId, "message accepted into the coordinator inbox", (r: any) => { (r.idle_autopilot_state ??= {}).last_message = a.text; r.idle_autopilot_state.message_gen = (Number(r.idle_autopilot_state.message_gen) || 0) + 1; });
+    } catch (e) {
+      // The receipt stays pending: the next tick re-finds this queue entry and retries only the mark.
+      return "queued-despite-error";
+    }
+    await inbox.inboxReceiptDone(home, runId, idem).catch(() => {});
+    pruneDoneReceipts(home, runId, idem);
+    try {
+      const result = await (deps.deliver ?? inbox.coordDeliver)(home, runId, path);
+      await inbox.appendRunEvent(home, runId, "message", "", "watchdog", result, a.text);
+      return "sent";
+    } catch (e) {
+      await logEvent(home, runId, `message queued; delivery or event failed after acceptance (${(e as Error)?.name ?? "error"}); not resent`);
+      return "queued-despite-error";
+    }
+  } finally {
+    await lock.release();
+  }
+}
+
 export function describe(a: Action): string {
   switch (a.kind) {
     case "verify": return `verify ${a.req} --profile ${a.profile}`;
@@ -166,7 +233,7 @@ export function describe(a: Action): string {
   }
 }
 
-export async function runAutopilot(args: string[]): Promise<number> {
+export async function runAutopilot(args: string[], deps: MessageDeps = {}): Promise<number> {
   const dry = args.includes("--dry-run");
   const force = args.includes("--force");
   const pos = args.filter((a) => !a.startsWith("--"));
@@ -242,8 +309,7 @@ export async function runAutopilot(args: string[]): Promise<number> {
       await logEvent(home, runId, describe(a));
     } else if (a.kind === "message") {
       if (state.last_message === a.text) continue;
-      await cli(home, ["node", "tell", runId, "coordinator", a.text, "--from", "watchdog"]);
-      await logEvent(home, runId, describe(a), (r: any) => { (r.idle_autopilot_state ??= {}).last_message = a.text; });
+      await sendMessage(home, runId, a, deps);
     }
   }
   if (actions.length || covers.length) w(`idle-autopilot: ${planSignature(actions) || "covers only"}`);
