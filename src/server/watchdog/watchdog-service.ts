@@ -962,7 +962,7 @@ export class WatchdogService {
     });
   }
 
-  private readRequirements(runId: string): Array<{ id: string; status: string; nodes: string[]; text: string }> {
+  private readRequirements(runId: string): Array<{ id: string; status: string; nodes: string[]; text: string; reopened: number }> {
     const raw = readText(join(this.home, "runs", runId, "requirements.json"));
     if (raw === null) return [];
     try {
@@ -970,7 +970,7 @@ export class WatchdogService {
       return (Array.isArray(value.requirements) ? value.requirements : []).flatMap((item) => {
         if (typeof item !== "object" || item === null) return [];
         const req = item as Record<string, unknown>;
-        return [{ id: String(req.id ?? "?"), status: String(req.status ?? "open"), nodes: Array.isArray(req.nodes) ? req.nodes.map(String) : [], text: String(req.text ?? "") }];
+        return [{ id: String(req.id ?? "?"), status: String(req.status ?? "open"), nodes: Array.isArray(req.nodes) ? req.nodes.map(String) : [], text: String(req.text ?? ""), reopened: Number(req.reopened) || 0 }];
       });
     } catch {
       return [];
@@ -1192,17 +1192,20 @@ export class WatchdogService {
     }
     const absent = orchestratorAbsent(state, (sid) => this.sessionAlive(sid), (sid) => this.sessionIdle(sid));
     const open = this.readRequirements(runId).filter((r) => !REQ_CLOSED.includes(r.status));
+    const nextOpen = open.every((r) => r.status === "implemented" || r.status === "verifying") ? "verify" : "handle";
     // Canonical signature: stable sorted id/status/attempt/verdict and open requirement id/status. Timestamps, heartbeats and notes are left out.
     const verdictOf = (n: WatchNode): string => {
       const r = (n as { result?: { verdict?: unknown } | null }).result;
       return typeof r?.verdict === "string" ? r.verdict : "";
     };
+    // Closed: the original [absent, nodes, []] form, so persisted settled.json survives upgrade. Open: only open requirements, the action and their linked nodes count; unrelated node churn does not.
+    const byId = (x: unknown[], y: unknown[]) => String(x[0]).localeCompare(String(y[0]));
+    const nodeSig = (list: WatchNode[]) => list.map((n) => [n.id, n.status, attemptCount(n), verdictOf(n)]).sort(byId);
+    const linked = new Set(open.flatMap((r) => r.nodes));
     const sig = createHash("sha1")
-      .update(JSON.stringify([
-        open.length > 0 ? null : absent, // absence changes the action only when no requirement is open
-        nodes.map((n) => [n.id, n.status, attemptCount(n), verdictOf(n)]).sort((x, y) => String(x[0]).localeCompare(String(y[0]))),
-        open.map((r) => [r.id, r.status]).sort((x, y) => String(x[0]).localeCompare(String(y[0]))),
-      ]))
+      .update(JSON.stringify(open.length > 0
+        ? ["open", nextOpen, open.map((r) => [r.id, r.status, r.reopened]).sort(byId), nodeSig(nodes.filter((n) => linked.has(n.id)))]
+        : [absent, nodeSig(nodes), []]))
       .digest("hex");
     if (this.gateSig.get(runId) === undefined) {
       this.gateSig.set(runId, this.readSettledSig(runId) ?? "");
