@@ -111,3 +111,31 @@ test("run finish writes the retro and saves the top 3 fixes as lessons; run star
   expect(lessons[0].repo).toBe("/repo/x");
   expect(lessons[0].text).toMatch(/^retro T5: /);
 });
+
+// Replay of the agent-sandbox-2 misattributions (control-loop-audit) plus true positives.
+const rstate = (extra: any[] = []) => ({ ...state, finished: "2026-01-01T20:00:00Z", nodes: [node("x", { created: "2026-01-01T10:00:00Z", started: "2026-01-01T10:00:00Z", finished: "2026-01-01T10:10:00Z", status: "done" }), node("y", { created: "2026-01-01T10:00:00Z", status: "waiting" }), ...extra] });
+const rreq = [{ id: "R1", text: "t", status: "open", nodes: ["x", "y"], created: "2026-01-01T10:00:00Z", updated: "2026-01-01T10:00:00Z" }];
+const gap = (evs: string[]) => buildRetro({ state: rstate(), events: parseEvents([ev("10:00:00", "add", "x", "waiting"), ev("10:00:00", "status", "x", "running"), ev("10:10:00", "status", "x", "done"), ...evs].join("\n") + "\n"), requirements: rreq, now: "2026-01-01T20:00:00Z" }).idle.intervals[0]!.cause;
+
+test("retro cause: watchdog held then silence is held-no-action, not supervisor-dead", () => {
+  expect(gap([ev("10:10:30", "note", null, null, "watchdog held not finished: requirements open R1", "watchdog")])).toBe("held-no-action");
+});
+test("retro cause: supervisor-dead only with shutdown-pause and no boot-resume", () => {
+  expect(gap([ev("10:11:00", "note", null, null, "paused", "shutdown-pause")])).toBe("supervisor-dead");
+  expect(gap([ev("10:11:00", "note", null, null, "paused", "shutdown-pause"), ev("10:20:00", "note", null, null, "resumed", "boot-resume")])).not.toBe("supervisor-dead");
+});
+test("retro cause: a quota word in a note is unknown; a quota status is waiting-quota", () => {
+  expect(gap([ev("10:30:00", "note", null, null, "goal mentions quota", "cli")])).toBe("unknown");
+  expect(gap([ev("10:30:00", "status", "y", "waiting-quota")])).toBe("waiting-quota");
+});
+test("retro cause: long gap with no proof is unknown", () => {
+  expect(gap([])).toBe("unknown");
+});
+test("retro: false alarms need a reap note, partial count is per unique node", () => {
+  const evs = [ev("10:20:00", "note", null, null, "watchdog requirements-waiting: R1 item 6 finished but alive", "watchdog"), ev("10:21:00", "note", "x", null, "auto-reap: finished but alive, idle 5 min", "watchdog")];
+  const st = rstate([node("p", { result: { verdict: "partial" } }), node("q", {})]);
+  const rq = [{ ...rreq[0], nodes: ["p", "q"] }, { ...rreq[0], id: "R2", nodes: ["p", "q"] }];
+  const d = buildRetro({ state: st, events: parseEvents(evs.join("\n") + "\n"), requirements: rq, now: "2026-01-01T20:00:00Z" });
+  expect(d.waste.false_alarms).toEqual([2]);
+  expect(d.waste.partial_second_round).toEqual(["p"]);
+});

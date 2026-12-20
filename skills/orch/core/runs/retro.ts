@@ -27,7 +27,7 @@ export interface RetroInput {
   now: string;
 }
 
-export type IdleCause = "waiting-input" | "waiting-quota" | "rollout-queue-unrolled" | "supervisor-dead" | "watchdog-ack-only" | "no-next-round-queued";
+export type IdleCause = "waiting-input" | "waiting-quota" | "rollout-queue-unrolled" | "supervisor-dead" | "held-no-action" | "watchdog-ack-only" | "no-next-round-queued" | "unknown";
 export interface IdleInterval { from: string; to: string; secs: number; cause: IdleCause; open_nodes: string[]; evidence_lines: number[] }
 export interface Finding { code: string; rule: string; value: number; severity: number; detail: string | null; evidence: { nodes: string[]; event_lines: number[] }; fix: string }
 
@@ -162,7 +162,7 @@ const RX = {
   quota: /quota|429|rate.?limit|cooling|budget.?out/i,
   rollout: /rollout|roll out|release-train/i,
   throttle: /throttl|load[- ]?(gate|avg|average|high)|machine load/i,
-  falseAlarm: /finished but alive/i,
+  falseAlarm: /^\s*(auto-)?reap(ed)?:.*finished but alive/i,
   input: /waiting-input|needs you|input/i,
 };
 
@@ -246,14 +246,15 @@ export function buildRetro(input: RetroInput): RetroData {
     if (m) verifyFor.set(m[1]!, [...(verifyFor.get(m[1]!) ?? []), n]);
   }
   for (const list of verifyFor.values()) list.sort((a, b) => (ms(a.created) ?? 0) - (ms(b.created) ?? 0));
-  const partialSecond: string[] = [];
+  const partialSet = new Set<string>();
   const refusals: RetroData["waste"]["verifier_refusals"] = [];
   for (const r of requirements) {
     const impl = (r.nodes ?? []).map((id: string) => byId.get(id)).filter((n: any) => n && !VERIFY_ID.test(n.id));
-    impl.forEach((n: any, i: number) => { if (n.result?.verdict === "partial" && i < impl.length - 1) partialSecond.push(n.id); });
+    impl.forEach((n: any, i: number) => { if (n.result?.verdict === "partial" && i < impl.length - 1) partialSet.add(n.id); });
     const profiles = new Set(impl.map((n: any) => n.profile).filter(Boolean));
     for (const v of verifyFor.get(r.id) ?? []) if (verdictOf(v) === "fail") refusals.push({ node: v.id, requirement: r.id, profile: v.profile ?? null, same_profile: profiles.has(v.profile) });
   }
+  const partialSecond = [...partialSet];
   const lines = (rx: RegExp) => events.filter((e) => rx.test(String(e.note ?? ""))).map((e) => e.line);
 
   // Quality.
@@ -329,13 +330,25 @@ function idleCause(a: number, b: number, inside: RetroEvent[], all: RetroEvent[]
     return !all.some((x) => x.node === e.node && x.kind !== "ask" && x.kind !== "health" && (ms(x.at) ?? 0) > t && (ms(x.at) ?? 0) <= upTo);
   });
   if (asked || openNodes.some((id) => /input|ask/.test(statusAt(tl.get(id) ?? [], a) ?? ""))) return "waiting-input";
-  if (openNodes.some((id) => /quota/.test(statusAt(tl.get(id) ?? [], a) ?? "")) || inside.some((e) => RX.quota.test(String(e.note ?? "")))) return "waiting-quota";
+  // Quota needs structured evidence: a node status, or a status event, naming quota. A note that only
+  // mentions the word (a goal text, a message) is ambiguous.
+  const quotaStatus = openNodes.some((id) => /quota/.test(statusAt(tl.get(id) ?? [], a) ?? "")) || inside.some((e) => e.kind === "status" && /quota/.test(String(e.to ?? "")));
+  if (quotaStatus) return "waiting-quota";
+  const quotaNote = inside.some((e) => RX.quota.test(String(e.note ?? "")));
   const queued = (input.rolloutQueue ?? []).filter((x) => (ms(x.at) ?? Infinity) <= a).length;
   const rolled = (input.rolloutDone ?? []).filter((x) => (ms(x.at) ?? Infinity) <= a).length;
   if (queued > rolled) return "rollout-queue-unrolled";
-  // Likely supervisor down: a long gap with less than one supervisor/watchdog event per hour.
-  const superEvents = inside.filter((e) => /watchdog|health|supervisor/.test(String(e.by ?? ""))).length;
-  if (b - a >= 30 * 60 * 1000 && superEvents < (b - a) / 3_600_000) return "supervisor-dead";
+  // supervisor-dead needs proof: a shutdown-pause event with no boot-resume after it.
+  const sup = all.filter((e) => /shutdown-pause|boot-resume/.test(String(e.by ?? "")) && (ms(e.at) ?? Infinity) < b);
+  const lastSup = sup[sup.length - 1];
+  if (lastSup && /shutdown-pause/.test(String(lastSup.by ?? ""))) return "supervisor-dead";
+  // The watchdog was alive and held or messaged at the start of the gap: nobody acted on it.
+  const watch = (e: RetroEvent) => /watchdog|health|supervisor/.test(String(e.by ?? ""));
+  const near = all.filter((e) => watch(e) && Math.abs((ms(e.at) ?? Infinity) - a) < 5 * 60_000 && (ms(e.at) ?? 0) < b);
+  const lastBefore = near[near.length - 1];
+  if (lastBefore && /held|requirements open|not finished/i.test(String(lastBefore.note ?? ""))) return "held-no-action";
+  if (quotaNote) return "unknown";
+  if (b - a >= 30 * 60 * 1000 && inside.filter(watch).length < (b - a) / 3_600_000) return "unknown";
   if (inside.length > 0 && inside.every((e) => /watchdog|health|supervisor/.test(String(e.by ?? "")) && /^(health|owner|note|nudge)$/.test(e.kind))) return "watchdog-ack-only";
   return "no-next-round-queued";
 }
