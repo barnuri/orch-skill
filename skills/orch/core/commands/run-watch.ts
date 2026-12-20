@@ -8,6 +8,8 @@ import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { OrchLock, lockHolder } from "../state/lock.ts";
 import { findNode } from "../runs/node.ts";
+import { appendRunEvent } from "./inbox.ts";
+import { wakeNodeEnds } from "./node-end-wake.ts";
 
 export const RUN_WATCH_USAGE = "dispatch.ts run watch <run-id> [--json] [--stall-min N]";
 const MAX_CRASHES = 5;
@@ -90,15 +92,25 @@ export async function runWatch(args: string[]): Promise<number> {
   try { return await watchLoop(home, runId, pass); } finally { await lock.release(); }
 }
 
+// Wake errors are reported (stderr) and recorded as a run event, never swallowed.
+async function wakeSafe(home: string, runId: string): Promise<void> {
+  try { await wakeNodeEnds(home, runId); } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    process.stderr.write(`run watch: node-end wake failed: ${msg}\n`);
+    await appendRunEvent(home, runId, "note", "", "watch", "error", `node-end wake failed: ${msg}`).catch(() => undefined);
+  }
+}
+
 async function watchLoop(home: string, runId: string, pass: string[]): Promise<number> {
   let crashes = 0;
   for (;;) {
     await deliverMailbox(home, runId, pass);
+    await wakeSafe(home, runId);
     const before = await loadRun(home, runId);
     if (!before) return (process.stderr.write(`run ${runId}: unknown run\n`), 2);
     if (before.status !== "running" || before.paused === true || before.stopped === true) return 0;
 
-    const proc = Bun.spawn([process.execPath, BIN_ORCH, "run", "wait", runId, ...pass], { stdin: "ignore", stdout: "inherit", stderr: "inherit" });
+    const proc = Bun.spawn([process.execPath, BIN_ORCH, "run", "wait", runId, "--cursor", "watch", "--timeout", process.env.ORCH_WATCH_SWEEP_SECS ?? "30", ...pass], { stdin: "ignore", stdout: "inherit", stderr: "inherit" });
     const code = await proc.exited;
     if (code === 2) return 2;
 
@@ -106,11 +118,12 @@ async function watchLoop(home: string, runId: string, pass: string[]): Promise<n
     if (!after) return (process.stderr.write(`run ${runId}: unknown run\n`), 2);
     if (after.status !== "running" || after.paused === true || after.stopped === true) return 0;
     await deliverMailbox(home, runId, pass);
+    await wakeSafe(home, runId);
     await keepGreen(home, runId, pass);
 
     // Exit 0 (events) and 3 (settled) restart at once: wait blocks on its own cursor until the next change.
     // Any other exit is a crash; give up after MAX_CRASHES in a row, with a pause between tries.
-    if (code === 0 || code === 3) {
+    if (code === 0 || code === 3 || code === 124) {
       crashes = 0;
       continue;
     }

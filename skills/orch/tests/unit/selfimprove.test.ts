@@ -40,3 +40,42 @@ describe("run end: handoff self-review", () => {
     expect(f.map((x) => x.node)).toEqual(["a", "b"]);
   });
 });
+
+describe("log check false positives", () => {
+  test("ignores 0 failed and passing test names", () => {
+    expect(logTailEvidence("17 passed, 0 failed\n")).toBeNull();
+    expect(logTailEvidence("(pass) marks run failed when node errors\n✓ handles failed job\n")).toBeNull();
+  });
+  test("parser regressions: a failed.map source line and wake-proof 10 passed 0 failed are not evidence", () => {
+    expect(logTailEvidence(`src/web/lib/focus-target.ts:30:    return { nodeIds: failed.map((node) => node.id), primary: (latest ?? failed[0]!).id, reason: "failed" };\n`)).toBeNull();
+    expect(logTailEvidence("10 passed 0 failed, exit 0\n")).toBeNull();
+    expect(logTailEvidence("node-end-wake 3/3; 10 passed 0 failed, exit 0. precommit-smoke exit 0\n")).toBeNull();
+  });
+  test("keeps genuine failures", () => {
+    expect(logTailEvidence("3 passed, 2 failed\n")).toMatch(/2 failed/);
+    expect(logTailEvidence("(fail) foo\n")).toMatch(/fail/);
+    expect(logTailEvidence("Exit code 2\n")).toMatch(/Exit code 2/);
+  });
+  test("evidence scope: a success only clears the same gate", () => {
+    expect(logTailEvidence("3 passed, 2 failed\ntypecheck: ok\n")).toMatch(/2 failed/);
+    expect(logTailEvidence("build failed\n12 passed, 0 failed\n")).toMatch(/build failed/);
+    expect(logTailEvidence("2 failed\nbuild failed\ntypecheck: ok\nprecommit-smoke: ok\n")).toMatch(/build failed/);
+    expect(logTailEvidence("3 passed, 2 failed\n5 passed, 0 failed\ntypecheck: ok\n")).toBeNull();
+    expect(logTailEvidence("typecheck failed\ntypecheck: ok\n")).toBeNull();
+    expect(logTailEvidence("\u001b[31m2 failed\u001b[0m\n\u001b[32mtypecheck: ok\u001b[0m\n")).toMatch(/2 failed/);
+    expect(logTailEvidence("\u001b[31m2 failed\u001b[0m\n\u001b[32m0 failed\u001b[0m\n")).toBeNull();
+  });
+});
+
+describe("log check: cargo pass lines", () => {
+  const { logTailEvidence } = require("../../core/runs/node.ts");
+  const ok = "- `cargo test --lib availability`: 10 passed, 0 failed.";
+  test("passing cargo tests with failed/Error: in a test name are not evidence", () => {
+    expect(logTailEvidence(`test a::request failed_retry ... ok\ntest b::tests failed ... ok\ntest c::Error: x ... ok\ntest result: ok. 10 passed; 0 failed\n${ok}`)).toBeNull();
+  });
+  test("real errors stay detected, also mixed with passing lines", () => {
+    expect(logTailEvidence(`test a::x ... ok\nError: boom\n${ok}`)).toBe("Error: boom");
+    expect(logTailEvidence(`test a::x ... FAILED\ntest result: FAILED. 9 passed; 1 failed\n`)).toContain("1 failed");
+    expect(logTailEvidence(`${ok}\nExit code 1`)).toBe("Exit code 1");
+  });
+});

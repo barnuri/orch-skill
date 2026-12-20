@@ -14,6 +14,7 @@ import { herdrCli, herdrEnabled } from "../adapters/herdr.ts";
 import { nudgeViaService, sessionGate, type SessionGate } from "../adapters/opencode-service.ts";
 import { goalAcks, goalKindOf, goalStallSignatures } from "./watchdog-ack.ts";
 import { findNode } from "../runs/node.ts";
+import { runComplaintCmd } from "./complaint.ts";
 import { formatTitle } from "../emoji.ts";
 import { findSessionTerminal, hasTerminal, terminalFromEnv, type TerminalRef } from "../adapters/session-terminal.ts";
 import { mutateRun } from "./node.ts";
@@ -242,12 +243,14 @@ export async function cmdNodeTell(args: string[]): Promise<number> {
       const result = await coordDeliver(home, a.run, path);
       if (from === "user") await appendFile(join(home, "runs", a.run, "messages.jsonl"), JSON.stringify({ ts: nowIso(), from, to: "orch", text: a.text }) + "\n");
       await appendRunEvent(home, a.run, "message", "", from, result, a.text);
+      if (from === "user") await runComplaintCmd([a.run, a.text]);
       out(`${(await readMsg(path)).id} coordinator ${result}\n`);
       return 0;
     }
     if (!requireNode(st, a.node)) return 2;
     const result = await inboxSend(home, a.run, a.node, a.from || "orch", "tell", a.text);
     if (a.from === "user") {
+      await runComplaintCmd([a.run, a.text]);
       const note = await inboxNew(home, a.run, "orch", "user", "tell", `user -> ${a.node} (${result}): ${a.text}`);
       await coordDeliver(home, a.run, note);
     }

@@ -7,6 +7,8 @@ import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { buildRetro, parseEvents, parseRolloutLines, renderRetroMd, type RetroData } from "../runs/retro.ts";
 import { addLesson, listLessons } from "../lessons.ts";
+import { readFindings } from "../runs/findings.ts";
+import { lessonText, lessonsDue, repeatedCodes } from "../runs/lessons-loop.ts";
 import { orchHome, paths } from "../state/home.ts";
 import { nowIso } from "../state/clock.ts";
 
@@ -32,6 +34,8 @@ export function buildRetroFor(home: string, runId: string, now = retroNow()): Re
     requirements: Array.isArray(reqs) ? reqs : Array.isArray(reqs?.requirements) ? reqs.requirements : [],
     rolloutQueue: parseRolloutLines(read(join(dir, "rollout-queue.md"))),
     rolloutDone: parseRolloutLines(read(join(dir, "rollout-done.md"))),
+    stored: readFindings(home, runId),
+    lessonCodes: lessonCodesFor(home, runId),
     now,
   });
 }
@@ -71,6 +75,13 @@ export async function saveRetroLessons(home: string, data: RetroData, repo: stri
     saved++;
   }
   return saved;
+}
+
+// Repeated finding codes (seen twice or more in this run) that have no lesson yet for the repo become one lesson each.
+export async function saveRepeatLessons(home: string, runId: string, repo: string): Promise<number> {
+  const due = lessonsDue(repeatedCodes(readFindings(home, runId)), (await listLessons(home, repo)).map((l) => l.text));
+  for (const r of due) await addLesson(home, { repo, text: lessonText(r), evidence: [{ type: "finding", id: `${runId}/${r.code}`, detail: `seen ${r.count} times` }] });
+  return due.length;
 }
 
 // Retro lessons for a repo, newest first, for `run start` to print.
@@ -144,10 +155,19 @@ export async function retroAfterDone(home: string, runId: string): Promise<void>
     writeRetro(home, runId, data);
     const state = readJson(join(paths.runs(home), runId, "state.json")) ?? {};
     await saveRetroLessons(home, data, String(state.repo ?? ""));
+    await saveRepeatLessons(home, runId, String(state.repo ?? ""));
     await runSelfReview(home, runId);
     const note = startRetroWriter(home, runId);
     process.stderr.write(`retro: ${join(paths.runs(home), runId, "retro.md")} (idle ${data.idle.pct_of_wall}%, ${data.findings.length} finding(s)); ${note}\n`);
   } catch (e) {
     process.stderr.write(`retro: skipped (${(e as Error).message})\n`);
   }
+}
+
+// Codes of the retro lessons saved for this run's repo (lessons.json, read sync). Used by the Detection section.
+export function lessonCodesFor(home: string, runId: string): string[] {
+  const state = readJson(join(paths.runs(home), runId, "state.json"));
+  const repo = String(state?.repo ?? "");
+  const lessons: any[] = readJson(join(home, "lessons.json"))?.lessons ?? [];
+  return lessons.filter((l) => l.repo === repo && String(l.text ?? "").startsWith("retro ")).map((l) => String(l.text).slice(6).split(":")[0]!);
 }

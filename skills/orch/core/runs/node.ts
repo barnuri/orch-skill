@@ -484,6 +484,17 @@ export function handoffProblem(file: string, n: Record<string, any>): "" | "miss
   return "";
 }
 
+// A handoff that claims a full browser check and also says the browser check was not run contradicts itself.
+export function handoffMismatch(text: string): string {
+  const lines = text.split("\n");
+  const notRun = /\b(not run|was not run|did not run|not performed|skipped|no[- ]browser|not executed|not done)\b/i;
+  const browser = /\bbrowser\b/i;
+  const claim = /\b(full|complete|entire)\b[^\n]*\bbrowser\b[^\n]*\b(check|verification|test|run|pass)/i;
+  const denied = lines.some((l) => browser.test(l) && notRun.test(l));
+  const claimed = lines.some((l) => claim.test(l) && !notRun.test(l));
+  return denied && claimed ? "handoff claims a full browser check but also says it was not run" : "";
+}
+
 export const VERDICTS = ["full", "partial", "blocked"];
 export const RESULT_USAGE = `dispatch.ts node result [<run-id> <node-id>] --verdict ${VERDICTS.join("|")} --summary "<one sentence>" [--follow-up "<findings or none>"]   (run and node default to ORCH_RUN_ID and ORCH_NODE_ID)`;
 
@@ -576,14 +587,41 @@ export function applyReviewed(run: RunState, id: string, reason: string, ctx: Ct
 }
 
 // Error markers in a node's log tail. A "full" verdict that the log contradicts is downgraded to "partial".
-export const LOG_ERROR_MARKERS: RegExp[] = [/Exit code [1-9]\d*/i, /\bfailed\b/i, /ETARGET/, /\bError:/];
+export const LOG_ERROR_MARKERS: RegExp[] = [/Exit code [1-9]\d*/i, /\b[1-9]\d*\s+(?:failed|fail)\b/i, /^\s*(?:\(fail\)|✗|✘|FAIL\b)/, /\b(?:tests?|command|build|run) failed\b/i, /ETARGET/, /\bError:/, /^\s*test \S.*\.\.\. FAILED\s*$/];
+// Lines that report success or a passing test (a test name may contain "failed") never count as evidence.
+const PASS_LINE = /^\s*(?:\(pass\)|✓|✔|PASS\b)|^\s*test \S.*\.\.\. (?:ok|ignored)\s*$|^\s*test result: ok\./;
+// A later final-success line (0 failed, "typecheck: ok") supersedes an earlier failed run in the tail.
 const LOG_TAIL_LINES = 60;
 
+const ANSI = /\u001b\[[0-9;?]*[ -\/]*[@-~]/g;
+// Which gate a final-success line proves green. A success only supersedes a failure of the same gate.
+function okGate(line: string): string | null {
+  const m = /^\s*(typecheck|precommit-smoke|smoke): ok\b/i.exec(line);
+  if (m) return m[1]!.toLowerCase().replace("precommit-", "");
+  return /\b0 (?:failed|fail)\b|\ball (?:tests )?pass(?:ed)?\b/i.test(line) ? "tests" : null;
+}
+// Which gate a failure line belongs to; null (unknown, e.g. "Exit code 1") is never superseded.
+function failGate(line: string): string | null {
+  if (/typecheck|\btsc\b/i.test(line)) return "typecheck";
+  if (/smoke/i.test(line)) return "smoke";
+  if (/\bbuild\b/i.test(line)) return "build";
+  if (/\b[1-9]\d*\s+(?:failed|fail)\b|\(fail\)|\btests? failed\b|^\s*(?:✗|✘|FAIL\b)/i.test(line)) return "tests";
+  return null;
+}
+
 export function logTailEvidence(text: string): string | null {
-  const lines = text.split("\n").slice(-LOG_TAIL_LINES);
+  const lines = text.replace(ANSI, "").split("\n").slice(-LOG_TAIL_LINES);
+  const cleared = new Set<string>();
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i]!;
-    if (LOG_ERROR_MARKERS.some((re) => re.test(line))) return oneLine(line).slice(0, 200);
+    const failing = !PASS_LINE.test(line) && LOG_ERROR_MARKERS.some((re) => re.test(line));
+    const ok = okGate(line);
+    if (ok !== null && !failing) { cleared.add(ok); continue; }
+    if (failing) {
+      const g = failGate(line);
+      if (g !== null && cleared.has(g)) continue;
+      return oneLine(line).slice(0, 200);
+    }
   }
   return null;
 }
@@ -613,8 +651,11 @@ export function doneVerify(run: RunState, id: string, ctx: Ctx): void {
   const handoff = join(recorded || paths.runOutDir(ctx.home, ctx.runId, id), "handoff.md");
   const why = handoffProblem(handoff, n);
   if (why === "") {
-    n.handoff_reason = null;
-    n.unverified = n.result_reason ? true : null;
+    let text = "";
+    try { text = readFileSync(handoff, "utf8"); } catch { text = ""; }
+    const mismatch = handoffMismatch(text);
+    n.handoff_reason = mismatch || null;
+    n.unverified = n.result_reason || mismatch ? true : null;
     return;
   }
   n.handoff_reason = why === "missing"

@@ -88,6 +88,16 @@ export function TaskDetail({ taskId, onClose, embedded = false }: { readonly tas
         <Button disabled={busy || !RETRY_STATES.includes(data.state)} onClick={() => { void act("Retry", () => sandboxApi.retryTask(taskId)); }}>Retry</Button>
         <Button variant="danger" disabled={busy || !ACTIVE_STATES.includes(data.state)} onClick={() => { void act("Cancel", () => sandboxApi.cancelTask(taskId)); }}>Cancel</Button>
       </div>
+      {(data.attempt_history ?? []).length === 0 ? null : (
+        <>
+          <h3>Earlier attempts</h3>
+          <ol className="sandbox-events" aria-label="Earlier attempts">
+            {(data.attempt_history ?? []).map((a) => (
+              <li key={`${a.task_id}:${a.attempt}`}>Attempt {a.attempt} <Chip status={STATE_PALETTE[a.state as keyof typeof STATE_PALETTE] ?? "waiting"}>{a.state}</Chip> via {a.source} · {a.started ?? "unknown start"} to {a.updated}{a.reason === null ? "" : ` · ${a.reason}`}</li>
+            ))}
+          </ol>
+        </>
+      )}
       <SplitPanel taskId={taskId} queued={data.state === "queued"} />
       {(data.sources ?? []).length === 0 ? null : (
         <>

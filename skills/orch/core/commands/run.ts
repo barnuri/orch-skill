@@ -39,6 +39,12 @@ export function nodeSatisfied(run: any, n: any): boolean {
   return (run.nodes ?? []).some((m: any) => m.id === target && m.status === "done");
 }
 
+// Completion needs more than satisfied: an unverified done node (no or stale handoff, contradicted claim) does not count,
+// and `reviewed` does not clear it. Readiness of downstream nodes still uses nodeSatisfied.
+export function nodeComplete(run: any, n: any): boolean {
+  return nodeSatisfied(run, n) && !(n.status === "done" && n.unverified === true);
+}
+
 // The `node_ready` rule (lib/core/config.sh NODE_READY_JQ_DEF).
 export function nodeReady(run: any, x: any): boolean {
   if (x.status !== "waiting") return false;

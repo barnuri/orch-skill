@@ -341,7 +341,7 @@ export function applyOwnerState(run: RunState, ctx: Ctx, node: string, state: st
       setStatus(run, node, "done", "", "", "", "", ctx);
       n.auto = true;
       // A node whose agent already recorded its own result was reviewed; the owner stopping adds nothing to check.
-      n.unverified = n.reviewed === true && n.result != null && n.result.verdict !== "unknown" ? null : true;
+      n.unverified = n.reviewed === true && n.reviewed_at == null && n.result != null && n.result.verdict !== "unknown" ? null : true;
       ensureResult(run, node, ctx);
       n.owner_state = "finished";
       n.owner_checked = now;

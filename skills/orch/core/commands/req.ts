@@ -7,7 +7,7 @@ import { nowIso } from "../state/clock.ts";
 import { loadRun, readJson, writeJsonAtomic, type RunState } from "../state/store.ts";
 import { acquireLock } from "../state/lock.ts";
 import { resolveRun, errLine } from "./node.ts";
-import { handoffProblem } from "../runs/node.ts";
+import { handoffProblem, needsFollowUp } from "../runs/node.ts";
 
 // Lifecycle: open -> in_progress -> implemented -> verifying -> done. `done` needs a verifier that is not the implementer.
 // superseded and waived close a requirement without work. The old names are mapped on read, never rewritten: not -> open,
@@ -301,13 +301,27 @@ export async function reqCheck(args: string[]): Promise<number> {
   return open.length ? 1 : 0;
 }
 
+// A done requirement whose verifier result the log check downgraded (downgraded_from) and still needs follow-up is unresolved.
+// An explicit human override (`forced`) and requirements with no verifier node (legacy) are left alone.
+export function downgradedVerifierProblems(runId: string, reqs: Req[], nodes: any[]): Array<{ nodes: string[]; msg: string; hint: string }> {
+  const out: Array<{ nodes: string[]; msg: string; hint: string }> = [];
+  for (const req of reqs) {
+    if (req.status !== "done" || req.forced || !req.verifier) continue;
+    const n = nodes.find((x) => x.id === req.verifier);
+    if (!n || !n.result?.downgraded_from || !needsFollowUp(n)) continue;
+    out.push({ nodes: [n.id], msg: `requirement ${req.id} is done but its verifier ${n.id} was downgraded from ${n.result.downgraded_from} to ${n.result.verdict}: ${String(n.result.follow_up ?? "").slice(0, 160)}`, hint: `check the verifier's log, then record: dispatch.ts node result ${runId} ${n.id} --verdict full --summary "<why>", or override: dispatch.ts req status ${runId} ${req.id} done --force --reason "<why>"` });
+  }
+  return out;
+}
+
 // For `run verify`: one problem string per open requirement.
 export async function reqProblems(home: string, runId: string, run: RunState): Promise<Array<{ nodes: string[]; msg: string; hint: string }>> {
-  return reqViews(home, runId, run, await loadLedger(home, runId))
-    .filter((v) => !v.ok)
-    .map((v) => ({
-      nodes: v.req.nodes,
-      msg: `requirement ${v.req.id} is ${v.req.status}: ${v.req.text}`,
-      hint: `${v.req.status === "implemented" || v.req.status === "verifying" ? `get it verified by another node: dispatch.ts req verify ${runId} ${v.req.id}` : `finish the work, record evidence, then dispatch.ts req status ${runId} ${v.req.id} implemented`} (or superseded|waived --reason)`,
-    }));
+  const views = reqViews(home, runId, run, await loadLedger(home, runId));
+  const out = views.filter((v) => !v.ok).map((v) => ({
+    nodes: v.req.nodes,
+    msg: `requirement ${v.req.id} is ${v.req.status}: ${v.req.text}`,
+    hint: `${v.req.status === "implemented" || v.req.status === "verifying" ? `get it verified by another node: dispatch.ts req verify ${runId} ${v.req.id}` : `finish the work, record evidence, then dispatch.ts req status ${runId} ${v.req.id} implemented`} (or superseded|waived --reason)`,
+  }));
+  out.push(...downgradedVerifierProblems(runId, views.map((v) => v.req), run.nodes as any[]));
+  return out;
 }

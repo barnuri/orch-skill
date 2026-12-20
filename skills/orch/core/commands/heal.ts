@@ -5,7 +5,7 @@ import { orchHome } from "../state/home.ts";
 import { readdirSync, existsSync } from "node:fs";
 import { loadRun } from "../state/store.ts";
 import { paths } from "../state/home.ts";
-import { nodeSatisfied } from "./run.ts";
+import { nodeSatisfied, nodeComplete } from "./run.ts";
 import { loadLedger, REQ_OK } from "./req.ts";
 
 export const RUN_HEAL_USAGE = "dispatch.ts run heal [<run-id>]";
@@ -32,7 +32,15 @@ export async function healRun(home: string, runId: string): Promise<string> {
     const made = await createGapNodes(home, runId, (await findGaps(home, runId)).filter((g) => g.kind === "request"));
     return `requirements-open:${made.join(",") || "none-new"}`;
   }
-  if (!work.every((n: any) => nodeSatisfied(run, n))) return "waiting-work";
+  if (!work.every((n: any) => nodeComplete(run, n))) {
+    // An unverified done node is not waiting on anything: it needs a real check, so make that work.
+    if (work.some((n: any) => n.status === "done" && n.unverified === true)) {
+      const { findGaps, createGapNodes } = await import("./gaps.ts");
+      const ug = (await findGaps(home, runId)).filter((g) => g.kind === "unverified");
+      if (ug.length) return `gaps-created:${(await createGapNodes(home, runId, ug)).join(",") || "none-new"}`;
+    }
+    return "waiting-work";
+  }
   // Gaps: a request not handled, or a done node with no result. Create the missing work as new nodes instead of closing.
   const { findGaps, createGapNodes } = await import("./gaps.ts");
   const gaps = (await findGaps(home, runId)).filter((g) => g.kind !== "errored-node");

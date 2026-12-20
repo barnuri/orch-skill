@@ -25,7 +25,7 @@ export function gapProfile(doc: any): { profile: string; model: string } | null 
   return null;
 }
 
-export interface Gap { kind: "request" | "errored-node" | "no-result" | "deviation" | "handoff-missing"; id: string; detail: string; scope?: boolean }
+export interface Gap { kind: "request" | "errored-node" | "no-result" | "deviation" | "handoff-missing" | "unverified"; id: string; detail: string; scope?: boolean }
 
 const BIN = join(import.meta.dir, "..", "..", "scripts", "dispatch.ts");
 
@@ -70,6 +70,7 @@ export async function findGaps(home: string, runId: string): Promise<Gap[]> {
       gaps.push({ kind: "errored-node", id: n.id, detail: String(n.error ?? "error") });
     }
     if (n.error === "ended early without handoff") gaps.push({ kind: "handoff-missing", id: n.id, detail: "agent output exists but handoff.md is missing" });
+    if (n.status === "done" && n.unverified === true) gaps.push({ kind: "unverified", id: n.id, detail: String(n.handoff_reason ?? n.result_reason ?? "done but unverified") });
     if (n.status === "done" && (!n.result || n.result.verdict === "unknown")) gaps.push({ kind: "no-result", id: n.id, detail: "done without a result" });
     // The owner stopped and the node was marked done without an orchestrator review: review it before relying on it.
     else if (n.status === "done" && n.owner_state === "finished" && n.reviewed !== true) gaps.push({ kind: "no-result", id: n.id, detail: "done because its owner stopped, unreviewed" });

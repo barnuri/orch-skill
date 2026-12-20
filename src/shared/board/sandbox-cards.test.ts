@@ -13,3 +13,22 @@ test("maps tasks to cards", () => {
   expect(b?.column).toBe("stalled");
   expect(b?.duration_ms).toBeNull();
 });
+
+test("one card per parent: attempts named in attempt_history fold in, unrelated and failed tasks stay", () => {
+  const h = (id: string) => ({ task_id: id, attempt: 1, source: "s", state: "failed", started: null, updated: "u", reason: "r" });
+  const cards = sandboxCards("local", "Mac", [
+    { id: "a1", repo: "o/r", state: "failed", reason: "real error" },
+    { id: "p", repo: "o/r", state: "running", attempt_history: [h("a1")] },
+    { id: "other", repo: "o/r", state: "failed", reason: "own" },
+  ], 0);
+  expect(cards.map((c) => c.id)).toEqual(["p", "other"]);
+  expect(sandboxCards("local", "Mac", [{ id: "a1", repo: "o/r", state: "failed" }], 0)).toHaveLength(1);
+});
+
+import { foldAttempts } from "./sandbox-cards";
+test("foldAttempts keeps filters and counts on folded rows only", () => {
+  const rows = [{ id: "c", state: "failed" }, { id: "p", state: "running", attempt_history: [{ task_id: "c" }] }, { id: "o", state: "failed" }];
+  const f = foldAttempts(rows);
+  expect(f.map((r) => r.id)).toEqual(["p", "o"]);
+  expect(f.filter((r) => r.state === "failed")).toHaveLength(1);
+});

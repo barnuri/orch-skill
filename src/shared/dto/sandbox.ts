@@ -43,7 +43,20 @@ export const SandboxChatInputSchema = z
 
 export const SandboxChatTaskInputSchema = z.object({ title: z.string().trim().min(1).max(TASK_TITLE_MAX).optional() }).strict();
 
+/** One earlier attempt of a task. The dispatcher sends `attempt_history` on task detail only; an older one omits it. */
+export const SandboxAttemptSchema = z.object({
+  task_id: z.string(),
+  attempt: z.number(),
+  source: z.string(),
+  state: z.string(),
+  started: z.string().nullable(),
+  updated: z.string(),
+  reason: z.string().nullable(),
+});
+export type SandboxAttempt = z.infer<typeof SandboxAttemptSchema>;
+
 export const SandboxTaskSchema = z.looseObject({
+  attempt_history: z.array(SandboxAttemptSchema).optional(),
   id: z.string(),
   repo: z.string(),
   issue: z.union([z.number(), z.string()]).nullable().optional(),
