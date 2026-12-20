@@ -64,10 +64,8 @@ export class AutoUpdater {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private nextAt: number | null = null;
   private lastAutoAt: string | null = null;
-  private watching = false;
   /** Signature of the plan the last automatic update failed on. The same plan is not retried; a changed input is. */
   private failedOn: string | null = null;
-  private startedOn: string | null = null;
   private failures = 0;
   private retryAt = 0;
   private readonly dir: string;
@@ -143,33 +141,19 @@ export class AutoUpdater {
     const signature = planSignature(status.plan);
     if (this.failedOn !== signature) this.failures = 0; // a fresh plan is tried at once
     else if (this.now().getTime() < this.retryAt) return this.log("skipped", `the last automatic update failed on this same plan; next probe at ${new Date(this.retryAt).toISOString()}`, behind);
-    this.startedOn = signature;
-    this.runner.start({ confirmRunningTasks: false });
-    this.log("started", `applying ${status.plan.toBuild.length > 0 ? status.plan.toBuild.join(", ") : status.plan.drift?.map((item) => item.kind).join(", ") ?? "merged state"}`, behind);
-    this.watch(behind);
-    return "started";
-  }
-
-  private watch(behind: number): void {
-    if (this.watching) return;
-    this.watching = true;
-    const poll = (): void => {
-      if (this.runner.running) {
-        setTimeout(poll, 2000);
-        return;
-      }
-      this.watching = false;
-      const s = this.runner.status();
-      if (s.state === "done") this.lastAutoAt = s.finishedAt;
-      this.failedOn = s.state === "done" ? null : this.startedOn;
-      if (s.state === "done") this.failures = 0;
-      else {
+    this.runner.start({ confirmRunningTasks: false }, (outcome) => {
+      if (outcome.state === "done") {
+        this.lastAutoAt = outcome.finishedAt;
+        this.failedOn = null;
+        this.failures = 0;
+      } else {
+        this.failedOn = signature;
         this.failures += 1;
         this.retryAt = this.now().getTime() + Math.min(RETRY_CAP_MS, RETRY_BASE_MS * 2 ** (this.failures - 1));
       }
-      this.log(s.state === "done" ? "done" : "failed", `${s.message}${s.rolledBack ? " (rolled back)" : ""}`, behind);
-    };
-    setTimeout(poll, 2000);
+      this.log(outcome.state === "done" ? "done" : "failed", `${outcome.message}${outcome.rolledBack ? " (rolled back)" : ""}`, behind);
+    });
+    return this.log("started", `applying ${status.plan.toBuild.length > 0 ? status.plan.toBuild.join(", ") : status.plan.drift?.map((item) => item.kind).join(", ") ?? "merged state"}`, behind);
   }
 
   private log(action: AutoAudit["action"], reason: string, behind: number): AutoAudit["action"] {

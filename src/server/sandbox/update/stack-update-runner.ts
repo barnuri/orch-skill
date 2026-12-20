@@ -14,6 +14,8 @@ const HISTORY_LIMIT = 10;
 
 export class UpdateBusyError extends Error {}
 
+type UpdateOutcome = Pick<UpdateStatus, "state" | "finishedAt" | "message" | "rolledBack">;
+
 interface Saved {
   state: UpdateState;
   message: string;
@@ -106,17 +108,17 @@ export class StackUpdateRunner {
   }
 
   /** Starts the update in the background. Throws when one runs. */
-  start(input: UpdateInput): UpdateStatus {
+  start(input: UpdateInput, onFinish?: (outcome: UpdateOutcome) => void): UpdateStatus {
     if (this.running) throw new UpdateBusyError("An update is already running on this host.");
     if (!this.owner.acquire()) throw new UpdateBusyError("Another orch process owns the sandbox update. Wait for it to finish; stale owner state is taken over automatically.");
     this.saved = { ...EMPTY, plan: this.saved.plan, state: "running", message: "Updating the sandbox stack.", startedAt: this.now().toISOString() };
     this.offset = 0;
     this.persist();
-    void this.execute(input).finally(() => this.owner.release());
+    void this.execute(input).then(onFinish).finally(() => this.owner.release());
     return this.status();
   }
 
-  private async execute(input: UpdateInput): Promise<void> {
+  private async execute(input: UpdateInput): Promise<UpdateOutcome> {
     let result: ScriptResult | null = null;
     const onEvent = (event: ScriptEvent): void => {
       if (event.event === "result") result = event.result;
@@ -128,6 +130,8 @@ export class StackUpdateRunner {
     } catch (error: unknown) {
       this.finish(null, 1, error instanceof Error ? error.message : "The update script could not start.");
     }
+    const { state, finishedAt, message, rolledBack } = this.saved;
+    return { state, finishedAt, message, rolledBack };
   }
 
   private finish(result: ScriptResult | null, code: number, stderr: string): void {
