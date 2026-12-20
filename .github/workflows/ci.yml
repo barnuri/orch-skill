@@ -54,19 +54,30 @@ jobs:
       - name: Linux tools the src tests call (trash, plutil)
         run: |
           sudo apt-get update
-          sudo apt-get install -y trash-cli libplist-utils
+          sudo apt-get install -y trash-cli
           # trash-cli installs trash-put; the code calls `trash`.
           command -v trash >/dev/null || sudo ln -s "$(command -v trash-put)" /usr/local/bin/trash
-          # libplist-utils has plistutil, no plutil. This wrapper gives `plutil -lint <file|->`
-          # the same exit semantics: non-zero when the plist does not parse.
-          printf '%s\n' '#!/bin/sh' \
-            '[ "$1" = "-lint" ] || { echo "plutil shim: only -lint" >&2; exit 2; }' \
-            'f=${2:--}; [ "$f" = "-" ] && f=/dev/stdin' \
-            'plistutil -i "$f" -o /dev/null && echo "$2: OK"' | sudo tee /usr/local/bin/plutil >/dev/null
+          # No plutil on Linux. This shim gives `plutil -lint <file|->` the same exit
+          # semantics with Python's stdlib plistlib: non-zero when the plist does not parse.
+          sudo tee /usr/local/bin/plutil >/dev/null <<'PLUTIL'
+          #!/usr/bin/env python3
+          import plistlib, sys
+          a = sys.argv[1:]
+          if len(a) != 2 or a[0] != "-lint":
+              sys.stderr.write("plutil shim: only -lint <file|->\n")
+              sys.exit(2)
+          try:
+              data = sys.stdin.buffer.read() if a[1] == "-" else open(a[1], "rb").read()
+              plistlib.loads(data)
+          except Exception as e:
+              sys.stderr.write("%s: %s\n" % (a[1], e))
+              sys.exit(1)
+          print("%s: OK" % a[1])
+          PLUTIL
           sudo chmod +x /usr/local/bin/plutil
           trash --version || trash-put --version
-          printf '<?xml version="1.0"?><plist version="1.0"><dict/></plist>' | plutil -lint -
-          ! printf 'junk' | plutil -lint -
+          printf '<?xml version="1.0"?><plist version="1.0"><dict/></plist>' | plutil -lint - || { echo "valid plist rejected"; exit 1; }
+          if printf 'junk' | plutil -lint -; then echo "junk plist accepted"; exit 1; fi
       - run: bun install --frozen-lockfile
       - name: bun test src shard (per-test cap, wall limit, slow report)
         run: bun scripts/test-limits.ts --profile src-ci-shard -- bun test --timeout {per_test_ms} --parallel=4 --retry=1 --shard=${{ matrix.shard }}/3 src
