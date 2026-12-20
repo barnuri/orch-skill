@@ -51,6 +51,20 @@ test("{per_test_ms} reaches bun test: one slow test times out alone, others pass
   expect(out).toMatch(/1 pass/);
   expect(out).not.toContain("suite wall time exceeded");
 });
+test("a passing test with a longer explicit timeout still fails the measured cap", () => {
+  const f = fx(`import {test} from "bun:test";test("override",async()=>{await Bun.sleep(300)},5000);`);
+  const budget = bf({ profiles: { ci: { ...ok.profiles.ci, per_test_s: 0.1 } } });
+  const r = run(budget, process.execPath, "test", "--timeout", "{per_test_ms}", "--parallel=4", "--retry=1", f);
+  expect(r.stderr.toString()).toContain("1 pass");
+  expect(r.exitCode).toBe(1);
+  expect(r.stderr.toString()).toContain("FAIL per-test cap exceeded 0.1s: override");
+});
+test("a successful Bun exit without a timing report fails closed", () => {
+  const f = fx(`process.exit(0);`);
+  const r = run(bf(ok), process.execPath, "test", f);
+  expect(r.exitCode).toBe(1);
+  expect(r.stderr.toString()).toContain("FAIL missing or invalid Bun timings");
+});
 test("suite wall limit fails separately when each test is under its cap", () => {
   const f = fx(`import {test} from "bun:test";for(let i=0;i<4;i++)test("t"+i,async()=>{await Bun.sleep(700)});`);
   const r = run(bf({ profiles: { ci: { suite_wall_s: 1, per_test_s: 5, top_slow: 3 } } }), process.execPath, "test", "--timeout", "{per_test_ms}", f);
@@ -60,6 +74,7 @@ test("suite wall limit fails separately when each test is under its cap", () => 
 test("slow tests are printed from real bun output", () => {
   const f = fx(`import {test} from "bun:test";test("zzslow",async()=>{await Bun.sleep(400)});`);
   const r = run(bf(ok), process.execPath, "test", f);
+  expect(r.exitCode).toBe(0);
   expect(r.stderr.toString()).toContain("zzslow");
   expect(r.stderr.toString()).toMatch(/slow \d\.\ds .*zzslow/);
 });
