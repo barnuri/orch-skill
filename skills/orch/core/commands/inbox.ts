@@ -1027,6 +1027,81 @@ function goalDropReason(m: Msg, stalls: Record<string, string> | null, acks: Rec
   return last && last !== m ? `superseded by ${last.id}` : null;
 }
 
+const SETTLED_NOTICE = /^(not finished: requirements open: |all nodes settled:)/;
+const OPEN_PREFIX = "not finished: requirements open: ";
+const REQ_DONE = ["done", "superseded", "waived"];
+// Only a node that is doing work owns a requirement. A waiting or blocked-user node still needs the coordinator.
+const NODE_WORKING = ["running", "dispatching"];
+
+type SettledFacts = { working: number; open: Map<string, { status: string; nodes: string[] }> };
+
+// Run facts for the settled-notice recheck. null when the run or its requirements file is unreadable or missing (fail open: keep the notice).
+async function settledFacts(home: string, run: string): Promise<SettledFacts | null> {
+  try {
+    const st = await loadRun(home, run);
+    if (!st || !Array.isArray(st.nodes)) {
+      return null;
+    }
+    const file = Bun.file(join(home, "runs", run, "requirements.json"));
+    if (!(await file.exists())) {
+      return null;
+    }
+    const reqs = (await file.json())?.requirements;
+    if (!Array.isArray(reqs)) {
+      return null;
+    }
+    const working = new Set<string>(st.nodes.filter((n: any) => NODE_WORKING.includes(String(n.status ?? ""))).map((n: any) => String(n.id)));
+    const open = new Map<string, { status: string; nodes: string[] }>();
+    for (const r of reqs) {
+      if (r && !REQ_DONE.includes(String(r.status ?? "open"))) {
+        const nodes = Array.isArray(r.nodes) ? r.nodes.map(String) : [];
+        open.set(String(r.id), { status: String(r.status ?? "open"), nodes: nodes.filter((n: string) => working.has(n)) });
+      }
+    }
+    return { working: working.size, open };
+  } catch {
+    return null;
+  }
+}
+
+// What a pending watchdog settled notice becomes at delivery: dropped (reason), or the text to render.
+// A partial resume renders only the requirement ids still actionable (no working owner), with their current statuses; text after the list is kept.
+// Anything else, and any notice when the facts are unreadable, is kept as written.
+function settledRender(m: Msg, facts: SettledFacts | null): { drop: string | null; text: string } {
+  const text = String(m.text);
+  const keep = { drop: null, text };
+  if (m.from !== "watchdog" || !SETTLED_NOTICE.test(text) || facts === null) {
+    return keep;
+  }
+  if (text.startsWith("all nodes settled:")) {
+    return facts.working > 0 ? { drop: "stale: work resumed", text } : keep;
+  }
+  const rest = text.slice(OPEN_PREFIX.length);
+  const cut = rest.indexOf(". Next:");
+  const list = cut < 0 ? rest : rest.slice(0, cut);
+  const tail = cut < 0 ? "" : rest.slice(cut);
+  const items = list.split(", ").map((x) => /^(\S+) \(.*\)$/.exec(x));
+  if (items.length === 0 || items.some((x) => x === null)) {
+    return keep;
+  }
+  const actionable = items.map((x) => x![1]!).filter((id) => {
+    const r = facts.open.get(id);
+    return r !== undefined && r.nodes.length === 0;
+  });
+  if (actionable.length === 0) {
+    return { drop: "stale: requirements closed or owned by running work", text };
+  }
+  return { drop: null, text: OPEN_PREFIX + actionable.map((id) => `${id} (${facts.open.get(id)!.status})`).join(", ") + tail };
+}
+
+function settledDrop(m: Msg, r: { drop: string | null; text: string }, newest: Map<string, Msg>): string | null {
+  if (r.drop !== null) {
+    return r.drop;
+  }
+  const last = newest.get(r.text);
+  return last && last !== m && m.from === "watchdog" && SETTLED_NOTICE.test(String(m.text)) ? `superseded by ${last.id}` : null;
+}
+
 // Drops the stale and superseded goal nudges among the pending gated tells, then sends the rest as one prompt.
 // Returns the outcome by message path (delivered | dropped); a path is missing when the service did not take the prompt.
 async function coordDigest(home: string, run: string, sid: string): Promise<Map<string, string>> {
@@ -1045,11 +1120,22 @@ async function coordDigest(home: string, run: string, sid: string): Promise<Map<
       newest.set(kind, m);
     }
   }
+  const facts = await settledFacts(home, run);
+  const rendered = new Map<string, { drop: string | null; text: string }>();
+  const newestSettled = new Map<string, Msg>();
+  for (const { path, m } of pending) {
+    const r = settledRender(m, facts);
+    rendered.set(path, r);
+    // Coalesce identical rendered text only for known watchdog notices.
+    if (r.drop === null && m.from === "watchdog" && SETTLED_NOTICE.test(String(m.text))) {
+      newestSettled.set(r.text, m);
+    }
+  }
   const result = new Map<string, string>();
   const keep: Array<{ path: string; m: Msg }> = [];
   const dropped: string[] = [];
   for (const p of pending) {
-    const why = goalDropReason(p.m, stalls, acks, newest);
+    const why = goalDropReason(p.m, stalls, acks, newest) ?? settledDrop(p.m, rendered.get(p.path)!, newestSettled);
     if (why === null) {
       keep.push(p);
       continue;
@@ -1064,7 +1150,7 @@ async function coordDigest(home: string, run: string, sid: string): Promise<Map<
   if (keep.length === 0) {
     return result;
   }
-  const text = [`${keep.length} orch updates:`, ...keep.map(({ m }) => `${m.id} ${m.from}: ${String(m.text).replace(/[\r\n]+/g, " ")}`)].join("\n");
+  const text = [`${keep.length} orch updates:`, ...keep.map(({ path, m }) => `${m.id} ${m.from}: ${(rendered.get(path)?.text ?? String(m.text)).replace(/[\r\n]+/g, " ")}`)].join("\n");
   const sent = await nudgeViaService(sid, { text, delivery: "queue" });
   if (!sent?.ok) {
     return result;

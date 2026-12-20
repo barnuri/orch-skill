@@ -3,7 +3,7 @@
 // stale and superseded goal nudges. Asks and the user's tells keep the direct route.
 import { test, expect } from "bun:test";
 import { join } from "node:path";
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync, rmSync } from "node:fs";
 import { orch, seedHome, tempDir, writeJson, runState, autoCleanup } from "../helpers";
 autoCleanup();
 
@@ -20,7 +20,7 @@ async function fakeService() {
   writeFileSync(gate, JSON.stringify(IDLE));
   const script = join(dir, "svc.ts");
   writeFileSync(script, `
-    import { appendFileSync, readFileSync } from "node:fs";
+    import { appendFileSync, readFileSync, existsSync } from "node:fs";
     const s = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
       const u = new URL(req.url);
       if (req.headers.get("authorization") !== ${JSON.stringify(BASIC)}) return new Response("no", { status: 401 });
@@ -32,6 +32,7 @@ async function fakeService() {
         if (u.pathname.endsWith("/inbox")) return Response.json({ data: g.inbox });
         return new Response("not found", { status: 404 });
       }
+      if (existsSync(${JSON.stringify(gate + ".fail")})) return new Response("boom", { status: 500 });
       return req.text().then((b) => { appendFileSync(${JSON.stringify(log)}, JSON.stringify({ path: u.pathname, body: JSON.parse(b) }) + "\\n"); return Response.json({ ok: true }); });
     } });
     process.stdout.write(String(s.port));
@@ -45,6 +46,7 @@ async function fakeService() {
     setGate: (g: Partial<typeof IDLE> & { active?: Record<string, unknown> }) => writeFileSync(gate, JSON.stringify({ ...IDLE, ...g })),
     posts: (): Array<{ path: string; body: { text: string; delivery: string } }> =>
       existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [],
+    failPosts: (on: boolean) => (on ? writeFileSync(gate + ".fail", "1") : existsSync(gate + ".fail") && rmSync(gate + ".fail")),
     stop: () => p.kill(),
   };
 }
@@ -154,5 +156,116 @@ test("a service without the gate reads keeps today's direct route", async () => 
     svc.setGate({ active: null as unknown as Record<string, unknown> });
     expect(o("node", "tell", run, "coordinator", "direct", "--from", "watchdog").out).toMatch(/coordinator delivered/);
     expect(inboxOrch(home, run)[0]).toMatchObject({ status: "delivered", via: "opencode-service" });
+  } finally { svc.stop(); }
+});
+
+// Settled notices: coalesce, recheck at delivery, keep what is still actionable.
+async function settledSetup(reqs: Array<Record<string, unknown>> | null, nodes: Record<string, string> = {}) {
+  const s = await setup();
+  for (const [id, st] of Object.entries(nodes)) {
+    s.o("node", "add", s.run, id, "work " + id);
+    if (st !== "pending") s.o("node", "update", s.run, id, st);
+  }
+  if (reqs) writeJson(join(s.home, "runs", s.run, "requirements.json"), { requirements: reqs });
+  return s;
+}
+const NF = (ids: string, next = "Next: handle each open requirement.") => `not finished: requirements open: ${ids}. ${next}`;
+const tell = (o: any, run: string, text: string, from = "watchdog") => o("node", "tell", run, "coordinator", text, "--from", from);
+const byId = (home: string, run: string) => Object.fromEntries(inboxOrch(home, run).map((m) => [m.id, m]));
+
+test("identical watchdog notices coalesce; closed requirement dropped; other senders and text kept verbatim", async () => {
+  const { svc, home, o, run } = await settledSetup([{ id: "R1", status: "open", nodes: [] }, { id: "R2", status: "done", nodes: [] }]);
+  try {
+    svc.setGate({ inbox: [{ id: "p1" }] });
+    for (let i = 0; i < 3; i++) tell(o, run, NF("R1 (open)"));
+    tell(o, run, NF("R2 (open)"));
+    tell(o, run, NF("R1 (open)"), "orch");
+    tell(o, run, NF("R1 (open)"), "orch");
+    svc.setGate({});
+    o("run-util", "sweep", run);
+    const posts = svc.posts();
+    expect(posts.length).toBe(1);
+    expect(posts[0]!.body.text).toBe(`3 orch updates:\nm3 watchdog: ${NF("R1 (open)")}\nm5 orch: ${NF("R1 (open)")}\nm6 orch: ${NF("R1 (open)")}`);
+    const by = byId(home, run);
+    expect(by.m1.drop_reason).toBe("superseded by m3");
+    expect(by.m4.drop_reason).toMatch(/^stale/);
+  } finally { svc.stop(); }
+});
+
+test("partial resume renders only actionable ids with current statuses; waiting and blocked-user nodes do not own", async () => {
+  const { svc, home, o, run } = await settledSetup(
+    [{ id: "R1", status: "open", nodes: ["a"] }, { id: "R2", status: "open", nodes: [] }, { id: "R3", status: "partial", nodes: ["w"] }, { id: "R4", status: "done", nodes: [] }],
+    { a: "running", w: "waiting" },
+  );
+  try {
+    svc.setGate({ inbox: [{ id: "p1" }] });
+    tell(o, run, NF("R1 (open), R2 (open), R3 (open), R4 (open)"));
+    tell(o, run, "all nodes settled: run verify and finish");
+    svc.setGate({});
+    o("run-util", "sweep", run);
+    expect(svc.posts()[0]!.body.text).toBe(`1 orch updates:\nm1 watchdog: ${NF("R2 (open), R3 (partial)")}`);
+    expect(byId(home, run).m2).toMatchObject({ status: "dropped", drop_reason: "stale: work resumed" });
+  } finally { svc.stop(); }
+});
+
+test("a waiting or blocked-user node alone keeps the settled notice", async () => {
+  const { svc, home, o, run } = await settledSetup([{ id: "R1", status: "open", nodes: ["w"] }], { w: "blocked-user" });
+  try {
+    svc.setGate({ inbox: [{ id: "p1" }] });
+    tell(o, run, NF("R1 (open)"));
+    tell(o, run, "all nodes settled: run verify and finish");
+    svc.setGate({});
+    o("run-util", "sweep", run);
+    expect(svc.posts()[0]!.body.text).toBe(`2 orch updates:\nm1 watchdog: ${NF("R1 (open)")}\nm2 watchdog: all nodes settled: run verify and finish`);
+  } finally { svc.stop(); }
+});
+
+test("missing or unreadable requirements ledger fails open", async () => {
+  for (const bad of [null, "{not json"]) {
+    const { svc, home, o, run } = await settledSetup(null, { a: "running" });
+    try {
+      if (bad !== null) writeFileSync(join(home, "runs", run, "requirements.json"), bad);
+      svc.setGate({ inbox: [{ id: "p1" }] });
+      tell(o, run, NF("R1 (open)"));
+      tell(o, run, "all nodes settled: go");
+      svc.setGate({});
+      o("run-util", "sweep", run);
+      expect(svc.posts()[0]!.body.text).toBe(`2 orch updates:\nm1 watchdog: ${NF("R1 (open)")}\nm2 watchdog: all nodes settled: go`);
+    } finally { svc.stop(); }
+  }
+});
+
+test("mixed updates (m114/m116/m117 shape): stale notice dropped, real tells and unrelated text kept", async () => {
+  const { svc, home, o, run } = await settledSetup([{ id: "R1", status: "open", nodes: ["a"] }, { id: "R2", status: "open", nodes: [] }], { a: "running" });
+  try {
+    svc.setGate({ inbox: [{ id: "p1" }] });
+    tell(o, run, NF("R1 (open)"));
+    tell(o, run, "node b finished: see handoff", "orch");
+    tell(o, run, NF("R1 (open), R2 (open)", "Next: do it. Extra detail."));
+    tell(o, run, NF("R1 (open), R2 (open)", "Next: do it. Extra detail."));
+    tell(o, run, "version update: 2.5", "orch");
+    svc.setGate({});
+    o("run-util", "sweep", run);
+    expect(svc.posts()[0]!.body.text).toBe(`3 orch updates:\nm2 orch: node b finished: see handoff\nm4 watchdog: ${NF("R2 (open)", "Next: do it. Extra detail.")}\nm5 orch: version update: 2.5`);
+    const by = byId(home, run);
+    expect(by.m1.status).toBe("dropped");
+    expect(by.m3.drop_reason).toBe("superseded by m4");
+  } finally { svc.stop(); }
+});
+
+test("a failed send leaves notices pending; the retry sends them once", async () => {
+  const { svc, home, o, run } = await settledSetup([{ id: "R1", status: "open", nodes: [] }]);
+  try {
+    svc.setGate({ inbox: [{ id: "p1" }] });
+    tell(o, run, NF("R1 (open)"));
+    svc.setGate({});
+    svc.failPosts(true);
+    o("run-util", "sweep", run);
+    expect(byId(home, run).m1.status).toBe("pending");
+    expect(svc.posts().length).toBe(0);
+    svc.failPosts(false);
+    o("run-util", "sweep", run);
+    expect(svc.posts().length).toBe(1);
+    expect(byId(home, run).m1).toMatchObject({ status: "delivered", via: "digest" });
   } finally { svc.stop(); }
 });
