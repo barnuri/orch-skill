@@ -13,7 +13,8 @@ import { jobStatus, pidAlive, signalTree } from "../state/proc.ts";
 import { activityRows, staleMinutes, staleNodes } from "../state/timing.ts";
 import { loadProfilesDoc, runCap, settingFrom } from "../state/settings.ts";
 import { trashPath } from "../state/trash.ts";
-import { ev, findNode, setStatus, doneVerify, nextRetryAt, ID_PATTERN } from "../runs/node.ts";
+import { ev, findNode, setStatus, doneVerify, nextRetryAt, ID_PATTERN, handoffProblem, VERDICTS } from "../runs/node.ts";
+import { isEngineNode } from "../../../../src/shared/engine-node.ts";
 import { closeJobTab, hcJobTail, jobGoneNote } from "../adapters/herdr.ts";
 import { hubNodeSettle } from "../adapters/hub.ts";
 import { effectiveHarness, profileEligible } from "../adapters/routing.ts";
@@ -379,23 +380,16 @@ async function runSyncBody(home: string, runId: string, rest: string[]): Promise
       const exitCode = st.replace(/^done exit=/, "");
       const commitHandoff = exitCode === "0" ? "" : commitLogHandoff(jobDir);
       const generatedHandoff = exitCode === "0" ? transcriptHandoff(jobDir) : "";
-      // A handoff the job wrote itself counts: the stop signal can come after the work is done. Read it before any generated file exists.
-      const ownHandoff = commitHandoff === "" && (await Bun.file(join(jobDir, "node")).text().then((v) => {
-        const [runOut, nodeOut] = v.trim().split("/");
-        const dir = paths.runOutDir(home, runOut ?? runId, nodeOut ?? node);
-        const file = join(dir, "handoff.md");
-        // A generated handoff from an earlier attempt is evidence, not the job's own report.
-        return existsSync(file) && Bun.file(file).size > 0 && !readFileSync(file, "utf8").startsWith("# Generated handoff");
-      }).catch(() => false));
+      const [runOut, nodeOut] = jobFile(jobDir, "node").split("/");
+      const outDir = n.out_dir || paths.runOutDir(home, runOut || runId, nodeOut || node);
+      const handoffFile = join(outDir, "handoff.md");
+      const ownHandoff = commitHandoff === "" && handoffProblem(handoffFile, n) === ""
+        && !readFileSync(handoffFile, "utf8").startsWith("# Generated handoff");
       const attemptStartMs = Date.parse(String(n.dispatched_at ?? ""));
       const literalFile = commitHandoff === "" && !ownHandoff ? literalNodeOutHandoffSince(jobDir, attemptStartMs) : null;
       if (literalFile) {
-        const outDir = await Bun.file(join(jobDir, "node")).text().then((v) => {
-          const [runOut, nodeOut] = v.trim().split("/");
-          return paths.runOutDir(home, runOut || runId, nodeOut || node);
-        }).catch(() => paths.runOutDir(home, runId, node));
         mkdirSync(outDir, { recursive: true });
-        writeFileSync(join(outDir, "handoff.md"), `> Moved by run sync from ${literalFile}: the job wrote to a folder literally named $ORCH_NODE_OUT.\n\n${readFileSync(literalFile, "utf8")}`);
+        writeFileSync(handoffFile, `> Moved by run sync from ${literalFile}: the job wrote to a folder literally named $ORCH_NODE_OUT.\n\n${readFileSync(literalFile, "utf8")}`);
         await trashPath(home, literalFile);
         const literalDir = join(literalFile, "..");
         try {
@@ -407,47 +401,37 @@ async function runSyncBody(home: string, runId: string, rest: string[]): Promise
       // The job wrote its handoff into the repo's agent-spec/ instead of $ORCH_NODE_OUT: copy it across.
       const specFile = commitHandoff === "" && !ownHandoff && !literalFile ? specHandoffSince(jobDir, attemptStartMs) : null;
       if (specFile) {
-        const outDir = await Bun.file(join(jobDir, "node")).text().then((v) => {
-          const [runOut, nodeOut] = v.trim().split("/");
-          return paths.runOutDir(home, runOut ?? runId, nodeOut ?? node);
-        }).catch(() => paths.runOutDir(home, runId, node));
         mkdirSync(outDir, { recursive: true });
-        writeFileSync(join(outDir, "handoff.md"), `> Copied by run sync from ${specFile}: the job wrote it to agent-spec/, not $ORCH_NODE_OUT.\n\n${readFileSync(specFile, "utf8")}`);
+        writeFileSync(handoffFile, `> Copied by run sync from ${specFile}: the job wrote it to agent-spec/, not $ORCH_NODE_OUT.\n\n${readFileSync(specFile, "utf8")}`);
       }
       if (commitHandoff !== "" || (generatedHandoff !== "" && !ownHandoff && !literalFile && !specFile)) {
-        const outDir = await Bun.file(join(jobDir, "node")).text().then((v) => {
-          const [runOut, nodeOut] = v.trim().split("/");
-          return paths.runOutDir(home, runOut ?? runId, nodeOut ?? node);
-        }).catch(() => paths.runOutDir(home, runId, node));
         mkdirSync(outDir, { recursive: true });
-        const handoffFile = join(outDir, "handoff.md");
         if (!existsSync(handoffFile) || Bun.file(handoffFile).size === 0) {
           writeFileSync(handoffFile, commitHandoff || generatedHandoff);
           if (commitHandoff === "") recordMissingHandoffFeedback(home, runId, node);
         }
       }
-      await mutateRun(home, runId, (r, ctx) => {
+      let outcome = "error";
+      const committed = await mutateRun(home, runId, (r, ctx) => {
+        outcome = "error";
         if (commitHandoff === "" && !ownHandoff && !literalFile && !specFile) {
           setStatus(r, node, "error", "", EARLY_END_ERROR, "", "", ctx);
           return;
         }
-        if (exitCode === "0" && commitHandoff === "") {
-          setStatus(r, node, "done", "", "", "", "", ctx);
-          doneVerify(r, node, ctx);
-          const x = findNode(r, node);
-          if (x?.unverified) {
-            x.unverified = true;
-          }
+        const current = findNode(r, node);
+        if (current?.prompt && !isEngineNode(runId, current) && !VERDICTS.includes(current.result?.verdict ?? "")) {
+          setStatus(r, node, "error", "", "ended early without node result", "", "", ctx);
           return;
         }
         setStatus(r, node, "done", "", "", "", "", ctx);
-        if (commitHandoff !== "") {
+        if (commitHandoff !== "" && !current?.result) {
           const x = findNode(r, node);
           if (x) x.result = { verdict: "full", summary: "Job added commits during the run.", follow_up: "none", at: ctx.now };
         }
         doneVerify(r, node, ctx);
+        outcome = "done";
       });
-      await hubNodeSettle(runId, node, "done").catch(() => 0);
+      if (committed === 0) { await hubNodeSettle(runId, node, outcome).catch(() => 0); }
     } else if (st.startsWith("done")) {
       const gone = st.startsWith("done exit=unknown") ? jobGoneNote(jobDir) : "";
       await mutateRun(home, runId, (r, ctx) => {

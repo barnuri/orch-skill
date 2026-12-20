@@ -8,7 +8,7 @@ import { paths } from "./home.ts";
 import { stamp } from "./trash.ts";
 
 export const TEMPLATES_DIR = resolve(import.meta.dir, "../../templates");
-const MIGRATION_VERSION = "5";
+const MIGRATION_VERSION = "6";
 type Obj = Record<string, any>;
 
 export const overlayFile = (env: NodeJS.ProcessEnv = process.env) => env.ORCH_PROFILES_OVERLAY || join(TEMPLATES_DIR, "profiles.local.json");
@@ -310,6 +310,22 @@ function migrateClaudeTiers(d: Obj, t: Obj): void {
   if (jt(d.profiles["claude-planner"]) && settingDangling(d, "planner_profile")) d.settings.planner_profile = "claude-planner";
 }
 
+function repairFreeAliases(d: Obj, tpl: Obj): void {
+  const key = "hub-free-auto";
+  const canonical = tpl.models?.[key];
+  if (canonical?.slug !== "free/auto" || !Array.isArray(canonical.harnesses)) { return; }
+  d.models ??= {};
+  for (const harness of canonical.harnesses) {
+    const alias = d.models[`${harness}-${key}`];
+    if (alias?.slug !== key) { continue; }
+    alias.slug = canonical.slug;
+    alias.tags = [...new Set([...(alias.tags ?? []), ...(canonical.tags ?? []), "hub"])];
+  }
+  if (Object.values<Obj>(d.profiles).some((profile) => profile.model === key) || SMART_AUTO_PROFILE_NAMES.some((name) => d.profiles[name])) {
+    d.models[key] ??= canonical;
+  }
+}
+
 function migrateSmartAuto(d: Obj, tpl: Obj): void {
   if (jt(tpl.models?.["hub-smart-auto-balance"])) alt(d.models, "hub-smart-auto-balance", tpl.models["hub-smart-auto-balance"]);
   for (const n of SMART_AUTO_PROFILE_NAMES) {
@@ -350,6 +366,7 @@ export function profilesMigrate(home: string, env: NodeJS.ProcessEnv = process.e
   const marker = (n: string) => join(home, n);
   const touch = (n: string) => writeFileSync(marker(n), "");
   const copilotSeed = !existsSync(marker(".copilot-profile-migrated"));
+  repairFreeAliases(d, tpl);
   migrateMain(d, copilotSeed);
   migrateExcludedProfiles(d);
   const planSeed = !existsSync(marker(".copilot-planner-migrated"));

@@ -22,7 +22,7 @@ import { MEMORY_ADD_USAGE, memoryAdd, memoryRevert } from "./suggest.ts";
 const err = (s: string, code: number): number => (process.stderr.write(s), code);
 const out = (s: string): number => (s !== "" && process.stdout.write(s), 0);
 
-export const SETTINGS_USAGE = "dispatch.ts settings get defaults.<key> | set defaults.<key> <value>";
+export const SETTINGS_USAGE = "dispatch.ts settings get defaults.<key> | set defaults.<key> <value> | set advisor.coordinator_model <model|default>";
 export const PROFILE_SANITY_USAGE = "dispatch.ts profile sanity [--profile NAME] [--json]";
 const SANITY_PROMPT = "orch sanity check: respond with exactly the word OK and nothing else.";
 const MEMORY_LIST_DEFAULT = 20;
@@ -64,6 +64,20 @@ export async function settings(args: string[]): Promise<number> {
   }
   if (sub !== "set") return usage();
   if (key === "" || args.length < 3) return usage();
+  if (key === "advisor.coordinator_model") {
+    if (value !== "default" && !/^[^/\s]+(?:\/[^/\s]+)+$/.test(value)) { return usage(); }
+    try {
+      const doc = await Bun.file(paths.profiles(home)).json();
+      doc.settings ??= {};
+      doc.settings.advisor ??= {};
+      if (value === "default") { delete doc.settings.advisor.coordinator_model; }
+      else { doc.settings.advisor.coordinator_model = value; }
+      profilesCommit(home, doc);
+    } catch {
+      return err("settings set: could not write profiles.json\n", 1);
+    }
+    return out(`${key} = ${value}\n`);
+  }
   let v: number | boolean;
   if (key === "defaults.max_parallel") {
     if (value !== "-1" && (!/^[0-9]+$/.test(value) || Number(value) < 1 || Number(value) > 32))

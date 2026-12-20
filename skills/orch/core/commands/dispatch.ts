@@ -379,8 +379,17 @@ export function resumeSessionOf(n: Record<string, any>, adapter: string): string
 // Every node prompt names the absolute handoff path. Expand ORCH_NODE_OUT before checking for an existing footer, so retries do not duplicate it.
 export function withHandoffFooter(prompt: string, outDir: string, runId: string, nodeId: string): string {
   const expandedPrompt = expandNodeOut(prompt, outDir);
-  if (expandedPrompt.includes(outDir)) return expandedPrompt;
-  return `${expandedPrompt.trimEnd()}\n\n---\nHandoff: write ${outDir}/handoff.md. agent-spec/ is not the handoff.\nThen record: dispatch.ts node result ${runId} ${nodeId} --verdict full|partial|blocked --summary "<one sentence>" --follow-up "<findings or none>"\n`;
+  const handoff = `${outDir}/handoff.md`;
+  const result = `dispatch.ts node result ${runId} ${nodeId}`;
+  const instructions: string[] = [];
+  if (!expandedPrompt.includes(handoff)) {
+    instructions.push(`Handoff: write ${handoff}. agent-spec/ is not the handoff.`);
+  }
+  if (!expandedPrompt.includes(`${result} --verdict `)) {
+    instructions.push(`After the handoff, record: ${result} --verdict full|partial|blocked --summary "<one sentence>" --follow-up "<findings or none>"`);
+  }
+  if (!instructions.length) { return expandedPrompt; }
+  return `${expandedPrompt.trimEnd()}\n\n---\n${instructions.join("\n")}\n`;
 }
 
 // A prompt that only points at the node goal gets the goal text appended, so the agent does not need a lookup.

@@ -58,15 +58,15 @@ test("profile pick, flags, plan apply and advance, msg", async () => {
   expect(tp).toMatch(/^merge them/);
   expect(tp).toMatch(/out\/a, .*out\/b, .*out\/c/);
   expect(tp).toMatch(/msg send plan-1 --to orch/);
-  const sync = o("run", "sync", "plan-1").out;
-  const running = sync.split("\n").filter((l) => l.endsWith("\trunning")).length;
-  expect(sync).toMatch(new RegExp(`^slots: ${2 - running}$`, "m"));
-  // The echo-hub nodes write no handoff; the run gate (run verify) needs one per done node.
+  // The echo hub cannot record completion. Supply the evidence before sync sees the exit.
   for (const id of ["plan", "a", "b", "c", "merge"]) {
     handoff(home, "plan-1", id);
     o("node", "result", "plan-1", id, "--verdict", "full", "--summary", "ok", "--follow-up", "none");
   }
   o("node", "update", "plan-1", "plan", "done"); // re-check: clears unverified now that the handoff exists
+  const sync = o("run", "sync", "plan-1").out;
+  const running = sync.split("\n").filter((l) => l.endsWith("\trunning")).length;
+  expect(sync).toMatch(new RegExp(`^slots: ${2 - running}$`, "m"));
   // The run needs a recorded request, and the merge node's handoff must be newer than its latest attempt.
   o("req", "add", "plan-1", "Integrate the three parts", "--node", "merge", "--id", "R1");
   // Waived, so the lifecycle does not add a verifier node to this scheduling test.
@@ -76,7 +76,7 @@ test("profile pick, flags, plan apply and advance, msg", async () => {
   handoff(home, "plan-1", "merge");
   o("node", "update", "plan-1", "merge", "done");
   r = o.env(env, "run", "advance", "plan-1", "--until-done", "--interval", "1", "--timeout", "60");
-  expect(r.rc).toBe(0);
+  expect(r.rc, r.all).toBe(0);
   expect(r.out).toMatch(/^finished: done$/m);
   expect(st().nodes.map((n: any) => n.status).join(" ")).toBe("done done done done done");
   expect(readText(join(home, "runs/plan-1/prompts/a.md"))).toMatch(/ORCH_DISPATCH/);

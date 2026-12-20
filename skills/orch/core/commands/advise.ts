@@ -19,7 +19,7 @@ import { nodeUsage } from "../../../../src/shared/run-usage.ts";
 export const ADVISE_USAGE = "dispatch.ts advise plan <run> [--plan FILE] | advise review <run> <node>";
 export const STATS_ADVISOR_USAGE = "stats advisor [--json]";
 export const ADVISOR_MODEL_DEFAULT = "hub/smart-auto-intelligence";
-export const ADVISOR_COORDINATOR_MODEL_DEFAULT = "llm-hub/copilot/claude-sonnet-5-5[1m]";
+export const ADVISOR_COORDINATOR_MODEL_DEFAULT = "llm-hub/copilot/claude-sonnet-5-5";
 export const ADVISOR_MAX_OUTPUT_DEFAULT = 600;
 /** Largest plan or handoff text sent to the advisor; the rest is cut. */
 export const ADVISOR_INPUT_CHARS = 12000;

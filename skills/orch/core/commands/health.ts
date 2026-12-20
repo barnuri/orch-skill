@@ -296,7 +296,8 @@ export async function healthMonitorStart(home: string, run: string): Promise<str
 export async function healthMonitorAutostart(home: string, run: string): Promise<void> {
   const v = process.env.ORCH_HEALTH_MONITOR ?? "";
   if (["0", "false", "off"].includes(v)) return;
-  if (!["1", "true", "on"].includes(v) && process.env.ORCH_NO_ANNOUNCE === "1") return;
+  const explicit = ["1", "true", "on"].includes(v);
+  if (!explicit && (process.env.NODE_ENV === "test" || process.env.ORCH_NO_ANNOUNCE === "1")) { return; }
   if (!run || !existsSync(paths.runState(home, run))) return;
   await healthMonitorStart(home, run).catch(() => null);
 }

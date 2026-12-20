@@ -13,10 +13,10 @@ import { loadProfilesDoc, settingFrom, settingUintFrom } from "../state/settings
 import { appendEvents, loadRun } from "../state/store.ts";
 import { nowIso } from "../state/clock.ts";
 import { opencodeDbPath } from "./owners.ts";
-import { advisorSettingsFrom, recordAdvisorMode } from "./advise.ts";
+import { ADVISOR_COORDINATOR_MODEL_DEFAULT, advisorSettingsFrom, recordAdvisorMode } from "./advise.ts";
 import { autocompactCheck, autocompactEnabledFrom, type AutocompactRecord } from "./coordinator-compact.ts";
 
-export const COORDINATOR_MODEL_DEFAULT = "copilot/mai-code-2-flash";
+export const COORDINATOR_MODEL_DEFAULT = ADVISOR_COORDINATOR_MODEL_DEFAULT;
 export const COORDINATOR_ROTATE_TOKENS_DEFAULT = 100000;
 // A rotation gets this long to start the fresh orchestrator before the check may rotate again.
 export const ROTATE_COOLDOWN_MS = 15 * 60_000;
@@ -26,8 +26,9 @@ export const COORDINATOR_USAGE = ORCHESTRATOR_USAGE;
 type Doc = Parameters<typeof settingFrom>[0];
 
 export function coordinatorSettingsFrom(doc: Doc): { model: string; rotateTokens: number; allow1m: boolean } {
+  const advisor = advisorSettingsFrom(doc);
   return {
-    model: settingFrom(doc, "coordinator_model", COORDINATOR_MODEL_DEFAULT),
+    model: advisor.enabled ? advisor.coordinatorModel : settingFrom(doc, "coordinator_model", COORDINATOR_MODEL_DEFAULT),
     rotateTokens: settingUintFrom(doc, "coordinator_rotate_tokens", COORDINATOR_ROTATE_TOKENS_DEFAULT),
     allow1m: settingFrom(doc, "coordinator_allow_1m", "false") === "true",
   };
@@ -103,14 +104,11 @@ const err = (s: string, code: number): number => (process.stderr.write(s), code)
 async function launch(home: string, run: string, handoff: string | null, dry: boolean): Promise<number> {
   const doc = await loadProfilesDoc(home);
   const adv = advisorSettingsFrom(doc);
-  const base = coordinatorSettingsFrom(doc);
-  // E18 on: the coordinator runs on the advisor coordinator model ([1m] allowed) and consults the advisor.
-  const configured = adv.enabled ? adv.coordinatorModel : base.model;
-  const allow1m = adv.enabled || base.allow1m;
+  const { model: configured, allow1m } = coordinatorSettingsFrom(doc);
   const cfg = (doc as any)?.profiles?.["opencode-chip-exec"]?.env?.OPENCODE_CONFIG_CONTENT;
   const model = typeof cfg === "string" ? configured : coordinatorServiceModel(configured);
   if (is1mModel(model) && !allow1m) {
-    return err(`orchestrator: model ${model} is a [1m] model; set settings.coordinator_allow_1m to true to run an orchestrator on it, or set settings.coordinator_model to a non-[1m] model\n`, 2);
+    return err(`orchestrator: model ${model} requires settings.coordinator_allow_1m=true. Otherwise remove [1m] from settings.${adv.enabled ? "advisor." : ""}coordinator_model.\n`, 2);
   }
   const argv = coordinatorArgv(model, coordinatorPrompt(run, handoff, adv.enabled));
   if (dry) return out(JSON.stringify(argv) + "\n");

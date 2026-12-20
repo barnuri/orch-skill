@@ -21,8 +21,12 @@ test("withHandoffFooter adds one footer and skips a prompt that already has one"
   expect(f).toContain("dispatch.ts node result R1 n ");
   expect(f.length - f.indexOf("---")).toBeLessThan(400);
   expect(withHandoffFooter(f, "/o/n", "R1", "n")).toBe(f);
-  expect(withHandoffFooter("Write $ORCH_NODE_OUT/handoff.md", "/o/n", "R1", "n")).toBe("Write /o/n/handoff.md");
-  expect(withHandoffFooter("Write ${ORCH_NODE_OUT}/handoff.md", "/o/n", "R1", "n")).toBe("Write /o/n/handoff.md");
+  for (const path of ["$ORCH_NODE_OUT", "${ORCH_NODE_OUT}"]) {
+    const completed = withHandoffFooter(`Write ${path}/handoff.md`, "/o/n", "R1", "n");
+    expect(count(completed, "/o/n/handoff.md")).toBe(1);
+    expect(completed).toContain("dispatch.ts node result R1 n ");
+    expect(withHandoffFooter(`Read ${path}/goal.md`, "/o/n", "R1", "n")).toContain("/o/n/handoff.md");
+  }
 });
 
 test("node dispatch appends the handoff footer once, and retry and resume do not duplicate it", async () => {
@@ -49,13 +53,13 @@ test("node dispatch appends the handoff footer once, and retry and resume do not
   const job2 = lastLine(retry.out);
   await waitUntil(() => exited(home, job2), 30);
   const log2 = readFileSync(join(home, "jobs", job2, "log"), "utf8");
-  // The resumed session already has the footer; the continuation names $ORCH_NODE_OUT, so no second footer.
-  expect(count(log2, FOOTER_MARK)).toBe(0);
+  expect(count(log2, FOOTER_MARK)).toBe(1);
+  expect(count(log2, `dispatch.ts node result ${R} a `)).toBe(1);
   expect(log2).toContain("You ended early.");
   expect(nodeOf(home, R, "a").prompt).toBe("TASK ONE");
 });
 
-test("a prompt that already names ORCH_NODE_OUT gets no footer", async () => {
+test("a handoff-only prompt gets the missing result command", async () => {
   const bin = fakeBin({ claude: `printf "%s\\n" "$@"` });
   const home = seedHome();
   const o = orch(home, { PATH: `${bin}:${process.env.PATH}`, ORCH_HEALTH_MONITOR: "0", ORCH_OWNER_FILL: "0" });
@@ -67,7 +71,28 @@ test("a prompt that already names ORCH_NODE_OUT gets no footer", async () => {
   const outDir = o("node", "out", R, "b").out.trim();
   expect(count(log, FOOTER_MARK)).toBe(0);
   expect(log).toContain(`${outDir}/handoff.md`);
+  expect(log).toContain(`dispatch.ts node result ${R} b `);
   expect(log).not.toContain("$ORCH_NODE_OUT");
+});
+
+test("a dispatched job needs both a fresh handoff and a recorded verdict", async () => {
+  const bin = fakeBin({ claude: `printf 'finished' > "$ORCH_NODE_OUT/handoff.md"` });
+  const home = seedHome();
+  const o = orch(home, { PATH: `${bin}:${process.env.PATH}`, ORCH_HEALTH_MONITOR: "0", ORCH_OWNER_FILL: "0" });
+  const run = o("run", "start", "result gate").out.trim();
+  for (const id of ["missing", "complete", "stale"]) {
+    o("node", "add", run, id, id);
+    const job = lastLine(o("node", "dispatch", run, id, "claude", "write handoff").out);
+    await waitUntil(() => exited(home, job), 30);
+    if (id !== "missing") {
+      expect(o("node", "result", run, id, "--verdict", "full", "--summary", "finished").rc).toBe(0);
+    }
+    if (id === "stale") { utimesSync(join(o("node", "out", run, id).out.trim(), "handoff.md"), 1, 1); }
+  }
+  o("run", "sync", run, "--no-retry");
+  expect(nodeOf(home, run, "missing").error).toBe("ended early without node result");
+  expect(nodeOf(home, run, "complete").status).toBe("done");
+  expect(nodeOf(home, run, "stale").error).toBe("ended early without handoff");
 });
 
 test("run sync copies a fresh agent-spec handoff into $ORCH_NODE_OUT instead of ending the node early", () => {
