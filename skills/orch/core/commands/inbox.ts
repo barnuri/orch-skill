@@ -4,7 +4,7 @@
 // Asks and urgent tells go to inbox/orch and are typed into the coordinator pane (user herdr socket).
 import { appendFile, mkdir, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { orchHome, paths } from "../state/home.ts";
 import { loadRun, writeJsonAtomic, appendEvents } from "../state/store.ts";
@@ -71,17 +71,29 @@ export async function appendRunEvent(
 }
 
 // Stores a pending message and returns its path. The seq is allocated under the run lock.
-export async function inboxNew(home: string, run: string, to: string, from: string, kind: string, text: string): Promise<string> {
+// `idem` (optional) makes the enqueue idempotent: a durable receipt under inbox/.idem/<key>.json holds the allocated seq until
+// `inboxReceiptDone` closes it, so a retry after a failed caller-side mark returns the same queue file instead of a second one.
+export async function inboxNew(home: string, run: string, to: string, from: string, kind: string, text: string, idem?: string): Promise<string> {
   const dir = inboxDir(home, run, to);
   await mkdir(dir, { recursive: true });
   const seqFile = join(paths.runs(home), run, "inbox", ".seq");
   const lock = await acquireLock(home, `run-${run}`, LOCK_TRIES, LOCK_SLEEP_MS);
   if (!lock) throw new LockBusy(run);
   try {
+    const receipt = idem ? join(paths.runs(home), run, "inbox", ".idem", `${idem}.json`) : "";
+    const prior = receipt ? await Bun.file(receipt).json().catch(() => null) : null;
+    if (prior && prior.state === "pending" && typeof prior.seq === "number") {
+      const old = join(dir, `${prior.seq}.json`);
+      if (existsSync(old)) return old;
+    }
     const cur = parseInt((await Bun.file(seqFile).text().catch(() => "0")).trim(), 10) || 0;
     const seq = cur + 1;
     await Bun.write(seqFile, `${seq}\n`);
     const path = join(dir, `${seq}.json`);
+    if (receipt) {
+      await mkdir(join(receipt, ".."), { recursive: true });
+      await writeJsonAtomic(receipt, { state: "pending", seq });
+    }
     const msg: Msg = {
       id: `m${seq}`,
       seq,
@@ -101,6 +113,12 @@ export async function inboxNew(home: string, run: string, to: string, from: stri
   } finally {
     await lock.release();
   }
+}
+
+/** Close the receipt of an accepted idempotent enqueue: the next enqueue with the same key is a new message. */
+export async function inboxReceiptDone(home: string, run: string, idem: string): Promise<void> {
+  const receipt = join(paths.runs(home), run, "inbox", ".idem", `${idem}.json`);
+  if (existsSync(receipt)) await writeJsonAtomic(receipt, { state: "done" });
 }
 
 export class LockBusy extends Error {

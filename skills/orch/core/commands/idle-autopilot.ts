@@ -5,6 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { profileRunnable } from "../adapters/routing.ts";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 import { orchHome, paths } from "../state/home.ts";
 import { loadRun, writeJsonAtomic, type RunState } from "../state/store.ts";
 import { loadProfilesDoc } from "../state/settings.ts";
@@ -155,7 +156,7 @@ async function parkForSetup(home: string, runId: string, ids: string[]): Promise
   });
 }
 
-export type MessageDeps = { deliver?: (home: string, runId: string, path: string) => Promise<string> };
+export type MessageDeps = { deliver?: (home: string, runId: string, path: string) => Promise<string>; /** test seam: runs before the last_message mark */ beforeMark?: () => Promise<void> };
 export type MessageResult = "sent" | "deduped" | "enqueue-failed" | "queued-despite-error";
 
 /**
@@ -180,14 +181,22 @@ async function sendMessageLocked(home: string, runId: string, a: { text: string 
     const cur = (await loadRun(home, runId)) as Record<string, any> | null;
     if (cur?.idle_autopilot_state?.last_message === a.text) return "deduped";
     const inbox = await import("./inbox.ts");
+    const idem = `idle-msg-${createHash("sha256").update(a.text).digest("hex").slice(0, 32)}`;
     let path: string;
     try {
-      path = await inbox.inboxNew(home, runId, "orch", "watchdog", "tell", a.text);
+      path = await inbox.inboxNew(home, runId, "orch", "watchdog", "tell", a.text, idem);
     } catch (e) {
       await logEvent(home, runId, `message not queued (enqueue error: ${(e as Error)?.name ?? "error"}); retry next tick`);
       return "enqueue-failed";
     }
-    await logEvent(home, runId, "message accepted into the coordinator inbox", (r: any) => { (r.idle_autopilot_state ??= {}).last_message = a.text; });
+    try {
+      await deps.beforeMark?.();
+      await logEvent(home, runId, "message accepted into the coordinator inbox", (r: any) => { (r.idle_autopilot_state ??= {}).last_message = a.text; });
+    } catch (e) {
+      // The receipt stays pending: the next tick re-finds this queue entry and retries only the mark.
+      return "queued-despite-error";
+    }
+    await inbox.inboxReceiptDone(home, runId, idem).catch(() => {});
     try {
       const result = await (deps.deliver ?? inbox.coordDeliver)(home, runId, path);
       await inbox.appendRunEvent(home, runId, "message", "", "watchdog", result, a.text);

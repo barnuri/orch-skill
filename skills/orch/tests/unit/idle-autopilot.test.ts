@@ -300,4 +300,35 @@ describe("runAutopilot message branch (injected delivery)", () => {
     expect(queued(home).length).toBe(1);
     expect(r.filter((x: string) => x === "sent").length).toBe(1);
   });
+
+  test("mark failure after durable enqueue: next tick and a process-state reset queue and post once", async () => {
+    const home = await setup();
+    const m = await mod();
+    const posts: string[] = [];
+    const deliver = async (_h: string, _r: string, p: string) => (posts.push(p), "pending");
+    const beforeMark = async () => { throw new Error("mark boom"); };
+    await quiet(() => m.runAutopilot([RUN, "--force"], { deliver, beforeMark }));
+    expect(queued(home).length).toBe(1);
+    expect(last(home)).toBeUndefined();
+    expect(posts).toEqual([]);
+    // next tick, real sweep path: retry finds the receipt, no second queue file
+    await quiet(() => m.runAutopilot([RUN, "--force"], { deliver }));
+    expect(queued(home).length).toBe(1);
+    expect(posts.length).toBe(1);
+    expect(last(home)).toContain("pick one");
+    await quiet(() => m.runAutopilot([RUN, "--force"], { deliver }));
+    expect(queued(home).length).toBe(1);
+    expect(posts.length).toBe(1);
+  });
+
+  test("changed text after a failed mark is a new message; same text after success is new only once the receipt is closed", async () => {
+    const home = await setup();
+    const m = await mod();
+    const d = async () => "pending";
+    expect(await m.sendMessage(home, RUN, { text: "a" }, { deliver: d, beforeMark: async () => { throw new Error("x"); } })).toBe("queued-despite-error");
+    expect(await m.sendMessage(home, RUN, { text: "b" }, { deliver: d })).toBe("sent");
+    expect(queued(home).length).toBe(2);
+    expect(await m.sendMessage(home, RUN, { text: "a" }, { deliver: d })).toBe("sent");
+    expect(queued(home).length).toBe(2);
+  });
 });
