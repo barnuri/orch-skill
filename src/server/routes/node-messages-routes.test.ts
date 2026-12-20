@@ -76,7 +76,7 @@ describe.concurrent("node message routes (real dispatch.ts)", () => {
     const srv = server();
     const res = await post(srv, `/api/runs/${RUN_ID}/nodes/a/tell`, { text: "  use sqlite  " });
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { output: string }).output).toBe("m1 a pending");
+    expect(((await res.json()) as { output: string }).output).toBe("m1 a pending\nnot a complaint: no finding recorded");
     const list = await messages(srv);
     expect(list.map((m) => [m.id, m.from, m.to, m.kind, m.text, m.status])).toEqual([
       ["m1", "user", "a", "tell", "use sqlite", "pending"],
