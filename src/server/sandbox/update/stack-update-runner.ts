@@ -5,6 +5,7 @@ import type { StackPlan, UpdateHistoryItem, UpdateInput, UpdateState, UpdateStat
 import { UPDATE_STAGES } from "../../../shared/dto/sandbox-update";
 import type { ScriptEvent, ScriptResult, StackScript } from "./stack-script";
 import { UpdateOwnerLock } from "./update-owner-lock";
+import { readReconcilerStatus } from "./reconciler-report";
 
 const MAX_LINES = 1000;
 const TAIL_LINES = 200;
@@ -56,13 +57,18 @@ export class StackUpdateRunner {
     this.saved = this.load();
   }
 
+  /** Who holds owner.lock, read-only (fail closed: ambiguous is not free). */
+  ownerState() {
+    return this.owner.inspect();
+  }
+
   get running(): boolean {
     return this.saved.state === "running";
   }
 
   status(): UpdateStatus {
     const { lines, ...rest } = this.saved;
-    return { supported: true, ...rest, lineCount: this.offset + lines.length, lines: lines.slice(-TAIL_LINES), history: this.history() };
+    return { supported: true, ...rest, lineCount: this.offset + lines.length, lines: lines.slice(-TAIL_LINES), history: this.history(), reconciler: readReconcilerStatus(this.home, this.now()) };
   }
 
   /** The status, and a background plan refresh when the plan is older than 30 s and no update runs. */

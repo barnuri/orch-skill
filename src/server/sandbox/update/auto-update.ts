@@ -1,3 +1,4 @@
+import { reconcilerActive, readReconcilerStatus } from "./reconciler-report";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -121,6 +122,9 @@ export class AutoUpdater {
     if (status.plan.healthy === false) return this.log("skipped", "the current stack is unhealthy; repair health before updating", behind);
     if (status.plan.toBuild.length === 0 && (status.plan.drift?.length ?? 0) === 0) return "skipped";
     if (status.plan.runningTasks.length > 0) return this.log("skipped", `${status.plan.runningTasks.length} task(s) running`, behind);
+    const lock = this.runner.ownerState();
+    if (lock.state !== "free") return this.log("skipped", `external update owner: ${lock.state === "ambiguous" ? lock.reason : lock.state}`, behind);
+    if (reconcilerActive(readReconcilerStatus(this.home, new Date()))) return this.log("skipped", "the sandbox reconciler is active on this home", behind);
     const owner = this.ownerBusy(this.home);
     if (owner !== null) return this.log("skipped", `rollout owner busy: ${owner}`, behind);
     this.runner.start({ confirmRunningTasks: false });

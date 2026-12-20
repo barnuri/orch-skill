@@ -49,6 +49,32 @@ export const UpdateHistoryItemSchema = z.object({
   applied: z.array(AppliedImageSchema),
 });
 
+
+/** Reconciler report of sandbox PR 351 (`reconciler-report.json`, schemaVersion 1). Unknown fields are ignored. */
+export const RECONCILER_RESULTS = ["disabled", "dry-run", "locked", "busy", "in-sync", "applied", "failed", "rolled-back", "rollback-skipped"] as const;
+/** The reconciler ticks every 5 minutes; a report older than three ticks is stale. */
+export const RECONCILER_FRESH_MS = 15 * 60_000;
+export const ReconcilerReportFileSchema = z.object({
+  schemaVersion: z.literal(1),
+  at: z.string().refine((s) => !Number.isNaN(Date.parse(s)), "at is not a date"),
+  enabled: z.boolean(),
+  result: z.enum(RECONCILER_RESULTS),
+  desiredSha: z.string().optional(),
+  desired: z.record(z.string(), z.string()),
+  deployed: z.record(z.string(), z.string()),
+  drift: z.array(z.string()),
+  lastFailure: z.object({ at: z.string(), reason: z.string() }).optional(),
+});
+export const ReconcilerStatusSchema = z.object({
+  state: z.enum(["absent", "fresh", "stale", "dry-run", "error"]),
+  error: z.string().nullable(),
+  ageMs: z.number().nullable(),
+  report: ReconcilerReportFileSchema.nullable(),
+});
+export type ReconcilerReport = z.infer<typeof ReconcilerReportFileSchema>;
+export type ReconcilerStatus = z.infer<typeof ReconcilerStatusSchema>;
+
+
 export const UpdateStatusSchema = z.object({
   /** Always true on a server that has this feature. A remote that answers 404 is older. */
   supported: z.literal(true),
@@ -65,6 +91,8 @@ export const UpdateStatusSchema = z.object({
   lineCount: z.number().int(),
   lines: z.array(z.string()),
   history: z.array(UpdateHistoryItemSchema),
+  /** The sandbox reconciler report (PR 351) read from the shared home; absent on an older server. */
+  reconciler: ReconcilerStatusSchema.optional(),
 });
 
 export const UpdateInputSchema = z.object({ confirmRunningTasks: z.boolean().default(false), images: z.array(z.enum(STACK_IMAGE_IDS)).max(4).optional() }).strict();
