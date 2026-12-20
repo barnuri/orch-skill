@@ -40,7 +40,7 @@ export const GOAL_ACTION_LIMIT: Readonly<Record<GoalStall, number | null>> = {
   "watch-missing": 2,
   "ask-unanswered": 2,
   "run-finishable": 2,
-  "run-idle-with-open-work": 1,
+  "run-idle-with-open-work": 3,
 };
 
 function readJson(path: string): unknown {

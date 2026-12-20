@@ -257,8 +257,11 @@ describe("watchdog", () => {
     expect(autopilot()).toEqual([]);
     await advanceBy(f, [30_000]);
     expect(autopilot()).toHaveLength(1);
-    await advanceBy(f, [30_000, 121_000, 121_000, 3_600_000]);
+    await advanceBy(f, [30_000, 121_000, 121_000]);
     expect(autopilot()).toHaveLength(1);
+    // replay: the pass left the run idle; a bounded retry after 15 min, then at most 3 passes in total.
+    await advanceBy(f, [900_000, 900_000, 900_000, 900_000, 3_600_000]);
+    expect(autopilot()).toHaveLength(3);
     expect(tells(f, "requirements-waiting")).toEqual([]);
     f.home.dispose();
   });
