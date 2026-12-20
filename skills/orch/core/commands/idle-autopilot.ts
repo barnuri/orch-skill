@@ -17,7 +17,7 @@ import { loadLedger, reqFile } from "./req.ts";
 import { readSetupStates } from "../../../../src/server/setup/setup-status.ts";
 
 export const RUN_AUTOPILOT_USAGE = "dispatch.ts run autopilot <run-id> [--dry-run] [--force]";
-const BIN = process.env.ORCH_AUTOPILOT_BIN || join(import.meta.dir, "..", "..", "scripts", "dispatch.ts");
+const BIN = join(import.meta.dir, "..", "..", "scripts", "dispatch.ts");
 
 /** On when the run says so (idle_autopilot false is the kill switch); otherwise on with a goal file or any partial requirement. */
 export function autopilotEnabled(run: Record<string, any>, reqs: Array<{ status: string }> = []): boolean {
@@ -155,33 +155,50 @@ async function parkForSetup(home: string, runId: string, ids: string[]): Promise
   });
 }
 
-function watchdogTells(home: string, runId: string, text: string): Set<string> {
-  const dir = join(paths.runs(home), runId, "inbox", "orch");
-  const found = new Set<string>();
-  if (!existsSync(dir)) return found;
-  for (const n of readdirSync(dir).filter((x) => x.endsWith(".json"))) {
-    try {
-      const m = JSON.parse(readFileSync(join(dir, n), "utf8"));
-      if (m.from === "watchdog" && m.kind === "tell" && m.text === text) found.add(n);
-    } catch { /* malformed entry */ }
-  }
-  return found;
-}
+export type MessageDeps = { deliver?: (home: string, runId: string, path: string) => Promise<string> };
+export type MessageResult = "sent" | "deduped" | "enqueue-failed" | "queued-despite-error";
 
 /**
- * Tell the coordinator once. last_message is set only when the message is known to be queued: rc 0, or rc != 0 with a
- * new queue file (failure after the write, e.g. in delivery or the event log, so a retry would duplicate). A failure with
- * no new queue file wrote nothing, so last_message stays unset and the next eligible tick retries. Logs hold no payload.
+ * Tell the coordinator once, in-process, with the steps and order of tellOrchestrator: inboxNew, coordDeliver, appendRunEvent.
+ * Acceptance is inboxNew returning the path. last_message is set right after it, so a later delivery or event error never
+ * causes a resend; an enqueue error leaves last_message as it was and the next tick retries. Check, enqueue and mark run
+ * under one per-run lock, so concurrent identical texts enqueue once. Logs hold no payload.
  */
-export async function sendMessage(home: string, runId: string, a: { text: string }): Promise<"sent" | "queued-despite-error" | "failed"> {
-  const before = watchdogTells(home, runId, a.text);
-  const r = await cli(home, ["node", "tell", runId, "coordinator", a.text, "--from", "watchdog"]);
-  const queued = r.rc === 0 || [...watchdogTells(home, runId, a.text)].some((n) => !before.has(n));
-  const mark = (x: any) => { (x.idle_autopilot_state ??= {}).last_message = a.text; };
-  if (r.rc === 0) { await logEvent(home, runId, "message sent to coordinator", mark); return "sent"; }
-  if (queued) { await logEvent(home, runId, `message queued but tell exited ${r.rc}; not resent`, mark); return "queued-despite-error"; }
-  await logEvent(home, runId, `message not queued (tell exited ${r.rc}); retry next tick`);
-  return "failed";
+const msgChain = new Map<string, Promise<unknown>>();
+/** Same-process callers queue behind each other (the pid lock is shared by one process); other processes use the file lock. */
+export function sendMessage(home: string, runId: string, a: { text: string }, deps: MessageDeps = {}): Promise<MessageResult> {
+  const key = `${home}\0${runId}`;
+  const next = (msgChain.get(key) ?? Promise.resolve()).catch(() => {}).then(() => sendMessageLocked(home, runId, a, deps));
+  msgChain.set(key, next);
+  return next;
+}
+
+async function sendMessageLocked(home: string, runId: string, a: { text: string }, deps: MessageDeps): Promise<MessageResult> {
+  const lock = await acquireLock(home, `idle-msg-${runId}`, 400, 50);
+  if (!lock) { await logEvent(home, runId, "message not queued (enqueue error: lock busy); retry next tick"); return "enqueue-failed"; }
+  try {
+    const cur = (await loadRun(home, runId)) as Record<string, any> | null;
+    if (cur?.idle_autopilot_state?.last_message === a.text) return "deduped";
+    const inbox = await import("./inbox.ts");
+    let path: string;
+    try {
+      path = await inbox.inboxNew(home, runId, "orch", "watchdog", "tell", a.text);
+    } catch (e) {
+      await logEvent(home, runId, `message not queued (enqueue error: ${(e as Error)?.name ?? "error"}); retry next tick`);
+      return "enqueue-failed";
+    }
+    await logEvent(home, runId, "message accepted into the coordinator inbox", (r: any) => { (r.idle_autopilot_state ??= {}).last_message = a.text; });
+    try {
+      const result = await (deps.deliver ?? inbox.coordDeliver)(home, runId, path);
+      await inbox.appendRunEvent(home, runId, "message", "", "watchdog", result, a.text);
+      return "sent";
+    } catch (e) {
+      await logEvent(home, runId, `message queued; delivery or event failed after acceptance (${(e as Error)?.name ?? "error"}); not resent`);
+      return "queued-despite-error";
+    }
+  } finally {
+    await lock.release();
+  }
 }
 
 export function describe(a: Action): string {
@@ -195,7 +212,7 @@ export function describe(a: Action): string {
   }
 }
 
-export async function runAutopilot(args: string[]): Promise<number> {
+export async function runAutopilot(args: string[], deps: MessageDeps = {}): Promise<number> {
   const dry = args.includes("--dry-run");
   const force = args.includes("--force");
   const pos = args.filter((a) => !a.startsWith("--"));
@@ -271,7 +288,7 @@ export async function runAutopilot(args: string[]): Promise<number> {
       await logEvent(home, runId, describe(a));
     } else if (a.kind === "message") {
       if (state.last_message === a.text) continue;
-      await sendMessage(home, runId, a);
+      await sendMessage(home, runId, a, deps);
     }
   }
   if (actions.length || covers.length) w(`idle-autopilot: ${planSignature(actions) || "covers only"}`);

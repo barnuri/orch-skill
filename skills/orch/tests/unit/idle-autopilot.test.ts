@@ -228,45 +228,76 @@ describe("waiting-setup", () => {
   });
 });
 
-describe("sendMessage (coordinator tell)", () => {
-  const { mkdtempSync, readFileSync, existsSync } = require("node:fs");
-  const { tmpdir } = require("node:os");
-  async function setup(script: string) {
-    const home = mkdtempSync(join(tmpdir(), "ap-msg-"));
-    const run = "r1";
-    mkdirSync(join(home, "runs", run, "inbox", "orch"), { recursive: true });
-    writeFileSync(join(home, "runs", run, "state.json"), JSON.stringify({ id: run, nodes: [] }));
-    const bin = join(home, "fake.ts");
-    writeFileSync(bin, script);
-    process.env.ORCH_AUTOPILOT_BIN = bin;
+
+describe("runAutopilot message branch (injected delivery)", () => {
+  const { readFileSync, existsSync, readdirSync } = require("node:fs");
+  const RUN = "r1";
+  let seq = 0;
+  async function setup() {
+    const home = join(tempDir(), `ap-msg-${seq++}`);
+    mkdirSync(join(home, "runs", RUN, "inbox", "orch"), { recursive: true });
+    writeFileSync(join(home, "runs", RUN, "state.json"), JSON.stringify({ id: RUN, status: "running", nodes: [], idle_autopilot: true }));
+    writeFileSync(join(home, "runs", RUN, "requirements.json"), JSON.stringify({ requirements: [{ id: "R1", status: "partial", text: "t", needs_user: { reason: "pick one", at: "x" }, evidence: [], nodes: [], created: "x", updated: "x" }] }));
     process.env.HARNESS_ORCH_HOME = home;
-    // BIN is read at import: load a fresh copy
-    const mod = await import(`../../core/commands/idle-autopilot.ts?${Math.random()}`);
-    return { home, run, mod };
+    process.env.ORCH_SETUP_PROBE = "0";
+    return home;
   }
-  const queue = `import {writeFileSync,mkdirSync,readdirSync} from "node:fs";import {join} from "node:path";
-const d=join(process.env.HARNESS_ORCH_HOME!,"runs","r1","inbox","orch");mkdirSync(d,{recursive:true});
-writeFileSync(join(d,(readdirSync(d).length+1)+".json"),JSON.stringify({from:"watchdog",kind:"tell",text:process.argv[6]}));`;
-  const last = (home: string) => JSON.parse(readFileSync(join(home, "runs", "r1", "state.json"), "utf8")).idle_autopilot_state?.last_message;
-  test("pre-enqueue failure leaves last_message unset, then success sets it", async () => {
-    const h = await setup(`process.exit(75)`);
-    expect(await h.mod.sendMessage(h.home, h.run, { text: "SECRET-PAYLOAD" })).toBe("failed");
-    expect(last(h.home)).toBeUndefined();
-    const ev = existsSync(join(h.home, "runs", "r1", "events.jsonl")) ? readFileSync(join(h.home, "runs", "r1", "events.jsonl"), "utf8") : "";
-    expect(ev).not.toContain("SECRET-PAYLOAD");
-    writeFileSync(join(h.home, "fake.ts"), queue);
-    const h2 = await setup(queue);
-    expect(await h2.mod.sendMessage(h2.home, h2.run, { text: "m" })).toBe("sent");
-    expect(last(h2.home)).toBe("m");
+  const mod = () => import("../../core/commands/idle-autopilot.ts");
+  const state = (home: string) => JSON.parse(readFileSync(join(home, "runs", RUN, "state.json"), "utf8"));
+  const last = (home: string) => state(home).idle_autopilot_state?.last_message;
+  const queued = (home: string) => readdirSync(join(home, "runs", RUN, "inbox", "orch")).filter((n: string) => n.endsWith(".json"));
+  const events = (home: string) => { const f = join(home, "runs", RUN, "events.jsonl"); return existsSync(f) ? readFileSync(f, "utf8") : ""; };
+  const quiet = async (f: () => Promise<unknown>) => { const w = process.stdout.write; process.stdout.write = (() => true) as any; try { return await f(); } finally { process.stdout.write = w; } };
+
+  test("enqueue failure keeps last_message, retry succeeds, then dedupes", async () => {
+    const home = await setup();
+    const m = await mod();
+    const seqFile = join(home, "runs", RUN, "inbox", ".seq");
+    mkdirSync(seqFile, { recursive: true }); // .seq is a directory: inboxNew throws before any queue file
+    writeFileSync(join(home, "runs", RUN, "state.json"), JSON.stringify({ ...state(home), idle_autopilot_state: { last_message: "OLD" } }));
+    const calls: string[] = [];
+    const deliver = async (_h: string, _r: string, p: string) => (calls.push(p), "pending");
+    await quiet(() => m.runAutopilot([RUN, "--force"], { deliver }));
+    expect(last(home)).toBe("OLD");
+    expect(queued(home)).toEqual([]);
+    expect(calls).toEqual([]);
+    expect(events(home)).toContain("enqueue error");
+    expect(events(home)).not.toContain("pick one");
+    require("node:fs").rmdirSync(seqFile);
+    await quiet(() => m.runAutopilot([RUN, "--force"], { deliver }));
+    expect(queued(home).length).toBe(1);
+    expect(calls.length).toBe(1);
+    expect(last(home)).toContain("pick one");
+    expect(events(home)).toContain('"kind":"message"');
+    await quiet(() => m.runAutopilot([RUN, "--force"], { deliver }));
+    expect(queued(home).length).toBe(1);
   });
-  test("post-write failure counts as queued, no resend", async () => {
-    const h = await setup(queue + `\nprocess.exit(1)`);
-    expect(await h.mod.sendMessage(h.home, h.run, { text: "m" })).toBe("queued-despite-error");
-    expect(last(h.home)).toBe("m");
+
+  test("pending delivery result still counts as accepted", async () => {
+    const home = await setup();
+    const m = await mod();
+    expect(await m.sendMessage(home, RUN, { text: "hi" }, { deliver: async () => "pending" })).toBe("sent");
+    expect(last(home)).toBe("hi");
+    expect(await m.sendMessage(home, RUN, { text: "hi" }, { deliver: async () => "pending" })).toBe("deduped");
+    expect(queued(home).length).toBe(1);
   });
-  test("an older identical queued message does not mask a new failure", async () => {
-    const h = await setup(`process.exit(1)`);
-    writeFileSync(join(h.home, "runs", "r1", "inbox", "orch", "1.json"), JSON.stringify({ from: "watchdog", kind: "tell", text: "m" }));
-    expect(await h.mod.sendMessage(h.home, h.run, { text: "m" })).toBe("failed");
+
+  test("exception after the write keeps the mark and does not resend", async () => {
+    const home = await setup();
+    const m = await mod();
+    const boom = async () => { throw new Error("SECRET-PAYLOAD"); };
+    expect(await m.sendMessage(home, RUN, { text: "hi" }, { deliver: boom })).toBe("queued-despite-error");
+    expect(last(home)).toBe("hi");
+    expect(events(home)).not.toContain("SECRET-PAYLOAD");
+    expect(await m.sendMessage(home, RUN, { text: "hi" }, { deliver: boom })).toBe("deduped");
+    expect(queued(home).length).toBe(1);
+  });
+
+  test("concurrent identical texts enqueue once", async () => {
+    const home = await setup();
+    const m = await mod();
+    const r = await Promise.all([1, 2, 3, 4].map(() => m.sendMessage(home, RUN, { text: "same" }, { deliver: async () => "pending" })));
+    expect(queued(home).length).toBe(1);
+    expect(r.filter((x: string) => x === "sent").length).toBe(1);
   });
 });
