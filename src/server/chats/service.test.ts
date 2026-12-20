@@ -1,5 +1,5 @@
 // test-tier: slow (detached fake-dispatch turn processes)
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { hostname } from "node:os";
@@ -8,6 +8,7 @@ import { orchPaths } from "../files/paths";
 import { TempHome } from "../test-support/temp-home";
 import { digestToken } from "../http/auth";
 import type { ServerContext } from "../types/server-context";
+import * as realOptions from "./options";
 import { ChatService, type ChatEvent, HttpError } from "./service";
 import { ChatStore } from "./store";
 import { blobPath } from "./uploads";
@@ -28,6 +29,11 @@ const PROFILES = {
     cp: { harness: "copilot", model: "m-a", usage: ["chat", "runs"] },
   },
 };
+
+// Harness discovery (Bun.which) reads the PATH of the process start, so a runtime PATH edit cannot pin it.
+// Mock it for this test file only (each file runs in its own bun process): exactly these harnesses are "installed".
+const INSTALLED_HARNESSES: ReadonlySet<string> = new Set(["claude", "copilot"]);
+mock.module("./options", () => ({ ...realOptions, harnessAvailable: (id: string): boolean => INSTALLED_HARNESSES.has(id) }));
 
 const cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => {
