@@ -257,8 +257,17 @@ describe("watchdog", () => {
     expect(autopilot()).toEqual([]);
     await advanceBy(f, [30_000]);
     expect(autopilot()).toHaveLength(1);
-    await advanceBy(f, [30_000, 121_000, 121_000, 3_600_000]);
+    await advanceBy(f, [30_000, 121_000, 121_000]);
     expect(autopilot()).toHaveLength(1);
+    // 15 min boundary: just under waits, exactly at fires.
+    await advanceBy(f, [627_000]);
+    expect(autopilot()).toHaveLength(1);
+    await advanceBy(f, [1_000]);
+    expect(autopilot()).toHaveLength(2);
+    await advanceBy(f, [900_000]);
+    expect(autopilot()).toHaveLength(3);
+    await advanceBy(f, [900_000, 3_600_000]);
+    expect(autopilot()).toHaveLength(3);
     expect(tells(f, "requirements-waiting")).toEqual([]);
     f.home.dispose();
   });
