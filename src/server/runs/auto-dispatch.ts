@@ -490,7 +490,7 @@ export class RunEngine {
     try {
       // The folder, not the file: state.json is replaced by rename on every write.
       const w = watch(dir, (_event, name) => {
-        if (name === null || name === "state.json") {
+        if (name === null || name === "state.json" || name === "requirements.json") {
           this.schedule(id);
         }
       });
