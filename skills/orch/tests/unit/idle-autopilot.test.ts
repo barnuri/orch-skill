@@ -368,4 +368,64 @@ describe("runAutopilot message branch (injected delivery)", () => {
     expect(await m.sendMessage(home, RUN, { text: "a" }, { deliver: d })).toBe("sent");
     expect(queued(home).length).toBe(3);
   });
+
+  test("generation: bumped with last_message, legacy state starts at 0, receipts stay bounded", async () => {
+    const home = await setup();
+    const m = await mod();
+    const d = { deliver: async () => "pending" };
+    const gen = () => state(home).idle_autopilot_state?.message_gen;
+    writeFileSync(join(home, "runs", RUN, "state.json"), JSON.stringify({ ...state(home), idle_autopilot_state: { last_message: "OLD" } })); // legacy: no generation
+    expect(gen()).toBeUndefined();
+    for (const t of ["A", "B", "A", "B", "A", "B"]) expect(await m.sendMessage(home, RUN, { text: t }, d)).toBe("sent");
+    expect(gen()).toBe(6);
+    expect(queued(home).length).toBe(6);
+    const idem = join(home, "runs", RUN, "inbox", ".idem");
+    expect(readdirSync(idem).length).toBe(1); // only the newest done receipt stays
+  });
+
+  // Cross-process: each step is its own bun process; a loopback fake counts the posts.
+  for (const sweepEach of [true, false]) {
+    test(`repeat pair B,A(mark fails),A(close fails),B,A across processes posts four times (sweep ${sweepEach ? "after each step" : "at the end"})`, async () => {
+      const { chmodSync } = require("node:fs");
+      const home = join(tempDir(), `ap-x-${seq++}`);
+      mkdirSync(join(home, "runs", RUN, "inbox", "orch"), { recursive: true });
+      const log = join(home, "posts.log"); writeFileSync(log, "");
+      writeFileSync(join(home, "state-extra"), "");
+      const fake = join(home, "fake.ts");
+      writeFileSync(fake, `import { appendFileSync } from "node:fs";
+const s = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(r) { const u = new URL(r.url);
+ if (u.pathname === "/api/info") return Response.json({ ok: true });
+ if (u.pathname.endsWith("/prompt")) { appendFileSync(${JSON.stringify(log)}, (await r.text()) + "\\n"); return Response.json({ data: {} }); }
+ return new Response("{}", { status: 404 }); } });
+console.log("PORT" + s.port);`);
+      const srv = Bun.spawn([process.execPath, fake], { stdout: "pipe" });
+      try {
+        const port = /PORT(\d+)/.exec(new TextDecoder().decode((await srv.stdout.getReader().read()).value))![1];
+        writeFileSync(join(home, "svc.json"), JSON.stringify({ url: `http://127.0.0.1:${port}`, password: "p", version: "1", pid: 1 }));
+        writeFileSync(join(home, "runs", RUN, "state.json"), JSON.stringify({ id: RUN, status: "running", nodes: [], coordinator: { session_id: "ses_fake", transport: "session" }, idle_autopilot: true }));
+        writeFileSync(join(home, "runs", RUN, "requirements.json"), JSON.stringify({ requirements: [] }));
+        const step = join(home, "step.ts");
+        const dir = join(import.meta.dir, "..", "..", "core", "commands");
+        writeFileSync(step, `const [op, text] = process.argv.slice(2);
+const ap = await import(${JSON.stringify(join(dir, "idle-autopilot.ts"))}); const inbox = await import(${JSON.stringify(join(dir, "inbox.ts"))});
+const home = process.env.HARNESS_ORCH_HOME!;
+if (op === "send") console.log(await ap.sendMessage(home, "r1", { text }));
+if (op === "sendfail") console.log(await ap.sendMessage(home, "r1", { text }, { beforeMark: async () => { throw new Error("x"); } }));
+if (op === "sweep") await inbox.coordSweep(home, "r1");`);
+        const run = async (op: string, text = "") => {
+          const p = Bun.spawn([process.execPath, step, op, text], { env: { ...process.env, HARNESS_ORCH_HOME: home, ORCH_SETUP_PROBE: "0", ORCH_OPENCODE_SERVICE_JSON: join(home, "svc.json") }, stdout: "pipe", stderr: "pipe" });
+          const out = await new Response(p.stdout).text(); await p.exited; return out.trim();
+        };
+        const idem = join(home, "runs", RUN, "inbox", ".idem");
+        const after = async () => { if (sweepEach) await run("sweep"); };
+        await run("send", "B"); await after();
+        expect(await run("sendfail", "A")).toBe("queued-despite-error"); await after();
+        chmodSync(idem, 0o500); await run("send", "A"); chmodSync(idem, 0o700); await after(); // retry: delivered, receipt close fails
+        await run("send", "B"); await after();
+        await run("send", "A"); await run("sweep");
+        expect(queued(home).length).toBe(4);
+        expect(readFileSync(log, "utf8").split("\n").filter(Boolean).length).toBe(4);
+      } finally { srv.kill(); }
+    }, 60000);
+  }
 });

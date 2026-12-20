@@ -2,7 +2,7 @@
 // requirement by data and acts with no human or LLM in the loop: B gets `req verify`, A and C get one fix node per
 // implementer group (capped by run.max_fix_nodes, the rest queued), D is the only class that sends a message.
 // Every action goes to events.jsonl with kind `idle-autopilot`. The watchdog calls it after 2 idle ticks.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
 import { profileRunnable } from "../adapters/routing.ts";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -174,6 +174,17 @@ export function sendMessage(home: string, runId: string, a: { text: string }, de
   return next;
 }
 
+/** Done idle-msg receipts of older generations never match again (the generation moved on): drop them so the dir stays bounded. Reads only inbox/.idem, never the queue. */
+function pruneDoneReceipts(home: string, runId: string, keep: string): void {
+  const dir = join(paths.runs(home), runId, "inbox", ".idem");
+  try {
+    for (const n of readdirSync(dir)) {
+      if (!n.startsWith("idle-msg-") || n === `${keep}.json`) continue;
+      try { if (JSON.parse(readFileSync(join(dir, n), "utf8")).state === "done") unlinkSync(join(dir, n)); } catch { /* keep unreadable or racing entries */ }
+    }
+  } catch { /* no receipt dir */ }
+}
+
 async function sendMessageLocked(home: string, runId: string, a: { text: string }, deps: MessageDeps): Promise<MessageResult> {
   const lock = await acquireLock(home, `idle-msg-${runId}`, 400, 50);
   if (!lock) { await logEvent(home, runId, "message not queued (enqueue error: lock busy); retry next tick"); return "enqueue-failed"; }
@@ -181,7 +192,7 @@ async function sendMessageLocked(home: string, runId: string, a: { text: string 
     const cur = (await loadRun(home, runId)) as Record<string, any> | null;
     if (cur?.idle_autopilot_state?.last_message === a.text) return "deduped";
     const inbox = await import("./inbox.ts");
-    const idem = `idle-msg-${createHash("sha256").update(`${cur?.idle_autopilot_state?.last_message ?? ""}\0${a.text}`).digest("hex").slice(0, 32)}`; // bound to the transition (previous last_message -> text): a recurring A after B is a new message, a retry of A before B reuses the receipt
+    const idem = `idle-msg-${createHash("sha256").update(`${cur?.idle_autopilot_state?.message_gen ?? 0}\0${a.text}`).digest("hex").slice(0, 32)}`; // bound to the persisted message generation (bumped with last_message in one mutation) and text: a recurring A is a new message even when the same B->A pair repeats, a retry before the mark reuses the receipt; a state with no generation counts as 0
     let path: string;
     try {
       path = await inbox.inboxNew(home, runId, "orch", "watchdog", "tell", a.text, idem);
@@ -191,12 +202,13 @@ async function sendMessageLocked(home: string, runId: string, a: { text: string 
     }
     try {
       await deps.beforeMark?.();
-      await logEvent(home, runId, "message accepted into the coordinator inbox", (r: any) => { (r.idle_autopilot_state ??= {}).last_message = a.text; });
+      await logEvent(home, runId, "message accepted into the coordinator inbox", (r: any) => { (r.idle_autopilot_state ??= {}).last_message = a.text; r.idle_autopilot_state.message_gen = (Number(r.idle_autopilot_state.message_gen) || 0) + 1; });
     } catch (e) {
       // The receipt stays pending: the next tick re-finds this queue entry and retries only the mark.
       return "queued-despite-error";
     }
     await inbox.inboxReceiptDone(home, runId, idem).catch(() => {});
+    pruneDoneReceipts(home, runId, idem);
     try {
       const result = await (deps.deliver ?? inbox.coordDeliver)(home, runId, path);
       await inbox.appendRunEvent(home, runId, "message", "", "watchdog", result, a.text);
