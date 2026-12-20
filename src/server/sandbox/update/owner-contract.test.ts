@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { UpdateOwnerLock } from "./update-owner-lock";
 import { readReconcilerStatus, reconcilerActive } from "./reconciler-report";
@@ -65,5 +65,31 @@ describe("reconciler report schema", () => {
     expect(d.state).toBe("dry-run"); expect(reconcilerActive(d)).toBe(false);
     put(h, { ...base, at: "2026-12-20T11:59:00Z", result: "failed", lastFailure: { at: "x", reason: "boom" } });
     expect(readReconcilerStatus(h, now)).toMatchObject({ state: "error", error: "boom" });
+  });
+});
+
+describe("owner.lock reclaim guard", () => {
+  const mk = () => { const d = mkdtempSync(join(tmpdir(), "olk-")); mkdirSync(join(d, "sandbox-update")); return join(d, "sandbox-update", "owner.lock"); };
+  test("a held reclaim guard blocks stale takeover and keeps the stale file", () => {
+    const p = mk();
+    writeFileSync(p, JSON.stringify({ pid: 999999999, id: "dead", host: hostname() }));
+    writeFileSync(`${p}.reclaim`, "{}");
+    const l = new UpdateOwnerLock(p);
+    expect(l.acquire()).toBe(false);
+    expect(l.diagnostic).toContain("reclaim");
+    expect(JSON.parse(readFileSync(p, "utf8")).id).toBe("dead");
+  });
+  test("stale takeover succeeds and removes the guard", () => {
+    const p = mk();
+    writeFileSync(p, JSON.stringify({ pid: 999999999, id: "dead", host: hostname() }));
+    expect(new UpdateOwnerLock(p).acquire()).toBe(true);
+    expect(existsSync(`${p}.reclaim`)).toBe(false);
+  });
+  test("unreadable lock (directory) is ambiguous, never unlinked", () => {
+    const p = mk(); mkdirSync(p);
+    const l = new UpdateOwnerLock(p);
+    expect(l.inspect().state).toBe("ambiguous");
+    expect(l.acquire()).toBe(false);
+    expect(existsSync(p)).toBe(true);
   });
 });
