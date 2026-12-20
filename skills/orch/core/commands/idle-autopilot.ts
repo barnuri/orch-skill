@@ -17,7 +17,7 @@ import { loadLedger, reqFile } from "./req.ts";
 import { readSetupStates } from "../../../../src/server/setup/setup-status.ts";
 
 export const RUN_AUTOPILOT_USAGE = "dispatch.ts run autopilot <run-id> [--dry-run] [--force]";
-const BIN = join(import.meta.dir, "..", "..", "scripts", "dispatch.ts");
+const BIN = process.env.ORCH_AUTOPILOT_BIN || join(import.meta.dir, "..", "..", "scripts", "dispatch.ts");
 
 /** On when the run says so (idle_autopilot false is the kill switch); otherwise on with a goal file or any partial requirement. */
 export function autopilotEnabled(run: Record<string, any>, reqs: Array<{ status: string }> = []): boolean {
@@ -155,6 +155,35 @@ async function parkForSetup(home: string, runId: string, ids: string[]): Promise
   });
 }
 
+function watchdogTells(home: string, runId: string, text: string): Set<string> {
+  const dir = join(paths.runs(home), runId, "inbox", "orch");
+  const found = new Set<string>();
+  if (!existsSync(dir)) return found;
+  for (const n of readdirSync(dir).filter((x) => x.endsWith(".json"))) {
+    try {
+      const m = JSON.parse(readFileSync(join(dir, n), "utf8"));
+      if (m.from === "watchdog" && m.kind === "tell" && m.text === text) found.add(n);
+    } catch { /* malformed entry */ }
+  }
+  return found;
+}
+
+/**
+ * Tell the coordinator once. last_message is set only when the message is known to be queued: rc 0, or rc != 0 with a
+ * new queue file (failure after the write, e.g. in delivery or the event log, so a retry would duplicate). A failure with
+ * no new queue file wrote nothing, so last_message stays unset and the next eligible tick retries. Logs hold no payload.
+ */
+export async function sendMessage(home: string, runId: string, a: { text: string }): Promise<"sent" | "queued-despite-error" | "failed"> {
+  const before = watchdogTells(home, runId, a.text);
+  const r = await cli(home, ["node", "tell", runId, "coordinator", a.text, "--from", "watchdog"]);
+  const queued = r.rc === 0 || [...watchdogTells(home, runId, a.text)].some((n) => !before.has(n));
+  const mark = (x: any) => { (x.idle_autopilot_state ??= {}).last_message = a.text; };
+  if (r.rc === 0) { await logEvent(home, runId, "message sent to coordinator", mark); return "sent"; }
+  if (queued) { await logEvent(home, runId, `message queued but tell exited ${r.rc}; not resent`, mark); return "queued-despite-error"; }
+  await logEvent(home, runId, `message not queued (tell exited ${r.rc}); retry next tick`);
+  return "failed";
+}
+
 export function describe(a: Action): string {
   switch (a.kind) {
     case "verify": return `verify ${a.req} --profile ${a.profile}`;
@@ -242,8 +271,7 @@ export async function runAutopilot(args: string[]): Promise<number> {
       await logEvent(home, runId, describe(a));
     } else if (a.kind === "message") {
       if (state.last_message === a.text) continue;
-      await cli(home, ["node", "tell", runId, "coordinator", a.text, "--from", "watchdog"]);
-      await logEvent(home, runId, describe(a), (r: any) => { (r.idle_autopilot_state ??= {}).last_message = a.text; });
+      await sendMessage(home, runId, a);
     }
   }
   if (actions.length || covers.length) w(`idle-autopilot: ${planSignature(actions) || "covers only"}`);

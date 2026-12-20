@@ -227,3 +227,46 @@ describe("waiting-setup", () => {
     expect(ok[0]?.cls).toBe("needs-fix");
   });
 });
+
+describe("sendMessage (coordinator tell)", () => {
+  const { mkdtempSync, readFileSync, existsSync } = require("node:fs");
+  const { tmpdir } = require("node:os");
+  async function setup(script: string) {
+    const home = mkdtempSync(join(tmpdir(), "ap-msg-"));
+    const run = "r1";
+    mkdirSync(join(home, "runs", run, "inbox", "orch"), { recursive: true });
+    writeFileSync(join(home, "runs", run, "state.json"), JSON.stringify({ id: run, nodes: [] }));
+    const bin = join(home, "fake.ts");
+    writeFileSync(bin, script);
+    process.env.ORCH_AUTOPILOT_BIN = bin;
+    process.env.HARNESS_ORCH_HOME = home;
+    // BIN is read at import: load a fresh copy
+    const mod = await import(`../../core/commands/idle-autopilot.ts?${Math.random()}`);
+    return { home, run, mod };
+  }
+  const queue = `import {writeFileSync,mkdirSync,readdirSync} from "node:fs";import {join} from "node:path";
+const d=join(process.env.HARNESS_ORCH_HOME!,"runs","r1","inbox","orch");mkdirSync(d,{recursive:true});
+writeFileSync(join(d,(readdirSync(d).length+1)+".json"),JSON.stringify({from:"watchdog",kind:"tell",text:process.argv[6]}));`;
+  const last = (home: string) => JSON.parse(readFileSync(join(home, "runs", "r1", "state.json"), "utf8")).idle_autopilot_state?.last_message;
+  test("pre-enqueue failure leaves last_message unset, then success sets it", async () => {
+    const h = await setup(`process.exit(75)`);
+    expect(await h.mod.sendMessage(h.home, h.run, { text: "SECRET-PAYLOAD" })).toBe("failed");
+    expect(last(h.home)).toBeUndefined();
+    const ev = existsSync(join(h.home, "runs", "r1", "events.jsonl")) ? readFileSync(join(h.home, "runs", "r1", "events.jsonl"), "utf8") : "";
+    expect(ev).not.toContain("SECRET-PAYLOAD");
+    writeFileSync(join(h.home, "fake.ts"), queue);
+    const h2 = await setup(queue);
+    expect(await h2.mod.sendMessage(h2.home, h2.run, { text: "m" })).toBe("sent");
+    expect(last(h2.home)).toBe("m");
+  });
+  test("post-write failure counts as queued, no resend", async () => {
+    const h = await setup(queue + `\nprocess.exit(1)`);
+    expect(await h.mod.sendMessage(h.home, h.run, { text: "m" })).toBe("queued-despite-error");
+    expect(last(h.home)).toBe("m");
+  });
+  test("an older identical queued message does not mask a new failure", async () => {
+    const h = await setup(`process.exit(1)`);
+    writeFileSync(join(h.home, "runs", "r1", "inbox", "orch", "1.json"), JSON.stringify({ from: "watchdog", kind: "tell", text: "m" }));
+    expect(await h.mod.sendMessage(h.home, h.run, { text: "m" })).toBe("failed");
+  });
+});
