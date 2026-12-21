@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Windows only: the 10-minute deploy as a WinSW service ("orch-deploy") instead of a scheduled task.
 //
-//   deploy-service.ts install [--elevate] [--minutes N]   create/refresh the service (runs as you, asks for your password
+//   deploy-service.ts install [--elevate] [--system] [--minutes N]   create/refresh the service (runs as you, asks for your password
 //                                                          through SERVICE_PASSWORD or the terminal), grant it start/stop on the orch service
 //   deploy-service.ts uninstall [--elevate]               remove the service and the grant
 //   deploy-service.ts status                              service state, last cycle (exit 1 when it failed or none ran)
@@ -110,19 +110,22 @@ async function install(): Promise<number> {
     workingDirectory: dirname(SCRIPTS),
     env: win.buildServiceEnv(process.env, HOME, bun),
   };
-  const sid = currentSid();
-  const grant = setGrant(sid, true);
-  if (grant) return grant;
-  const wanted = win.buildServiceXml({ ...base, logDirectory: join(win.serviceDirectory(DEPLOY_SERVICE_ID), "logs"), account: { domain: process.env["USERDOMAIN"] ?? "", user: process.env["USERNAME"] ?? "" } });
+  const system = args.includes("--system");
+  if (!system) {
+    const grant = setGrant(currentSid(), true);
+    if (grant) return grant;
+  }
+  const account = system ? {} : { account: { domain: process.env["USERDOMAIN"] ?? "", user: process.env["USERNAME"] ?? "" } };
+  const wanted = win.buildServiceXml({ ...base, logDirectory: join(win.serviceDirectory(DEPLOY_SERVICE_ID), "logs"), ...account });
   const xmlPath = join(win.serviceDirectory(DEPLOY_SERVICE_ID), `${DEPLOY_SERVICE_ID}.xml`);
   if (existsSync(xmlPath) && readFileSync(xmlPath, "utf8") === wanted && win.serviceStatus(DEPLOY_SERVICE_ID).includes("Active")) {
     out(`${DEPLOY_SERVICE_ID}: already installed and running; grant on ${ORCH_ID} verified`);
     return 0;
   }
-  const r = await win.installService(base, false);
+  const r = await win.installService(base, system);
   if (r.out) (r.code ? err : out)(r.out);
   if (r.code) return 1;
-  out(`${DEPLOY_SERVICE_ID}: installed (every ${minutes} min, runs as you, may only start/stop ${ORCH_ID})`);
+  out(`${DEPLOY_SERVICE_ID}: installed (every ${minutes} min, runs as ${system ? "LocalSystem, like " + ORCH_ID : "you, may only start/stop " + ORCH_ID})`);
   return 0;
 }
 
@@ -138,9 +141,11 @@ function uninstall(): number {
 function status(): number {
   const state = win.serviceStatus(DEPLOY_SERVICE_ID);
   const s = readStatus(DIR);
-  const granted = hasRestartRight(sddlOf(ORCH_ID), currentSid());
+  const xml = join(win.serviceDirectory(DEPLOY_SERVICE_ID), `${DEPLOY_SERVICE_ID}.xml`);
+  const asSystem = existsSync(xml) && !readFileSync(xml, "utf8").includes("<serviceaccount>");
+  const granted = asSystem || hasRestartRight(sddlOf(ORCH_ID), currentSid());
   out(`service ${DEPLOY_SERVICE_ID}: ${state}`);
-  out(`restart grant on ${ORCH_ID}: ${granted ? "yes" : "no"}`);
+  out(asSystem ? `runs as LocalSystem: no grant needed` : `restart grant on ${ORCH_ID}: ${granted ? "yes" : "no"}`);
   out(s ? `last cycle ${s.at}: ${s.ok ? "ok" : "FAILED"} (${s.reason}) sha=${s.sha ?? "-"} boot head=${s.head ?? "-"}` : "last cycle: none yet");
   const legacy = LEGACY_TASKS.filter((n) => win.run("schtasks.exe", ["/query", "/tn", n]).status === 0);
   out(`old scheduled task: ${legacy.length ? legacy.join(", ") : "none"}`);
