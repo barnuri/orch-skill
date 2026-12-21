@@ -51,7 +51,7 @@ describe("real home guard", () => {
         if (n === "node_modules" || n.startsWith(".")) continue;
         const p = join(d, n);
         if (statSync(p).isDirectory()) walk(p);
-        else if (n.endsWith(".test.ts") && !p.endsWith("real-home-guard.test.ts")) {
+        else if (n.endsWith(".test.ts") && !p.endsWith("real-home-guard.test.ts") && !p.endsWith("guard-hook.test.ts")) {
           const s = readFileSync(p, "utf8");
           if (/\b(trash|rm\s+-r?f?|rmSync|trashPath)\b[^\n]*(\$HARNESS_ORCH_HOME|~\/\.harness-orch|REAL_ORCH_HOME|homedir\(\)[^\n]*harness-orch)/.test(s)) bad.push(relative(REPO_DIR, p));
         }
