@@ -404,9 +404,10 @@ async function winswInstall(): Promise<number> {
 
 function winswAction(command: "stop" | "restart"): number {
   if (!win.isInstalled(WIN_SERVICE_ID)) return (err(`service: nothing installed — run \`${SELF} install\` first\n`), 1);
-  const r = win.winsw(win.exePath(WIN_SERVICE_ID), command);
+  const r = command === "restart" ? win.restartService(WIN_SERVICE_ID) : win.winsw(win.exePath(WIN_SERVICE_ID), command);
+  const code = "code" in r ? r.code : r.status;
   if (r.out) out(`${r.out}\n`);
-  return r.status;
+  return code;
 }
 
 // ---- subcommands ----
@@ -448,10 +449,7 @@ async function cmdInstall(args: string[]): Promise<number> {
   }
   const rc = backend === "launchd" ? await launchdInstall() : backend === "winsw" ? await winswInstall() : systemdInstall();
   if (rc) return 1;
-  if (backend === "winsw") {
-    const t = win.ensureDeployTask(bunPath() ?? "bun", dirname(import.meta.dir));
-    (t.code ? err : out)(`deploy task ${t.out}\n`);
-  }
+  if (backend === "winsw") out(`deploys: run \`bun ${join(dirname(import.meta.path), "deploy-service.ts")} install\` for the 10-minute deploy service\n`);
   printConfigBlock();
   if (host === "0.0.0.0" && !allowRemote) out("  note: bound to 0.0.0.0 — reachable from your LAN with the token\n");
   else if (host === "0.0.0.0") out("  note: bound to 0.0.0.0 — reachable from your LAN without a token\n");
@@ -477,10 +475,11 @@ async function cmdRestart(args: string[]): Promise<number> {
   const backend = platform();
   if (!backend) return 1;
   if (backend === "winsw") {
+    // No elevation gate: the deploy service holds only the start/stop rights on this service and restarts it with sc.exe.
     winElevate = args.includes("--elevate");
-    const stop = winswElevationGate();
-    if (stop !== null) return stop;
-    return winswAction("restart");
+    const rc = winswAction("restart");
+    if (rc === 0 || !winElevate || win.isElevated()) return rc;
+    return win.relaunchElevated(import.meta.path, process.argv.slice(2));
   }
   if (args[0] === "--root") {
     runRoot = args[1] ?? "";

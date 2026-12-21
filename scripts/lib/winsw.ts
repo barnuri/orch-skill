@@ -17,6 +17,9 @@ export interface WinswOptions {
   workingDirectory: string;
   logDirectory: string;
   env: Record<string, string>;
+  description?: string;
+  /** Arguments after the script path (default "serve"). */
+  scriptArgs?: string;
   account?: { domain: string; user: string; password?: string };
 }
 
@@ -41,9 +44,9 @@ export function buildServiceXml(o: WinswOptions): string {
       "<service>",
       `  <id>${e(o.id)}</id>`,
       `  <name>${e(o.id)}</name>`,
-      "  <description>orch dashboard server (bun dispatch.ts serve)</description>",
+      `  <description>${e(o.description ?? "orch dashboard server (bun dispatch.ts serve)")}</description>`,
       `  <executable>${e(o.bun)}</executable>`,
-      `  <arguments>"${e(o.dispatch)}" serve</arguments>`,
+      `  <arguments>"${e(o.dispatch)}" ${e(o.scriptArgs ?? "serve")}</arguments>`,
       `  <workingdirectory>${e(o.workingDirectory)}</workingdirectory>`,
       "  <startmode>Automatic</startmode>",
       '  <onfailure action="restart" delay="10 sec"/>',
@@ -113,28 +116,33 @@ export function unitEnvCurrent(id: string, env: Record<string, string>): boolean
 }
 
 /**
- * Gives the deploy task a repeating trigger (default every 10 min). An existing task keeps its action
- * (read from its XML); otherwise the task runs `bun scripts/deploy.ts`. Windows only: launchd and systemd
- * hosts rely on the server's own deploy watchdog.
+ * Restarts a service with sc.exe, which needs only the stop, start and query rights on it (see deploy-service.ts),
+ * not an elevated token. Resolves when the service is RUNNING again; code 1 with the reason otherwise.
  */
-export function ensureDeployTask(bun: string, repoRoot: string, minutes = 10): { code: number; out: string } {
-  const existing = ["mk-orch-deploy", "orch-deploy"].find((n) => run("schtasks.exe", ["/query", "/tn", n]).status === 0);
-  const name = existing ?? "orch-deploy";
-  let action = `"${bun}" "${path.join(repoRoot, "scripts", "deploy.ts")}"`;
-  if (existing) {
-    const xml = run("schtasks.exe", ["/query", "/tn", name, "/xml"]).stdout ?? "";
-    const cmd = /<Command>([^<]+)<\/Command>/.exec(xml)?.[1];
-    const args = /<Arguments>([^<]*)<\/Arguments>/.exec(xml)?.[1] ?? "";
-    if (cmd) action = `"${cmd}" ${args}`.trim().replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+export function restartService(id: string, timeoutMs = 60_000): { code: number; out: string } {
+  const state = (): string => /STATE\s*:\s*\d+\s+(\w+)/.exec(run("sc.exe", ["query", id]).stdout ?? "")?.[1] ?? "UNKNOWN";
+  const wait = (want: string): boolean => {
+    const end = Date.now() + timeoutMs;
+    while (Date.now() < end) {
+      if (state() === want) return true;
+      Bun.sleepSync(500);
+    }
+    return false;
+  };
+  if (state() !== "STOPPED") {
+    const stop = run("sc.exe", ["stop", id]);
+    if (stop.status !== 0 && state() !== "STOPPED") return { code: 1, out: `sc stop ${id}: ${`${stop.stdout}${stop.stderr}`.trim()}` };
+    if (!wait("STOPPED")) return { code: 1, out: `${id} did not stop within ${timeoutMs} ms` };
   }
-  const r = run("schtasks.exe", ["/create", "/f", "/tn", name, "/tr", action, "/sc", "minute", "/mo", String(minutes), "/ru", "SYSTEM", "/rl", "HIGHEST"]);
-  return { code: r.status ?? 1, out: `${name}: ${`${r.stdout}${r.stderr}`.trim()}` };
+  const start = run("sc.exe", ["start", id]);
+  if (start.status !== 0) return { code: 1, out: `sc start ${id}: ${`${start.stdout}${start.stderr}`.trim()}` };
+  return wait("RUNNING") ? { code: 0, out: `${id} restarted` } : { code: 1, out: `${id} did not reach RUNNING within ${timeoutMs} ms` };
 }
 
 export const serviceDirectory = (id: string, programData = process.env["ProgramData"] ?? "C:\\ProgramData"): string =>
   path.join(programData, id);
 
-const run = (file: string, args: string[]) => spawnSync(file, args, { encoding: "utf8" });
+export const run = (file: string, args: string[]) => spawnSync(file, args, { encoding: "utf8" });
 
 export const isElevated = (): boolean => run("net.exe", ["session"]).status === 0;
 
