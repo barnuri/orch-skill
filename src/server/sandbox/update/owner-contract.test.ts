@@ -1,14 +1,83 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { UpdateOwnerLock } from "./update-owner-lock";
+import { ownerPaths } from "./owner-paths";
 import { readReconcilerStatus, reconcilerActive } from "./reconciler-report";
 
-/** Contract with sandbox PR 351 (scripts/reconcile-stack.ts): same file, same body {pid,id}, same HARNESS_ORCH_HOME. */
+/** Contract with scripts/reconcile-stack.ts: same file and body {pid,id}. */
 const mk = () => { const home = mkdtempSync(join(tmpdir(), "own-")); mkdirSync(join(home, "sandbox-update")); return home; };
 const lockPath = (h: string) => join(h, "sandbox-update", "owner.lock");
 const DEAD = 2 ** 22 - 3;
+
+describe("Windows rollout paths", () => {
+  test("fixed common path on Windows only", () => {
+    expect(ownerPaths("home", "win32").path).toBe("E:\\agent-sandbox\\sandbox-update\\owner.lock");
+    expect(ownerPaths("home", "darwin")).toEqual({ path: lockPath("home") });
+    expect(ownerPaths("home", "linux")).toEqual({ path: lockPath("home") });
+  });
+
+  test("legacy owner and guard block both readers and writers without migration", () => {
+    const home = realpathSync(mk());
+    const common = lockPath(join(home, "machine"));
+    const owner = new UpdateOwnerLock(ownerPaths(home, "win32", common, home));
+    const body = JSON.stringify({ pid: process.pid, id: "old" });
+    writeFileSync(lockPath(home), body);
+    expect(owner.inspect().state).toBe("ambiguous");
+    expect(owner.acquire()).toBe(false);
+    expect(readFileSync(lockPath(home), "utf8")).toBe(body);
+    expect(existsSync(common)).toBe(false);
+    const other = realpathSync(mk());
+    writeFileSync(`${lockPath(other)}.reclaim`, "{}");
+    expect(new UpdateOwnerLock(ownerPaths(other, "win32", common, other)).acquire()).toBe(false);
+  });
+
+  test("a directory junction in the common or legacy path blocks even before mkdir", () => {
+    const home = realpathSync(mk());
+    const link = join(home, "redirect");
+    const target = realpathSync(mkdtempSync(join(tmpdir(), "redirect-")));
+    symlinkSync(target, link, "junction");
+    const owner = new UpdateOwnerLock(ownerPaths(home, "win32", lockPath(link), home));
+    expect(owner.inspect().state).toBe("ambiguous");
+    expect(owner.acquire()).toBe(false);
+    expect(existsSync(join(target, "sandbox-update"))).toBe(false);
+    expect(new UpdateOwnerLock(ownerPaths(link, "win32", lockPath(home), home)).acquire()).toBe(false);
+  });
+
+  test("a dead Windows parent may have a live rollout child: never reclaim the shared lock", () => {
+    const root = realpathSync(mk());
+    const path = lockPath(root);
+    const owner = new UpdateOwnerLock(ownerPaths(join(root, "service"), "win32", path, root));
+    const body = JSON.stringify({ pid: DEAD, id: "parent", host: hostname() });
+    writeFileSync(path, body);
+    expect(owner.inspect().state).toBe("ambiguous");
+    expect(owner.acquire()).toBe(false);
+    expect(owner.diagnostic).toContain("rollout child");
+    expect(readFileSync(path, "utf8")).toBe(body);
+    expect(existsSync(`${path}.reclaim`)).toBe(false);
+  });
+
+  test("a common reclaim guard blocks acquisition even without an owner", () => {
+    const root = realpathSync(mk());
+    const path = lockPath(root);
+    const owner = new UpdateOwnerLock(ownerPaths(join(root, "service"), "win32", path, root));
+    writeFileSync(`${path}.reclaim`, "{}");
+    expect(owner.inspect().state).toBe("ambiguous");
+    expect(owner.acquire()).toBe(false);
+    expect(existsSync(path)).toBe(false);
+  });
+
+  test("the default profile legacy lock blocks a custom home", () => {
+    const root = realpathSync(mk());
+    const profile = join(root, ".harness-orch");
+    mkdirSync(join(profile, "sandbox-update"), { recursive: true });
+    writeFileSync(lockPath(profile), "unreadable");
+    const owner = new UpdateOwnerLock(ownerPaths(join(root, "custom"), "win32", lockPath(root), root));
+    expect(owner.acquire()).toBe(false);
+    expect(owner.diagnostic).toContain("Legacy");
+  });
+});
 
 describe("owner.lock cross-lock contract", () => {
   test("lock path matches the reconciler's <home>/sandbox-update/owner.lock and body has pid+id", () => {

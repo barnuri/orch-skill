@@ -6,6 +6,9 @@ import type { StackPlan } from "../../../shared/dto/sandbox-update";
 import { StackPlanSchema } from "../../../shared/dto/sandbox-update";
 import { readRunningRefs, reconcilePlan, type DeploymentList } from "./running-images";
 import { WindowsMinikubeKey } from "./windows-minikube-key";
+import { rolloutChildEnv } from "./rollout-child-env";
+import { rolloutOutput } from "./rollout-output";
+import type { UpdateOwnerLock } from "./update-owner-lock";
 import { INSTALLER_DIR_ENV, INSTALLER_DIR_FILE, readGithubToken, type InstallerConfig } from "../installer/installer-config";
 
 /** The raw result line of `scripts/update-stack.ts apply`. */
@@ -29,7 +32,7 @@ export interface ApplyArgs {
 export interface StackScript {
   plan(): Promise<StackPlan>;
   /** Runs the update. Resolves with the exit code and the stderr tail. */
-  apply(args: ApplyArgs, onEvent: (event: ScriptEvent) => void): Promise<{ readonly code: number; readonly stderr: string }>;
+  apply(args: ApplyArgs, onEvent: (event: ScriptEvent) => void, owner: UpdateOwnerLock): Promise<{ readonly code: number; readonly stderr: string }>;
 }
 
 /**
@@ -48,6 +51,7 @@ export interface StackScriptOptions {
   readonly orchSkillDir: string;
   readonly llmHubDir: string | null;
   readonly bun?: string;
+  readonly platform?: NodeJS.Platform;
   /** Test seam: the check of the minikube key. */
   readonly minikubeKey?: WindowsMinikubeKey;
 }
@@ -64,7 +68,7 @@ export class BunStackScript implements StackScript {
 
   private get env(): Record<string, string | undefined> {
     const token = readGithubToken(this.options.config.tokenFile);
-    return { ...process.env, ...SAFE_DIRECTORY_ENV, ...(token === "" ? {} : { GH_TOKEN: token, GITHUB_TOKEN: token }) };
+    return { ...rolloutChildEnv(), ...SAFE_DIRECTORY_ENV, ...(token === "" ? {} : { GH_TOKEN: token, GITHUB_TOKEN: token }) };
   }
 
   private flags(): string[] {
@@ -130,33 +134,28 @@ export class BunStackScript implements StackScript {
     return null;
   }
 
-  async apply(args: ApplyArgs, onEvent: (event: ScriptEvent) => void): Promise<{ code: number; stderr: string }> {
+  async apply(args: ApplyArgs, onEvent: (event: ScriptEvent) => void, owner: UpdateOwnerLock): Promise<{ code: number; stderr: string }> {
     const path = await this.scriptPath();
     const argv = [this.options.bun ?? process.execPath, path, "apply", ...this.flags(), ...(args.confirmRunningTasks ? ["--confirm-running-tasks"] : []), ...(args.images === undefined ? [] : ["--only", args.images.join(",")])];
     const secret = readGithubToken(this.options.config.tokenFile);
     const clean = (event: ScriptEvent): ScriptEvent => (secret === "" || event.event !== "log" ? event : { event: "log", line: event.line.split(secret).join("***") });
-    const proc = Bun.spawn(argv, { cwd: this.options.config.dir, env: this.env, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-    const decoder = new TextDecoder();
-    let rest = "";
-    const reading = (async () => {
-      for await (const chunk of proc.stdout) {
-        rest += decoder.decode(chunk, { stream: true });
-        const parts = rest.split(/\r?\n/);
-        rest = parts.pop() ?? "";
-        for (const part of parts) forward(part, (event) => onEvent(clean(event)));
-      }
-      if (rest !== "") forward(rest, (event) => onEvent(clean(event)));
-    })();
-    const [stderr, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited, reading]).then(([text, exit]) => [text, exit] as const);
+    const env = this.env;
+    if ((this.options.platform ?? process.platform) === "win32") {
+      env.SANDBOX_PARENT_OWNER = owner.parentOwner();
+    }
+    const proc = Bun.spawn(argv, { cwd: this.options.config.dir, env, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+    const { code, stderr } = await rolloutOutput(proc, (line) => forward(line, (event) => onEvent(clean(event))));
     return { code, stderr: stderr.trim().slice(-500) };
   }
 }
 
 function forward(line: string, onEvent: (event: ScriptEvent) => void): void {
+  let event: ScriptEvent;
   try {
-    const event = JSON.parse(line) as ScriptEvent;
-    if (event.event === "step" || event.event === "log" || event.event === "result") onEvent(event);
+    event = JSON.parse(line) as ScriptEvent;
   } catch {
     onEvent({ event: "log", line });
+    return;
   }
+  if (event?.event === "step" || event?.event === "log" || event?.event === "result") { onEvent(event); }
 }

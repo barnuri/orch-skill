@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { StackPlan } from "../../../shared/dto/sandbox-update";
 import { AutoUpdater, behindCount, rolloutOwnerBusy } from "./auto-update";
 import { StackUpdateRunner } from "./stack-update-runner";
+import { ownerPaths } from "./owner-paths";
 import type { ApplyArgs, ScriptEvent, StackScript } from "./stack-script";
 
 const row: StackPlan["rows"][number] = { id: "orch", label: "Orch", repo: "barnuri/orch-skill", runningRef: "x:sha-a", runningSha: "a", masterSha: "b", state: "behind", missing: [], missingTotal: 24, note: null };
@@ -28,7 +29,7 @@ class Script implements StackScript {
 const mk = (p: StackPlan, busy: string | null = null) => {
   const home = mkdtempSync(join(tmpdir(), "orch-auto-"));
   const script = new Script(p);
-  const runner = new StackUpdateRunner(home, script);
+  const runner = new StackUpdateRunner(home, script, undefined, ownerPaths(home, "linux"));
   return { home, script, runner, auto: new AutoUpdater(home, runner, () => new Date(), () => busy) };
 };
 
@@ -165,7 +166,7 @@ describe("bounded recovery with a fake clock", () => {
     const home = mkdtempSync(join(tmpdir(), "orch-auto-"));
     const script = new Script(plan());
     script.ok = false;
-    const runner = new StackUpdateRunner(home, script);
+    const runner = new StackUpdateRunner(home, script, undefined, ownerPaths(home, "linux"));
     const auto = new AutoUpdater(home, runner, () => new Date(t), () => null);
     auto.save({ enabled: true, intervalMinutes: 30, approval: "owner-enabled" });
     expect(await auto.tick()).toBe("started");

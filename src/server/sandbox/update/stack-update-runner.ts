@@ -5,6 +5,7 @@ import type { StackPlan, UpdateHistoryItem, UpdateInput, UpdateState, UpdateStat
 import { UPDATE_STAGES } from "../../../shared/dto/sandbox-update";
 import type { ScriptEvent, ScriptResult, StackScript } from "./stack-script";
 import { UpdateOwnerLock } from "./update-owner-lock";
+import { ownerPaths } from "./owner-paths";
 import { readReconcilerStatus } from "./reconciler-report";
 
 const MAX_LINES = 1000;
@@ -54,9 +55,10 @@ export class StackUpdateRunner {
     private readonly home: string,
     private readonly script: StackScript,
     private readonly now: () => Date = () => new Date(),
+    paths = ownerPaths(home),
   ) {
     this.dir = join(home, "sandbox-update");
-    this.owner = new UpdateOwnerLock(join(this.dir, "owner.lock"));
+    this.owner = new UpdateOwnerLock(paths);
     this.saved = this.load();
   }
 
@@ -110,10 +112,17 @@ export class StackUpdateRunner {
   /** Starts the update in the background. Throws when one runs. */
   start(input: UpdateInput, onFinish?: (outcome: UpdateOutcome) => void): UpdateStatus {
     if (this.running) throw new UpdateBusyError("An update is already running on this host.");
-    if (!this.owner.acquire()) throw new UpdateBusyError("Another orch process owns the sandbox update. Wait for it to finish; stale owner state is taken over automatically.");
+    if (!this.owner.acquire()) {
+      throw new UpdateBusyError(`Another orch process owns the sandbox update or the lock is unsafe: ${this.owner.diagnostic}`);
+    }
+    const before = this.saved;
     this.saved = { ...EMPTY, plan: this.saved.plan, state: "running", message: "Updating the sandbox stack.", startedAt: this.now().toISOString() };
+    try { this.persist(); } catch (error: unknown) {
+      this.saved = before;
+      this.owner.release();
+      throw error;
+    }
     this.offset = 0;
-    this.persist();
     void this.execute(input).then(onFinish).finally(() => this.owner.release());
     return this.status();
   }
@@ -125,7 +134,7 @@ export class StackUpdateRunner {
       else this.push(event.event === "step" ? `== ${event.message}` : event.line);
     };
     try {
-      const exit = await this.script.apply({ confirmRunningTasks: input.confirmRunningTasks, ...(input.images === undefined ? {} : { images: input.images }) }, onEvent);
+      const exit = await this.script.apply({ confirmRunningTasks: input.confirmRunningTasks, ...(input.images === undefined ? {} : { images: input.images }) }, onEvent, this.owner);
       this.finish(result, exit.code, exit.stderr);
     } catch (error: unknown) {
       this.finish(null, 1, error instanceof Error ? error.message : "The update script could not start.");
