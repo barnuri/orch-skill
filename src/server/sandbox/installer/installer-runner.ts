@@ -3,6 +3,10 @@ import { join } from "node:path";
 
 import type { InstallPlan, InstallPlanRow, InstallState, InstallStatus } from "../../../shared/dto/sandbox-install";
 import { InstallerLock } from "./installer-lock";
+import { ownerPaths, type OwnerPaths } from "../update/owner-paths";
+import { UpdateOwnerLock } from "../update/update-owner-lock";
+import { rolloutChildEnv } from "../update/rollout-child-env";
+import { rolloutOutput } from "../update/rollout-output";
 import type { InstallerConfig } from "./installer-config";
 import { readGithubToken } from "./installer-config";
 import type { InstallerCommand, InstallerCommands } from "./installer-commands";
@@ -29,6 +33,7 @@ export interface InstallerRunnerOptions {
   readonly config: InstallerConfig;
   readonly commands: InstallerCommands;
   readonly platform?: NodeJS.Platform;
+  readonly rolloutPaths?: OwnerPaths;
   /** The command that fetches a missing installer repo with the local GitHub login. */
   readonly clone?: (config: InstallerConfig) => InstallerCommand;
   readonly now?: () => Date;
@@ -142,8 +147,22 @@ export class InstallerRunner {
       throw new InstallerPlanError("Run the check first. Apply works only for the plan on screen.");
     }
     this.takeLock();
-    this.begin("running", "Installing. Keep this page open or come back, the install continues.");
-    void this.runApply().finally(() => this.lock.release());
+    const owner = this.platform === "win32" ? new UpdateOwnerLock(this.options.rolloutPaths ?? ownerPaths(this.options.home, this.platform)) : null;
+    if (owner !== null && !owner.acquire()) {
+      this.lock.release();
+      throw new InstallerBusyError(`Sandbox rollout blocked: ${owner.diagnostic}`);
+    }
+    const release = (): void => {
+      owner?.release();
+      this.lock.release();
+    };
+    try {
+      this.begin("running", "Installing. Keep this page open or come back, the install continues.");
+    } catch (error: unknown) {
+      release();
+      throw error;
+    }
+    void this.runApply().finally(release);
     return this.status();
   }
 
@@ -204,8 +223,8 @@ export class InstallerRunner {
     for (const listener of this.listeners) listener(line);
   }
 
-  private execute(command: InstallerCommand, secret: string, timeoutMs: number | null, onLine: (line: string) => void): Promise<Finished> {
-    const env: Record<string, string | undefined> = { ...process.env };
+  private async execute(command: InstallerCommand, secret: string, timeoutMs: number | null, onLine: (line: string) => void): Promise<Finished> {
+    const env = rolloutChildEnv();
     if (secret !== "") {
       env.GH_TOKEN = secret;
       env.GITHUB_TOKEN = secret;
@@ -216,26 +235,13 @@ export class InstallerRunner {
       const plain = line.replace(ANSI, "");
       return secret === "" ? plain : plain.split(secret).join("***");
     };
-    const read = async (stream: ReadableStream<Uint8Array>): Promise<void> => {
-      const decoder = new TextDecoder();
-      let rest = "";
-      for await (const chunk of stream) {
-        rest += decoder.decode(chunk, { stream: true });
-        const parts = rest.split(/\r?\n/);
-        rest = parts.pop() ?? "";
-        for (const part of parts) {
-          const line = clean(part);
-          collected.push(line);
-          onLine(line);
-        }
-      }
-      if (rest !== "") {
-        const line = clean(rest);
-        collected.push(line);
-        onLine(line);
-      }
+    const collect = (part: string): void => {
+      const line = clean(part);
+      collected.push(line);
+      onLine(line);
     };
-    return Promise.all([read(proc.stdout), read(proc.stderr), proc.exited]).then(([, , code]) => ({ code, output: collected.join("\n") }));
+    const { code } = await rolloutOutput(proc, collect, collect);
+    return { code, output: collected.join("\n") };
   }
 
   private load(): Saved {

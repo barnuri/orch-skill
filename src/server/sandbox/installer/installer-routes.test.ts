@@ -13,6 +13,7 @@ writeFileSync(join(base, "token"), TOKEN);
 const run = (mode: string) => ({ argv: [process.execPath, FAKE, mode], cwd: base });
 const runner = new InstallerRunner({
   home: base,
+  rolloutPaths: { path: join(base, "common", "owner.lock") },
   config: { dir: base, tokenFile: join(base, "token"), repo: "barnuri/agent-sandbox" },
   commands: { check: () => run("check"), info: () => run("info"), apply: () => run("apply") },
   platform: "win32",

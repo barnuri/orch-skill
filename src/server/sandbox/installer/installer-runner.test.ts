@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 
 import type { InstallStatus } from "../../../shared/dto/sandbox-install";
 import type { InstallerCommands } from "./installer-commands";
+import { UpdateOwnerLock } from "../update/update-owner-lock";
 import { InstallerBusyError, InstallerPlanError, InstallerRunner, RESUME_MESSAGE } from "./installer-runner";
 
 const FAKE = resolve(import.meta.dir, "../../test-support/fake-installer.ts");
@@ -25,6 +26,7 @@ function setup(mode: string, extra: Record<string, string> = {}): { runner: Inst
   const runner = new InstallerRunner({
     home,
     config: { dir: home, tokenFile, repo: "barnuri/agent-sandbox" },
+    rolloutPaths: { path: join(home, "common", "owner.lock") },
     commands: fakeCommands(home),
     platform: "win32",
   });
@@ -97,6 +99,19 @@ describe("InstallerRunner", () => {
     expect(status.message).toBe(RESUME_MESSAGE);
   });
 
+  test("a rollout blocks Windows apply but not the plan check", async () => {
+    const { runner, home } = setup("ok");
+    const owner = new UpdateOwnerLock(join(home, "common", "owner.lock"));
+    expect(owner.acquire()).toBe(true);
+    const plan = (await runner.check()).plan;
+    expect(() => runner.apply(plan?.id ?? "")).toThrow(InstallerBusyError);
+    owner.release();
+    runner.apply(plan?.id ?? "");
+    expect(owner.inspect().state).toBe("live");
+    await settle(runner);
+    expect(owner.inspect().state).toBe("free");
+  });
+
   test("only one install at a time", async () => {
     const { runner, home } = setup("slow");
     const plan = (await runner.check()).plan;
@@ -140,6 +155,7 @@ describe("InstallerRunner", () => {
       home,
       config: { dir, tokenFile: join(home, "none"), repo: "barnuri/agent-sandbox" },
       commands: fakeCommands(dir),
+      rolloutPaths: { path: join(home, "common", "owner.lock") },
       platform: "win32",
       clone: () => ({ argv: [process.execPath, "-e", `require("node:fs").mkdirSync(${JSON.stringify(dir)}); console.log("cloned")`], cwd: home }),
     });
