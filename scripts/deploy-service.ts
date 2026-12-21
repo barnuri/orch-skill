@@ -118,7 +118,7 @@ async function install(): Promise<number> {
   const account = system ? {} : { account: { domain: process.env["USERDOMAIN"] ?? "", user: process.env["USERNAME"] ?? "" } };
   const wanted = win.buildServiceXml({ ...base, logDirectory: join(win.serviceDirectory(DEPLOY_SERVICE_ID), "logs"), ...account });
   const xmlPath = join(win.serviceDirectory(DEPLOY_SERVICE_ID), `${DEPLOY_SERVICE_ID}.xml`);
-  if (existsSync(xmlPath) && readFileSync(xmlPath, "utf8") === wanted && win.serviceStatus(DEPLOY_SERVICE_ID).includes("Active")) {
+  if (existsSync(xmlPath) && readFileSync(xmlPath, "utf8") === wanted && /Active|Started/.test(win.serviceStatus(DEPLOY_SERVICE_ID))) {
     out(`${DEPLOY_SERVICE_ID}: already installed and running; grant on ${ORCH_ID} verified`);
     return 0;
   }
@@ -156,7 +156,7 @@ function retireTask(): number {
   const stop = elevated();
   if (stop !== null) return stop;
   if (!verifiedRecently(readStatus(DIR), new Date(), minutes)) return (err("deploy-service: refused, no successful verified cycle in the last 2 intervals; run `status` or `once` first"), 1);
-  if (!win.serviceStatus(DEPLOY_SERVICE_ID).includes("Active")) return (err(`deploy-service: refused, ${DEPLOY_SERVICE_ID} is not running`), 1);
+  if (!/Active|Started/.test(win.serviceStatus(DEPLOY_SERVICE_ID))) return (err(`deploy-service: refused, ${DEPLOY_SERVICE_ID} is not running`), 1);
   let code = 0;
   for (const n of LEGACY_TASKS.filter((t) => win.run("schtasks.exe", ["/query", "/tn", t]).status === 0)) {
     const r = win.run("schtasks.exe", ["/delete", "/f", "/tn", n]);
