@@ -26,6 +26,13 @@ afterAll(() => {
 const last = (): FakeDispatcherCall => fake.calls[fake.calls.length - 1] as FakeDispatcherCall;
 
 describe("/api/sandbox ops", () => {
+  test("asks and findings forward with the query", async () => {
+    await srv.api("/api/sandbox/asks?cap=3");
+    expect(last().path).toBe("/asks?cap=3");
+    await srv.api("/api/sandbox/findings");
+    expect(last().path).toBe("/findings");
+  });
+
   test("task logs, workers and dispatcher log forward with the query", async () => {
     await srv.api(`/api/sandbox/tasks/${ID}/logs?tail=50`);
     expect(last()).toMatchObject({ method: "GET", path: `/tasks/${ID}/logs?tail=50`, authorization: `Bearer ${TOKEN}` });

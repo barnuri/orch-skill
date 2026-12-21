@@ -28,6 +28,18 @@ export class SandboxOpsController {
     return this.forward(c, "GET", "/workers");
   }
 
+  @Get("/asks", { summary: "Open self-detect asks", description: "Deduped open asks from the self-detector (latest per finding, resolved ones dropped, newest 10). Query: cap=N." })
+  @ResponseSchema(SandboxOpsLogSchema, { description: "asks, open, suppressed, resolvedOrDuplicate, cap." })
+  asks(c: ApiContext): Promise<Response> {
+    return this.forward(c, "GET", `/asks${query(c)}`);
+  }
+
+  @Get("/findings", { summary: "Self-detect findings", description: "The latest sweep report: checks, findings and heartbeat." })
+  @ResponseSchema(SandboxOpsLogSchema, { description: "The sweep report." })
+  findings(c: ApiContext): Promise<Response> {
+    return this.forward(c, "GET", "/findings");
+  }
+
   @Get("/logs/dispatcher", { summary: "Dispatcher and orch sidecar logs", description: "Query: since=10m, grep=text, tail=N." })
   @ResponseSchema(SandboxOpsLogSchema, { description: "Log lines per container." })
   dispatcherLog(c: ApiContext): Promise<Response> {
