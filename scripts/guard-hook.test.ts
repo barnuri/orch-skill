@@ -1,0 +1,39 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { REAL_ORCH_HOME } from "./lib/util.ts";
+import { findWipe } from "./guard-hook.ts";
+
+const real = "/u/x/.harness-orch";
+const env = { HOME: "/u/x", HARNESS_ORCH_HOME: real } as Record<string, string>;
+const f = (c: string, e = env) => findWipe(c, e, real);
+
+describe("guard hook", () => {
+  test("blocks direct, ~, var and glob targets", () => {
+    for (const c of ["trash /u/x/.harness-orch", "rm -rf ~/.harness-orch/", "trash $HARNESS_ORCH_HOME", 'rm -rf "${HARNESS_ORCH_HOME}"',
+      "cd /tmp && mv ~/.harness-orch /tmp/x", "rm -rf ~/.harness-or*", "rm -rf /u/x", "FOO=1 sudo rm -r ~"]) {
+      expect(f(c)).not.toBeNull();
+    }
+  });
+  test("allows temp homes and paths inside the state dir", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "hook-"));
+    expect(f(`trash ${tmp}`)).toBeNull();
+    expect(f("trash $HARNESS_ORCH_HOME", { ...env, HARNESS_ORCH_HOME: tmp })).toBeNull();
+    expect(f("rm ~/.harness-orch/runs/a/x.log")).toBeNull();
+    expect(f("mv /tmp/a ~/.harness-orch/in")).toBeNull();
+    expect(f("ls ~/.harness-orch")).toBeNull();
+  });
+  test("confirm env overrides", () => {
+    expect(f("trash ~/.harness-orch", { ...env, ORCH_CONFIRM_REAL_HOME_WIPE: "1" })).toBeNull();
+  });
+  test("CLI exits 2 for a blocked hook payload and 0 otherwise (temp HOME)", async () => {
+    const h = mkdtempSync(join(tmpdir(), "hook-home-"));
+    const run = async (command: string) => {
+      const p = Bun.spawn(["bun", join(import.meta.dir, "guard-hook.ts")], { stdin: new Blob([JSON.stringify({ tool_input: { command } })]), stderr: "pipe", env: { ...process.env, HARNESS_ORCH_HOME: h } });
+      return p.exited;
+    };
+    expect(await run(`trash ${REAL_ORCH_HOME}`)).toBe(2);
+    expect(await run(`echo ok`)).toBe(0);
+  });
+});
