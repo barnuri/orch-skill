@@ -47,9 +47,31 @@ export async function runInherit(cmd: string[], opts: { cwd?: string; env?: Reco
 
 export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-/** Never rm: `trash` when available, otherwise a move under <fallbackDir>/.trash/<stamp>/. */
+/** The live orch state dir. Tests and scratch homes must never resolve to it. */
+export const REAL_ORCH_HOME: string = join(HOME, ".harness-orch");
+export const WIPE_CONFIRM_ENV = "ORCH_CONFIRM_REAL_HOME_WIPE";
+
+/**
+ * True when removing `target` would remove the real state dir (or the user home that holds it).
+ * Paths inside the state dir (a file under it) are fine; the dir itself or an ancestor is not.
+ */
+export function wouldRemoveRealHome(target: string, realHome: string = REAL_ORCH_HOME): boolean {
+  const t = resolve(target).replace(/\/+$/, "");
+  const r = resolve(realHome).replace(/\/+$/, "");
+  return t === r || r.startsWith(t + "/") || t === "/";
+}
+
+/** Throws unless ORCH_CONFIRM_REAL_HOME_WIPE=1 when `target` is the real state dir or an ancestor. */
+export function assertNotRealHome(target: string, env: Record<string, string | undefined> = process.env, realHome: string = REAL_ORCH_HOME): void {
+  if (!wouldRemoveRealHome(target, realHome)) return;
+  if (env[WIPE_CONFIRM_ENV] === "1") return;
+  throw new Error(`refusing to remove ${target}: it is the real orch state dir (${realHome}). Set ${WIPE_CONFIRM_ENV}=1 to confirm.`);
+}
+
+/** Never rm: `trash` when available, otherwise a move under <fallbackDir>/.trash/<stamp>/. Refuses the real home. */
 export function trashPath(target: string, fallbackDir: string): boolean {
   if (!existsSync(target)) return true;
+  assertNotRealHome(target);
   if (which("trash") && run(["trash", target]).code === 0) return true;
   const stamp = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 15);
   const yard = join(fallbackDir, ".trash", stamp);

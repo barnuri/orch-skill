@@ -8,7 +8,7 @@
 //   ./uninstall.ts --purge-state   also remove ~/.harness-orch (runs, jobs, profiles, memory)
 import { existsSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOME, REPO_DIR, run, runInherit, trashPath, which } from "./scripts/lib/util.ts";
+import { assertNotRealHome, HOME, REPO_DIR, run, runInherit, trashPath, which, WIPE_CONFIRM_ENV } from "./scripts/lib/util.ts";
 
 const MARKETPLACE_NAME = "orch-skill";
 const PLUGIN_ID = `orch@${MARKETPLACE_NAME}`;
@@ -64,6 +64,14 @@ function unregisterGraphMod(): boolean {
 }
 
 async function main(): Promise<number> {
+  if (purge) {
+    try {
+      assertNotRealHome(ORCH_HOME);
+    } catch {
+      console.error(`uninstall: --purge-state would remove the real state dir ${ORCH_HOME}. Set ${WIPE_CONFIRM_ENV}=1 to confirm.`);
+      return 3;
+    }
+  }
   if (withService) await runInherit([process.execPath, join(REPO_DIR, "scripts/service.ts"), "uninstall"]);
   const cli = installedCliBin();
   if (existsSync(cli) || lstatSync(cli, { throwIfNoEntry: false })) {
