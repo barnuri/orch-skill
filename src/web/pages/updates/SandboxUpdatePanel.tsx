@@ -87,6 +87,13 @@ export function SandboxUpdatePanel({ hostId, hostName }: { hostId: string; hostN
         </span>
       </div>
       <AutoUpdateSettings hostId={hostId} />
+      {status?.reconciler?.state === "drift" || (status?.reconciler?.drift.length ?? 0) > 0 ? (
+        <div className="updates-fail" role="alert" data-testid="sandbox-reconciler-drift">
+          <strong>Auto-deploy drift.</strong> Desired {status?.reconciler?.report?.desiredSha ?? "revision"} is not fully deployed.
+          <ul>{status?.reconciler?.drift.map((item) => <li key={item.name}><code>{item.name}</code>: {item.actual ?? "absent"} → {item.desired}</li>)}</ul>
+        </div>
+      ) : null}
+      {status?.reconciler?.state === "error" ? <p className="updates-fail" role="alert" data-testid="sandbox-reconciler-error"><strong>Auto-deploy failed.</strong> {status.reconciler.error}</p> : null}
       {status?.plan?.drift === undefined || status.plan.drift.length === 0 ? null : (
         <div className="updates-fail" role="alert" data-testid="sandbox-drift">
           <strong>Reconciliation drift.</strong>
