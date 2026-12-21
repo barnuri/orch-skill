@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { loadHold, waitForLoad } from "../state/load.ts";
 import { adapterModel, loadEnv, spawnNode } from "../adapters/spawn.ts";
+import { capturedFreehandSession, explicitFreehandResume, freehandSession } from "../adapters/freehand-session.ts";
 import { gitToplevel, resolveNodeRepo } from "../runs/repo.ts";
 import { HubError, hubNodeExpect } from "../adapters/hub.ts";
 import { effectiveHarness, modelIdResolve, modelSlugResolve, nodeModelOverride } from "../adapters/routing.ts";
@@ -302,7 +303,8 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
     setStatus(r, nodeId, "running", jobId, "", "", "", ctx, true);
     if (adapter) n.adapter = adapter;
     if (profile) n.profile = profile;
-    if (session) n.session = session;
+    if (adapter === "freehand") { n.session = freehandSession(session) || null; }
+    else if (session) { n.session = session; }
     if (model) n.model = model;
     if (modelId) n.model_id = modelId;
     n.prompt = rawPrompt;
@@ -365,11 +367,12 @@ export async function nodeDispatchStored(home: string, runId: string, nodeId: st
 
 // opencode resumes only a real `ses_` session id (adapterOpencode ignores any other value and starts a new session).
 const resumeOk = (adapter: string, session: string) =>
-  ["claude", "copilot"].includes(adapter) || (adapter === "opencode" && session.startsWith("ses")) || (adapter === "cursor-agent" && session.startsWith("cursor:"));
+  ["claude", "copilot", "freehand"].includes(adapter) || (adapter === "opencode" && session.startsWith("ses")) || (adapter === "cursor-agent" && session.startsWith("cursor:"));
 
 // The session id a retry resumes: the job's own `session` (claude, copilot, cursor), and for opencode the `ses_` id the owner bind found.
 export function resumeSessionOf(n: Record<string, any>, adapter: string): string {
   const own = String(n.session ?? "");
+  if (adapter === "freehand") { return freehandSession(n.session); }
   if (adapter !== "opencode") return own;
   const owner = String(n.owner_id ?? "");
   if (owner.startsWith("ses_") && (n.owner_kind ?? "session") === "session") return owner;
@@ -465,7 +468,7 @@ async function retryDispatchLocked(home: string, runId: string, nodeId: string, 
   const oldProfile = profile;
   let oldAdapter = adapter;
   if (!oldAdapter && oldProfile) oldAdapter = harnessOf(oldProfile);
-  const prevSession = resumeSessionOf(n, oldAdapter);
+  const prevSession = oldAdapter === "freehand" ? await capturedFreehandSession(home, n) : resumeSessionOf(n, oldAdapter);
   if (override) {
     if (ADAPTER_NAMES.includes(override)) {
       profile = "";
@@ -481,7 +484,11 @@ async function retryDispatchLocked(home: string, runId: string, nodeId: string, 
     if (why) return fail(`node retry: ${nodeId}: ${why}`);
   }
   let target = adapter;
-  if (!target && profile) target = harnessOf(profile);
+  if (profile && (!target || target === "freehand")) { target = harnessOf(profile) || target; }
+  const extra = ((n.dispatch_args ?? []) as string[]).filter((a) => a !== "");
+  const explicit = target === "freehand" && explicitFreehandResume(extra);
+  const requestedSession = target === "freehand" && process.env.ORCH_RESUME_SESSION;
+  const retrySession = requestedSession || (target === oldAdapter ? prevSession : "");
   const summary = errorSummary(n);
   let mode = "";
   let resume = "";
@@ -489,9 +496,9 @@ async function retryDispatchLocked(home: string, runId: string, nodeId: string, 
   // opencode shells do not see ORCH_NODE_OUT, so every retry message names the folder itself.
   const outDir = await nodeOutDir(home, runId, nodeId, run);
   const literalOut = (t: string) => expandNodeOut(t, outDir);
-  if (!noDispatch && (prompt || supplied) && prevSession && target === oldAdapter && resumeOk(target, prevSession)) {
+  if (!noDispatch && (prompt || supplied) && (explicit || (retrySession && resumeOk(target, retrySession)))) {
     mode = "resumed";
-    resume = prevSession;
+    resume = explicit ? "" : retrySession;
     const continuation = supplied || (earlyEnd ? EARLY_END_MESSAGE : "") || `The previous attempt stopped with: ${summary || "unknown error"}.\nContinue the same task from where you left off; check $ORCH_NODE_OUT for any partial handoff or notes from the previous attempt.\n`;
     dispatchPrompt = literalOut(continuation);
   } else if (!noDispatch && prompt) {
@@ -512,6 +519,7 @@ async function retryDispatchLocked(home: string, runId: string, nodeId: string, 
   const now = nowIso();
   await mutateRun(home, runId, (r, ctx) => {
     const x = findNode(r, nodeId)!;
+    if (oldAdapter === "freehand") { x.session = prevSession || null; }
     archiveAttempt(x, reason, mode, resume);
     if (earlyEnd) {
       x.resumes = Number(x.resumes ?? 0) + 1;
@@ -531,7 +539,6 @@ async function retryDispatchLocked(home: string, runId: string, nodeId: string, 
   if (noDispatch || (!prompt && !supplied)) return { rc: 0, jobId: "", out: `waiting: ${nodeId}\n` };
   const target2 = targetArgs(override, profile, adapter);
   if (!target2) return fail(`node retry: ${nodeId} has no profile or adapter; pass --profile or an adapter`);
-  const extra = ((n.dispatch_args ?? []) as string[]).filter((a) => a !== "");
   const res = await dispatchNodeJob(home, runId, nodeId, [...target2, dispatchPrompt, ...extra], { force, resume, locked: true, ...(retryRepo ? { repo: retryRepo } : {}) });
   if (res.rc !== 0) return res;
   await mutateRun(home, runId, (r) => {

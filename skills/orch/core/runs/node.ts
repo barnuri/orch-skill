@@ -591,7 +591,8 @@ export function applyReviewed(run: RunState, id: string, reason: string, ctx: Ct
 }
 
 // Error markers in a node's log tail. A "full" verdict that the log contradicts is downgraded to "partial".
-export const LOG_ERROR_MARKERS: RegExp[] = [/Exit code [1-9]\d*/i, /\b[1-9]\d*\s+(?:failed|fail)\b/i, /^\s*(?:\(fail\)|✗|✘|FAIL\b)/, /\b(?:tests?|command|build|run) failed\b/i, /ETARGET/, /\bError:/, /^\s*test \S.*\.\.\. FAILED\s*$/];
+const FAILED_COUNT = /\b[1-9]\d*\s+(?:failed|fail)\b/i;
+export const LOG_ERROR_MARKERS: RegExp[] = [/Exit code [1-9]\d*/i, FAILED_COUNT, /^\s*(?:\(fail\)|✗|✘|FAIL\b)/, /\b(?:tests?|command|build|run) failed\b/i, /ETARGET/, /\bError:/, /^\s*test \S.*\.\.\. FAILED\s*$/];
 // Lines that report success or a passing test (a test name may contain "failed") never count as evidence.
 const PASS_LINE = /^\s*(?:\(pass\)|✓|✔|PASS\b)|^\s*test \S.*\.\.\. (?:ok|ignored)\s*$|^\s*test result: ok\./;
 // A later final-success line (0 failed, "typecheck: ok") supersedes an earlier failed run in the tail.
@@ -609,16 +610,23 @@ function failGate(line: string): string | null {
   if (/typecheck|\btsc\b/i.test(line)) return "typecheck";
   if (/smoke/i.test(line)) return "smoke";
   if (/\bbuild\b/i.test(line)) return "build";
-  if (/\b[1-9]\d*\s+(?:failed|fail)\b|\(fail\)|\btests? failed\b|^\s*(?:✗|✘|FAIL\b)/i.test(line)) return "tests";
+  if (FAILED_COUNT.test(line) || /\(fail\)|\btests? failed\b|^\s*(?:✗|✘|FAIL\b)/i.test(line)) return "tests";
   return null;
 }
 
 export function logTailEvidence(text: string): string | null {
-  const lines = text.replace(ANSI, "").split("\n").slice(-LOG_TAIL_LINES);
+  return errorEvidence(text.replace(ANSI, "").split("\n").slice(-LOG_TAIL_LINES), LOG_ERROR_MARKERS);
+}
+
+export function testCountEvidence(text: string): string | null {
+  return errorEvidence(text.replace(ANSI, "").split("\n"), [FAILED_COUNT]);
+}
+
+function errorEvidence(lines: string[], markers: RegExp[]): string | null {
   const cleared = new Set<string>();
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i]!;
-    const failing = !PASS_LINE.test(line) && LOG_ERROR_MARKERS.some((re) => re.test(line));
+    const failing = !PASS_LINE.test(line) && markers.some((re) => re.test(line));
     const ok = okGate(line);
     if (ok !== null && !failing) { cleared.add(ok); continue; }
     if (failing) {

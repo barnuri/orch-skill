@@ -42,6 +42,19 @@ describe("run end: handoff self-review", () => {
 });
 
 describe("log check false positives", () => {
+  const review = (log: string) => selfReview([{ id: "a", status: "done" }], () => "Tests pass", () => log);
+  test("both checks ignore zero failures, quoted status values and a successful rerun", () => {
+    for (const log of ["10 passed, 0 failed", `type Status = 'done' | 'failed' | "failed"`, "2 failed\n10 passed, 0 failed"]) {
+      expect(logTailEvidence(log)).toBeNull();
+      expect(review(log)).toHaveLength(0);
+    }
+  });
+  test("both checks keep nonzero failures and independent exit errors", () => {
+    for (const log of ["0 failed\n10 failed", `status: "failed"\n2 failed`, "Exit code 1\n10 passed, 0 failed"]) {
+      expect(logTailEvidence(log)).not.toBeNull();
+      expect(review(log)).toHaveLength(1);
+    }
+  });
   test("ignores 0 failed and passing test names", () => {
     expect(logTailEvidence("17 passed, 0 failed\n")).toBeNull();
     expect(logTailEvidence("(pass) marks run failed when node errors\n✓ handles failed job\n")).toBeNull();

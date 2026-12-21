@@ -30,7 +30,8 @@ import { codexCommand, type AdapterCommand } from "./codex.ts";
 import { aiderCommand } from "./aider.ts";
 import { gooseCommand } from "./goose.ts";
 import { kiloCommand } from "./kilo.ts";
-import { freehandCommand, freehandHubSession, freehandRefusal, freehandTrust, FREEHAND_REFUSED_RC } from "./freehand.ts";
+import { captureFreehandSession, explicitFreehandResume } from "./freehand-session.ts";
+import { freehandCommand, freehandHubSession, freehandRefusal, freehandResult, freehandTrust, FREEHAND_REFUSED_RC } from "./freehand.ts";
 import { clineCommand } from "./cline.ts";
 import { copilotFreeArgv, isCopilotFree } from "./copilot.ts";
 import { cursorHeadlessFlags, devinArgv, kiroArgv } from "./external-agents.ts";
@@ -730,7 +731,29 @@ export async function adapterDispatch(adapter: string, prompt: string, argsIn: s
       const trusted = freehandTrust(process.cwd(), e);
       if (trusted !== null) err(trusted);
       if (!args.includes("--provider")) await freehandHubSession(e);
-      return adapterCommand(freehandCommand(prompt, args, e), "adapter_freehand");
+      if (explicitFreehandResume(args)) { delete e.ORCH_RESUME_SESSION; }
+      const command = freehandCommand(prompt, args, e);
+      const dir = e.ORCH_JOB_DIR;
+      if (dir) {
+        command.transformOutput = (stdout) => {
+          const result = freehandResult(stdout);
+          if (result?.error_code && /^[a-z_]{1,64}$/.test(result.error_code)) {
+            try { writeAtomic(join(dir, "freehand_error"), `${result.error_code}\n`); }
+            catch (error) { err(`adapter_freehand: cannot record failure: ${String(error)}\n`); }
+          }
+          return result?.summary ?? stdout;
+        };
+        const live = command.liveLines;
+        const capture = captureFreehandSession((session) => {
+          try { writeAtomic(join(dir, "session"), `${session}\n`); }
+          catch (error) { err(`adapter_freehand: cannot record session: ${String(error)}\n`); }
+        });
+        command.liveLines = (chunk) => {
+          capture(chunk);
+          return live?.(chunk) ?? [];
+        };
+      }
+      return adapterCommand(command, "adapter_freehand");
     }
     default:
       err(`adapter_dispatch: unknown adapter "${adapter}"\n`);
@@ -909,9 +932,13 @@ export async function cmdStart(args: string[]): Promise<number> {
     w("model", loaded.model);
     w("model_id", loaded.modelId);
   }
-  const session = e.ORCH_RESUME_SESSION || crypto.randomUUID();
-  e.ORCH_SESSION_ID = session;
-  w("session", session);
+  if (adapter === "freehand") {
+    delete e.ORCH_SESSION_ID;
+  } else {
+    const session = e.ORCH_RESUME_SESSION || crypto.randomUUID();
+    e.ORCH_SESSION_ID = session;
+    w("session", session);
+  }
   e.ORCH_JOB_DIR = jobDir;
   if (e.ORCH_MUTED === "1") w("muted", "1");
 

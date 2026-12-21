@@ -3,6 +3,7 @@
 // the log tail and the requirement status. A claim with no matching evidence is a finding. Mechanical only, no LLM.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { testCountEvidence } from "./node.ts";
 
 export interface SelfReviewFinding { node: string; claim: string; evidence: string }
 
@@ -24,10 +25,12 @@ export function selfReview(
     if (h === null || h === "") continue;
     const claims = handoffClaims(h);
     if (claims.length === 0) continue;
+    // Retro already bounds the tail by character count. Keep all lines in that window.
     const log = logTailFor(n.id) ?? "";
+    const hasError = /(?:Exit code [1-9]|\(fail\)|ETARGET|Error:)/.test(log) || testCountEvidence(log) !== null;
     for (const c of claims) {
       if (n.downgraded_from === "full") out.push({ node: n.id, claim: c, evidence: "result downgraded from full by the log check" });
-      else if (/\b(tests? pass|passed)\b/i.test(c) && /(?:Exit code [1-9]|[1-9]\d* failed|\(fail\)|ETARGET|Error:)/.test(log)) out.push({ node: n.id, claim: c, evidence: "log tail shows an error marker" });
+      else if (/\b(tests? pass|passed)\b/i.test(c) && hasError) out.push({ node: n.id, claim: c, evidence: "log tail shows an error marker" });
     }
   }
   return out;

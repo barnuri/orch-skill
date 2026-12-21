@@ -80,7 +80,31 @@ export async function hubSessionCost(env: Env, sid: string, timeoutMs = HUB_TIME
 }
 
 interface FreehandUsage { model_calls?: number; tool_calls?: number; input_tokens?: number; cached_tokens?: number; cache_write_tokens?: number; output_tokens?: number; cost_usd?: number }
-interface FreehandResult { status?: string; summary?: string; session?: string; model?: string; usage?: FreehandUsage }
+interface FreehandResult {
+  status?: string;
+  summary?: string;
+  session?: string;
+  model?: string;
+  usage?: FreehandUsage;
+  run_usage?: FreehandUsage;
+  error_code?: string;
+}
+
+interface FreehandEvent extends FreehandResult {
+  type?: string;
+  resumed?: boolean;
+  delta?: string;
+  name?: string;
+  args?: Record<string, unknown>;
+  result?: string;
+  exit_code?: number;
+  duration_s?: number;
+  killed?: boolean;
+  reason_code?: string;
+  layer?: string;
+  attempt?: number;
+  wait_s?: number;
+}
 type Price = { input?: number; output?: number; cache_read?: number; cache_write?: number };
 export interface FreehandUsageDeps {
   /** The hub's per-session cost; null when the hub has none. */
@@ -109,7 +133,18 @@ async function catalogPrice(env: Env, model: string): Promise<Price | null> {
  */
 export async function freehandUsage(stdout: string, env: Env, deps: FreehandUsageDeps = {}): Promise<Record<string, unknown> | null> {
   const result = freehandResult(stdout);
-  const u = result?.usage;
+  // Resumed sessions include previous nodes in usage. Older releases only send the cumulative field.
+  const resumed = stdout.split("\n", 1).some((line) => {
+    try {
+      const first = JSON.parse(line);
+      return first?.type === "session" && first.resumed === true;
+    } catch { return false; }
+  });
+  if (resumed && result?.usage && !result.run_usage) {
+    // Older FreeHand binds resumed requests to the original API base and reports only session totals.
+    return { cost_basis: "unknown", usage_scope: "session", session_usage: result.usage };
+  }
+  const u = result?.run_usage ?? result?.usage;
   if (!result || !u || typeof u !== "object") return null;
   const cached = num(u.cached_tokens);
   const written = num(u.cache_write_tokens);
@@ -118,7 +153,7 @@ export async function freehandUsage(stdout: string, env: Env, deps: FreehandUsag
   let usd = 0;
   let basis = "unknown";
   const sid = env[FREEHAND_HUB_SESSION_VAR] ?? "";
-  const hubUsd = sid ? await (deps.sessionCost ?? ((s) => hubSessionCost(env, s)))(sid).catch(() => null) : null;
+  const hubUsd = sid && !resumed ? await (deps.sessionCost ?? ((s) => hubSessionCost(env, s)))(sid).catch(() => null) : null;
   if (hubUsd !== null) [usd, basis] = [hubUsd, "llm-hub"];
   else if (num(u.cost_usd) > 0) [usd, basis] = [num(u.cost_usd), "freehand"];
   else if (model !== "" && env.LLM_HUB_V1_URL) {
@@ -244,6 +279,7 @@ const clip = (text: string, max: number): string => {
 export function freehandLive(): (chunk: string) => string[] {
   let buffer = "";
   let text = "";
+  let resumed = false;
   const flush = (out: string[]): void => {
     if (text.trim() !== "") out.push(`▸ ${text.trim()}`);
     text = "";
@@ -255,22 +291,39 @@ export function freehandLive(): (chunk: string) => string[] {
     buffer = chunk === "" ? "" : (lines.pop() ?? "");
     if (chunk === "" && lines.length === 0) flush(out);
     for (const line of lines) {
-      let event: { type?: string; delta?: string; name?: string; args?: Record<string, unknown>; result?: string; summary?: string; status?: string; usage?: Record<string, number> };
+      let event: FreehandEvent;
       try {
         event = JSON.parse(line);
       } catch {
         continue;
       }
-      if (event.type === "text") text += event.delta ?? "";
+      if (!event || typeof event !== "object") continue;
+      if (event.type === "session") resumed = event.resumed === true;
+      else if (event.type === "text") text += event.delta ?? "";
       else if (event.type === "tool_start") {
         flush(out);
         const args = event.args ?? {};
         const what = String(args.command ?? args.path ?? args.file_path ?? args.pattern ?? args.description ?? JSON.stringify(args));
         out.push(`$ ${event.name ?? "tool"}: ${clip(what, 200)}`);
-      } else if (event.type === "tool_end") out.push(`  ${clip(String(event.result ?? ""), 160)}`);
-      else if (event.type === "result") {
+      } else if (event.type === "tool_end") {
+        const details = [];
+        if (Number.isInteger(event.exit_code)) details.push(`Exit code ${event.exit_code}`);
+        if (event.killed) details.push("killed");
+        if (Number.isFinite(event.duration_s)) details.push(`${event.duration_s}s`);
+        const prefix = details.length ? `[${details.join(", ")}] ` : "";
+        out.push(`  ${prefix}${clip(String(event.result ?? ""), 160)}`);
+      } else if (event.type === "retry") {
         flush(out);
-        const u = event.usage ?? {};
+        const reason = event.reason_code ?? event.layer ?? event.status ?? "unknown";
+        out.push(`retry ${event.attempt ?? "?"} (${reason}) in ${event.wait_s ?? "?"}s`);
+      } else if (event.type === "result") {
+        flush(out);
+        const u = event.run_usage ?? event.usage ?? {};
+        if (event.error_code) out.push(`FreeHand error: ${event.error_code}`);
+        if (resumed && !event.run_usage) {
+          out.push(`done (${event.status ?? "?"}): per-run usage unavailable`);
+          continue;
+        }
         out.push(`done (${event.status ?? "?"}): ${u.model_calls ?? 0} model calls, ${u.tool_calls ?? 0} tool calls, ${u.input_tokens ?? 0} in, ${u.output_tokens ?? 0} out`);
       }
     }

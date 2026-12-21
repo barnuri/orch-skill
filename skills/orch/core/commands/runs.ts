@@ -17,6 +17,7 @@ import { ev, findNode, setStatus, doneVerify, nextRetryAt, ID_PATTERN, handoffPr
 import { isEngineNode } from "../../../../src/shared/engine-node.ts";
 import { closeJobTab, hcJobTail, jobGoneNote } from "../adapters/herdr.ts";
 import { hubNodeSettle } from "../adapters/hub.ts";
+import { capturedFreehandSession, explicitFreehandResume, freehandRetryBlock } from "../adapters/freehand-session.ts";
 import { effectiveHarness, profileEligible } from "../adapters/routing.ts";
 import { errLine, mutateRun, resolveRun } from "./node.ts";
 import { nodeReady } from "./run.ts";
@@ -440,9 +441,11 @@ async function runSyncBody(home: string, runId: string, rest: string[]): Promise
       });
       await hubNodeSettle(runId, node, "error").catch(() => 0);
     }
+    const captured = n.adapter === "freehand" ? await capturedFreehandSession(home, n) : undefined;
     await mutateRun(home, runId, (r) => {
       const x = findNode(r, node);
       if (!x) return;
+      if (captured !== undefined && x.job_id === job) { x.session = captured || null; }
       x.log_tail = tail;
       if (cost) x.cost = cost;
     });
@@ -533,8 +536,19 @@ async function autoRetryErrors(home: string, runId: string): Promise<number> {
     const cur = (await loadRun(home, runId))!;
     const n = findNode(cur, id)!;
     const profile = String(n.profile ?? "");
+    if (n.adapter === "freehand") {
+      const block = await freehandRetryBlock(home, n.job_id);
+      if (block) {
+        errLine(`auto-retry: ${id} requires manual correction (${block}).`);
+        continue;
+      }
+      if (!process.env.ORCH_RESUME_SESSION && !explicitFreehandResume(n.dispatch_args ?? []) && !await capturedFreehandSession(home, n)) {
+        errLine(`auto-retry: ${id} has no captured FreeHand session. Use node retry to start a new attempt.`);
+        continue;
+      }
+    }
     let override = "";
-    if (profile && quotaLike(n)) {
+    if (profile && n.adapter !== "freehand" && quotaLike(n)) {
       const disabled = (doc.settings?.disabled_harnesses ?? []) as string[];
       const source = doc.profiles?.[profile];
       const options = { policy: String(source?.routing_policy ?? n.routing_policy ?? ""), dataPolicy: String(run.data_policy ?? n.data_policy ?? "") };

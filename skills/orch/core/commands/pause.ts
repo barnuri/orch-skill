@@ -5,6 +5,7 @@ import { orchHome, paths } from "../state/home.ts";
 import { loadRun } from "../state/store.ts";
 import { descendants, pidAlive, signalTree, sleep } from "../state/proc.ts";
 import { closeJobTab } from "../adapters/herdr.ts";
+import { capturedFreehandSession, explicitFreehandResume, freehandRetryBlock } from "../adapters/freehand-session.ts";
 import { ev, findNode, segClose, setStatus } from "../runs/node.ts";
 import { mutateRun } from "./node.ts";
 import { dispatchNodeJob } from "./dispatch.ts";
@@ -185,10 +186,33 @@ async function redispatch(home: string, run: string, node: any): Promise<boolean
   const target = node.profile ? ["--profile", String(node.profile)] : node.adapter ? [String(node.adapter)] : [];
   if (target.length === 0) return (err(`resume: ${id} has no profile or adapter, left as running\n`), false);
   const extra = ((node.dispatch_args ?? []) as string[]).filter((a) => a !== "");
+  let resume = String(node.session ?? "");
+  let message = prompt;
+  if (node.adapter === "freehand") {
+    const exit = node.job_id && join(paths.jobs(home), String(node.job_id), "exit_code");
+    if (exit && existsSync(exit) && (await Bun.file(exit).text()).trim() === "0") {
+      out(`resume: ${id} already finished. Run sync will collect its result.\n`);
+      return true;
+    }
+    const block = await freehandRetryBlock(home, node.job_id);
+    if (block) return (err(`resume: ${id} requires manual correction (${block}).\n`), false);
+    resume = process.env.ORCH_RESUME_SESSION || await capturedFreehandSession(home, node);
+    if (!resume && !explicitFreehandResume(extra)) {
+      err(`resume: ${id} has no captured FreeHand session. Skipping automatic replay.\n`);
+      return false;
+    }
+    message = "Continue the interrupted task from where you left off. Check the existing work before making changes.";
+  }
   const rc0 = await mutateRun(home, run, (r) => { findNode(r, id)!.status = "waiting"; });
   if (rc0 !== 0) return false;
-  const res = await dispatchNodeJob(home, run, id, [...target, prompt, ...extra], { resume: String(node.session ?? "") });
+  const res = await dispatchNodeJob(home, run, id, [...target, message, ...extra], { resume });
   if (res.rc !== 0) return false;
+  if (message !== prompt) {
+    await mutateRun(home, run, (r) => {
+      const current = findNode(r, id);
+      if (current && current.job_id === res.jobId) { current.prompt = prompt; }
+    });
+  }
   out(`redispatched: ${id} ${res.jobId}\n`);
   return true;
 }

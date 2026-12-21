@@ -117,6 +117,19 @@ describe("freehandLive", () => {
     expect(live(e.slice(0, 20))).toEqual([]);
     expect(live(e.slice(20) + "\n")).toEqual(["done (done): 2 model calls, 1 tool calls, 10 in, 3 out"]);
   });
+  test("renders typed tool results, retry and terminal error without replaying cumulative usage", () => {
+    const stream = [
+      { type: "tool_end", exit_code: 137, duration_s: 2, killed: true, result: "stopped" },
+      { type: "retry", reason_code: "transport_error", attempt: 2, wait_s: 4 },
+      { type: "result", status: "error", error_code: "session_busy", usage: { model_calls: 10 }, run_usage: { model_calls: 1 } },
+    ].map((event) => JSON.stringify(event)).join("\n");
+    expect(freehandLive()(stream + "\n")).toEqual([
+      "  [Exit code 137, killed, 2s] stopped",
+      "retry 2 (transport_error) in 4s",
+      "FreeHand error: session_busy",
+      "done (error): 1 model calls, 0 tool calls, 0 in, 0 out",
+    ]);
+  });
 });
 
 describe("Freehand usage and llm-hub session", () => {
@@ -134,6 +147,17 @@ describe("Freehand usage and llm-hub session", () => {
     expect(hubSessionId("/h/jobs/a b:c")).toBe("a_b_c");
     expect(hubSessionId(`/j/${"x".repeat(200)}`)).toHaveLength(128);
     expect(hubSessionId(undefined)).toBe("");
+  });
+
+  test("resumed jobs charge only the invocation and preserve a zero delta", async () => {
+    const start = '{"type":"session","resumed":true}\n';
+    const env = { [FREEHAND_HUB_SESSION_VAR]: "new-job" };
+    const deps = { sessionCost: async () => 0 };
+    expect(await freehandUsage(start + result(u), env, deps)).toEqual({ cost_basis: "unknown", usage_scope: "session", session_usage: u });
+    const stream = (run_usage: object) => JSON.stringify({ type: "result", usage: { ...u, cost_usd: 9 }, run_usage });
+    expect(await freehandUsage(start + stream({ ...u, cost_usd: 0.5 }), env, deps)).toMatchObject({ ...tokens, usd: 0.5 });
+    expect(await freehandUsage(stream({ ...u, cost_usd: 0.5 }), {})).toMatchObject({ ...tokens, usd: 0.5 });
+    expect(await freehandUsage(stream({ input_tokens: 0, cost_usd: 0 }), {})).toMatchObject({ usd: 0, input_tokens: 0 });
   });
 
   test("source order: llm-hub session, FreeHand cost_usd, hub catalog price, unknown", async () => {
