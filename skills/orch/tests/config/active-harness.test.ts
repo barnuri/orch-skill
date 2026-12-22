@@ -128,3 +128,16 @@ describe("freehand fixes", () => {
     expect(g.rc).toBe(126);
   });
 });
+
+describe("freehand swap without host flag", () => {
+  test("keeps the profile's own harness instead of exit 126", () => {
+    const home = swapHome();
+    editJson(join(home, "profiles.json"), (p) => {
+      p.settings.freehand_host_ok = false;
+      p.settings.disabled_harnesses = [];
+    });
+    const r = orch(home, { PATH: `${freehandBin()}:${process.env.PATH}`, ORCH_FREEHAND_CONTAINER: "" })("run", "--profile", "opencode-sonnet-verify", "do it");
+    expect(r.rc).not.toBe(126);
+    expect(r.err).not.toContain("adapter_freehand: refused");
+  });
+});

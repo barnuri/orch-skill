@@ -121,7 +121,11 @@ export async function loadProfile(home: string, name: string, e: Env): Promise<P
   }
   const prof = cat.profiles?.[name];
   if (!prof) return fail(2, `profile ${name}: unknown profile. Available: ${Object.keys(cat.profiles ?? {}).sort().join(", ")}\n`);
-  const harness: string = effectiveHarness(cat, prof);
+  let harness: string = effectiveHarness(cat, prof);
+  // A swap to freehand (settings.active_harness) on a host with no container and no freehand_host_ok would end in exit 126
+  // at spawn and lose the node. Keep the profile's own harness when it is usable.
+  if (harness === "freehand" && prof.harness && prof.harness !== "freehand" && !hasHarnessDisabled(cat, prof.harness)
+    && freehandRefusal({ ...process.env, ...e, ...(prof.freehand_host_ok === true || cat.settings?.freehand_host_ok === true ? { ORCH_FREEHAND_HOST_OK: "1" } : {}) }) !== null) harness = prof.harness;
   let modelId = e.ORCH_MODEL_ID ?? "";
   if (modelId === "") modelId = modelIdResolve(cat, name) ?? "";
   else if (!modelIdAllowed(cat, name, modelId)) return fail(2, `profile ${name}: model ${modelId} is not in allowed_models\n`);
