@@ -126,27 +126,41 @@ describe("schedule description and delete", () => {
 });
 
 describe("schedule mute toggle", () => {
-  test("the bell shows the state and posts mute, then unmute", async () => {
-    const calls = serve([schedule()], () => json(200, { ok: true }));
+  const hook = (calls: { method: string; url: string; body: unknown }[]): void => {
     const base = globalThis.fetch;
     globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
       (init?.method === "POST" && /\/(mute|unmute)$/.test(String(input)) ? (calls.push({ method: "POST", url: String(input), body: undefined }), Promise.resolve(json(200, { ok: true }))) : base(input, init))) as typeof fetch;
+  };
+  test("bell on means rings; click posts mute", async () => {
+    const calls = serve([schedule()], () => json(200, { ok: true }));
+    hook(calls);
     page();
-    const bell = await screen.findByRole("button", { name: "Mute nightly pull" });
-    expect(bell.getAttribute("aria-pressed")).toBe("false");
+    const bell = await screen.findByRole("button", { name: "Notifications for nightly pull" });
+    expect(bell.getAttribute("aria-pressed")).toBe("true");
+    expect(bell.getAttribute("title")).toContain("mute");
     fireEvent.click(bell);
     await waitFor(() => {
       expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/schedules/sch-20261115-100000-abcd/mute"))).toBe(true);
     });
   });
 
-  test("a muted schedule shows a muted tag and offers Unmute", async () => {
+  test("a muted schedule has bell off", async () => {
     serve([schedule({ muted: true })], () => json(200, { ok: true }));
     page();
-    const bell = await screen.findByRole("button", { name: "Unmute nightly pull" });
-    expect(bell.getAttribute("aria-pressed")).toBe("true");
-    expect(bell.textContent).toBe("Unmute notifications");
+    const bell = await screen.findByRole("button", { name: "Notifications for nightly pull" });
+    expect(bell.getAttribute("aria-pressed")).toBe("false");
     expect(screen.getByText("muted")).toBeTruthy();
+  });
+
+  test("Mute all posts mute for each unmuted schedule", async () => {
+    const calls = serve([schedule(), schedule({ id: "sch-2", name: "other" })], () => json(200, { ok: true }));
+    hook(calls);
+    page();
+    fireEvent.click(await screen.findByRole("button", { name: "Mute all (2)" }));
+    await waitFor(() => {
+      expect(calls.filter((c) => c.method === "POST" && c.url.endsWith("/mute")).length).toBe(2);
+    });
+    expect(screen.getByRole("button", { name: "Unmute all (0)" })).toBeTruthy();
   });
 });
 

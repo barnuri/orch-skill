@@ -64,7 +64,11 @@ function BulkBar({
   running,
   report,
   onRun,
+  muteCounts,
+  onMute,
 }: {
+  muteCounts: { mute: number; unmute: number };
+  onMute: (action: "mute" | "unmute") => void;
   counts: Record<BulkAction, number>;
   running: BulkAction | null;
   report: BulkReport | null;
@@ -85,6 +89,11 @@ function BulkBar({
             }}
           >
             {running === action ? `${BULK_NOUN[action]}ing…` : `${BULK_NOUN[action]} all (${counts[action]})`}
+          </Button>
+        ))}
+        {(["mute", "unmute"] as const).map((a) => (
+          <Button key={a} disabled={busy || muteCounts[a] === 0} onClick={() => { onMute(a); }}>
+            {`${a === "mute" ? "Mute" : "Unmute"} all (${muteCounts[a]})`}
           </Button>
         ))}
         <span className="muted sched-bulk-hint">
@@ -254,6 +263,20 @@ function ScheduleRow({
             onAct(next ? "enable" : "disable");
           }}
         />
+        <button
+          type="button"
+          className="sched-bell"
+          disabled={busy}
+          aria-label={`Notifications for ${schedule.name}`}
+          aria-pressed={schedule.muted !== true}
+          title={schedule.muted === true ? "Muted: click to ring again" : "Rings: click to mute notifications"}
+          data-testid="sched-mute"
+          onClick={() => {
+            onAct(schedule.muted === true ? "unmute" : "mute");
+          }}
+        >
+          {schedule.muted === true ? "🔕" : "🔔"}
+        </button>
         <Button
           disabled={busy}
           onClick={() => {
@@ -273,18 +296,6 @@ function ScheduleRow({
           ) : (
             <a href={`#/chats/${encodeURIComponent(schedule.target.chat_id)}`}>Edit in chat</a>
           )}
-          <button
-            type="button"
-            disabled={busy}
-            aria-label={schedule.muted === true ? `Unmute ${schedule.name}` : `Mute ${schedule.name}`}
-            aria-pressed={schedule.muted === true}
-            data-testid="sched-mute"
-            onClick={() => {
-              onAct(schedule.muted === true ? "unmute" : "mute");
-            }}
-          >
-            {schedule.muted === true ? "Unmute notifications" : "Mute notifications"}
-          </button>
           <div className="ovm-sep" />
           <button type="button" className="is-danger" disabled={busy} aria-label={`Delete ${schedule.name}`} onClick={onRemove}>
             Delete
@@ -677,6 +688,16 @@ export function SchedulesPage() {
     toast(failed.length > 0 ? "error" : "ok", failed.length > 0 ? `${past} ${ok} of ${targets.length}, ${failed.length} failed` : `${past} ${ok} ${ok === 1 ? "schedule" : "schedules"}`);
     void invalidateSchedules();
   };
+  const runMuteAll = async (action: "mute" | "unmute"): Promise<void> => {
+    const targets = (list ?? []).filter((x) => (x.muted === true) === (action === "unmute"));
+    let failed = 0;
+    for (const x of targets) {
+      const r = await api.scheduleAction(x.id, action);
+      if (r.kind !== "ok") failed += 1;
+    }
+    toast(failed > 0 ? "error" : "ok", failed > 0 ? `${action} failed for ${failed} of ${targets.length}` : `${action === "mute" ? "Muted" : "Unmuted"} ${targets.length}`);
+    void invalidateSchedules();
+  };
   const remove = async (schedule: Schedule): Promise<void> => {
     const confirmed = await confirm({
       title: `Delete schedule ${schedule.name}?`,
@@ -760,6 +781,8 @@ export function SchedulesPage() {
           running={bulkRunning}
           report={bulkReport}
           onRun={(action) => void runBulk(action)}
+          muteCounts={{ mute: list.filter((x) => x.muted !== true).length, unmute: list.filter((x) => x.muted === true).length }}
+          onMute={(a) => void runMuteAll(a)}
         />
       )}
       {list === null ? (
