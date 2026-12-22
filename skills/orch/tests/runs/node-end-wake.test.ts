@@ -73,3 +73,17 @@ test("no cross-run delivery", async () => {
   o("run", "finish", R1, "--status", "cancelled");
   await w.exited;
 });
+
+test("last node ends and the run closes at once: the wake still arrives before watch exits", async () => {
+  const home = seedHome();
+  const o = orch(home, base);
+  const R = o("run", "start", "last wake").out.trim();
+  o("node", "add", R, "a", "A");
+  const w = spawnWatch(home, R);
+  await waitUntil(() => existsSync(join(home, "runs", R, "wait.watch.cursor")), 90);
+  o("node", "update", R, "a", "running", "--owner", "coordinator");
+  o("node", "update", R, "a", "done");
+  o("run", "finish", R, "--status", "done", "--force", "--reason", "test");
+  expect(await w.exited).toBe(0);
+  expect(ends(home, R).length).toBe(1);
+});

@@ -116,7 +116,10 @@ async function watchLoop(home: string, runId: string, pass: string[]): Promise<n
 
     const after = await loadRun(home, runId);
     if (!after) return (process.stderr.write(`run ${runId}: unknown run\n`), 2);
-    if (after.status !== "running" || after.paused === true || after.stopped === true) return 0;
+    if (after.status !== "running" || after.paused === true || after.stopped === true) {
+      await wakeSafe(home, runId); // last node ended and the run closed in the same batch: still wake
+      return 0;
+    }
     await deliverMailbox(home, runId, pass);
     await wakeSafe(home, runId);
     await keepGreen(home, runId, pass);
