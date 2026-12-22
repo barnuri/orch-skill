@@ -24,6 +24,17 @@ describe("guard hook", () => {
     expect(f("mv /tmp/a ~/.harness-orch/in")).toBeNull();
     expect(f("ls ~/.harness-orch")).toBeNull();
   });
+  test("blocks absolute paths to top-level subdirectories of the state dir", () => {
+    for (const c of ["rm -rf /u/x/.harness-orch/runs", "rm -rf /u/x/.harness-orch/runs/", "trash /u/x/.harness-orch/jobs", "rm -r ~/.harness-orch/runs", "rm /u/x/.harness-orch/profiles.json"]) {
+      expect(f(c)).not.toBeNull();
+    }
+    expect(f("rm -rf /u/x/.harness-orch/runs/20261221-abc")).toBeNull();
+  });
+  test("allows a temp home named .harness-orch and its subdirs", () => {
+    const t = mkdtempSync(join(tmpdir(), "hook-")) + "/.harness-orch";
+    expect(f(`rm -rf ${t}`)).toBeNull();
+    expect(f(`rm -rf ${t}/runs`)).toBeNull();
+  });
   test("confirm env overrides", () => {
     expect(f("trash ~/.harness-orch", { ...env, ORCH_CONFIRM_REAL_HOME_WIPE: "1" })).toBeNull();
   });
