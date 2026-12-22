@@ -142,7 +142,15 @@ export async function freehandUsage(stdout: string, env: Env, deps: FreehandUsag
   });
   if (resumed && result?.usage && !result.run_usage) {
     // Older FreeHand binds resumed requests to the original API base and reports only session totals.
-    return { cost_basis: "unknown", usage_scope: "session", session_usage: result.usage };
+    // Keep the session totals but also give the claude shape (usd + tokens): without "usd" the sync and
+    // `node cost` readers drop the file and `run retro` shows no cost. usage_scope marks it as an overcount.
+    const s = result.usage;
+    const cached = num(s.cached_tokens);
+    const written = num(s.cache_write_tokens);
+    const t = { input_tokens: Math.max(0, num(s.input_tokens) - cached - written), output_tokens: num(s.output_tokens), cache_read_tokens: cached, cache_creation_tokens: written };
+    const m = typeof result.model === "string" ? result.model : "";
+    const usd = num(s.cost_usd);
+    return { usd, cost_basis: "unknown", usage_scope: "session", session_usage: s, ...t, models: m === "" ? [] : [{ model: m, usd, ...t }] };
   }
   const u = result?.run_usage ?? result?.usage;
   if (!result || !u || typeof u !== "object") return null;
