@@ -649,9 +649,30 @@ export function checkResultAgainstLog(n: Record<string, any>, logText: string | 
   n.result_reason = `full downgraded to partial: log tail shows an error marker`;
 }
 
+const TEST_FILE = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
+
+/** Uncommitted test files in the node's worktree (jobs/<id>/repo). Empty when unknown or clean. */
+export function uncommittedTests(jobDir: string): string[] {
+  const f = join(jobDir, "repo");
+  if (!existsSync(f)) return [];
+  const repo = readFileSync(f, "utf8").trim();
+  if (!repo || !existsSync(repo)) return [];
+  const r = Bun.spawnSync(["git", "status", "--porcelain", "-uall"], { cwd: repo });
+  if (r.exitCode !== 0) return [];
+  return r.stdout.toString().split("\n").filter(Boolean).map((l) => l.slice(3).trim()).filter((p) => TEST_FILE.test(p));
+}
+
 export function doneVerify(run: RunState, id: string, ctx: Ctx): void {
   const n = requireNode(run, id);
   if (isEngineNode(ctx.runId, n)) return;
+  if (typeof n.job_id === "string" && n.job_id !== "") {
+    const dirty = uncommittedTests(join(paths.jobs(ctx.home), n.job_id));
+    if (dirty.length > 0) {
+      ctx.stderr.push(`done with uncommitted test files: ${id} (${dirty.slice(0, 5).join(", ")}), commit them in this node; marked unverified`);
+      ev(ctx, "note", id, "", "", "done with uncommitted test files: marked unverified");
+      n.unverified = true;
+    }
+  }
   ensureResult(run, id, ctx);
   const jobLog = typeof n.job_id === "string" && n.job_id !== "" ? join(paths.jobs(ctx.home), n.job_id, "log") : null;
   let logText: string | null = null;
