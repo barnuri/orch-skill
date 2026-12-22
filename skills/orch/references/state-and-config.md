@@ -282,7 +282,7 @@ One file per item, written only by `dispatch.ts feedback …` and the `/api/feed
 - `node reap <run> <node> [--reason T] [--force]` kills only that node's job process tree, keeps the
   recorded result and handoff, sets the node `done` and stores `reaped: {at, job, reason, killed}`.
   It refuses (exit 1, `refused`; the API answers 409) a node with no result or handoff for this attempt unless `--force`.
-  `settings.reap_after_result_min` (default 0 = off, report only) makes `run sync` reap a
+  `settings.reap_after_result_min` (default 10, 0 = off, report only) makes `run sync` reap a
   finished-but-alive node idle that long by itself and print `reaped-after-result: <node>`.
 - `node report` stores `report: {reported_by: "inline", model, input_tokens, output_tokens,
   cache_read_tokens, usd, note, at}` on the node (and `model`). An omitted flag keeps the earlier

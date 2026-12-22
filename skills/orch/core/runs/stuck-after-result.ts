@@ -30,8 +30,10 @@ function minutesSetting(doc: Doc, key: string, dflt: number): number {
 /** settings.stuck_after_result_min: idle minutes before the report (default 5, 0 = off). */
 export const stuckAfterResultMinutes = (doc: Doc): number => minutesSetting(doc, "stuck_after_result_min", STUCK_AFTER_RESULT_DEFAULT_MIN);
 
-/** settings.reap_after_result_min: idle minutes before `run sync` reaps the node by itself (default 0 = off, report only). */
-export const reapAfterResultMinutes = (doc: Doc): number => minutesSetting(doc, "reap_after_result_min", 0);
+/** settings.reap_after_result_min: idle minutes before `run sync` reaps the node by itself (default 10, 0 = off, report only). */
+/** Default idle minutes before auto-reap (was off: a finished node idled until a person reaped it, p50 23 min, p90 139 min). */
+export const REAP_AFTER_RESULT_DEFAULT_MIN = 10;
+export const reapAfterResultMinutes = (doc: Doc): number => minutesSetting(doc, "reap_after_result_min", REAP_AFTER_RESULT_DEFAULT_MIN);
 
 /** settings.result_grace_sec: seconds a job may live after `node result` before `run sync` kills its process group (default 30, 0 = off). */
 export const RESULT_GRACE_DEFAULT_SEC = 30;

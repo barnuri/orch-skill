@@ -15,6 +15,7 @@ function setup(id: string) {
   const shim = fakeBin({ claude: "sleep 60" });
   const o = orch(home, { PATH: `${shim}:${process.env.PATH}` });
   if (id !== "grace-1" && id !== "grace-2") editJson(join(home, "profiles.json"), (d) => { d.settings = { ...(d.settings ?? {}), result_grace_sec: 0 }; });
+  if (id !== "reap-default") editJson(join(home, "profiles.json"), (d) => { d.settings = { ...(d.settings ?? {}), reap_after_result_min: 0 }; });
   o("run", "start", "Reap test", "--id", id);
   o("node", "add", id, "p2", "finished but alive");
   const job = o("node", "dispatch", id, "p2", "claude", "do it").out.trim();
@@ -112,4 +113,15 @@ test("kill: after the grace the job is terminated and the result is kept", () =>
   const n = nodeOf(home, "grace-2", "p2");
   expect(n.status).toBe("done");
   expect(n.result.verdict).toBe("full");
+});
+
+test("default settings reap a finished-but-alive node after 10 idle minutes", () => {
+  const { home, o, job, pid } = setup("reap-default");
+  const out = join(home, "runs", "reap-default", "out", "p2");
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, "handoff.md"), "# p2\nDone.\n");
+  ageLog(home, job, 12);
+  expect(o("run", "sync", "reap-default").out).toMatch(/^reaped-after-result: p2 idle 12 min$/m);
+  expect(pidAlive(pid)).toBe(false);
+  expect(nodeOf(home, "reap-default", "p2").status).toBe("done");
 });
