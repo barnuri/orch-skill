@@ -65,13 +65,16 @@ export const ReconcilerReportFileSchema = z.object({
   drift: z.array(z.string()),
   lastFailure: z.object({ at: z.string(), reason: z.string() }).optional(),
 });
+export const ReconcilerDriftSchema = z.object({ name: z.string(), actual: z.string().nullable(), desired: z.string() });
 export const ReconcilerStatusSchema = z.object({
-  state: z.enum(["absent", "fresh", "stale", "dry-run", "error"]),
+  state: z.enum(["absent", "fresh", "stale", "dry-run", "error", "drift"]),
   error: z.string().nullable(),
   ageMs: z.number().nullable(),
   report: ReconcilerReportFileSchema.nullable(),
+  drift: z.array(ReconcilerDriftSchema).default([]),
 });
 export type ReconcilerReport = z.infer<typeof ReconcilerReportFileSchema>;
+export type ReconcilerDrift = z.infer<typeof ReconcilerDriftSchema>;
 export type ReconcilerStatus = z.infer<typeof ReconcilerStatusSchema>;
 
 

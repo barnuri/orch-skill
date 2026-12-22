@@ -71,15 +71,17 @@ describe("StackUpdateRunner", () => {
     expect(s.history[0]?.applied).toEqual([{ id: "dispatcher", tag: "sha-df5f77e" }]);
   });
 
-  test("a rollback is a failed history entry that says rolledBack", async () => {
+  test("a bad image rolls back and records a failed history entry", async () => {
     const { runner, script } = mk();
-    script.result = { ok: false, message: "Rollout timed out.", stage: "rollout", fix: "Check pods.", rolledBack: true, applied: [] };
+    script.result = { ok: false, message: "Bad image sha-bad failed readiness. The previous release was restored.", stage: "rollback", fix: "Replace the bad image with a verified immutable tag.", rolledBack: true, applied: [] };
     runner.start({ confirmRunningTasks: false });
     await settle(runner);
     const s = runner.status();
     expect(s.state).toBe("failed");
     expect(s.rolledBack).toBe(true);
-    expect(s.history[0]?.ok).toBe(false);
+    expect(s.stage).toBe("rollback");
+    expect(s.message).toContain("Bad image sha-bad");
+    expect(s.history[0]).toMatchObject({ ok: false, rolledBack: true, applied: [] });
   });
 
   test("the running-task guard gives blocked and no history entry", async () => {

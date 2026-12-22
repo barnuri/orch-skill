@@ -127,13 +127,15 @@ describe("reconciler report schema", () => {
   test("fresh, stale, dry-run, failed", () => {
     const h = mk();
     put(h, { ...base, at: "2026-12-20T11:58:00Z", extra: 1 }); const f = readReconcilerStatus(h, now);
-    expect(f.state).toBe("fresh"); expect(reconcilerActive(f)).toBe(true);
+    expect(f.state).toBe("fresh"); expect(f.drift).toEqual([]); expect(reconcilerActive(f)).toBe(true);
     put(h, { ...base, at: "2026-12-20T11:00:00Z" }); const s = readReconcilerStatus(h, now);
     expect(s.state).toBe("stale"); expect(reconcilerActive(s)).toBe(false);
     put(h, { ...base, at: "2026-12-20T11:59:00Z", result: "dry-run" }); const d = readReconcilerStatus(h, now);
     expect(d.state).toBe("dry-run"); expect(reconcilerActive(d)).toBe(false);
     put(h, { ...base, at: "2026-12-20T11:59:00Z", result: "failed", lastFailure: { at: "x", reason: "boom" } });
     expect(readReconcilerStatus(h, now)).toMatchObject({ state: "error", error: "boom" });
+    put(h, { ...base, at: "2026-12-20T11:59:00Z", result: "applied", desiredSha: "new", desired: { worker: "new", orch: "same" }, deployed: { worker: "old", orch: "same", extra: "old" }, drift: ["worker: old != new"] });
+    expect(readReconcilerStatus(h, now)).toMatchObject({ state: "drift", drift: [{ name: "worker", actual: "old", desired: "new" }, { name: "extra", actual: "old", desired: "absent" }] });
   });
 });
 

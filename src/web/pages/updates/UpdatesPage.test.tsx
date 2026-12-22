@@ -413,6 +413,21 @@ describe("Agent Sandbox host", () => {
     await waitFor(() => expect(posts).toEqual(['{"confirmRunningTasks":true}']));
   });
 
+  test("a reconciler drift report names desired and deployed revisions", async () => {
+    globalThis.fetch = ((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/hosts")) return Promise.resolve(json(200, { items: [SANDBOX] }));
+      if (url.endsWith("/api/sandbox/update/status")) return Promise.resolve(json(200, status({ reconciler: { state: "drift", error: null, ageMs: 1000, report: { schemaVersion: 1, at: "2026-12-14T10:00:00Z", enabled: true, result: "applied", desiredSha: "sha-new", desired: { worker: "sha-new" }, deployed: { worker: "sha-old" }, drift: ["worker"] }, drift: [{ name: "worker", actual: "sha-old", desired: "sha-new" }] } })));
+      if (url.includes("/api/remote/agent-sandbox/")) return Promise.resolve(json(200, build({}, { behind: 0 })));
+      return Promise.resolve(json(200, build()));
+    }) as typeof fetch;
+    app();
+    fireEvent.click(within((await screen.findByRole("button", { name: "Agent Sandbox" })).closest("tr") as HTMLElement).getByRole("button", { name: "Review and update" }));
+    const drift = await screen.findByTestId("sandbox-reconciler-drift");
+    expect(drift.textContent).toContain("Desired sha-new");
+    expect(drift.textContent).toContain("worker: sha-old → sha-new");
+  });
+
   test("a remote whose orch is older answers 404: Update is off with the reason", async () => {
     const REMOTE = { ...SANDBOX, id: "win--agent-sandbox", name: "Win - Agent Sandbox" };
     globalThis.fetch = ((input: RequestInfo | URL) => {
