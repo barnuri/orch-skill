@@ -3,11 +3,12 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { autoCleanup, tempDir } from "../helpers/index.ts";
+import { hasPs } from "../helpers/has-ps.ts";
 import { alive, listHomeProcs, reapUnder } from "../lib/reap.ts";
 
 autoCleanup();
 
-test("reapUnder stops the process of its home and leaves other homes alone", async () => {
+test.skipIf(!hasPs)("reapUnder stops the process of its home and leaves other homes alone", async () => {
   const home = tempDir("orch-t-reap-");
   const other = tempDir("orch-t-reap-other-");
   const env = (h: string) => ({ ...process.env, HARNESS_ORCH_HOME: h }) as Record<string, string>;
@@ -29,6 +30,6 @@ test("reapUnder stops the process of its home and leaves other homes alone", asy
   }
 });
 
-test("reapUnder returns an empty list when no process uses the home", () => {
+test.skipIf(!hasPs)("reapUnder returns an empty list when no process uses the home", () => {
   expect(reapUnder(join(tempDir("orch-t-empty-"), "none"))).toEqual([]);
 });

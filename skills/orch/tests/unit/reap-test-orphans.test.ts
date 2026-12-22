@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
+import { hasPs } from "../helpers/has-ps.ts";
 import { isTestHerdrServer, matchTestHerdrServers, matchOrphans, parseEtime, parsePs } from "../../../../scripts/reap-test-orphans.ts";
 
 const ps = `
@@ -25,7 +26,7 @@ test("matcher picks old orphans of test patterns only", () => {
   expect(hits).toEqual([101, 102, 103, 108, 110]);
 });
 
-test("a fake exits within 3 s when its parent is SIGKILLed", async () => {
+test.skipIf(!hasPs)("a fake exits within 3 s when its parent is SIGKILLed", async () => {
   const helper = join(import.meta.dir, "../helpers/hub-proc.ts");
   const child = Bun.spawn(["bun", "-e", `import { spawnEchoHub } from ${JSON.stringify(helper)}; const h = await spawnEchoHub(); const pid = (globalThis as any).__pid; console.log("go"); await Bun.sleep(60000);`], { stdout: "pipe" });
   await child.stdout.getReader().read();
