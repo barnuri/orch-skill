@@ -2,7 +2,7 @@
 // Unattended consumer of selfdetect asks. Run from an orch schedule (--command) or cron, e.g.:
 //   dispatch.ts schedule add --name asks-poller --cron "*/5 * * * *" --command "bun <repo>/scripts/asks-poller.ts"
 // Watcher: schedule `asks-poller.ts --check` separately; it alerts the orchestrator when heartbeat.json is older than ASKS_HEARTBEAT_MAX_S (900).
-// Env: SELFDETECT_DISPATCHER_URL (also poll <url>/asks, host-services findings), ASKS_URL, ASKS_RUN (run id; default newest running run), ASKS_STATE, ASKS_PER_TICK (5), ASKS_DISPATCH.
+// Env: ASKS_HEARTBEAT (path), SELFDETECT_DISPATCHER_URL (also poll <url>/asks, host-services findings), ASKS_URL, ASKS_RUN (run id; default newest running run), ASKS_STATE, ASKS_PER_TICK (5), ASKS_DISPATCH.
 import { join } from "node:path";
 import { DEFAULT_URL, heartbeatAlert, writeHeartbeat, pollOnce, withHostServices, type Ask } from "./lib/asks-poller.ts";
 import { orchHome, resolveRun } from "./lib/orch-run.ts";

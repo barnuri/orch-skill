@@ -6,6 +6,7 @@
  * Expansion uses the hook's own env, so `trash $HARNESS_ORCH_HOME` is caught when the var is the real home.
  * Override: ORCH_CONFIRM_REAL_HOME_WIPE=1 (same switch as the util.ts guard).
  */
+import { resolve } from "node:path";
 import { REAL_ORCH_HOME, WIPE_CONFIRM_ENV, wouldRemoveRealHome } from "./lib/util.ts";
 
 const DESTRUCTIVE = new Set(["trash", "rm", "mv", "rmdir", "unlink", "shred", "trash-put", "gio"]);
@@ -16,6 +17,13 @@ function expand(word: string, env: Record<string, string | undefined>, home: str
   return w
     .replace(/\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)/g, (_m, a, b) => env[a ?? b] ?? "")
     .replace(/\/+/g, "/");
+}
+
+/** True for a direct child of the state dir (runs, jobs, profiles.json ...): wiping it loses state. Deeper paths stay allowed. */
+function isTopLevelChild(target: string, realHome: string): boolean {
+  const t = resolve(target).replace(/\/+$/, "");
+  const r = resolve(realHome).replace(/\/+$/, "");
+  return t.startsWith(r + "/") && !t.slice(r.length + 1).includes("/");
 }
 
 /** Returns the offending argument, or null when the command is safe. */
@@ -33,7 +41,7 @@ export function findWipe(command: string, env: Record<string, string | undefined
     for (const a of targets) {
       const e = expand(a, env, home);
       if (!e) continue;
-      if (wouldRemoveRealHome(e, realHome)) return a;
+      if (wouldRemoveRealHome(e, realHome) || isTopLevelChild(e, realHome)) return a;
       if (e.includes("*") || e.includes("?")) {
         const rx = new RegExp("^" + e.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*").replace(/\?/g, "[^/]") + "/?$");
         if (rx.test(realHome)) return a;
