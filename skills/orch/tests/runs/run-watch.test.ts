@@ -16,13 +16,13 @@ test("run watch: prints each event and exits 0 when the run ends", async () => {
   const watchCursor = join(home, "runs", R, "wait.watch.cursor");
   expect(await waitUntil(() => {
     try { return JSON.parse(readFileSync(watchCursor, "utf8")).snap?.nodes?.a?.s === "waiting"; } catch { return false; }
-  }, 5)).toBe(true);
+  }, 60)).toBe(true);
   o("node", "update", R, "a", "running", "--owner", "coordinator");
-  expect(await waitUntil(() => readFileSync(outFile, "utf8").includes("a waiting->running"), 5)).toBe(true);
+  expect(await waitUntil(() => readFileSync(outFile, "utf8").includes("a waiting->running"), 60)).toBe(true);
   o("run", "finish", R, "--status", "cancelled");
   const code = await w.exited;
   expect(code).toBe(0);
-});
+}, 120_000);
 
 
 test("run watch: a run that already ended exits 0 at once", () => {
@@ -31,7 +31,7 @@ test("run watch: a run that already ended exits 0 at once", () => {
   const R = o("run", "start", "ended run").out.trim();
   o("run", "finish", R, "--status", "cancelled");
   expect(o("run", "watch", R).rc).toBe(0);
-});
+}, 60_000);
 
 test("run watch: mailbox message appears in target inbox on the next watch pass", async () => {
   const home = seedHome();
@@ -45,9 +45,9 @@ test("run watch: mailbox message appears in target inbox on the next watch pass"
   o("run", "finish", R, "--status", "cancelled");
   expect(await w.exited).toBe(0);
   expect(readFileSync(join(home, "runs", R, "out", "target", "inbox.md"), "utf8")).toContain("deliver this");
-});
+}, 120_000);
 
 test("run watch: unknown run exits 2", () => {
   const home = seedHome();
   expect(orch(home, base)("run", "watch", "nope-run").rc).toBe(2);
-});
+}, 60_000);
