@@ -1,13 +1,25 @@
 #!/usr/bin/env bun
 // Unattended consumer of selfdetect asks. Run from an orch schedule (--command) or cron, e.g.:
 //   dispatch.ts schedule add --name asks-poller --cron "*/5 * * * *" --command "bun <repo>/scripts/asks-poller.ts"
-// Env: ASKS_URL, ASKS_RUN (run id; default newest running run), ASKS_STATE, ASKS_PER_TICK (5), ASKS_DISPATCH.
+// Watcher: schedule `asks-poller.ts --check` too; it sends an inbox alert (exit 2) when heartbeat.json is older than ASKS_HEARTBEAT_MAX_S (900).
+// Env: ASKS_HEARTBEAT (path), ASKS_URL, ASKS_RUN (run id; default newest running run), ASKS_STATE, ASKS_PER_TICK (5), ASKS_DISPATCH.
 import { join } from "node:path";
-import { DEFAULT_URL, pollOnce, type Ask } from "./lib/asks-poller.ts";
+import { DEFAULT_URL, heartbeatAlert, pollOnce, writeHeartbeat, type Ask } from "./lib/asks-poller.ts";
 import { orchHome, resolveRun } from "./lib/orch-run.ts";
 
 const dispatch = process.env["ASKS_DISPATCH"] ?? join(import.meta.dir, "..", "skills", "orch", "scripts", "dispatch.ts");
+const heartbeatPath = process.env["ASKS_HEARTBEAT"] ?? join(orchHome(), "asks-poller", "heartbeat.json");
+async function check(): Promise<number> {
+  const alert = heartbeatAlert(heartbeatPath, Number(process.env["ASKS_HEARTBEAT_MAX_S"] ?? 900) * 1000);
+  if (!alert) { console.log(JSON.stringify({ alive: true })); return 0; }
+  const run = process.env["ASKS_RUN"] ?? resolveRun(undefined);
+  const p = Bun.spawn([process.execPath, dispatch, "msg", "send", run, "--to", "orch", "--from", "orch", alert], { stdout: "pipe", stderr: "pipe" });
+  await p.exited;
+  console.error(alert);
+  return 2;
+}
 async function main(): Promise<number> {
+  if (process.argv.includes("--check")) return check();
   const res = await pollOnce({
     url: process.env["ASKS_URL"] ?? DEFAULT_URL,
     statePath: process.env["ASKS_STATE"] ?? join(orchHome(), "asks-poller", "seen.json"),
@@ -24,6 +36,7 @@ async function main(): Promise<number> {
       if ((await p.exited) !== 0) throw new Error(`msg send failed: ${await new Response(p.stderr).text()}`);
     },
   });
+  writeHeartbeat(heartbeatPath);
   console.log(JSON.stringify(res));
   return 0;
 }
