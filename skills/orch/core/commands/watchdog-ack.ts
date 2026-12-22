@@ -8,7 +8,7 @@ import { nowIso } from "../state/clock.ts";
 export const WATCHDOG_ACK_USAGE = "dispatch.ts watchdog ack <run-id> <kind>   (kind: a goal stall, e.g. watch-missing; its nudges stop until the stall changes)";
 
 /** The goal stall kinds the watchdog nudges the coordinator about; a nudge text starts with "<kind>:". */
-const GOAL_KINDS: readonly string[] = ["ready-undispatched", "running-idle", "requirements-unowned", "requirements-waiting", "watch-missing", "ask-unanswered", "run-finishable", "run-idle-with-open-work"];
+const GOAL_KINDS: readonly string[] = ["ready-undispatched", "ready-needs-prompt", "running-idle", "requirements-unowned", "requirements-waiting", "watch-missing", "ask-unanswered", "run-finishable", "run-idle-with-open-work"];
 
 interface GoalAck { signature: string; at: string; snapshot?: string }
 

@@ -142,7 +142,7 @@ export async function feedbackWorkBatch(ids?: string[]): Promise<FeedbackWorkRes
 
   for (const item of picked) {
     const label = item.text.replace(/\s+/g, " ").slice(0, 80);
-    const rc = await captured({}, () => nodeAdd([runId, item.id, label, "--acceptance", `fixes feedback ${item.id}: ${item.text}`]));
+    const rc = await captured({}, () => nodeAdd([runId, item.id, label, "--parallel", "--acceptance", `fixes feedback ${item.id}: ${item.text}`]));
     if (rc.code !== 0) throw new Error(`node add ${item.id} failed: ${rc.stderr.trim()}`);
   }
   // No own validate node: the orchestrator verifies the batch with `run verify` and `run finish`.

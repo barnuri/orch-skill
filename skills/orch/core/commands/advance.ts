@@ -7,7 +7,7 @@ import { loadRun } from "../state/store.ts";
 import { loadHold } from "../state/load.ts";
 import { loadProfilesDoc, maxParallelCapFrom, runCapFrom } from "../state/settings.ts";
 import { findNode } from "../runs/node.ts";
-import { nodeReady } from "./run.ts";
+import { schedulerStates, type ProjectionNodeInput } from "../runs/projection.ts";
 import { nodeDispatchStored } from "./dispatch.ts";
 import { planApply } from "./plan.ts";
 import { runFinish } from "./dispatch.ts";
@@ -33,7 +33,7 @@ async function syncQuiet(runId: string): Promise<boolean> {
 
 const count = (run: any, ...st: string[]) => (run.nodes ?? []).filter((n: any) => st.includes(n.status)).length;
 
-async function advanceOnce(home: string, runId: string): Promise<number> {
+export async function advanceOnce(home: string, runId: string): Promise<number> {
   if (!(await syncQuiet(runId))) return 1;
   // Requirements move along every pass: finished work -> implemented -> independent verifier -> done, or gap nodes.
   try {
@@ -61,30 +61,25 @@ async function advanceOnce(home: string, runId: string): Promise<number> {
     out(`paused: ${runId}${hit} (dispatch.ts ${run.limit_hit ? `limits resume ${runId} --raise <value>|--ignore` : `run resume ${runId}`})\n`);
     return 3;
   }
-  let slots = runCapFrom(maxParallelCapFrom(doc), run.max_parallel) - count(run, "running");
+  const slots = runCapFrom(maxParallelCapFrom(doc), run.max_parallel) - count(run, "running");
   const dispatched: string[] = [];
   const queued: string[] = [];
   const manual: string[] = [];
   const loadHeld = await loadHold(home);
   const held: string[] = [];
-  for (const n of run.nodes.filter((x) => nodeReady(run, x))) {
-    const pf = join(home, "runs", runId, "prompts", `${n.id}.md`);
-    const prompt = (await Bun.file(pf).exists()) ? `@${pf}` : String(n.prompt ?? "");
-    if (prompt === "") {
-      manual.push(n.id);
-      continue;
+  const withFiles = await Promise.all(run.nodes.map(async (n: any) => ({ ...n, has_prompt_file: await Bun.file(join(home, "runs", runId, "prompts", `${n.id}.md`)).exists() })));
+  const states = schedulerStates({ nodes: withFiles as ProjectionNodeInput[], edges: run.edges ?? [] }, slots, Boolean(loadHeld));
+  for (const n of run.nodes) {
+    const st = states.get(n.id)!.state;
+    if (st === "needs-prompt") manual.push(n.id);
+    else if (st === "queued") queued.push(n.id);
+    else if (st === "held" && loadHeld && !(n.hold || n.needs_user)) held.push(n.id);
+    else if (st === "ready") {
+      const pf = join(home, "runs", runId, "prompts", `${n.id}.md`);
+      const prompt = (await Bun.file(pf).exists()) ? `@${pf}` : String(n.prompt ?? "");
+      if ((await nodeDispatchStored(home, runId, n.id, prompt)).rc !== 0) return 1;
+      dispatched.push(n.id);
     }
-    if (loadHeld) {
-      held.push(n.id);
-      continue;
-    }
-    if (slots <= 0) {
-      queued.push(n.id);
-      continue;
-    }
-    if ((await nodeDispatchStored(home, runId, n.id, prompt)).rc !== 0) return 1;
-    dispatched.push(n.id);
-    slots--;
   }
   run = (await loadRun(home, runId))!;
   out(`dispatched: ${dispatched.join(",")}\nqueued: ${queued.join(",")}\n`);

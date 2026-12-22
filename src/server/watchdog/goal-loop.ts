@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 export type GoalStall =
   | "ready-undispatched"
+  | "ready-needs-prompt"
   | "running-idle"
   | "requirements-unowned"
   | "requirements-waiting"
@@ -34,6 +35,7 @@ export interface GoalStalls {
  * Tells stop after 2 nudges, requirements-waiting after 1; requirements-unowned is healed once. */
 export const GOAL_ACTION_LIMIT: Readonly<Record<GoalStall, number | null>> = {
   "ready-undispatched": null,
+  "ready-needs-prompt": null,
   "requirements-unowned": 1,
   "requirements-waiting": 1,
   "running-idle": 2,
