@@ -195,7 +195,7 @@ describe("watchdog", () => {
 
   test("goal loop: ready nodes get run advance from the watchdog through 2/5/15/30 minute backoff, never a coordinator tell", async () => {
     const f = fixture();
-    f.set([{ id: "a", status: "waiting", updated: new Date(T0 - 121_000).toISOString() }]);
+    f.set([{ id: "a", status: "waiting", prompt: "do a", updated: new Date(T0 - 121_000).toISOString() }]);
     await f.tick();
     expect(goalCalls(f)).toEqual(["run advance"]);
     await advanceBy(f, [119_000, 2_000, 299_000, 2_000, 899_000, 2_000]);
@@ -210,7 +210,7 @@ describe("watchdog", () => {
 
   test("goal loop: nudge state survives a new watchdog service", async () => {
     const f = fixture();
-    f.set([{ id: "a", status: "waiting", updated: new Date(T0 - 121_000).toISOString() }]);
+    f.set([{ id: "a", status: "waiting", prompt: "do a", updated: new Date(T0 - 121_000).toISOString() }]);
     await f.tick();
     const dog = new WatchdogService(f.home.path, { now: () => new Date(f.clock.ms), log: () => undefined, health: () => null, pidAlive: () => true });
     dog.engine.evaluate("r1");
@@ -404,9 +404,9 @@ describe("watchdog", () => {
 
   test("goal loop: muted, finished and resolved runs stop nudges", async () => {
     const f = fixture();
-    f.set([{ id: "a", status: "waiting", updated: new Date(T0 - 121_000).toISOString() }], { muted: true });
+    f.set([{ id: "a", status: "waiting", prompt: "do a", updated: new Date(T0 - 121_000).toISOString() }], { muted: true });
     await f.tick();
-    f.set([{ id: "a", status: "waiting", updated: new Date(T0 - 121_000).toISOString() }], { muted: false });
+    f.set([{ id: "a", status: "waiting", prompt: "do a", updated: new Date(T0 - 121_000).toISOString() }], { muted: false });
     await f.tick();
     f.set([{ id: "a", status: "done" }]);
     await f.tick();

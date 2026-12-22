@@ -20,7 +20,7 @@ import { attemptCount } from "../../shared/attempt-count";
 import { countPendingAsks, isOpenOrchestratorQuestion } from "../runs/coordinator-state";
 import { RunEngine, type Starter } from "../runs/auto-dispatch";
 import { listRuns } from "../runs/runs-reader";
-import { flagCleared, writeFlags } from "../../../skills/orch/core/runs/projection";
+import { flagCleared, nodeStateOf, writeFlags, type ProjectionNodeInput } from "../../../skills/orch/core/runs/projection";
 import { coordinatorRouted, GOAL_ACTION_LIMIT, hasHeldTells, readGoalAcks, readGoalStalls, writeGoalStalls, type GoalStall, type GoalStallState, type GoalStalls } from "./goal-loop";
 
 /**
@@ -1007,10 +1007,18 @@ export class WatchdogService {
     }
   }
 
-  private readyNodes(state: WatchRun, nodes: WatchNode[]): WatchNode[] {
-    const done = new Set(["done", "skipped", "covered"]);
-    const edges = state.edges ?? [];
-    return nodes.filter((node) => node.status === "waiting" && edges.filter(([, target]) => target === node.id).every(([source]) => done.has(nodes.find((n) => n.id === source)?.status ?? "")));
+  /** Ready nodes by the scheduler's own rule (skills/orch/core/runs/projection.ts nodeStateOf), split by state. */
+  private schedulerView(runId: string, state: WatchRun, nodes: WatchNode[]): { ready: WatchNode[]; needsPrompt: WatchNode[] } {
+    const input = nodes.map((n) => ({ ...(n as object), has_prompt_file: existsSync(join(this.home, "runs", runId, "prompts", `${n.id}.md`)) })) as unknown as ProjectionNodeInput[];
+    const run = { nodes: input, edges: state.edges ?? [] };
+    const ready: WatchNode[] = [];
+    const needsPrompt: WatchNode[] = [];
+    for (const n of nodes) {
+      const st = nodeStateOf(run, input.find((i) => i.id === n.id)!).state;
+      if (st === "ready" || st === "queued") ready.push(n);
+      else if (st === "needs-prompt") needsPrompt.push(n);
+    }
+    return { ready, needsPrompt };
   }
 
   /** Goal stalls (state in goal-loop.json): mechanical kinds are fixed here, the rest are told to the coordinator
@@ -1022,9 +1030,12 @@ export class WatchdogService {
     const file = readGoalStalls(dir);
     const next: GoalStalls = { stalls: {} };
     const found: FoundGoalStall[] = [];
-    const ready = this.readyNodes(state, nodes);
+    const { ready, needsPrompt } = this.schedulerView(runId, state, nodes);
     if (ready.length > 0) {
       found.push({ kind: "ready-undispatched", signature: ready.map((n) => n.id).sort().join(","), since: Math.min(...ready.map((n) => Date.parse(n.updated ?? "") || now)), message: `ready nodes are undispatched: ${ready.map((n) => n.id).join(",")}` });
+    }
+    if (needsPrompt.length > 0) {
+      found.push({ kind: "ready-needs-prompt", signature: needsPrompt.map((n) => n.id).sort().join(","), since: Math.min(...needsPrompt.map((n) => Date.parse(n.updated ?? "") || now)), message: `LOUD: ready nodes have NO stored prompt, so the scheduler can never start them: ${needsPrompt.map((n) => n.id).join(",")}. Store one: dispatch.ts node dispatch ${runId} <node> "<prompt>" or recreate with node add --prompt.` });
     }
     const stalled = nodes.filter((n) => {
       if (n.status !== "running") return false;
@@ -1059,7 +1070,7 @@ export class WatchdogService {
       const old = file.stalls[stall.kind];
       const current: GoalStallState = old?.signature === stall.signature ? old : { signature: stall.signature, since: Math.min(stall.since, now), lastNudged: null, count: 0 };
       next.stalls[stall.kind] = current;
-      if (now - current.since < GOAL_STALL_AFTER_MS || acks.get(stall.kind) === stall.signature || !this.goalDue(stall.kind, current, now)) {
+      if ((stall.kind !== "ready-undispatched" && stall.kind !== "ready-needs-prompt" && now - current.since < GOAL_STALL_AFTER_MS) || acks.get(stall.kind) === stall.signature || !this.goalDue(stall.kind, current, now)) {
         continue;
       }
       const healed = stall.kind === "requirements-unowned" ? { healedSignature: stall.signature, healedAt: now } : {};

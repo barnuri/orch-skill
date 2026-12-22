@@ -27,7 +27,7 @@ describe("GET /api/runs/{id}/overview", () => {
     try {
       const id = dispatch(t.home.path, ["run", "start", "json overview"]);
       dispatch(t.home.path, ["node", "add", id, "a", "Node A"]);
-      dispatch(t.home.path, ["node", "add", id, "b", "Node B"]);
+      dispatch(t.home.path, ["node", "add", id, "b", "Node B", "--parallel"]);
       const { mkdirSync, writeFileSync } = await import("node:fs");
       mkdirSync(join(t.home.path, "runs", id, "out", "a"), { recursive: true });
       writeFileSync(join(t.home.path, "runs", id, "out", "a", "handoff.md"), "# done\n");

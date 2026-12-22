@@ -58,7 +58,7 @@ for (const k of DROP) if (k.startsWith("HERDR_") || k.startsWith("HC_")) delete 
 delete process.env["FORCE_COLOR"];
 delete process.env["CLICOLOR_FORCE"];
 export function cleanEnv(extra: Record<string, string | undefined> = {}): Record<string, string> {
-  const env: Record<string, string | undefined> = { ...process.env, ORCH_NO_ANNOUNCE: "1", ORCH_HERDR: "0", ORCH_TRASH_MOVE: "1", ORCH_OWNER_CALL_TIMEOUT: "1", ORCH_OPENCODE_DB: join(tmpdir(), "orch-test-no-opencode.db"), ORCH_OPENCODE_SERVICE_JSON: join(tmpdir(), "orch-test-no-service.json"), ORCH_OPENCODE_LOG: join(tmpdir(), "orch-test-no-opencode.log") };
+  const env: Record<string, string | undefined> = { ...process.env, ORCH_NO_ANNOUNCE: "1", ORCH_NODE_ADD_LENIENT: "1", ORCH_HERDR: "0", ORCH_TRASH_MOVE: "1", ORCH_OWNER_CALL_TIMEOUT: "1", ORCH_OPENCODE_DB: join(tmpdir(), "orch-test-no-opencode.db"), ORCH_OPENCODE_SERVICE_JSON: join(tmpdir(), "orch-test-no-service.json"), ORCH_OPENCODE_LOG: join(tmpdir(), "orch-test-no-opencode.log") };
   for (const k of DROP) delete env[k];
   delete env["FORCE_COLOR"];
   delete env["CLICOLOR_FORCE"];

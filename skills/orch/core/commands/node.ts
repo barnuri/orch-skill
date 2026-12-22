@@ -162,7 +162,28 @@ export async function nodeUpdate(args: string[]): Promise<number> {
   }
   const rc = await mutateRun(home, runId, (run, ctx) => applyUpdate(run, a, ctx));
   if (rc === 0 && ["done", "error", "skipped"].includes(a.status)) await finalFill(home, runId);
+  if (rc === 0 && ["done", "error", "skipped", "covered"].includes(a.status)) await advanceOnEvent(home, runId);
   return rc;
+}
+
+/** Event-driven start: a node reached a final state, so run one advance pass now instead of waiting for the poll.
+ *  Only for runs with auto_dispatch true; advance takes the run lock itself. Output is muted, failures never fail the caller. */
+export async function advanceOnEvent(home: string, runId: string): Promise<void> {
+  if (process.env.ORCH_EVENT_ADVANCE === "0" || process.env.ORCH_IN_ADVANCE === "1") return;
+  const run = await loadRun(home, runId);
+  if (!run || run.auto_dispatch !== true || run.paused === true || run.stopped === true || run.status !== "running") return;
+  process.env.ORCH_IN_ADVANCE = "1";
+  const w = process.stdout.write;
+  (process.stdout as any).write = () => true;
+  try {
+    const { advanceOnce } = await import("./advance.ts");
+    await advanceOnce(home, runId);
+  } catch {
+    // The 15 s poll and the watchdog still catch it.
+  } finally {
+    (process.stdout as any).write = w;
+    delete process.env.ORCH_IN_ADVANCE;
+  }
 }
 
 // A session-bound node that just ended takes its final session totals now (owners_fill_index_run).
@@ -220,6 +241,7 @@ export async function nodeResult(args: string[]): Promise<number> {
   }
   if (code === 0) {
     reportNodeOutcome(home, runId, a.id);
+    await advanceOnEvent(home, runId);
   }
   return code;
 }

@@ -17,8 +17,8 @@ const fixture = (): ProjectionInput => ({
     edges: [["a", "b"]],
     nodes: [
       { id: "a", status: "done" },
-      { id: "b", status: "waiting" },
-      { id: "c", status: "waiting" },
+      { id: "b", status: "waiting", prompt: "do b" },
+      { id: "c", status: "waiting", prompt: "do c" },
       { id: "d", status: "waiting", needs_user: "which db?" },
       { id: "e", status: "error", error: "boom" } as never,
       { id: "f", status: "covered", covered_by: "/r1/g" },
@@ -46,7 +46,7 @@ test("pure projection: states, buckets, gaps, ready and next actions from one in
   const state = (id: string) => p.nodes.find((n) => n.id === id)!.state;
   expect(state("b")).toBe("ready");
   expect(state("c")).toBe("ready");
-  expect(state("d")).toBe("blocked");
+  expect(state("d")).toBe("held");
   expect([state("e"), state("f"), state("h"), state("i")]).toEqual(["error", "covered", "skipped", "running"]);
   expect(p.ready).toEqual(["b", "c"]);
   expect(p.blocked).toEqual(["d"]);
@@ -93,9 +93,9 @@ test("CLI status, the loader and the flag file agree on one projection", async (
   const home = seedHome();
   const o = orch(home, ENV);
   const R = o("run", "start", "proj run").out.trim();
-  o("node", "add", R, "a", "A");
-  o("node", "add", R, "b", "B", "--after", "a");
-  o("node", "add", R, "c", "C");
+  o("node", "add", R, "a", "A", "--prompt", "do a");
+  o("node", "add", R, "b", "B", "--after", "a", "--prompt", "do b");
+  o("node", "add", R, "c", "C", "--prompt", "do c");
   o("req", "add", R, "ask one", "--node", "a");
   o("req", "add", R, "ask two");
 

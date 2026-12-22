@@ -4,7 +4,7 @@ import type { RunState } from "../../shared/types/run-state";
 import { isLongRunning, LONG_RUNNING_MS, runningMinutes } from "../runs/run-attention";
 import { handoffText, nodeFlags, reviewReason } from "./node-flags";
 
-export const MARKER_CODES = ["failed", "review", "stuck-after-result", "stalled", "long", "ready", "no-handoff", "unowned"] as const;
+export const MARKER_CODES = ["failed", "review", "stuck-after-result", "stalled", "long", "ready", "queued", "needs-prompt", "blocked", "no-handoff", "unowned"] as const;
 export type MarkerCode = (typeof MARKER_CODES)[number];
 
 /** A short per-node state flag: icon and word come from the code, colour from the tone's status tokens. */
@@ -15,12 +15,14 @@ export interface NodeMarker {
   title: string;
 }
 
-export const MARKER_ICON: Readonly<Record<MarkerCode, string>> = { failed: "✕", review: "?", "stuck-after-result": "⏸", stalled: "◔", long: "⏱", ready: "▷", "no-handoff": "▫", unowned: "○" };
+export const MARKER_ICON: Readonly<Record<MarkerCode, string>> = { failed: "✕", review: "?", "stuck-after-result": "⏸", stalled: "◔", long: "⏱", ready: "▷", queued: "⋯", "needs-prompt": "✎", blocked: "⛓", "no-handoff": "▫", unowned: "○" };
 
 export interface MarkerContext {
   nowMs: number;
   /** Ids the projection says are ready to start. */
   ready: ReadonlySet<string>;
+  /** Scheduler state per waiting node from the projection (queued, needs-prompt, blocked and their blockers). */
+  states?: ReadonlyMap<string, { state: string; blocked_by: readonly string[] }>;
   /** The watcher's verdict for the node, when known. */
   health?: NodeHealth | undefined;
   thresholdMs?: number;
@@ -56,6 +58,10 @@ export function nodeMarkers(node: RunNode, ctx: MarkerContext): NodeMarker[] {
   if (node.status === "waiting" && ctx.ready.has(node.id)) {
     out.push({ code: "ready", word: "ready", tone: "ok", title: "All dependencies are done: ready to start" });
   }
+  const sched = node.status === "waiting" ? ctx.states?.get(node.id) : undefined;
+  if (sched?.state === "queued") out.push({ code: "queued", word: "queued", tone: "info", title: "Ready, but every start slot is busy. Starts when one frees" });
+  if (sched?.state === "needs-prompt") out.push({ code: "needs-prompt", word: "needs prompt", tone: "warn", title: "Ready, but no prompt is stored: the scheduler cannot start it. Dispatch it with a prompt" });
+  if (sched?.state === "blocked") out.push({ code: "blocked", word: `blocked by ${sched.blocked_by.join(", ")}`, tone: "info", title: `Waits for ${sched.blocked_by.join(", ")}` });
   if (node.status === "done" && handoffText(node)?.missing === true) {
     out.push({ code: "no-handoff", word: "no handoff", tone: "warn", title: "handoff.md is missing or empty" });
   }

@@ -15,9 +15,9 @@ function setup() {
   const home = seedHome();
   const o = orch(home, ENV);
   const R = o("run", "start", "identity run").out.trim();
-  o("node", "add", R, "a", "A", "--profile", "p");
-  o("node", "add", R, "b", "B", "--after", "a", "--profile", "p");
-  o("node", "add", R, "c", "C", "--profile", "p");
+  o("node", "add", R, "a", "A", "--profile", "p", "--prompt", "do it");
+  o("node", "add", R, "b", "B", "--after", "a", "--profile", "p", "--prompt", "do it");
+  o("node", "add", R, "c", "C", "--profile", "p", "--prompt", "do it");
   o("req", "add", R, "ask one", "--node", "a");
   o("req", "add", R, "ask two", "--node", "c");
   return { home, o, R };

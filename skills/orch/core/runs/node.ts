@@ -27,7 +27,7 @@ const HUB_ROLE_TIERS_DEFAULT: Record<string, string> = {
 };
 
 export const USAGE = {
-  add: 'dispatch.ts node add <run-id> <node-id> "<label>" [--after a,b] [--profile P] [--role R] [--tier T] [--model M] [--policy P] [--data-policy P] [--sa-include GLOBS] [--sa-exclude GLOBS] [--plan-backed] [--acceptance "<checks>"] [--origin loop|watch]',
+  add: 'dispatch.ts node add <run-id> <node-id> "<label>" [--after a,b | --parallel] [--prompt "<text>"|@file] [--profile P] [--role R] [--tier T] [--model M] [--policy P] [--data-policy P] [--sa-include GLOBS] [--sa-exclude GLOBS] [--plan-backed] [--acceptance "<checks>"] [--origin loop|watch]',
   report: "dispatch.ts node report <run-id> <node-id> [--model M] [--input-tokens N] [--output-tokens N] [--cache-read-tokens N] [--usd X] [--note \"text\"]",
   update: `dispatch.ts node update <run-id> <node-id> [${NODE_STATUSES.join("|")}] [--job J] [--error "msg"] [--at <iso>] [--owner <text>] [--force] [--reason T] [--by <replacement-node>] [--after a,b|'*'|""] [--needs-user "reason"|--clear-needs-user] [--hold "reason"|--clear-hold]`,
   batch: "dispatch.ts node batch <run-id> [--file F] [--dry-run]   (one JSON op per line on stdin or in F)",
@@ -195,6 +195,10 @@ export interface AddArgs {
   sa_include?: string[];
   sa_exclude?: string[];
   planBacked: boolean;
+  /** `--parallel`: the caller states that this node needs no other node's result. */
+  parallel?: boolean;
+  /** `--prompt`: stored on the node so `run advance` can start it. `@file` reads the file. */
+  prompt?: string;
   acceptance: string;
   /** Set by an engine that makes nodes itself (the loop runner): the watchdog never retries or verifies these. */
   origin?: string;
@@ -217,6 +221,15 @@ export function parseAddArgs(args: string[]): AddArgs {
       case "--sa-include": a.sa_include = nodeSmartAutoGlobs(args[++i], "node add: --sa-include"); break;
       case "--sa-exclude": a.sa_exclude = nodeSmartAutoGlobs(args[++i], "node add: --sa-exclude"); break;
       case "--plan-backed": a.planBacked = true; break;
+      case "--parallel": a.parallel = true; break;
+      case "--prompt": {
+        const v = nextValue(args, i); i++;
+        if (v.startsWith("@")) {
+          if (!existsSync(v.slice(1))) fail(`node add: prompt file not found: ${v.slice(1)}`);
+          a.prompt = readFileSync(v.slice(1), "utf8");
+        } else a.prompt = v;
+        break;
+      }
       case "--plan": a.planFile = nextValue(args, i); i++; break;
       case "--task": a.planTask = nextValue(args, i); i++; break;
       case "--acceptance": a.acceptance = nextValue(args, i); i++; break;
@@ -242,6 +255,11 @@ export function applyAdd(run: RunState, a: AddArgs, ctx: Ctx): string {
   }
   if (!ID_PATTERN.test(a.id)) fail(`node add: id must match ${ID_PATTERN_TEXT}`);
   if (findNode(run, a.id)) fail(`node add: ${a.id} already exists`);
+  // The graph is the plan: a node with no --after and no --parallel leaves its dependencies unrecorded,
+  // so the run graph shows no edges. Engine nodes (origin) and the first node of a run are exempt.
+  if (!a.after.trim() && !a.parallel && !a.origin && run.nodes.length > 0 && process.env.ORCH_NODE_ADD_LENIENT !== "1") {
+    fail(`node add: ${a.id} needs --after <node,...> for the nodes whose result it uses, or --parallel when it needs none`);
+  }
   const kept: string[] = [];
   const deps = a.after.split(/[,\s]+/).filter((d) => d.length > 0);
   for (const dep of deps) {
@@ -275,7 +293,7 @@ export function applyAdd(run: RunState, a: AddArgs, ctx: Ctx): string {
     cost: null,
     created: ctx.now,
     updated: ctx.now,
-    prompt: null,
+    prompt: a.prompt ? a.prompt : null,
     dispatch_args: [],
     attempts: [],
     role: nn(a.role),

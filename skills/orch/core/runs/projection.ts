@@ -12,9 +12,10 @@ import { join } from "node:path";
 import { nodeProgress } from "../../../../src/shared/node-progress.ts";
 import { loadRun } from "../state/store.ts";
 import { paths } from "../state/home.ts";
+import { loadProfilesDoc, maxParallelCapFrom, runCapFrom } from "../state/settings.ts";
 import { loadLedger, REQ_OK } from "../commands/req.ts";
 
-export type NodeState = "ready" | "blocked" | "running" | "done" | "error" | "covered" | "skipped" | (string & {});
+export type NodeState = "ready" | "queued" | "needs-prompt" | "held" | "blocked" | "running" | "done" | "error" | "covered" | "skipped" | (string & {});
 export type RequirementBucket = "open" | "in_progress" | "implemented" | "verifying" | "done" | "covered" | "skipped";
 
 export interface ProjectionNodeInput {
@@ -30,6 +31,9 @@ export interface ProjectionNodeInput {
   owner_state?: string | null;
   owner_reason?: string | null;
   unverified?: boolean;
+  prompt?: string | null;
+  /** Set by the loader when prompts/<node>.md exists. */
+  has_prompt_file?: boolean;
 }
 
 export interface ProjectionRunInput {
@@ -55,6 +59,8 @@ export interface ProjectionInput {
   /** node id -> handoff.md exists and is non-empty. */
   handoffs: Record<string, boolean>;
   flags: StoredFlag[];
+  /** Free start slots (cap minus running); unlimited when absent. */
+  slots?: number;
 }
 
 export interface ProjectionNode {
@@ -168,11 +174,39 @@ export function activeFlags(flags: StoredFlag[], run: ProjectionRunInput, handof
   return flags.filter((f) => f.run === run.run_id && !flagCleared(f, run.nodes.find((n) => n.id === f.node), handoffs[f.node] === true));
 }
 
-function nodeStateOf(run: ProjectionRunInput, n: ProjectionNodeInput): { state: NodeState; blocked_by: string[] } {
+export interface SchedulerCtx {
+  /** Free start slots: max_parallel cap minus running nodes. Infinity when unknown. */
+  slots?: number;
+  /** A machine-wide load hold stops every start. */
+  loadHeld?: boolean;
+}
+
+/**
+ * THE per-node scheduler state, used by `run advance`, the watchdog and the UI graph:
+ * running | ready (deps met, no hold, prompt, free slot) | queued (ready, no slot) | needs-prompt (ready, no prompt)
+ * | held (hold, needs_user or load hold) | blocked (blocked_by lists the unmet deps) | any other status as is.
+ * `slots` is consumed by the caller in node order, so pass the slots left for this node.
+ */
+export function nodeStateOf(run: { nodes: ProjectionNodeInput[]; edges?: [string, string][] }, n: ProjectionNodeInput, ctx: SchedulerCtx = {}): { state: NodeState; blocked_by: string[] } {
   if (n.status !== "waiting") return { state: n.status, blocked_by: [] };
   const deps = blockersOf(run, n);
-  const gated = (n.needs_user ?? "") !== "" || (n.hold ?? "") !== "";
-  return { state: deps.length > 0 || gated ? "blocked" : "ready", blocked_by: deps };
+  if (deps.length > 0) return { state: "blocked", blocked_by: deps };
+  if ((n.needs_user ?? "") !== "" || (n.hold ?? "") !== "" || ctx.loadHeld === true) return { state: "held", blocked_by: [] };
+  if (String(n.prompt ?? "") === "" && n.has_prompt_file !== true) return { state: "needs-prompt", blocked_by: [] };
+  if ((ctx.slots ?? Infinity) <= 0) return { state: "queued", blocked_by: [] };
+  return { state: "ready", blocked_by: [] };
+}
+
+/** States of every node in order, giving free slots to ready nodes first-come (what `run advance` does). */
+export function schedulerStates(run: { nodes: ProjectionNodeInput[]; edges?: [string, string][] }, slots: number, loadHeld = false): Map<string, { state: NodeState; blocked_by: string[] }> {
+  const out = new Map<string, { state: NodeState; blocked_by: string[] }>();
+  let left = slots;
+  for (const n of run.nodes) {
+    const r = nodeStateOf(run, n, { slots: left, loadHeld });
+    if (r.state === "ready") left--;
+    out.set(n.id, r);
+  }
+  return out;
 }
 
 /** Builds the projection from its inputs. Pure: no clock, no I/O. */
@@ -181,8 +215,9 @@ export function buildRunProjection(input: ProjectionInput): RunProjection {
   const byId = new Map(run.nodes.map((n) => [n.id, n]));
   const rawGate: "paused" | "stopped" | null = run.stopped === true ? "stopped" : run.paused === true ? "paused" : null;
 
+  const sched = schedulerStates(run, input.slots ?? Infinity);
   const nodes: ProjectionNode[] = run.nodes.map((n) => {
-    const { state, blocked_by } = nodeStateOf(run, n);
+    const { state, blocked_by } = sched.get(n.id)!;
     return {
       id: n.id,
       label: n.label ?? "",
@@ -282,7 +317,7 @@ export function buildRunProjection(input: ProjectionInput): RunProjection {
     partials: requirements.filter((r) => r.bucket === "in_progress").map((r) => r.id),
     handoff_gaps: handoffGaps,
     ready: rawGate === null && !finished ? ready : [],
-    blocked: ids((n) => n.state === "blocked"),
+    blocked: ids((n) => n.state === "blocked" || n.state === "held"),
     covered: ids((n) => n.state === "covered"),
     skipped: ids((n) => n.state === "skipped"),
     run_gate: rawGate,
@@ -334,12 +369,16 @@ export async function loadRunProjection(home: string, runId: string): Promise<Ru
   for (const n of nodes) {
     const dir = typeof (n as { out_dir?: unknown }).out_dir === "string" && (n as { out_dir?: string }).out_dir !== "" ? String((n as { out_dir?: string }).out_dir) : paths.runOutDir(home, runId, n.id);
     handoffs[n.id] = handoffHas(join(dir, "handoff.md"));
+    (n as ProjectionNodeInput).has_prompt_file = handoffHas(join(home, "runs", runId, "prompts", `${n.id}.md`));
   }
+  const doc = await loadProfilesDoc(home);
+  const slots = runCapFrom(maxParallelCapFrom(doc), (state as any).max_parallel) - nodes.filter((n) => n.status === "running").length;
   const ledger = await loadLedger(home, runId);
   return buildRunProjection({
     run: { run_id: runId, title: state.title, status: state.status, paused: state.paused, stopped: state.stopped, edges: state.edges ?? [], nodes },
     requirements: ledger.requirements as LedgerRequirement[],
     handoffs,
     flags: readFlags(home),
+    slots,
   });
 }

@@ -285,7 +285,7 @@ export async function runAutopilot(args: string[], deps: MessageDeps = {}): Prom
       const r = await cli(home, ["req", "verify", runId, a.req, "--profile", a.profile]);
       await logEvent(home, runId, `${describe(a)}${r.rc ? ` failed: ${r.out.split("\n").pop()}` : ""}`);
     } else if (a.kind === "fix") {
-      const add = await cli(home, ["node", "add", runId, a.node, `Fix ${a.reqs.join(",")}`.slice(0, 120), "--profile", a.profile, "--role", "implementation"]);
+      const add = await cli(home, ["node", "add", runId, a.node, `Fix ${a.reqs.join(",")}`.slice(0, 120), "--profile", a.profile, "--role", "implementation", "--parallel"]);
       if (add.rc !== 0) { await logEvent(home, runId, `${describe(a)} node add failed: ${add.out.split("\n").pop()}`); continue; }
       for (const id of a.reqs) await cli(home, ["req", "link", runId, id, "--node", a.node]);
       await logEvent(home, runId, describe(a), (r: any) => {
@@ -296,7 +296,7 @@ export async function runAutopilot(args: string[], deps: MessageDeps = {}): Prom
       const d = await cli(home, gapDispatchArgs(runId, a.node, a.profile, a.prompt));
       if (d.rc !== 0) await logEvent(home, runId, `dispatch ${a.node} failed: ${d.out.split("\n").pop()}`);
     } else if (a.kind === "rollout") {
-      const add = await cli(home, ["node", "add", runId, a.node, "Rollout owner: roll out the queued lines", "--profile", a.profile, "--role", "implementation"]);
+      const add = await cli(home, ["node", "add", runId, a.node, "Rollout owner: roll out the queued lines", "--profile", a.profile, "--role", "implementation", "--parallel"]);
       if (add.rc !== 0) { await logEvent(home, runId, `${describe(a)} node add failed: ${add.out.split("\n").pop()}`); continue; }
       for (const id of a.reqs) await cli(home, ["req", "link", runId, id, "--node", a.node]);
       await logEvent(home, runId, describe(a));

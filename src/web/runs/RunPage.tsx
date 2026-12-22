@@ -247,10 +247,11 @@ function RunBody({ run, live }: { run: RunState; live: LiveState }) {
   const toast = useToast();
   const lastSnapshot = useRef<RunSnapshot | null>(null);
   const nowMs = useNow(run.nodes.some((node) => node.status === "running"));
+  const stateMap = useMemo(() => new Map((projection?.nodes ?? []).map((n) => [n.id, { state: String(n.state), blocked_by: n.blocked_by }] as const)), [projection]);
   const readyKey = (projection?.ready ?? []).join("|");
   const markers = useMemo(
-    () => markerMap(run, { nowMs, ready: new Set(readyKey === "" ? [] : readyKey.split("|")) }, health?.nodes ?? []),
-    [run, nowMs, readyKey, health],
+    () => markerMap(run, { nowMs, ready: new Set(readyKey === "" ? [] : readyKey.split("|")), states: stateMap }, health?.nodes ?? []),
+    [run, nowMs, readyKey, stateMap, health],
   );
   const markerIds = useMemo(() => (markerFilter === "" ? null : idsWithMarker(markers, markerFilter)), [markers, markerFilter]);
   const match = useMemo(
