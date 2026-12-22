@@ -40,3 +40,24 @@ export async function pollOnce(o: PollOpts): Promise<PollResult> {
   saveSeen(o.statePath, seen, o.keep);
   return { fetched: asks.length, sent: batch.length, suppressed: rest };
 }
+
+/** Heartbeat: written after every successful poll so a separate watcher can tell a dead poller from a quiet one. */
+export function writeHeartbeat(path: string, now: Date = new Date()): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ at: now.toISOString(), pid: process.pid }) + "\n");
+  renameSync(tmp, path);
+}
+
+/** Alert text when the heartbeat is missing, unreadable or older than maxAgeMs; null when alive. */
+export function heartbeatAlert(path: string, maxAgeMs: number, now: Date = new Date()): string | null {
+  if (!existsSync(path)) return `asks poller is dead: no heartbeat at ${path}`;
+  try {
+    const at = Date.parse((JSON.parse(readFileSync(path, "utf8")) as { at?: string }).at ?? "");
+    if (Number.isNaN(at)) return `asks poller heartbeat unreadable at ${path}`;
+    const age = now.getTime() - at;
+    return age > maxAgeMs ? `asks poller is dead: last heartbeat ${Math.round(age / 1000)}s ago (limit ${Math.round(maxAgeMs / 1000)}s)` : null;
+  } catch {
+    return `asks poller heartbeat unreadable at ${path}`;
+  }
+}
