@@ -153,7 +153,10 @@ describe("Freehand usage and llm-hub session", () => {
     const start = '{"type":"session","resumed":true}\n';
     const env = { [FREEHAND_HUB_SESSION_VAR]: "new-job" };
     const deps = { sessionCost: async () => 0 };
-    expect(await freehandUsage(start + result(u), env, deps)).toEqual({ cost_basis: "unknown", usage_scope: "session", session_usage: u });
+    expect(await freehandUsage(start + result(u), env, deps)).toMatchObject({ cost_basis: "unknown", usage_scope: "session", session_usage: u, usd: 0, ...tokens });
+    const withCost = await freehandUsage(start + result({ ...u, cost_usd: 0.186 }), env, deps);
+    expect(withCost).toMatchObject({ usd: 0.186, ...tokens });
+    expect(withCost && "usd" in withCost).toBe(true);
     const stream = (run_usage: object) => JSON.stringify({ type: "result", usage: { ...u, cost_usd: 9 }, run_usage });
     expect(await freehandUsage(start + stream({ ...u, cost_usd: 0.5 }), env, deps)).toMatchObject({ ...tokens, usd: 0.5 });
     expect(await freehandUsage(stream({ ...u, cost_usd: 0.5 }), {})).toMatchObject({ ...tokens, usd: 0.5 });
