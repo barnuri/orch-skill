@@ -53,6 +53,13 @@ function verifierPrompt(runId: string, r: Req, handoffs: string[], verifier: str
   ].filter(Boolean).join("\n\n");
 }
 
+/** `node add` needs --after or --parallel: depend on the implementers that exist in the run, else run parallel. */
+export function afterArgs(run: any, implementers: string[]): string[] {
+  const have = new Set((run.nodes as any[]).map((n) => n.id));
+  const deps = implementers.filter((n) => have.has(n));
+  return deps.length ? ["--after", deps.join(",")] : ["--parallel"];
+}
+
 /** `req verify <run> <req> [--profile P]`: create the verifier node and move the requirement to verifying. */
 export async function reqVerify(args: string[]): Promise<number> {
   const home = orchHome();
@@ -74,7 +81,7 @@ export async function reqVerify(args: string[]): Promise<number> {
   for (let k = 2; ids.has(node) && (run.nodes as any[]).find((n) => n.id === node)?.status !== "waiting"; k++) node = `${verifierNodeId(id)}-${k}`;
   const handoffs = (r.implemented_by ?? []).map((n) => join(paths.runOutDir(home, runId, n), "handoff.md"));
   if (!ids.has(node)) {
-    const add = await cli(home, ["node", "add", runId, node, `Verify ${id}: ${r.text}`.slice(0, 120), "--profile", profile, "--role", "validation", "--acceptance", `requirement ${id} verified by someone other than its implementer`]);
+    const add = await cli(home, ["node", "add", runId, node, `Verify ${id}: ${r.text}`.slice(0, 120), "--profile", profile, "--role", "validation", ...afterArgs(run, r.implemented_by ?? []), "--acceptance", `requirement ${id} verified by someone other than its implementer`]);
     if (add.rc !== 0) return (errLine(`req verify: node add failed: ${add.out.trim()}`), 2);
   }
   const st = await reqStatus([runId, id, "verifying", "--verifier", node]);
