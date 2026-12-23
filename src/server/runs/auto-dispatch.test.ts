@@ -92,6 +92,42 @@ describe("auto-dispatch", () => {
     expect(logs.some((l) => l.includes("gave up after 3 tries"))).toBe(true);
   });
 
+  test("load deferrals do not use up start failures; recovery starts once; real failures stay bounded", async () => {
+    const home = homeWith(run({}));
+    const logs: string[] = [];
+    let tries = 0;
+    let loaded = true;
+    const engine = new RunEngine(home.path, {
+      log: (l) => void logs.push(l),
+      retryMs: 10,
+      holdMs: 15,
+      loadHold: async () => (loaded ? "load 99.0 > 8" : null),
+      start: async () => {
+        tries += 1;
+        if (tries === 6) {
+          loaded = false;
+        }
+        return tries < 6 ? 75 : 0;
+      },
+    });
+    engine.evaluate("r1");
+    engine.evaluate("r1");
+    await new Promise((r) => setTimeout(r, 400));
+    await settle(engine);
+    expect(tries).toBe(6);
+    expect(logs.filter((l) => l.startsWith("start held")).length).toBe(5);
+    expect(logs.some((l) => l.includes("gave up"))).toBe(false);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(tries).toBe(6);
+
+    const lockBusy = new RunEngine(homeWith(run({})).path, { log: (l) => void logs.push(l), retryMs: 10, loadHold: async () => null, start: async () => 75 });
+    lockBusy.evaluate("r1");
+    await new Promise((r) => setTimeout(r, 200));
+    await settle(lockBusy);
+    expect(logs.some((l) => l.includes("gave up after 3 tries"))).toBe(true);
+    home.dispose();
+  });
+
   test("a dependency that finished seconds ago without a handoff does not unblock its dependents yet", () => {
     const just = new Date().toISOString();
     const state = run({ nodes: [{ id: "a", status: "done", label: "A", profile: "p", finished: just } as never, { id: "b", status: "waiting", label: "B", profile: "p" }], edges: [["a", "b"]] });
@@ -290,4 +326,87 @@ describe("auto-dispatch", () => {
       home.dispose();
     }
   });
+
+  test("a pending hold timer suppresses later sweeps and keeps peers' slots", async () => {
+    const st = run({ max_parallel: 1, nodes: [{ id: "x", status: "waiting", label: "X", profile: "p" }, { id: "y", status: "waiting", label: "Y", profile: "p" }], edges: [] });
+    const started: string[] = [];
+    const engine = new RunEngine(homeWith(st).path, {
+      log: () => undefined,
+      holdMs: 60000,
+      loadHold: async () => "load high",
+      start: async (args) => {
+        started.push(args[3] as string);
+        return args[3] === "x" ? 75 : 0;
+      },
+    });
+    engine.evaluate("r1");
+    await settle(engine);
+    for (let i = 0; i < 4; i++) {
+      await new Promise((r) => setTimeout(r, 30));
+      engine.evaluate("r1");
+      await settle(engine);
+    }
+    expect(started.filter((n) => n === "x").length).toBe(1);
+    engine.stop();
+  });
+
+  test("stop() cancels hold timers and a late completion does not rearm", async () => {
+    let starts = 0;
+    let release: (n: number) => void = () => undefined;
+    const engine = new RunEngine(homeWith(run({})).path, {
+      log: () => undefined,
+      holdMs: 20,
+      loadHold: async () => "load high",
+      start: () => {
+        starts += 1;
+        return starts === 1 ? Promise.resolve(75) : new Promise<number>((r) => (release = r));
+      },
+    });
+    engine.evaluate("r1");
+    await settle(engine);
+    engine.stop();
+    await new Promise((r) => setTimeout(r, 150));
+    expect(starts).toBe(1);
+
+    starts = 0;
+    const late = new RunEngine(homeWith(run({})).path, { log: () => undefined, holdMs: 20, loadHold: async () => "load high", start: () => new Promise<number>((r) => (release = r)) });
+    late.evaluate("r1");
+    late.stop();
+    release(75);
+    await settle(late);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(starts).toBe(0);
+  });
+
+  const lateCases: Array<[string, (release: (n: number) => void, rej: (e: Error) => void) => void, number]> = [
+    ["late 75 held", (r) => r(75), 1],
+    ["late nonzero", (r) => r(1), 1],
+    ["late rejection", (_r, j) => j(new Error("boom")), 1],
+    ["late success stays claimed", (r) => r(0), 0],
+  ];
+  for (const [name, finish, expected] of lateCases) {
+    test(`stop then ${name}: a new engine on the same home starts ${expected}`, async () => {
+      let release: (n: number) => void = () => undefined;
+      let reject: (e: Error) => void = () => undefined;
+      const h = homeWith(run({}));
+      const late = new RunEngine(h.path, {
+        log: () => undefined,
+        holdMs: 20,
+        retryMs: 10,
+        loadHold: async () => (name === "late 75 held" ? "load high" : null),
+        start: () => new Promise<number>((res, rej) => ((release = res), (reject = rej))),
+      });
+      late.evaluate("r1");
+      late.stop();
+      finish(release, reject);
+      await settle(late);
+      await new Promise((r) => setTimeout(r, 100));
+      let starts = 0;
+      const next = new RunEngine(h.path, { log: () => undefined, holdMs: 20, retryMs: 10, loadHold: async () => null, start: async () => { starts += 1; return 0; } });
+      next.evaluate("r1");
+      await settle(next);
+      next.stop();
+      expect(starts).toBe(expected);
+    });
+  }
 });
