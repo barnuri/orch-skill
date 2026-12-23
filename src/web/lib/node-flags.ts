@@ -71,7 +71,7 @@ export const FINISHED_BY_OWNER = "finished by owner, unreviewed";
 
 /** Why a done node still needs a review, or null when it does not (not flagged, or already reviewed). */
 export function reviewReason(node: RunNode): string | null {
-  if (node.status !== "done" || node.unverified !== true || node.reviewed === true) return null;
+  if (node.status !== "done" || node.unverified !== true || (node.reviewed === true && node.reviewed_at != null)) return null;
   if (node.owner_state === "finished") return "finished by owner";
   if (typeof node.result_reason === "string" && node.result_reason !== "") return "no result recorded";
   if (typeof node.handoff_reason === "string" && node.handoff_reason !== "") return "no handoff";

@@ -528,7 +528,7 @@ async function retryDispatchLocked(home: string, runId: string, nodeId: string, 
     }
     // Keep the repo of the archived attempt on the node: its job id is cleared here, and any later dispatch needs it.
     if (retryRepo && !x.repo) x.repo = retryRepo;
-    Object.assign(x, { status: "waiting", job_id: null, adapter: adapter || null, profile: profile || null, session: null, started: null, finished: null, error: null, log_tail: [], cost: null, actual_model: null, updated: now, next_retry_at: null });
+    Object.assign(x, { status: "waiting", job_id: null, adapter: adapter || null, profile: profile || null, session: null, started: null, finished: null, error: null, log_tail: [], cost: null, actual_model: null, updated: now, next_retry_at: null, result: null, result_reason: null, handoff_reason: null, unverified: null, reviewed: null, reviewed_at: null, reviewed_reason: null });
     ev(ctx, "retry", nodeId, "", "waiting", "");
     if (r.finished != null && r.status !== "covered") {
       r.status = "running";

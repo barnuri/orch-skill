@@ -13,7 +13,7 @@ import { orchHome, paths } from "../state/home.ts";
 import { epochOf, nowIso } from "../state/clock.ts";
 import { loadRun, type RunState } from "../state/store.ts";
 import { addFeedback, readFeedback } from "../feedback.ts";
-import { applyReport, ensureResult, ev, findNode, ownerParse, parseReportArgs, setStatus, SMART_AUTO_TIERS, type Ctx } from "../runs/node.ts";
+import { applyReport, doneVerify, ev, findNode, ownerParse, parseReportArgs, setStatus, SMART_AUTO_TIERS, type Ctx } from "../runs/node.ts";
 import { loadEnvFile, nodeSelectionsText } from "./selections.ts";
 import { mutateRun, resolveRun } from "./node.ts";
 import { nodeOutPath } from "../runs/node-out.ts";
@@ -340,9 +340,11 @@ export function applyOwnerState(run: RunState, ctx: Ctx, node: string, state: st
       ctx.by = by;
       setStatus(run, node, "done", "", "", "", "", ctx);
       n.auto = true;
-      // A node whose agent already recorded its own result was reviewed; the owner stopping adds nothing to check.
-      n.unverified = n.reviewed === true && n.reviewed_at == null && n.result != null && n.result.verdict !== "unknown" ? null : true;
-      ensureResult(run, node, ctx);
+      // A node whose agent recorded its own result still needs its handoff and log checked (doneVerify);
+      // a node with no result stays unverified whatever those checks say.
+      const silent = !(n.reviewed === true && n.reviewed_at == null && n.result != null && n.result.verdict !== "unknown");
+      doneVerify(run, node, ctx);
+      if (silent) n.unverified = true;
       n.owner_state = "finished";
       n.owner_checked = now;
       n.report = { ...(n.report ?? {}), reported_by: by, note: note === "" ? "owner finished (no final message)" : note, at: now };

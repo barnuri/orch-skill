@@ -23,6 +23,7 @@ export interface BoardNodeInput {
   hold?: string | null;
   unverified?: boolean | null;
   reviewed?: boolean | null;
+  reviewed_at?: string | null;
   next_retry_at?: string | null;
 }
 
@@ -44,7 +45,7 @@ export function boardColumn(input: BoardColumnInput): BoardColumn {
   if (node.status === "blocked-user" || (typeof node.needs_user === "string" && node.needs_user !== "")) return "needs-me";
   if (node.status === "error") return "failed";
   if (node.status === "done") {
-    return (node.unverified === true || prState === "open") && node.reviewed !== true ? "needs-me" : "done";
+    return (node.unverified === true || prState === "open") && !(node.reviewed === true && node.reviewed_at != null) ? "needs-me" : "done";
   }
   if (node.status === "running") {
     return node.stalled === true || (node.stuck_after_result !== undefined && node.stuck_after_result !== null && node.stuck_after_result !== false) || input.runPaused ? "stalled" : "in-progress";

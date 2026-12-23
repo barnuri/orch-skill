@@ -367,6 +367,11 @@ export function archiveAttempt(n: Record<string, any>, reason = "reset to waitin
       reason: reason || null,
       retry_mode: retryMode || null,
       retry_session: retrySession || null,
+      result: n.result ?? null,
+      reviewed: n.reviewed ?? null,
+      reviewed_at: n.reviewed_at ?? null,
+      reviewed_reason: n.reviewed_reason ?? null,
+      unverified: n.unverified ?? null,
     },
   ];
 }
@@ -473,6 +478,10 @@ export function setStatus(run: RunState, id: string, status: string, job: string
     n.handoff_reason = null;
     n.result_reason = null;
     n.unverified = null;
+    // A new attempt starts unreviewed: an earlier result or manual review must not hide its failures.
+    n.reviewed = null;
+    n.reviewed_at = null;
+    n.reviewed_reason = null;
     for (const k of ["started", "finished", "error", "owner", "job_id", "owner_kind", "owner_id", "owner_state"]) n[k] = null;
   }
   if (status === "done" && ctx.by !== "owner-liveness") {
