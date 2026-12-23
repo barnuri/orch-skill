@@ -49,6 +49,14 @@ test("a run with no orchestrator advances to done under the supervisor", async (
   expect(dispatchIn(dir, ["req", "evidence", RUN, "R1", "--note", "handoff.md written"]).rc).toBe(0);
   expect(dispatchIn(dir, ["req", "status", RUN, "R1", "done", "--force", "--reason", "closed by the test"]).rc).toBe(0);
 
+  // req verify added a real verifier node; settle it through its own lifecycle (a skipped validation node fails verify).
+  expect(dispatchIn(dir, ["node", "update", RUN, "verify-R1", "--clear-needs-user"]).rc).toBe(0);
+  mkdirSync(join(dir, "runs", RUN, "out", "verify-R1"), { recursive: true });
+  expect(dispatchIn(dir, ["node", "update", RUN, "verify-R1", "running"]).rc).toBe(0);
+  writeFileSync(join(dir, "runs", RUN, "out", "verify-R1", "handoff.md"), "# Handoff\n\nR1 verified.\n");
+  expect(dispatchIn(dir, ["node", "result", RUN, "verify-R1", "--verdict", "full", "--summary", "R1 verified"]).rc).toBe(0);
+  expect(dispatchIn(dir, ["node", "update", RUN, "verify-R1", "done"]).rc).toBe(0);
+
   // The supervisor alone: the caller's own terminal may have registered itself, so the registration is removed.
   const stateFile = join(dir, "runs", RUN, "state.json");
   const raw = JSON.parse(readFileSync(stateFile, "utf8"));
