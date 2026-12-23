@@ -17,6 +17,7 @@ import { matchSetupItem } from "../../../../src/shared/setup-items.ts";
 export type IdleClass = "needs-implementer" | "needs-verifier" | "needs-fix" | "waiting-input" | "waiting-setup" | "waiting-quota" | "waiting-rollout" | "active";
 
 /** Ledger statuses that mean partial work: in_progress plus the `partial` / `partly` aliases. */
+import { nodeStateOf, type ProjectionNodeInput } from "./projection.ts";
 export const PARTIAL_STATUSES = ["in_progress", "partial", "partly"];
 export const isPartial = (status: string): boolean => PARTIAL_STATUSES.includes(status);
 
@@ -116,10 +117,22 @@ export function nextRolloutNode(nodes: IdleNode[]): string {
 
 const safe = (s: string): string => s.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 40);
 
+/** Nodes that still make progress by themselves: running or dispatching, or waiting and startable (ready, queued, needs-prompt).
+ * A waiting node that is held (hold, needs_user) or blocked on unfinished deps does not move without a person or another node, so it is not live. */
+export function liveNodes<T extends IdleNode>(nodes: T[], edges: [string, string][] = []): T[] {
+  const input = nodes.map((n) => ({ ...(n as object), has_prompt_file: true })) as unknown as ProjectionNodeInput[];
+  const run = { nodes: input, edges };
+  return nodes.filter((n, i) => {
+    if (n.status !== "waiting") return ACTIVE_NODE.includes(String(n.status ?? ""));
+    const st = nodeStateOf(run, input[i]!).state;
+    return st !== "held" && st !== "blocked";
+  });
+}
+
 /** The run is idle with open work: running, no node running/waiting/dispatching, and an open requirement. */
-export function idleWithOpenWork(run: { status?: string; paused?: boolean; stopped?: boolean; nodes?: IdleNode[] }, reqs: IdleReq[]): boolean {
+export function idleWithOpenWork(run: { status?: string; paused?: boolean; stopped?: boolean; nodes?: IdleNode[]; edges?: [string, string][] }, reqs: IdleReq[]): boolean {
   if (run.status !== "running" || run.paused === true || run.stopped === true) return false;
-  if ((run.nodes ?? []).some((n) => ACTIVE_NODE.includes(String(n.status ?? "")))) return false;
+  if (liveNodes(run.nodes ?? [], run.edges ?? []).length > 0) return false;
   return reqs.some((r) => !CLOSED.includes(r.status));
 }
 

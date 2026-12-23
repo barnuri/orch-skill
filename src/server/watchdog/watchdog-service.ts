@@ -1008,17 +1008,20 @@ export class WatchdogService {
   }
 
   /** Ready nodes by the scheduler's own rule (skills/orch/core/runs/projection.ts nodeStateOf), split by state. */
-  private schedulerView(runId: string, state: WatchRun, nodes: WatchNode[]): { ready: WatchNode[]; needsPrompt: WatchNode[] } {
+  private schedulerView(runId: string, state: WatchRun, nodes: WatchNode[]): { ready: WatchNode[]; needsPrompt: WatchNode[]; waitingOn: Array<{ node: WatchNode; state: string; blockedBy: string[] }> } {
     const input = nodes.map((n) => ({ ...(n as object), has_prompt_file: existsSync(join(this.home, "runs", runId, "prompts", `${n.id}.md`)) })) as unknown as ProjectionNodeInput[];
     const run = { nodes: input, edges: state.edges ?? [] };
     const ready: WatchNode[] = [];
     const needsPrompt: WatchNode[] = [];
+    const waitingOn: Array<{ node: WatchNode; state: string; blockedBy: string[] }> = [];
     for (const n of nodes) {
-      const st = nodeStateOf(run, input.find((i) => i.id === n.id)!).state;
+      const r = nodeStateOf(run, input.find((i) => i.id === n.id)!);
+      const st = r.state;
+      if (st === "held" || st === "blocked") waitingOn.push({ node: n, state: st, blockedBy: r.blocked_by });
       if (st === "ready" || st === "queued") ready.push(n);
       else if (st === "needs-prompt") needsPrompt.push(n);
     }
-    return { ready, needsPrompt };
+    return { ready, needsPrompt, waitingOn };
   }
 
   /** Goal stalls (state in goal-loop.json): mechanical kinds are fixed here, the rest are told to the coordinator
@@ -1053,7 +1056,7 @@ export class WatchdogService {
       // With the idle autopilot on, `run autopilot` owns open requirements and messages only the class D (waiting-input) items.
       if (!(autopilot && stall.kind === "requirements-waiting")) found.push(stall);
     }
-    this.checkIdleAutopilot(runId, nodes, file, next, now, autopilot);
+    this.checkIdleAutopilot(runId, state, nodes, file, next, now, autopilot, found);
     const asksOpen = this.pendingAskFiles(runId).length > 0;
     // Nothing is waiting, running or blocked and every requirement is closed: the run is over. Name the exact close command and skip the watch nudge, because a run with no active node needs no watch.
     const finishable = active.size === 0 && unowned.length === 0 && !asksOpen && nodes.length > 0;
@@ -1083,9 +1086,13 @@ export class WatchdogService {
   /** run-idle-with-open-work: no node running, waiting or dispatching and an open requirement. Counted per tick in
    * goal-loop.json; on the 2nd consecutive tick with the same signature the watchdog runs `run autopilot` once
    * (deterministic: classes and actions in commands/idle-autopilot.ts). Off when the run's idle autopilot is off. */
-  private checkIdleAutopilot(runId: string, nodes: WatchNode[], file: GoalStalls, next: GoalStalls, now: number, enabled: boolean): void {
+  private checkIdleAutopilot(runId: string, state: WatchRun, nodes: WatchNode[], file: GoalStalls, next: GoalStalls, now: number, enabled: boolean, found: FoundGoalStall[]): void {
     if (!enabled) return;
-    if (nodes.some((n) => ["running", "waiting", "dispatching"].includes(n.status ?? ""))) return;
+    // Held and blocked waiting nodes do not move by themselves, so they never count as live work. Ready, queued and
+    // needs-prompt nodes are the scheduler's (ready-undispatched covers them), so those still stop the idle pass.
+    const view = this.schedulerView(runId, state, nodes);
+    const heldIds = new Set(view.waitingOn.map((w) => w.node.id));
+    if (nodes.some((n) => ["running", "dispatching"].includes(n.status ?? "") || (n.status === "waiting" && !heldIds.has(n.id)))) return;
     const open = this.readRequirements(runId).filter((r) => !["done", "superseded", "waived"].includes(r.status));
     if (open.length === 0) return;
     const signature = open.map((r) => `${r.id}:${r.status}`).sort().join(",") + "|" + nodes.length;
@@ -1095,6 +1102,11 @@ export class WatchdogService {
     next.stalls["run-idle-with-open-work"] = current;
     // One pass per signature was a missed wakeup: a pass that queued or failed left the run idle for hours with no retry.
     // Retry the same idempotent pass (it has its own attempt bound) up to GOAL_ACTION_LIMIT times, IDLE_AUTOPILOT_RETRY_MS apart.
+    // Held or blocked nodes exist: the autopilot never releases them. Tell the coordinator once per blocker set what holds them.
+    if (view.waitingOn.length > 0) {
+      const list = view.waitingOn.map((w) => `${w.node.id} (${w.state}${w.blockedBy.length ? ` on ${w.blockedBy.join("+")}` : w.node.needs_user ? ": needs user" : ": hold"})`).sort().join(", ");
+      found.push({ kind: "idle-held-blockers", signature: view.waitingOn.map((w) => `${w.node.id}:${w.state}:${w.blockedBy.join("+")}:${w.node.needs_user ?? ""}`).sort().join(",") + "|" + open.map((r) => `${r.id}:${r.status}`).sort().join(","), since: now, message: `run is idle: no node runs, only held or blocked nodes remain: ${list}. The watchdog never releases a hold. Review: dispatch.ts run status ${runId}; then release a hold, answer the input, or start independent work.` });
+    }
     if (ticks < 2 || current.count >= (GOAL_ACTION_LIMIT["run-idle-with-open-work"] ?? 1)) return;
     if (current.count > 0 && current.lastNudged !== null && now - current.lastNudged < IDLE_AUTOPILOT_RETRY_MS) return;
     next.stalls["run-idle-with-open-work"] = { ...current, count: current.count + 1, lastNudged: now };
