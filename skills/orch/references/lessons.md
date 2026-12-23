@@ -108,3 +108,7 @@ Each item: what happened, the cost, the rule now.
 - New: 46 `skill-final` ready 25 h undispatched (1541 min) while the watchdog sent 94 `ready-undispatched` nudges, no `auto_dispatch`; 47 1 s attempts (`RC5`-`RC7`, `verify-R1`, `fix-exclusions`) left in `error` 798 + 1162 min; 48 five guards fail (13, 14, 15, 36, 41), P20 reads a renamed field (`attempts`).
 - **REPEATED** (priority critical): 14 (8 early ends, guard 10 fails 6 of 9), 28 (ready idle, 1541 min), 29 (error idle, see 47); (priority high): 13 (owner-bind 3 of 18 fail), 15 (guard P20 fails), 41 (hub-expect 3 of 3 fail).
 - Guards added: none in code. Task files: agent-spec/learning/2026-12-07-{ready-node-nudge-only,instant-fail-error-idle,guard-tests-failing}.md. Guard files: 8 of 13 pass. No guard: 9, 17, 23, 30, 37-40. No commit.
+
+## 2026-12-23 idle recovery
+
+- R37: a run with zero running nodes, six waiting nodes (held, or blocked on deps, quota or input) and independent open work stayed idle. The idle check counted every waiting node as live work, so `run autopilot` never ran and no message named the blockers. Rule: only a ready, queued or needs-prompt waiting node counts as live. A held or blocked node does not. The watchdog never releases a hold. It sends one `idle-held-blockers` message that names the blockers and the review command, and sends it again when the blocker set changes. Guard: `src/server/watchdog/watchdog-service.test.ts` (six waiting nodes, ready node, running node, kill switch).

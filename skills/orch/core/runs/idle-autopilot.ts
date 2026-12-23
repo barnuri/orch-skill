@@ -13,6 +13,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { matchSetupItem } from "../../../../src/shared/setup-items.ts";
+import { nodeStateOf, type ProjectionNodeInput } from "./projection.ts";
 
 export type IdleClass = "needs-implementer" | "needs-verifier" | "needs-fix" | "waiting-input" | "waiting-setup" | "waiting-quota" | "waiting-rollout" | "active";
 
@@ -116,10 +117,35 @@ export function nextRolloutNode(nodes: IdleNode[]): string {
 
 const safe = (s: string): string => s.replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 40);
 
+/** Nodes that still make progress by themselves: running or dispatching, or waiting and startable (ready, queued, needs-prompt).
+ * A waiting node that is held (hold, needs_user) or blocked on unfinished deps does not move without a person or another node, so it is not live. */
+export function liveNodes<T extends IdleNode>(nodes: T[], edges: [string, string][] = []): T[] {
+  const input = nodes.map((n) => ({ ...(n as object), has_prompt_file: true })) as unknown as ProjectionNodeInput[];
+  const run = { nodes: input, edges };
+  return nodes.filter((n, i) => {
+    if (n.status !== "waiting") return ACTIVE_NODE.includes(String(n.status ?? ""));
+    const st = nodeStateOf(run, input[i]!).state;
+    return st !== "held" && st !== "blocked";
+  });
+}
+
+/** Ids of nodes held (hold, needs_user) or blocked on unfinished deps. Autopilot never works around them. */
+export function heldNodeIds<T extends IdleNode>(nodes: T[], edges: [string, string][] = []): Set<string> {
+  const input = nodes.map((n) => ({ ...(n as object), has_prompt_file: true })) as unknown as ProjectionNodeInput[];
+  const run = { nodes: input, edges };
+  const out = new Set<string>();
+  nodes.forEach((n, i) => {
+    if (n.status !== "waiting" && n.status !== "blocked-user") return;
+    const st = n.status === "blocked-user" ? "held" : nodeStateOf(run, input[i]!).state;
+    if (st === "held" || st === "blocked") out.add(n.id);
+  });
+  return out;
+}
+
 /** The run is idle with open work: running, no node running/waiting/dispatching, and an open requirement. */
-export function idleWithOpenWork(run: { status?: string; paused?: boolean; stopped?: boolean; nodes?: IdleNode[] }, reqs: IdleReq[]): boolean {
+export function idleWithOpenWork(run: { status?: string; paused?: boolean; stopped?: boolean; nodes?: IdleNode[]; edges?: [string, string][] }, reqs: IdleReq[]): boolean {
   if (run.status !== "running" || run.paused === true || run.stopped === true) return false;
-  if ((run.nodes ?? []).some((n) => ACTIVE_NODE.includes(String(n.status ?? "")))) return false;
+  if (liveNodes(run.nodes ?? [], run.edges ?? []).length > 0) return false;
   return reqs.some((r) => !CLOSED.includes(r.status));
 }
 
@@ -165,7 +191,7 @@ const lastVerifierFailed = (r: IdleReq, v: IdleNode | undefined): boolean => {
  * `setupOk` holds the status of each setup item (true when ok). A requirement whose needs-user reason, blocked node
  * question or verifier gaps name a setup item that is not ok is `waiting-setup`. With no map, nothing is waiting-setup.
  */
-export function classify(nodes: IdleNode[], reqs: IdleReq[], askFrom: Set<string>, outDir: string, setupOk?: ReadonlyMap<string, boolean>): Classified[] {
+export function classify(nodes: IdleNode[], reqs: IdleReq[], askFrom: Set<string>, outDir: string, setupOk?: ReadonlyMap<string, boolean>, heldIds: ReadonlySet<string> = new Set()): Classified[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const out: Classified[] = [];
   for (const r of reqs) {
@@ -175,6 +201,12 @@ export function classify(nodes: IdleNode[], reqs: IdleReq[], askFrom: Set<string
     const base = { id: r.id, group, gaps: "", verifier: String(r.verifier ?? "") };
     const needsUser = r.needs_user ? (typeof r.needs_user === "string" ? r.needs_user : String(r.needs_user.reason ?? "needs user")) : "";
     const blocked = linked.find((n) => n.status === "blocked-user");
+    // A held or blocked node of this requirement, linked or not (gap-<req>-*, fix-<group>-*), stops any replacement node.
+    const heldNode = [...heldIds].find((id) => (r.nodes ?? []).includes(id) || new RegExp(`(^|-)${r.id}(-|$)`).test(id) || (group !== r.id && id.includes(`-${safe(group)}-`)));
+    if (heldNode && !needsUser) {
+      out.push({ ...base, cls: "waiting-input", reason: `node ${heldNode} is held or blocked; autopilot does not replace it` });
+      continue;
+    }
     const asked = linked.find((n) => askFrom.has(n.id));
     const v0 = r.verifier ? byId.get(r.verifier) : undefined;
     const setupText = [needsUser, blocked ? String(blocked.needs_user ?? "") : "", ...linked.map((n) => String(n.result?.follow_up ?? "")), lastVerifierFailed(r, v0) ? verifierGaps(outDir, v0, r) : ""].join("\n");

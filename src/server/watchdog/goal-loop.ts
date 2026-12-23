@@ -12,7 +12,8 @@ export type GoalStall =
   | "watch-missing"
   | "ask-unanswered"
   | "run-finishable"
-  | "run-idle-with-open-work";
+  | "run-idle-with-open-work"
+  | "idle-held-blockers";
 
 export interface GoalStallState {
   signature: string;
@@ -43,6 +44,7 @@ export const GOAL_ACTION_LIMIT: Readonly<Record<GoalStall, number | null>> = {
   "ask-unanswered": 2,
   "run-finishable": 2,
   "run-idle-with-open-work": 3,
+  "idle-held-blockers": 1,
 };
 
 function readJson(path: string): unknown {

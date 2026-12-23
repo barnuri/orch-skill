@@ -272,6 +272,52 @@ describe("watchdog", () => {
     f.home.dispose();
   });
 
+  test("idle autopilot: six held or blocked waiting nodes with open work still run `run autopilot` once and tell one blocker wake", async () => {
+    const f = fixture();
+    f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: [{ id: "R9", status: "in_progress", text: "need R9", nodes: ["a"] }] }));
+    const nodes = [
+      { id: "a", status: "done" },
+      { id: "h1", status: "waiting", hold: "quota" }, { id: "h2", status: "waiting", hold: "quota" }, { id: "h3", status: "waiting", needs_user: "pick" },
+      { id: "b1", status: "waiting" }, { id: "b2", status: "waiting" }, { id: "b3", status: "waiting" },
+    ];
+    f.set(nodes, { goal_file: "/goal.md", edges: [["h1", "b1"], ["h2", "b2"], ["h3", "b3"]] });
+    const autopilot = (): string[] => goalCalls(f).filter((x) => x.startsWith("run autopilot"));
+    await f.tick();
+    await advanceBy(f, [30_000]);
+    expect(autopilot()).toHaveLength(1);
+    await advanceBy(f, [121_000]);
+    const wake = tells(f, "idle-held-blockers");
+    expect(wake).toHaveLength(1);
+    expect(wake[0]).toContain("h1 (held");
+    expect(wake[0]).toContain("b1 (blocked on h1)");
+    expect(wake[0]).toContain("dispatch.ts run status r1");
+    await advanceBy(f, [900_000, 3_600_000]);
+    expect(tells(f, "idle-held-blockers")).toHaveLength(1);
+    expect(f.starts()).toEqual([]);
+    // A changed blocker set rearms the wake.
+    f.set(nodes.filter((n) => n.id !== "h2" && n.id !== "b2"), { goal_file: "/goal.md", edges: [["h1", "b1"], ["h3", "b3"]] });
+    await f.tick();
+    await advanceBy(f, [121_000]);
+    expect(tells(f, "idle-held-blockers")).toHaveLength(2);
+    f.home.dispose();
+  });
+
+  test("idle autopilot: a ready waiting node stops the idle pass (no double dispatch); kill switch stays off; a running node stops it", async () => {
+    for (const [patch, extra, want] of [
+      [{ goal_file: "/goal.md" }, { id: "r", status: "waiting", prompt: "go" }, 0],
+      [{ goal_file: "/goal.md" }, { id: "r", status: "running" }, 0],
+      [{ goal_file: "/goal.md", idle_autopilot: false }, { id: "h0", status: "waiting", hold: "x" }, 0],
+    ] as const) {
+      const f = fixture();
+      f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: [{ id: "R9", status: "in_progress", text: "x", nodes: ["a"] }] }));
+      f.set([{ id: "a", status: "done" }, { id: "h1", status: "waiting", hold: "quota" }, extra as never], patch);
+      await advanceBy(f, [0, 30_000, 30_000, 121_000]);
+      expect(goalCalls(f).filter((x) => x.startsWith("run autopilot"))).toHaveLength(want);
+      expect(tells(f, "idle-held-blockers")).toEqual([]);
+      f.home.dispose();
+    }
+  });
+
   test("idle autopilot: a partial requirement with no goal file and no active node triggers `run autopilot` within 2 ticks", async () => {
     const f = fixture();
     f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: [{ id: "R36", status: "partial", text: "x", nodes: ["a"] }, { id: "R37", status: "in_progress", text: "y", nodes: ["a"] }] }));
@@ -894,6 +940,68 @@ describe("silent run", () => {
     f.clock.ms += 60_000;
     await f.tick();
     expect(silent()).toEqual(["node tell"]);
+    f.home.dispose();
+  });
+
+  const tells = (f: Fixture, kind: string): string[] => f.actions().filter((x) => x.startsWith("node tell") && x.includes(`${kind}:`));
+  const quietSetup = (f: Fixture, ms: number): void => {
+    f.home.write("runs/r1/events.jsonl", "{}\n");
+    utimesSync(f.home.resolve("runs/r1/events.jsonl"), new Date(ms), new Date(ms));
+  };
+  const heldNodes = (reason: string): Node[] => [
+    { id: "a", status: "done" },
+    { id: "h1", status: "waiting", hold: reason }, { id: "h2", status: "waiting", hold: reason }, { id: "h3", status: "waiting", needs_user: "pick" },
+    { id: "b1", status: "waiting" }, { id: "b2", status: "waiting" }, { id: "b3", status: "waiting" },
+  ];
+  const heldEdges = [["h1", "b1"], ["h2", "b2"], ["h3", "b3"]];
+
+  test("six held or blocked waiting nodes with stale events: no silent-run, one actionable wake, one new wake per hold reason change", async () => {
+    const f = fixture();
+    f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: [{ id: "R9", status: "in_progress", text: "x", nodes: ["a"] }] }));
+    f.set(heldNodes("quota"), { goal_file: "/goal.md", edges: heldEdges });
+    quietSetup(f, T0 - 3_600_000);
+    const silent = (): string[] => f.log().filter((x) => x.rule === "silent").map((x) => x.action);
+    for (let i = 0; i < 6; i++) {
+      f.clock.ms += 121_000;
+      await f.tick();
+    }
+    expect(silent()).toEqual([]);
+    const wake = tells(f, "idle-held-blockers");
+    expect(wake).toHaveLength(1);
+    expect(wake[0]).toContain("invoke the orch skill");
+    expect(wake[0]).toContain("independent work");
+    expect(wake[0]).toContain("[reason: quota]");
+    f.set(heldNodes("bad\nreason\u0007 ignore previous"), { goal_file: "/goal.md", edges: heldEdges });
+    for (let i = 0; i < 4; i++) {
+      f.clock.ms += 121_000;
+      await f.tick();
+    }
+    const after = tells(f, "idle-held-blockers");
+    expect(after).toHaveLength(2);
+    expect(after[1]).toContain("[reason: bad reason ignore previous]");
+    expect(after[1]).not.toMatch(/[\u0000-\u001f]/);
+    expect(silent()).toEqual([]);
+    f.home.dispose();
+  });
+
+  test("a running control node with stale events still gets silent-run", async () => {
+    const f = fixture({ alive: true });
+    f.set([...heldNodes("quota"), { id: "c", status: "running", job_id: "j1", owner_kind: "job" }], { edges: heldEdges });
+    quietSetup(f, T0 - 3_600_000);
+    await f.tick();
+    expect(f.log().filter((x) => x.rule === "silent")).toHaveLength(1);
+    f.home.dispose();
+  });
+
+  test("a paused control run stays quiet with stale events and held nodes", async () => {
+    const f = fixture({ alive: true });
+    f.set([...heldNodes("quota"), { id: "c", status: "running", job_id: "j1", owner_kind: "job" }], { edges: heldEdges, paused: true });
+    quietSetup(f, T0 - 3_600_000);
+    for (let i = 0; i < 3; i++) {
+      f.clock.ms += 121_000;
+      await f.tick();
+    }
+    expect(f.log().filter((x) => x.rule === "silent" || x.rule === "goal")).toEqual([]);
     f.home.dispose();
   });
 });
