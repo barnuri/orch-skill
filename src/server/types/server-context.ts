@@ -1,3 +1,4 @@
+import type { RouteSanityPort } from "../sandbox/route-sanity/route-sanity-port";
 import type { FreeKeysService } from "../sandbox/free-keys/free-keys-service";
 import type { RankingService } from "../sandbox/ranking/ranking-service";
 import type { TlsRuntime } from "../tls/manager";
@@ -31,4 +32,5 @@ export interface ServerContext {
   sandboxUpdater?: StackUpdateRunner;
   freeKeys?: FreeKeysService;
   ranking?: RankingService;
+  routeSanity?: RouteSanityPort;
 }

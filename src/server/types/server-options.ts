@@ -1,3 +1,4 @@
+import type { RouteSanityPort } from "../sandbox/route-sanity/route-sanity-port";
 import type { FreeKeysService } from "../sandbox/free-keys/free-keys-service";
 import type { RankingService } from "../sandbox/ranking/ranking-service";
 import type { LlmHubProbe } from "../sandbox/llm-hub-probe";
@@ -30,6 +31,7 @@ export interface ServerOptions {
   sandboxUpdater?: StackUpdateRunner;
   freeKeys?: FreeKeysService;
   ranking?: RankingService;
+  routeSanity?: RouteSanityPort;
   /** Test seam for the llm-hub reachability probe. */
   llmHubProbe?: LlmHubProbe;
   /** Present only when the opt-in HTTPS listener is configured. */

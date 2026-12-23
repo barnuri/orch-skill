@@ -305,6 +305,8 @@ describe("requirement delivery: enqueue needs evidence", () => {
     o("req", "evidence", run, "R1", "--note", "built");
     expect(o("req", "status", run, "R1", "implemented", "--by", "impl").rc).toBe(0);
     expect(o("req", "status", run, "R1", "verifying", "--verifier", "v1").rc).toBe(0);
+    o("node", "result", run, "v1", "--verdict", "full", "--summary", "verified", "--follow-up", "none");
+    o("node", "update", run, "v1", "done", "--force");
     expect(o("req", "verdict", run, "R1", "pass", "--node", "v1", "--note", "ok", "--test", "test -f feature.ts").rc).toBe(0);
     const e = Object.values(loadReqQueue(home).entries)[0]!;
     expect(e.tests).toEqual(["test -f feature.ts"]);
@@ -321,6 +323,8 @@ describe("requirement delivery: enqueue needs evidence", () => {
     o("req", "evidence", run, "R1", "--note", "built");
     o("req", "status", run, "R1", "implemented", "--by", "impl");
     o("req", "status", run, "R1", "verifying", "--verifier", "v1");
+    o("node", "result", run, "v1", "--verdict", "full", "--summary", "verified", "--follow-up", "none");
+    o("node", "update", run, "v1", "done", "--force");
     const r = o("req", "verdict", run, "R1", "pass", "--node", "v1", "--note", "ok");
     expect(r.rc).toBe(0);
     expect(r.err).toContain("delivery not queued");

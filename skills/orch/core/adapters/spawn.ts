@@ -23,13 +23,16 @@ import { usageRefusal } from "../../../../src/shared/profile-usage.ts";
 import { isHubModel, mergeSmartAuto, modelArg, modelArgIndex, SmartAutoConfigError, SMART_AUTO_TIERS, type SmartAutoPolicy } from "./smart-auto.ts";
 import { serviceModels, sharedServiceUsable, type ServiceModel } from "./opencode-service.ts";
 import { loadProfilesDoc, settingFrom } from "../state/settings.ts";
-import { harnessFindBinary } from "./harness.ts";
+import { harnessAvailable, harnessFindBinary } from "./harness.ts";
 import { writeStatusSnapshot } from "../delivery/attribution.ts";
 import { hubProviderEntry, type HubModel } from "../commands/hub-models.ts";
 import { codexCommand, type AdapterCommand } from "./codex.ts";
 import { aiderCommand } from "./aider.ts";
 import { gooseCommand } from "./goose.ts";
 import { kiloCommand } from "./kilo.ts";
+import { childOf, parseTraceparent, formatTraceparent, recordOperation, outcomeOf, endpoint as apmEndpoint } from "../apm.ts";
+import { opencodeText, opencodeUsage } from "./opencode-usage.ts";
+import { cliExport, writeRouteProof } from "./opencode-route-proof.ts";
 import { captureFreehandSession, explicitFreehandResume } from "./freehand-session.ts";
 import { freehandCommand, freehandHubSession, freehandRefusal, freehandResult, freehandTrust, FREEHAND_REFUSED_RC } from "./freehand.ts";
 import { clineCommand } from "./cline.ts";
@@ -109,6 +112,16 @@ function behavesAsOf(cat: Catalog, name: string, ref: string): string {
   return hit?.behaves_as ?? "";
 }
 
+const SANDBOX_LOCAL = new Set(["local", "ollama", "lmstudio", "llamacpp"]);
+/** Sandbox run: only profiles with cost "free", no local route, and an installed harness may start (every node, every retry). */
+export function sandboxRouteRefusal(prof: any, harness: string, env: Env): string | null {
+  if (env.ORCH_SANDBOX !== "1" && env.ORCH_PROFILES_SANDBOX !== "1") return null;
+  if (!profileIsFree(prof)) return `sandbox allows free profiles only (cost ${prof.cost ?? "unknown"})`;
+  if (SANDBOX_LOCAL.has(harness) || prof.route === "local") return "sandbox allows no local route";
+  if (harnessAvailable(harness, env) === false) return `sandbox route unavailable: harness ${harness} is not installed`;
+  return null;
+}
+
 // profile_load: resolves the profile and writes its env into `e` (the spawn env).
 export async function loadProfile(home: string, name: string, e: Env): Promise<ProfileResult> {
   const fail = (rc: number, msg: string): ProfileResult => (err(msg), { ok: false, rc });
@@ -148,6 +161,8 @@ export async function loadProfile(home: string, name: string, e: Env): Promise<P
   if (!VALID_HARNESSES.includes(harness)) return fail(2, `profile ${name}: harness "${harness}" must be one of: ${VALID_HARNESSES.join(" ")}\n`);
   if (hasHarnessDisabled(cat, harness)) return fail(2, `profile ${name}: harness "${harness}" is disabled (settings.disabled_harnesses); enable it on the Harnesses page first\n`);
   if (harness === "freehand" && (prof.freehand_host_ok === true || cat.settings?.freehand_host_ok === true)) e.ORCH_FREEHAND_HOST_OK = "1";
+  const sandboxRefusal = sandboxRouteRefusal(prof, harness, { ...process.env, ...e });
+  if (sandboxRefusal) return fail(2, `profile ${name}: ${sandboxRefusal}\n`);
   if (freeOnly(cat) && !profileIsFree(prof)) return fail(2, `profile ${name}: is not free and settings.free_only is true\n`);
   const refusal = e.ORCH_USE === "any" ? null : usageRefusal(cat, name, e.ORCH_USE === "chat" ? "chat" : "runs");
   if (refusal) return fail(2, `${refusal}\n`);
@@ -195,6 +210,9 @@ export function smartAutoHeaders(e: Env): string[] {
   if (policy.include?.length) { h.push(`x-llm-hub-smart-auto-include: ${policy.include.join(",")}`); }
   if (policy.exclude?.length) { h.push(`x-llm-hub-smart-auto-exclude: ${policy.exclude.join(",")}`); }
   if (policy.min_context !== undefined) { h.push(`x-llm-hub-smart-auto-min-context: ${policy.min_context}`); }
+  // Internal Hub inference only (hubRoute); never an external provider.
+  const tpc = hubRoute && apmEndpoint(e) ? parseTraceparent(e.TRACEPARENT) : null;
+  if (tpc) { h.push(`traceparent: ${formatTraceparent(tpc)}`); }
   const dataPolicy = e.ORCH_TASK_DATA_POLICY || e.ORCH_DATA_POLICY || e.ORCH_POLICY;
   if (dataPolicy) { h.push(`${DATA_POLICY_HEADER}: ${dataPolicy}`); }
   return h;
@@ -203,7 +221,7 @@ export function smartAutoHeaders(e: Env): string[] {
 function mergeHeaderLines(existing: string | undefined, headers: string[]): string {
   const inherited = (existing ?? "")
     .split("\n")
-    .filter((l) => !/^\s*x-llm-hub-smart-auto-/i.test(l) && !/^\s*x-llm-hub-data-policy\s*:/i.test(l))
+    .filter((l) => !/^\s*x-llm-hub-smart-auto-/i.test(l) && !/^\s*x-llm-hub-data-policy\s*:/i.test(l) && !/^\s*traceparent\s*:/i.test(l))
     .join("\n")
     .replace(/\n+$/, "");
   return [inherited, ...headers].filter((s) => s !== "").join("\n");
@@ -244,8 +262,16 @@ async function adapterCommand(command: AdapterCommand, caller: string): Promise<
 }
 
 // Runs argv, stdout inherited unless `capture`. Returns the exit code (and stdout when captured).
+// Trusted orch keeps exporter config and trace context; untrusted adapter subprocesses never get them.
+const TRACE_ENV = /^(OTEL_|ORCH_APM_|TRACEPARENT$|TRACESTATE$|BAGGAGE$)/i;
+export function scrubTraceEnv(e: Env): Env {
+  const o: Env = {};
+  for (const [k, v] of Object.entries(e)) if (!TRACE_ENV.test(k)) o[k] = v;
+  return o;
+}
+
 async function exec(argv: string[], e: Env, capture = false, live?: (chunk: string) => string[]): Promise<{ rc: number; stdout: string }> {
-  const proc = Bun.spawn(argv, { env: e as Record<string, string>, stdin: "ignore", stdout: capture ? "pipe" : "inherit", stderr: "inherit" });
+  const proc = Bun.spawn(argv, { env: scrubTraceEnv(e) as Record<string, string>, stdin: "ignore", stdout: capture ? "pipe" : "inherit", stderr: "inherit" });
   let stdout = "";
   if (capture && live) {
     const decoder = new TextDecoder();
@@ -533,7 +559,17 @@ async function adapterOpencode(prompt: string, args: string[], e: Env): Promise<
       }
     }
   }
-  return (await exec([bin, "run", prompt, "--auto", ...(server ? [server] : []), ...session, ...rest], e)).rc;
+  const argv = ["run", prompt, "--auto", ...(server ? [server] : []), ...session, ...rest];
+  // In a job (usage.json has a place to go) ask for JSON events, print only the text parts and record token usage.
+  if (e.ORCH_JOB_DIR && existsSync(e.ORCH_JOB_DIR) && !rest.some((a) => a === "--format" || a.startsWith("--format="))) {
+    const at = rest.findIndex((a) => a === "-m" || a === "--model" || a.startsWith("--model=") || a.startsWith("-m="));
+    const model = at < 0 ? "" : rest[at]!.includes("=") ? rest[at]!.slice(rest[at]!.indexOf("=") + 1) : (rest[at + 1] ?? "");
+    return adapterCommand({
+      binary: "opencode", argv: [...argv, "--format", "json"], env: e, capture: true,
+      transformOutput: opencodeText, usage: (stdout) => { writeRouteProof(e, stdout, cliExport(bin, e)); return opencodeUsage(stdout, model); },
+    }, "adapter_opencode");
+  }
+  return (await exec([bin, ...argv], e)).rc;
 }
 
 const hostOf = (u: string): string => u.replace(/\/+$/, "").replace(/\/\/(localhost|0\.0\.0\.0)(?=[:/]|$)/, "//127.0.0.1");
@@ -832,6 +868,16 @@ export async function parseTarget(sub: string, args: string[]): Promise<Target |
 }
 
 export async function targetDispatch(t: Target, e: Env): Promise<number> {
+  if (!apmEndpoint(e)) return targetDispatchInner(t, e);
+  const parent = parseTraceparent(e.TRACEPARENT);
+  const ctx = childOf(parent);
+  const started = Date.now();
+  const rc = await targetDispatchInner(t, parent ? { ...e, TRACEPARENT: formatTraceparent(ctx) } : e);
+  await recordOperation(e, "orch.adapter", ctx, parent, started, Date.now(), outcomeOf(rc));
+  return rc;
+}
+
+async function targetDispatchInner(t: Target, e: Env): Promise<number> {
   if (t.dataPolicy) e.ORCH_TASK_DATA_POLICY = t.dataPolicy;
   const home = orchHome();
   return t.kind === "profile" ? dispatchWithProfile(home, t.name, t.prompt, t.rest, e) : adapterDispatch(t.name, t.prompt, t.rest, e);
@@ -873,7 +919,12 @@ export async function cmdJobRun(args: string[]): Promise<number> {
       process.exit(0);
     }
   }, 5000);
-  const rc = await targetDispatch({ kind: kind as Target["kind"], name, prompt, rest }, await loadEnv(orchHome()));
+  const jobEnv = await loadEnv(orchHome());
+  const jobCtx = parseTraceparent(jobEnv.TRACEPARENT);
+  const jobParent = jobCtx && /^[0-9a-f]{16}$/.test(jobEnv.ORCH_APM_PARENT_SPAN ?? "") ? { ...jobCtx, spanId: jobEnv.ORCH_APM_PARENT_SPAN! } : null;
+  const jobStart = Date.now();
+  const rc = await targetDispatch({ kind: kind as Target["kind"], name, prompt, rest }, jobEnv);
+  if (jobCtx) await recordOperation(jobEnv, "orch.job", jobCtx, jobParent, jobStart, Date.now(), outcomeOf(rc));
   clearInterval(timer);
   write(rc);
   return rc;
@@ -944,6 +995,13 @@ export async function cmdStart(args: string[]): Promise<number> {
     w("session", session);
   }
   e.ORCH_JOB_DIR = jobDir;
+  // APM: the job is a fresh child span of the caller's TRACEPARENT; the detached job-run records it.
+  if (apmEndpoint(e)) {
+    const apmParent = parseTraceparent(e.TRACEPARENT);
+    const apmJob = childOf(apmParent);
+    e.TRACEPARENT = formatTraceparent(apmJob);
+    if (apmParent) e.ORCH_APM_PARENT_SPAN = apmParent.spanId; else delete e.ORCH_APM_PARENT_SPAN;
+  }
   if (e.ORCH_MUTED === "1") w("muted", "1");
 
   if (await herdrStart(jobDir, t, e)) return (out(`${jobId}\n`), 0);

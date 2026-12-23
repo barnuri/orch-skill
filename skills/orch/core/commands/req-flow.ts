@@ -2,11 +2,14 @@
 //   implemented -> `req verify` creates a verifier node (never the implementer, never its profile) -> verifying
 //   verifying   -> the verifier's `req verdict pass` closes it (done); `fail --gap "..."` reopens it and creates a gap node per gap
 // `advanceRequirements` is the deterministic supervisor step: it moves every requirement as far as the facts allow.
+import { pendingEntries } from "../delivery/merge-gate.ts";
 import { join } from "node:path";
 import { orchHome, paths } from "../state/home.ts";
 import { loadRun, type RunState } from "../state/store.ts";
 import { loadProfilesDoc } from "../state/settings.ts";
 import { effectiveHarness, profileRunnable } from "../adapters/routing.ts";
+import { loadQueue } from "../delivery/queue.ts";
+import { acquireLock } from "../state/lock.ts";
 import { errLine, resolveRun } from "./node.ts";
 import { independenceProblem, loadLedger, reqEvidence, reqLink, reqStatus, REQ_OK, type Req } from "./req.ts";
 
@@ -61,8 +64,30 @@ export function afterArgs(run: any, implementers: string[]): string[] {
   return deps.length ? ["--after", deps.join(",")] : ["--parallel"];
 }
 
+/** Keys of delivery entries (queued or blocked) of this requirement's nodes: its change is not published yet. "" when none. */
+export function awaitingPublication(home: string, runId: string, r: Req): string {
+  const mine = new Set([...(r.nodes ?? []), ...(r.implemented_by ?? [])]);
+  try { return pendingEntries(home, runId).filter((e) => mine.has(e.node)).map((e) => `${e.run}/${e.node}`).join(", "); }
+  catch { return "delivery queue unreadable"; } // fail closed
+}
+
 /** `req verify <run> <req> [--profile P]`: create the verifier node and move the requirement to verifying. */
 export async function reqVerify(args: string[]): Promise<number> {
+  const home = orchHome();
+  const p0 = args.filter((a) => !a.startsWith("--"));
+  const rid = p0[0] ? await resolveRun(home, p0[0]) : null;
+  if (!rid || !p0[1]) return reqVerifyLocked(args);
+  // Per-requirement cross-process exclusion. Distinct from the short `req-<run>` ledger lock that reqStatus takes inside, so no nesting.
+  const lock = await acquireLock(home, `req-verify-${rid}-${safe(p0[1])}`, 600, 50);
+  if (!lock) return (errLine(`req verify: ${p0[1]} is being verified by another process; try again`), 3);
+  try {
+    return await reqVerifyLocked(args);
+  } finally {
+    await lock.release();
+  }
+}
+
+async function reqVerifyLocked(args: string[]): Promise<number> {
   const home = orchHome();
   const pos = args.filter((a) => !a.startsWith("--"));
   const pi = args.indexOf("--profile");
@@ -74,6 +99,9 @@ export async function reqVerify(args: string[]): Promise<number> {
   const r = (await loadLedger(home, runId)).requirements.find((x) => x.id === id);
   if (!run || !r) return (errLine(`req ${id}: not in run ${runId}`), 2);
   if (r.status !== "implemented") return (errLine(`req verify: ${id} is ${r.status}; only an implemented requirement is verified (dispatch.ts req status ${runId} ${id} implemented)`), 2);
+  // F29: a change still waiting for publication is not missing and cannot be checked against master yet.
+  const waiting = awaitingPublication(home, runId, r);
+  if (waiting) return (errLine(`req verify: ${id} waits for publication of ${waiting}; no verifier before it lands`), 3);
   const profile = await pickVerifierProfile(home, run, r, wanted);
   if (!profile) return (errLine(`req verify: no profile differs from the implementers' ${(r.implemented_by ?? []).join(", ")}; pass --profile`), 2);
   // A finished verifier from an earlier round holds an old verdict: each round gets a fresh node.
@@ -88,7 +116,14 @@ export async function reqVerify(args: string[]): Promise<number> {
   const st = await reqStatus([runId, id, "verifying", "--verifier", node]);
   if (st !== 0) return st;
   const dispatch = await cli(home, ["node", "dispatch", runId, node, "--force", "--profile", profile, verifierPrompt(runId, r, handoffs, node)], r.implemented_by ?? [], r.repo ?? "");
-  process.stdout.write(`${id} verifying by ${node} (${profile})${dispatch.rc === 0 ? "" : `; dispatch failed: ${dispatch.out.trim().split("\n").pop()}`}\n`);
+  if (dispatch.rc !== 0) {
+    // F33: a failed launch is a retryable failure; the requirement goes back to implemented so the next pass launches one verifier.
+    const reason = dispatch.out.trim().split("\n").pop() ?? "";
+    await reqStatus([runId, id, "implemented", "--reason", `verifier launch failed: ${reason}`.slice(0, 200)]);
+    errLine(`req verify: ${id}: dispatch of ${node} failed: ${reason}`);
+    return 1;
+  }
+  process.stdout.write(`${id} verifying by ${node} (${profile})\n`);
   return 0;
 }
 
@@ -154,18 +189,39 @@ export async function reqVerdict(args: string[]): Promise<number> {
   // The verifier's test commands become the delivery evidence: delivery re-runs them before it commits.
   for (const t of tests) if ((await reqEvidence([runId, id, "--note", `verifier ${node} ran: ${t}`, "--test", t])) !== 0) return 2;
   if (verdict === "pass") {
-    const rc = await reqStatus([runId, id, "done", "--force", "--reason", `independent verifier ${node} passed it`]);
-    if (rc === 0) {
-      await markNotForced(home, runId, id);
-      await queueDelivery(home, runId, id);
-    }
-    return rc;
+    // F39: the pass is provisional. The requirement closes in advanceRequirements, once the verifier node is done and the log check has not downgraded it.
+    const v = (run.nodes as any[]).find((x) => x.id === node);
+    if (v?.status === "done" && v.result?.verdict === "full" && !v.result?.downgraded_from) return closeVerified(home, runId, id, node);
+    process.stdout.write(`${id}: pass recorded, provisional until ${node} finishes and its log check settles\n`);
+    return 0;
   }
   const rc = await reqStatus([runId, id, "in_progress", "--reason", `verifier ${node} found gaps`]);
   if (rc !== 0) return rc;
   const made = await createRequirementGaps(home, runId, r, gaps.length ? gaps : [text]);
   process.stdout.write(`${id}: gap nodes ${made.join(", ") || "none created"}\n`);
   return 0;
+}
+
+async function closeVerified(home: string, runId: string, id: string, node: string): Promise<number> {
+  const lock = await acquireLock(home, `req-close-${runId}-${safe(id)}`, 600, 50);
+  if (!lock) return (errLine(`req ${id}: close in progress elsewhere`), 3);
+  try {
+    // Reread inside the lock: a concurrent advance may already have closed it and queued delivery.
+    const cur = (await loadLedger(home, runId)).requirements.find((x) => x.id === id);
+    if (!cur || cur.status !== "verifying" || cur.verifier !== node) return 0;
+    return await closeVerifiedInner(home, runId, id, node);
+  } finally {
+    await lock.release();
+  }
+}
+
+async function closeVerifiedInner(home: string, runId: string, id: string, node: string): Promise<number> {
+  const rc = await reqStatus([runId, id, "done", "--force", "--reason", `independent verifier ${node} passed it`]);
+  if (rc === 0) {
+    await markNotForced(home, runId, id);
+    await queueDelivery(home, runId, id);
+  }
+  return rc;
 }
 
 // A verified requirement goes to the delivery queue (`delivery run` commits or opens a PR). Never fails the verdict, but a
@@ -226,11 +282,21 @@ export async function advanceRequirements(home: string, runId: string): Promise<
         // A dead verifier is replaced: back to implemented, so the next pass creates a fresh one.
         await reqStatus([runId, r.id, "implemented"]);
         did.push(`${r.id} verifier lost`);
+      } else if (v.status === "done" && v.result?.verdict === "full" && v.result?.downgraded_from) {
+        // Log check downgraded it: stays verifying (visible, unresolved), nothing queued.
       } else if (v.status === "done" && v.result?.verdict === "full") {
-        if ((await reqStatus([runId, r.id, "done"])) === 0) {
-          did.push(`${r.id} done`);
-          const q = await queueDelivery(home, runId, r.id);
-          if (q.length) did.push(`${r.id} delivery queued`);
+        const lock = await acquireLock(home, `req-close-${runId}-${safe(r.id)}`, 600, 50);
+        if (lock) {
+          try {
+            const cur = (await loadLedger(home, runId)).requirements.find((x) => x.id === r.id);
+            if (cur?.status === "verifying" && (await reqStatus([runId, r.id, "done"])) === 0) {
+              did.push(`${r.id} done`);
+              const q = await queueDelivery(home, runId, r.id);
+              if (q.length) did.push(`${r.id} delivery queued`);
+            }
+          } finally {
+            await lock.release();
+          }
         }
       } else if (v.status === "done") {
         const gaps = String(v.result?.follow_up ?? "").trim();

@@ -357,8 +357,11 @@ describe("watchdog", () => {
     expect(autopilot()).toHaveLength(2);
     await advanceBy(f, [900_000]);
     expect(autopilot()).toHaveLength(3);
-    await advanceBy(f, [900_000, 3_600_000]);
-    expect(autopilot()).toHaveLength(3);
+    // F31: past the pass limit the recheck continues at the same 15 min cadence, not silence.
+    await advanceBy(f, [900_000]);
+    expect(autopilot()).toHaveLength(4);
+    await advanceBy(f, [60_000]);
+    expect(autopilot()).toHaveLength(4);
     expect(tells(f, "requirements-waiting")).toEqual([]);
     f.home.dispose();
   });

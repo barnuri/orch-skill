@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadRun } from "../state/store.ts";
 import { paths } from "../state/home.ts";
-import { enqueue, loadQueue, saveQueue, type DeliveryEntry } from "./queue.ts";
+import { enqueue, withQueueLock, loadQueue, saveQueue, type DeliveryEntry } from "./queue.ts";
 
 async function git(repo: string, args: string[]): Promise<string> {
   const p = Bun.spawn(["git", "-C", repo, ...args], { stdout: "pipe", stderr: "pipe" });
@@ -31,8 +31,10 @@ export async function enqueueNode(home: string, runId: string, nodeId: string, n
   const branch = await git(repo, ["rev-parse", "--abbrev-ref", "HEAD"]);
   const worktree = await git(repo, ["rev-parse", "--show-toplevel"]);
 
-  const q = loadQueue(home);
-  const { queue, entry } = enqueue(q, { run: runId, node: nodeId, repo, branch, worktree, commits, touched }, now);
-  if (queue !== q) saveQueue(home, queue);
-  return entry;
+  return withQueueLock(home, () => {
+    const q = loadQueue(home);
+    const { queue, entry } = enqueue(q, { run: runId, node: nodeId, repo, branch, worktree, commits, touched }, now);
+    if (queue !== q) saveQueue(home, queue);
+    return entry;
+  });
 }

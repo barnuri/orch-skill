@@ -1,3 +1,4 @@
+import { endpoint as apmEndpoint, parseTraceparent, formatTraceparent } from "../apm.ts";
 import type { Catalog } from "./routing.ts";
 import { isSmartAutoModel, mergeSmartAuto, smartAutoTierOf, SMART_AUTO_TIERS, type SmartAutoPolicy } from "./smart-auto.ts";
 
@@ -54,6 +55,9 @@ export async function hubApi(e: Env, method: string, path: string, body?: string
   if (e.LLM_HUB_KEY) headers.Authorization = `Bearer ${e.LLM_HUB_KEY}`;
   const dataPolicy = e.ORCH_TASK_DATA_POLICY || e.ORCH_DATA_POLICY || e.ORCH_POLICY;
   if (dataPolicy) headers["X-LLM-Hub-Data-Policy"] = dataPolicy;
+  // Internal hub only (LLM_HUB_URL): continue the W3C trace. Never sent to external providers.
+  const tp = apmEndpoint(e) ? parseTraceparent(e.TRACEPARENT) : null;
+  if (tp) headers.traceparent = formatTraceparent(tp);
   if (body) headers["content-type"] = "application/json";
   const base = e.LLM_HUB_URL.replace(/\/+$/, "").replace(/\/v1$/, "");
   const res = await fetch(`${base}${path}`, { method, headers, body, signal: AbortSignal.timeout(HUB_HTTP_TIMEOUT_MS) }).catch(() => null);
@@ -148,6 +152,8 @@ export async function hubNodeSettle(runId: string, nodeId: string, status: strin
   const worker = node?.worker_identity;
   if (!node?.hub || !worker) return 0;
   const e = await loadEnv(home);
+  const ap = (node as any).apm;
+  if (apmEndpoint(e) && ap?.trace_id && ap?.span_id) e.TRACEPARENT = `00-${ap.trace_id}-${ap.span_id}-${ap.flags}`;
   let current: any;
   try {
     current = JSON.parse(await hubApi(e, "GET", `/api/smart-auto/current?worker=${encodeURIComponent(worker)}`));

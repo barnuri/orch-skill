@@ -154,6 +154,7 @@ export const COMMANDS: Record<string, Handler> = {
   "profile list": L(profile, (m) => m.profileList),
   "profile show": L(profile, (m) => m.profileShow),
   "profile pick": L(profile, (m) => m.profilePickCommand),
+  "profile route": L(profile, (m) => m.profileRoute),
   "model list": L(profile, (m) => m.modelList),
   "model sync-hub": L(hubModels, (m) => m.modelSyncHub),
   "profile sanity": L(config, (m) => m.profileSanity),

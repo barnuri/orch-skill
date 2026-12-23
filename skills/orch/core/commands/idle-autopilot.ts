@@ -2,6 +2,8 @@
 // requirement by data and acts with no human or LLM in the loop: B gets `req verify`, A and C get one fix node per
 // implementer group (capped by run.max_fix_nodes, the rest queued), D is the only class that sends a message.
 // Every action goes to events.jsonl with kind `idle-autopilot`. The watchdog calls it after 2 idle ticks.
+import { pendingEntries, refreshMergeEvidence } from "../delivery/merge-gate.ts";
+import { loadQueue } from "../delivery/queue.ts";
 import { existsSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
 import { profileRunnable } from "../adapters/routing.ts";
 import { join } from "node:path";
@@ -252,7 +254,8 @@ export async function runAutopilot(args: string[], deps: MessageDeps = {}): Prom
   const covers = fastFailedGapNodes(nodes, reqs);
   const idle = idleWithOpenWork(run, reqs);
   const setupOk = await setupStatus(home);
-  const classes = classify(nodes, reqs, pendingAskNodes(home, runId), join(paths.runs(home), runId, "out"), setupOk, heldNodeIds(nodes, (run.edges ?? []) as [string, string][]));
+  if (!dry && process.env.ORCH_MERGE_REFRESH !== "0") { try { refreshMergeEvidence(home, { run: runId }); } catch { /* fail closed: entries stay pending */ } }
+  const classes = classify(nodes, reqs, pendingAskNodes(home, runId), join(paths.runs(home), runId, "out"), setupOk, heldNodeIds(nodes, (run.edges ?? []) as [string, string][]), unpublishedReqs(home, runId, reqs));
   for (const c of classes) w(`class ${c.id} ${c.cls}: ${c.reason}${c.gaps ? ` | gaps: ${c.gaps.split("\n")[0]!.slice(0, 160)}` : ""}`);
   const state = (run.idle_autopilot_state ?? {}) as { attempts?: Record<string, number>; last_message?: string };
   const tripped = new Set((await loadTrippedProfiles(home, runId, run)).keys());
@@ -314,4 +317,14 @@ export async function runAutopilot(args: string[], deps: MessageDeps = {}): Prom
   }
   if (actions.length || covers.length) w(`idle-autopilot: ${planSignature(actions) || "covers only"}`);
   return 0;
+}
+
+/** Requirement ids whose nodes have a delivery entry still queued or grouped (F29). */
+function unpublishedReqs(home: string, runId: string, reqs: IdleReq[]): Set<string> {
+  const out = new Set<string>();
+  try {
+    const pending = new Set(pendingEntries(home, runId).map((e) => e.node));
+    for (const r of reqs) if ([...(r.nodes ?? []), ...(r.implemented_by ?? [])].some((n) => pending.has(n))) out.add(r.id);
+  } catch { for (const r of reqs) out.add(r.id); } // unreadable queue: fail closed
+  return out;
 }

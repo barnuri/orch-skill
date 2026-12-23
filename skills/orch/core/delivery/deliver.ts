@@ -3,7 +3,7 @@
 // already on the target is skipped, so a run after a restart continues where the last one stopped.
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { loadQueue, saveQueue, groupQueue, type DeliveryEntry, type DeliveryGroup, type DeliveryMode, type DeliveryQueue } from "./queue.ts";
+import { loadQueue, updateQueue, groupQueue, type DeliveryEntry, type DeliveryGroup, type DeliveryMode, type DeliveryQueue } from "./queue.ts";
 
 export interface GitResult { code: number; out: string; err: string }
 export type Runner = (cwd: string, cmd: string[]) => Promise<GitResult>;
@@ -143,10 +143,14 @@ export async function deliverPending(opts: DeliverOpts & { run?: string; repoPol
     for (const k of g.entries) {
       const e = queue.entries[k]!;
       if (ev.refused.includes(k)) queue.entries[k] = { ...e, state: "refused", refused_reason: "conflict during integration" };
-      else if (outcome === "delivered") queue.entries[k] = { ...e, state: "delivered" };
+      else if (outcome === "delivered") queue.entries[k] = { ...e, state: "delivered", target_branch: branch, delivery_mode: g.mode, published_head: ev.head, pr_url: ev.pr_url, published_at: ev.at, ...(g.mode === "direct" ? { merged_at: ev.at } : {}) };
       else queue.entries[k] = { ...e, state: "queued" };
     }
-    saveQueue(opts.home, { ...full, entries: { ...full.entries, ...queue.entries } });
+    // Reload under the lock: keep concurrent enqueues, merged_at and other writers' states; apply only this group's keys.
+    updateQueue(opts.home, (cur) => { for (const k of g.entries) cur.entries[k] = { ...(cur.entries[k] ?? {}), ...queue.entries[k]! };
+      // entries grouping refused for overlap are not group members: carry the refusal unless another writer moved them on
+      for (const [k, e] of Object.entries(queue.entries)) if (e.state === "refused" && !g.entries.includes(k) && cur.entries[k] && (cur.entries[k]!.state === "queued" || cur.entries[k]!.state === "grouped")) cur.entries[k] = { ...cur.entries[k]!, state: "refused", refused_reason: e.refused_reason, group: e.group };
+      return true; });
   }
   return results;
 }

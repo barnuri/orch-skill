@@ -104,6 +104,11 @@ const HINTS: Record<string, string> = {
   "local-llm": "set LLM_HUB_URL to an OpenAI-compatible /chat/completions base URL",
 };
 
+/** Live availability of a harness id: true/false for a known id, null for an id the registry does not probe. */
+export function harnessAvailable(id: string, e: Env = process.env): boolean | null {
+  return id === "local-llm" || META[id] ? probeAvailable(id, e) : null;
+}
+
 function probeAvailable(id: string, e: Env): boolean {
   if (id === "local-llm") return !!e.LLM_HUB_URL;
   const binary = META[id]?.binary;

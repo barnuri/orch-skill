@@ -4,6 +4,7 @@ import { logoOf } from "./credential-logos";
 import { HarnessMark } from "../../components";
 import { filterCards, LEVEL_LABEL, type QuotaCardData, type QuotaKind } from "./quota-view";
 import { useQuota } from "./use-quota";
+import { RouteSanityPanel } from "./RouteSanityPanel";
 import "./quota.css";
 
 const KINDS = [{ value: "all", label: "All" }, { value: "provider", label: "Provider" }, { value: "native", label: "Native" }, { value: "harness", label: "Harness" }];
@@ -44,6 +45,7 @@ export function QuotaPage() {
   return (
     <div className="quota-page">
       <PageHead title="Quota" subtitle="Every source the sandbox can use: llm-hub providers, native models and harnesses." />
+      <RouteSanityPanel />
       {hubDown ? <p className="notice warn">The llm-hub does not answer, so provider quota is unknown.</p> : null}
       <div className="quota-filters">
         <SearchField value={text} placeholder="Search sources" label="Search sources" onChange={setText} />

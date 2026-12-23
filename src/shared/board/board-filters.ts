@@ -23,3 +23,15 @@ export function filterCandidates(cards: readonly BoardCard[], f: Pick<BoardFilte
 
 export const applyFilters = (cards: readonly BoardCard[], f: BoardFilters, showTest = true): BoardCard[] =>
   filterCandidates(cards, f).filter((c) => (showTest || c.test_repo !== true) && matchesSource(c, f.source) && matchesLinks(c, f));
+
+export type DoneAge = "24h" | "7d" | "30d" | "all";
+export const DONE_AGES: readonly DoneAge[] = ["24h", "7d", "30d", "all"];
+export const DEFAULT_DONE_AGE: DoneAge = "7d";
+const DONE_AGE_MS: Record<Exclude<DoneAge, "all">, number> = { "24h": 86_400_000, "7d": 7 * 86_400_000, "30d": 30 * 86_400_000 };
+
+/** Only Done cards are aged. The card has no separate completion time, so `updated` is the newest activity. Unknown or unparseable dates stay visible; exactly the limit stays visible. */
+export function matchesDoneAge(c: Pick<BoardCard, "column" | "updated">, age: DoneAge, now: number): boolean {
+  if (age === "all" || c.column !== "done" || c.updated === null) { return true; }
+  const t = Date.parse(c.updated);
+  return Number.isNaN(t) || now - t <= DONE_AGE_MS[age];
+}

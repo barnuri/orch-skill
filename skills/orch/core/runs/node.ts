@@ -5,6 +5,8 @@
 // leaves the run as it was. Messages match the bash text byte for byte.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { nodeOutcome, type Pending } from "../apm.ts";
+import { QUOTA } from "./idle-autopilot.ts";
 import { epochOf, nowIso } from "../state/clock.ts";
 import { paths } from "../state/home.ts";
 import { readJson, type RunState } from "../state/store.ts";
@@ -27,7 +29,7 @@ const HUB_ROLE_TIERS_DEFAULT: Record<string, string> = {
 };
 
 export const USAGE = {
-  add: 'dispatch.ts node add <run-id> <node-id> "<label>" [--after a,b | --parallel] [--prompt "<text>"|@file] [--profile P] [--role R] [--tier T] [--model M] [--policy P] [--data-policy P] [--sa-include GLOBS] [--sa-exclude GLOBS] [--plan-backed] [--acceptance "<checks>"] [--origin loop|watch]',
+  add: 'dispatch.ts node add <run-id> <node-id> "<label>" [--after a,b | --parallel] [--prompt "<text>"|@file] [--profile P] [--role R] [--tier T] [--model M] [--policy P] [--data-policy P] [--sa-include GLOBS] [--sa-exclude GLOBS] [--plan-backed] [--acceptance "<checks>"] [--origin loop|watch] [--sandbox]',
   report: "dispatch.ts node report <run-id> <node-id> [--model M] [--input-tokens N] [--output-tokens N] [--cache-read-tokens N] [--usd X] [--note \"text\"]",
   update: `dispatch.ts node update <run-id> <node-id> [${NODE_STATUSES.join("|")}] [--job J] [--error "msg"] [--at <iso>] [--owner <text>] [--force] [--reason T] [--by <replacement-node>] [--after a,b|'*'|""] [--needs-user "reason"|--clear-needs-user] [--hold "reason"|--clear-hold]`,
   batch: "dispatch.ts node batch <run-id> [--file F] [--dry-run]   (one JSON op per line on stdin or in F)",
@@ -73,6 +75,7 @@ export interface Ctx {
   events: Ev[];
   owners: Array<{ file: string; body: Record<string, unknown> }>;
   stderr: string[];
+  apm?: Pending[];
 }
 
 export function newCtx(home: string, runId: string, opts: Partial<Ctx> = {}): Ctx {
@@ -203,6 +206,7 @@ export interface AddArgs {
   /** Set by an engine that makes nodes itself (the loop runner): the watchdog never retries or verifies these. */
   origin?: string;
   dataPolicy?: string;
+  sandbox?: boolean;
 }
 
 
@@ -234,6 +238,7 @@ export function parseAddArgs(args: string[]): AddArgs {
       case "--task": a.planTask = nextValue(args, i); i++; break;
       case "--acceptance": a.acceptance = nextValue(args, i); i++; break;
       case "--origin": a.origin = nextValue(args, i); i++; break;
+      case "--sandbox": a.sandbox = true; break;
       case "--data-policy": a.dataPolicy = nextValue(args, i); i++; break;
       default: fail(`node add: unknown argument ${k}`);
     }
@@ -304,6 +309,7 @@ export function applyAdd(run: RunState, a: AddArgs, ctx: Ctx): string {
     acceptance: nn(a.acceptance),
     ...(a.origin ? { origin: a.origin } : {}),
     ...(a.dataPolicy ? { data_policy: a.dataPolicy } : {}),
+    ...(a.sandbox ? { sandbox: true } : {}),
     ...((a as any).planFile && (a as any).planTask ? { plan: { file: (a as any).planFile, task: (a as any).planTask } } : {}),
   });
   run.edges = [...(run.edges ?? []), ...kept.map((d) => [d, a.id])];
@@ -474,6 +480,7 @@ export function setStatus(run: RunState, id: string, status: string, job: string
   }
   if (ownerVal) n.owner = ownerVal;
   if (status === "waiting") {
+    n.apm = null;
     n.result = null;
     n.handoff_reason = null;
     n.result_reason = null;
@@ -493,6 +500,12 @@ export function setStatus(run: RunState, id: string, status: string, job: string
   else if (["running", "waiting", "done", "skipped"].includes(status)) n.next_retry_at = null;
 
   ownerRegister(run, id, ctx, owner !== "");
+  // APM: the node span ends once, on its first terminal status; emitted after the lock is released.
+  const ap = n.apm as Pending["p"] | undefined;
+  if (ap && !ap.ended && ["done", "error", "skipped", "stopped", "covered"].includes(status)) {
+    ap.ended = true;
+    (ctx.apm ??= []).push({ op: "orch.node", p: { ...ap }, endMs: Date.now(), outcome: nodeOutcome(status, String(n.error ?? err ?? ""), QUOTA), model: typeof n.model === "string" ? n.model : undefined });
+  }
   ev(ctx, "status", id, old, status, err);
 }
 

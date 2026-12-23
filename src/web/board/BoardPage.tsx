@@ -8,8 +8,8 @@ import { BoardCardView } from "./BoardCard";
 import { useAcknowledgments } from "./acknowledgments";
 import { BoardTraceModal, cardFromHash, cardHash, cardKey } from "./BoardTraceModal";
 import { HIDE_DONE_KEY, SANDBOX_HIDE_DONE_KEY, loadHideDone, loadSource, saveHideDone, saveSource, type SourceFilter } from "./board-prefs";
-import { LINK_KEY, SANDBOX_LINK_KEY, loadLinkFilters, saveLinkFilters, visibleColumns } from "./board-prefs";
-import { applyFilters, filterCandidates, matchesLinks, matchesSource, type LinkFilter } from "../../shared/board/board-filters";
+import { DONE_AGE_KEY, SANDBOX_DONE_AGE_KEY, loadDoneAge, saveDoneAge, LINK_KEY, SANDBOX_LINK_KEY, loadLinkFilters, saveLinkFilters, visibleColumns } from "./board-prefs";
+import { DONE_AGES, matchesDoneAge, type DoneAge, applyFilters, filterCandidates, matchesLinks, matchesSource, type LinkFilter } from "../../shared/board/board-filters";
 import { useBoard } from "./queries";
 import { ColumnActionButton } from "./ColumnActionButton";
 import { ShowTestToggle } from "../pages/sandbox/ShowTestToggle";
@@ -23,6 +23,8 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
   const showTest = useShowTest();
   const doneKey = preset === "sandbox" ? SANDBOX_HIDE_DONE_KEY : HIDE_DONE_KEY;
   const [hideDone, setHideDone] = useState(() => loadHideDone(doneKey));
+  const ageKey = preset === "sandbox" ? SANDBOX_DONE_AGE_KEY : DONE_AGE_KEY;
+  const [doneAge, setDoneAge] = useState<DoneAge>(() => loadDoneAge(ageKey));
   const [savedSource, setSource] = useState<SourceFilter>(loadSource);
   const source: SourceFilter = preset === "sandbox" ? "sandbox" : savedSource;
   const linkKey = preset === "sandbox" ? SANDBOX_LINK_KEY : LINK_KEY;
@@ -37,7 +39,8 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
   }, []);
   const wanted = cardFromHash(hash);
   const cards = board.data?.cards;
-  const filtered = useMemo(() => applyFilters(cards ?? [], { source, ...links }, showTest), [cards, source, links, showTest]);
+  const [now] = useState(() => Date.now());
+  const filtered = useMemo(() => applyFilters(cards ?? [], { source, ...links }, showTest).filter((c) => matchesDoneAge(c, doneAge, now)), [cards, source, links, showTest, doneAge, now]);
   const bySource = useMemo(() => filterCandidates(cards ?? [], links).filter((card) => matchesSource(card, source)), [cards, links, source]);
   const matchesHash = (card: BoardCard): boolean => card.source === wanted?.source && card.group === wanted.group && card.id === wanted.id;
   const open = wanted === null ? null : filtered.find(matchesHash) ?? cards?.find(matchesHash) ?? null;
@@ -97,6 +100,10 @@ export function BoardPage({ preset }: { preset?: "sandbox" }) {
                 <span>Show acknowledged failures ({acknowledgedCards.size})</span>
               </span>
             ) : null}
+            <span className="board-tool">
+              <span>Done age</span>
+              <Segmented label="Done age filter" value={doneAge} onChange={(v) => { setDoneAge(v as DoneAge); saveDoneAge(v as DoneAge, ageKey); }} options={DONE_AGES.map((a) => ({ value: a, label: { "24h": "Last 24h", "7d": "7 days", "30d": "30 days", all: "All" }[a] }))} />
+            </span>
             <span className="board-tool">
               <Toggle label="Hide done & cancelled" on={hideDone} onChange={(v) => { setHideDone(v); saveHideDone(v, doneKey); }} />
               <span>Hide done &amp; cancelled</span>

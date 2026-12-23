@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { harnessUsage, profileAllowedFor, profileUsage, type Use } from "../../../../src/shared/profile-usage.ts";
 import { orchHome, paths } from "../state/home.ts";
 import { ensureHome } from "../state/profiles.ts";
+import { readAnySnapshot, anyProfilePick, anyProfileRouteStdin } from "./any-profile-cli.ts";
+import { isAnyProfileMode } from "../any-profile.ts";
 import { HubError, hubResolveJson } from "../adapters/hub.ts";
 import { loadEnv } from "../adapters/spawn.ts";
 import { isSmartAutoModel, mergeSmartAuto, smartAutoTierOf } from "../adapters/smart-auto.ts";
@@ -117,8 +119,17 @@ export async function profilePickCommand(args: string[]): Promise<number> {
   let policy = "";
   let dataPolicy = "";
   let learn = false;
+  let role = "";
+  let exclude: string[] = [];
+  let profileArg = "";
+  let sandbox = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? "";
+    if (a === "--role") { role = args[++i] ?? ""; continue; }
+    if (a === "--exclude") { exclude = (args[++i] ?? "").split(",").filter((x) => x !== ""); continue; }
+    if (a === "--profile") { profileArg = args[++i] ?? ""; continue; }
+    if (a === "--sandbox") { sandbox = true; continue; }
+    if (a === "--attempt") { i++; continue; }
     if (a === "--complexity") complexity = args[++i] ?? "";
     else if (a === "--kind") kind = args[++i] ?? "";
     else if (a === "--policy") policy = args[++i] ?? "";
@@ -138,6 +149,12 @@ export async function profilePickCommand(args: string[]): Promise<number> {
   const cat = await loadCatalog(home);
   const budgetOk = await budgetCheck(cat);
   const mem = await loadMemory(home);
+  if (role !== "" && !isAnyProfileMode(role)) return err(`profile pick: --role must be any-profile, any-profile-cheapest or any-profile-efficient\n`, 2);
+  if (isAnyProfileMode(role)) {
+    const r = anyProfilePick(cat, { mode: role, complexity, policy, dataPolicy, exclude, profile: profileArg, sandbox, snapshot: await readAnySnapshot(cat) });
+    if (!r.ok) return err(`profile pick: ${r.error}\n`, 2);
+    return out([`profile=${r.name}`, ...(r.modelId ? [`model=${r.modelId}`] : []), `role=${role}`, `reason=${r.reason}`].join("\n") + "\n");
+  }
   const pick = profilePick(cat, mem, complexity, kind, budgetOk, learn, Math.random, { policy, dataPolicy });
   if (!pick) { return err(learn ? "profile pick: no free profile available\n" : "profile pick: no profile available\n", 2); }
   const { name, modelId, reason } = pick;
@@ -172,4 +189,11 @@ export async function modelList(args: string[]): Promise<number> {
   }
   const cat = await loadCatalog(orchHome());
   return out(modelListText(cat, profile, harness));
+}
+
+// profile route: pure routing over sanitized candidates from stdin JSON. No catalog, no profile config, no commands.
+export async function profileRoute(args: string[]): Promise<number> {
+  if (args.length > 0) return err(`profile route: takes no arguments (JSON request on stdin)\n`, 2);
+  const r = anyProfileRouteStdin(await Bun.stdin.text());
+  return r.ok ? out(JSON.stringify(r.decision) + "\n") : err(`profile route: ${r.error}\n`, 2);
 }

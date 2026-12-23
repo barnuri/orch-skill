@@ -3,7 +3,7 @@ type BudgetSource = BudgetView["sources"][number];
 import type { FreeKeyRow } from "../../../shared/dto/sandbox-free-keys";
 
 export type QuotaKind = "provider" | "native" | "harness";
-export type QuotaLevel = "none" | "ok" | "warn" | "high" | "crit" | "out";
+export type QuotaLevel = "none" | "unknown" | "ok" | "warn" | "high" | "crit" | "out";
 export type Availability = "available" | "no key" | "no login" | "not installed" | "unavailable";
 export type HarnessAvail = Readonly<Record<string, { readonly available: boolean; readonly reason?: string | undefined }>>;
 
@@ -24,12 +24,12 @@ export interface QuotaCardData {
   readonly note: string;
 }
 
-export const LEVEL_LABEL: Readonly<Record<QuotaLevel, string>> = { none: "no quota", ok: "has quota", warn: "50% used or more", high: "75% used or more", crit: "90% used or more", out: "out of quota" };
+export const LEVEL_LABEL: Readonly<Record<QuotaLevel, string>> = { none: "no quota", unknown: "quota unknown", ok: "has quota", warn: "50% used or more", high: "75% used or more", crit: "90% used or more", out: "out of quota" };
 
-/** 5 levels from percent used. Unknown percent: only has quota (ok) or out. */
+/** 5 levels from percent used. Unknown percent is never green: it is "unknown" (or out). */
 export function levelOf(pct: number | null, out: boolean): QuotaLevel {
   if (out) return "out";
-  if (pct === null) return "ok";
+  if (pct === null) return "unknown";
   if (pct >= 90) return "crit";
   if (pct >= 75) return "high";
   if (pct >= 50) return "warn";
@@ -113,7 +113,7 @@ export interface QuotaFilter { readonly onlyQuota: boolean; readonly onlyAvailab
 export function filterCards(cards: readonly QuotaCardData[], f: QuotaFilter): QuotaCardData[] {
   const q = f.text.trim().toLowerCase();
   return cards.filter((c) =>
-    (!f.onlyQuota || (c.availability === "available" && c.level !== "out")) &&
+    (!f.onlyQuota || (c.availability === "available" && c.level !== "out" && c.level !== "unknown" && c.level !== "none")) &&
     (!f.onlyAvailable || c.availability === "available") &&
     (f.kind === "all" || c.kind === f.kind) &&
     (q === "" || `${c.name} ${c.id} ${c.availability}`.toLowerCase().includes(q)));

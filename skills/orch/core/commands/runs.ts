@@ -34,7 +34,7 @@ import { archiveFinishedRuns, isArchived } from "../runs/archive.ts";
 import { breakerRefusal, loadRunEvents } from "../runs/profile-breaker.ts";
 
 const RUN_STATUSES = ["done", "error", "cancelled"];
-const RUN_START_USAGE = 'dispatch.ts run start "<title>" [--id <run-id>] [--description "<text>"] [--limit <key>=<value>]...';
+const RUN_START_USAGE = 'dispatch.ts run start "<title>" [--id <run-id>] [--description "<text>"] [--limit <key>=<value>]... [--sandbox]';
 const RUN_SYNC_USAGE = "dispatch.ts run sync <run-id> [--no-retry]";
 const RUN_STOP_USAGE = "dispatch.ts run stop <run-id>";
 const RUN_RETRY_USAGE = "dispatch.ts run retry <run-id> [--profile P] [--no-dispatch]";
@@ -146,10 +146,12 @@ export async function runStart(args: string[]): Promise<number> {
   let runId = "";
   let description = "";
   const limits: Record<string, any> = {};
+  let sandbox = false;
   const rest = args.slice(1);
   for (let i = 0; i < rest.length; i++) {
     if (rest[i] === "--id") runId = rest[++i] ?? "";
     else if (rest[i] === "--description") description = rest[++i] ?? "";
+    else if (rest[i] === "--sandbox") sandbox = true;
     else if (rest[i] === "--limit") {
       // --limit run_usd=5 | node_usd=1 | session_usd=10 | profile_pct.<profile>=85 (off = turn a setting off for this run)
       const m = /^(node_usd|run_usd|session_usd|profile_pct\.[A-Za-z0-9][A-Za-z0-9._-]*)=(.*)$/.exec(rest[++i] ?? "");
@@ -174,7 +176,7 @@ export async function runStart(args: string[]): Promise<number> {
   const repo = gitToplevel(process.cwd());
   await Bun.write(
     join(dir, "state.json"),
-    JSON.stringify({ run_id: runId, title, ...(repo ? { repo } : {}), ...(description ? { description } : {}), ...(Object.keys(limits).length ? { limits } : {}), harness_session: session, ...(process.env.ORCH_MUTED === "1" ? { muted: true } : {}), started: nowIso(), finished: null, status: "running", nodes: [], edges: [] }, null, 2) + "\n",
+    JSON.stringify({ run_id: runId, title, ...(repo ? { repo } : {}), ...(description ? { description } : {}), ...(sandbox ? { sandbox: true } : {}), ...(Object.keys(limits).length ? { limits } : {}), harness_session: session, ...(process.env.ORCH_MUTED === "1" ? { muted: true } : {}), started: nowIso(), finished: null, status: "running", nodes: [], edges: [] }, null, 2) + "\n",
   );
   await autoPrune(home);
   if (repo) {

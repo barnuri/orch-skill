@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, statSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 // Goal loop state and policy: `<home>/watchdog/<run>/goal-loop.json` (stall per kind) and `goal-ack.json` (acked signatures).
@@ -119,4 +119,25 @@ export function coordinatorRouted(coordinator: unknown): boolean {
   return (typeof session === "string" && session.startsWith("ses_"))
     || (typeof pane === "string" && pane !== "")
     || (terminal !== undefined && terminal !== null && terminal !== "");
+}
+
+/** A pending tell untouched for `minAgeMs`: its delivery crashed or failed after the receipt was written. A sweep retries it. */
+export function hasStalePendingTells(inboxDir: string, nowMs: number, minAgeMs: number): boolean {
+  let names: string[];
+  try {
+    names = readdirSync(inboxDir);
+  } catch {
+    return false;
+  }
+  return names.some((name) => {
+    if (!name.endsWith(".json")) return false;
+    const path = join(inboxDir, name);
+    const msg = readJson(path);
+    if (!isRecord(msg) || msg["status"] !== "pending") return false;
+    try {
+      return nowMs - statSync(path).mtimeMs >= minAgeMs;
+    } catch {
+      return false;
+    }
+  });
 }
