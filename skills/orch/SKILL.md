@@ -213,6 +213,10 @@ Speed rules for the orchestrator:
   implement it in a worktree of orch-skill with tests and a PR, and record it in the session's `tasks.md`.
   Never leave the gap as a prose note.
 
+## Verifiers check origin/master
+
+A verifier checks the requirement against `origin/master` in a clean worktree (`git fetch`, `git worktree add <tmp> origin/master`), never the deploy checkout or the implementer's worktree. The `req verify` prompt says so.
+
 ## Delegate repo work
 
 The orchestrator does not edit files, run tests, run `playwright-cli`, or open PRs itself. Any step that needs more than 2 tool calls becomes a node on a cheap profile. The orchestrator only plans, dispatches, reads results, and reports.
