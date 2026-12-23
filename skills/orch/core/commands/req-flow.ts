@@ -38,12 +38,13 @@ export async function pickVerifierProfile(home: string, run: RunState, r: Req, w
   return candidates[0]?.[0] ?? "";
 }
 
-function verifierPrompt(runId: string, r: Req, handoffs: string[], verifier: string): string {
+export function verifierPrompt(runId: string, r: Req, handoffs: string[], verifier: string): string {
   return [
     `You verify requirement ${r.id} of run ${runId}: "${r.text}".`,
     `You did not implement it and must not trust the implementer's own claims. Check it yourself.`,
     r.evidence.length ? `Evidence the implementers gave:\n${r.evidence.map((e) => `- ${e.note}${e.test ? ` (test: ${e.test})` : ""}${e.file ? ` (file: ${e.file})` : ""}`).join("\n")}` : "",
     handoffs.length ? `Implementer handoffs to read:\n${handoffs.map((h) => `- ${h}`).join("\n")}` : "",
+    `Check against origin/master in a clean worktree: git fetch, then git worktree add <tmp> origin/master, and run the tests there. Never check the deploy checkout (~/.harness-orch/deploy/orch-skill) or the implementer's worktree: they can hold uncommitted or stale files.`,
     `Do: read the handoffs, inspect the changed code or UI, run the stated tests, and look for what is missing or only half done.`,
     `Then record your verdict:`,
     `- Everything is met: dispatch.ts req verdict ${runId} ${r.id} pass --node ${verifier} --note "<what you checked>" --test "<test command you ran>" [--test "<another>"]`,
