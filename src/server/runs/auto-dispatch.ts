@@ -5,8 +5,8 @@ import { join, resolve } from "node:path";
 
 import { dispatchPath } from "../dispatch-path";
 import { attemptCount } from "../../shared/attempt-count";
-import { BUILTIN_DEFAULTS, effectiveProfile, type ProfileDefaults } from "../../shared/profile-effective";
-import { blockersOf, type ProjectionNodeInput } from "../../../skills/orch/core/runs/projection";
+import { BUILTIN_DEFAULTS, profileCapFromConfig, type ProfileDefaults } from "../../shared/profile-effective";
+import { blockersOf, settledFor, type ProjectionNodeInput } from "../../../skills/orch/core/runs/projection";
 
 /**
  * Event-driven run engine. Watches each active run's folder (fs.watch, debounced) and, on every
@@ -32,6 +32,7 @@ interface NodeState {
   attempts?: unknown[] | null;
   attempt_count?: number | null;
   needs_user?: string | null;
+  hold?: string | null;
 }
 
 export interface RunState {
@@ -156,11 +157,7 @@ function readProfilesConfig(home: string): ProfilesConfig {
 
 /** Per-profile cap: the profile's effective max_parallel (node, profile, defaults, builtin). */
 export function profileCapOf(cfg: ProfilesConfig): (profile: string) => number {
-  return (profile) => {
-    const raw = cfg.profiles?.[profile] ?? {};
-    const v = effectiveProfile(raw, cfg.defaults ?? {}).max_parallel.value;
-    return typeof v === "number" && Number.isInteger(v) && v >= 1 ? v : BUILTIN_DEFAULTS.max_parallel ?? DEFAULT_MAX_PARALLEL;
-  };
+  return profileCapFromConfig(cfg, BUILTIN_DEFAULTS.max_parallel ?? DEFAULT_MAX_PARALLEL);
 }
 
 
@@ -254,6 +251,11 @@ export function decide(
       out.push({ node: n.id, action: "skip", reason: "needs the user" });
       continue;
     }
+    // A held node waits for the coordinator; it takes no slot (same rule as nodeStateOf).
+    if ((n.hold ?? "") !== "") {
+      out.push({ node: n.id, action: "skip", reason: `held: ${n.hold}` });
+      continue;
+    }
     const profile = n.profile ?? state.default_profile ?? state.profile ?? null;
     if (profile === null || profile === "") {
       out.push({ node: n.id, action: "skip", reason: "no profile on node or run" });
@@ -326,14 +328,7 @@ export class RunEngine {
         this.log(`onState ${runId} failed: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-    const settled = (id: string): boolean => {
-      const dep = (state.nodes ?? []).find((n) => n.id === id);
-      const finished = Date.parse(String((dep as { finished?: string } | undefined)?.finished ?? ""));
-      if (!Number.isFinite(finished) || Date.now() - finished > 120_000) {
-        return true;
-      }
-      return existsSync(join(this.home, "runs", runId, "out", id, "handoff.md"));
-    };
+    const settled = settledFor((state.nodes ?? []) as Array<{ id: string; finished?: unknown }>, (id) => existsSync(join(this.home, "runs", runId, "out", id, "handoff.md")));
     const globalCap = maxParallel(this.home);
     const localCap = typeof state.max_parallel === "number" && (state.max_parallel === -1 || state.max_parallel >= 1) ? (state.max_parallel === -1 ? Number.POSITIVE_INFINITY : state.max_parallel) : globalCap;
     const cap = Math.min(globalCap, localCap);

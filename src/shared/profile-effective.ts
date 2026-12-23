@@ -65,3 +65,11 @@ export function effectiveProfile(
   out["env"] = { value: env, source: envSource };
   return out as EffectiveProfile;
 }
+
+/** Per-profile start cap, the one rule for the engine, `run advance` and the watchdog. */
+export function profileCapFromConfig(cfg: { defaults?: ProfileDefaults; profiles?: Record<string, Record<string, unknown>> }, fallback: number): (profile: string) => number {
+  return (profile) => {
+    const v = effectiveProfile(cfg.profiles?.[profile] ?? {}, cfg.defaults ?? {}).max_parallel.value;
+    return typeof v === "number" && Number.isInteger(v) && v >= 1 ? v : fallback;
+  };
+}

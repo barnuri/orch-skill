@@ -179,6 +179,10 @@ export interface SchedulerCtx {
   slots?: number;
   /** A machine-wide load hold stops every start. */
   loadHeld?: boolean;
+  /** False for a done dependency the watchdog may still flip (the engine's settlement rule). Default: all settled. */
+  settled?: (id: string) => boolean;
+  /** True when the node's profile has no free per-profile slot. */
+  profileFull?: boolean;
 }
 
 /**
@@ -189,21 +193,45 @@ export interface SchedulerCtx {
  */
 export function nodeStateOf(run: { nodes: ProjectionNodeInput[]; edges?: [string, string][] }, n: ProjectionNodeInput, ctx: SchedulerCtx = {}): { state: NodeState; blocked_by: string[] } {
   if (n.status !== "waiting") return { state: n.status, blocked_by: [] };
-  const deps = blockersOf(run, n);
+  const deps = blockersOf(run, n, ctx.settled);
   if (deps.length > 0) return { state: "blocked", blocked_by: deps };
   if ((n.needs_user ?? "") !== "" || (n.hold ?? "") !== "" || ctx.loadHeld === true) return { state: "held", blocked_by: [] };
   if (String(n.prompt ?? "") === "" && n.has_prompt_file !== true) return { state: "needs-prompt", blocked_by: [] };
-  if ((ctx.slots ?? Infinity) <= 0) return { state: "queued", blocked_by: [] };
+  if ((ctx.slots ?? Infinity) <= 0 || ctx.profileFull === true) return { state: "queued", blocked_by: [] };
   return { state: "ready", blocked_by: [] };
 }
 
+/** Settlement rule shared by the engine, advance and the watchdog: a done dep under 120 s old with no handoff is unsettled. */
+export function settledFor(nodes: Array<{ id: string; finished?: unknown }>, hasHandoff: (id: string) => boolean, nowMs: number = Date.now()): (id: string) => boolean {
+  return (id) => {
+    const dep = nodes.find((n) => n.id === id);
+    const finished = Date.parse(String(dep?.finished ?? ""));
+    if (!Number.isFinite(finished) || nowMs - finished > 120_000) return true;
+    return hasHandoff(id);
+  };
+}
+
+export interface SchedulerOpts {
+  settled?: (id: string) => boolean;
+  profileCap?: (profile: string) => number;
+  defaultProfile?: string;
+}
+
 /** States of every node in order, giving free slots to ready nodes first-come (what `run advance` does). */
-export function schedulerStates(run: { nodes: ProjectionNodeInput[]; edges?: [string, string][] }, slots: number, loadHeld = false): Map<string, { state: NodeState; blocked_by: string[] }> {
+export function schedulerStates(run: { nodes: ProjectionNodeInput[]; edges?: [string, string][] }, slots: number, loadHeld = false, opts: SchedulerOpts = {}): Map<string, { state: NodeState; blocked_by: string[] }> {
   const out = new Map<string, { state: NodeState; blocked_by: string[] }>();
   let left = slots;
+  const profileOf = (n: ProjectionNodeInput): string => String((n as { profile?: string }).profile ?? opts.defaultProfile ?? "");
+  const used = new Map<string, number>();
+  for (const n of run.nodes) if (n.status === "running") used.set(profileOf(n), (used.get(profileOf(n)) ?? 0) + 1);
   for (const n of run.nodes) {
-    const r = nodeStateOf(run, n, { slots: left, loadHeld });
-    if (r.state === "ready") left--;
+    const pr = profileOf(n);
+    const profileFull = opts.profileCap !== undefined && pr !== "" && (used.get(pr) ?? 0) >= opts.profileCap(pr);
+    const r = nodeStateOf(run, n, { slots: left, loadHeld, settled: opts.settled, profileFull });
+    if (r.state === "ready") {
+      left--;
+      used.set(pr, (used.get(pr) ?? 0) + 1);
+    }
     out.set(n.id, r);
   }
   return out;
