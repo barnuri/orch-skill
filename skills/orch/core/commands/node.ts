@@ -84,6 +84,7 @@ export async function mutateRun(
     errLine(`run ${runId}: state is locked by another writer`);
     return 75;
   }
+  let pending: import("../apm.ts").Pending[] = [];
   try {
     const run = await loadRun(home, runId);
     if (!run) {
@@ -106,9 +107,12 @@ export async function mutateRun(
     await appendEvents(home, runId, ctx.events);
     await writeOwners(home, ctx);
     flushStderr(ctx);
+    pending = ctx.apm ?? [];
     return 0;
   } finally {
     await lock.release();
+    // Network export happens after the run lock is released.
+    if (pending.length) await (await import("../apm.ts")).flushPending(process.env, pending);
   }
 }
 

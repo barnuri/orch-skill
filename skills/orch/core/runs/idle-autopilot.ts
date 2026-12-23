@@ -85,7 +85,7 @@ export const DEFAULT_MAX_FIX_NODES = 4;
 export const DEFAULT_MAX_ATTEMPTS = 3;
 
 const ROLLOUT = /\broll(ed|s|ing)?[\s-]?(it\s+|them\s+|this\s+)?out\b|\brollout\b|\bhelm upgrade\b|\brelease[- ]train\b|\bnot (yet )?(deployed|rolled)\b|\bonly queued\b|\brunning (sha|image)\b/i;
-const QUOTA = /\bquota\b|\b429\b|rate[- ]?limit|waiting-quota|\bbudget[- ]out\b|no (model )?budget|out of credits/i;
+export const QUOTA = /\bquota\b|\b429\b|rate[- ]?limit|waiting-quota|\bbudget[- ]out\b|no (model )?budget|out of credits/i;
 
 /** "rollout" or "quota" when every sentence of the gaps names only that wait (rollout wins a mix of the two), else "". */
 export function waitKind(gaps: string): "rollout" | "quota" | "" {
@@ -191,7 +191,7 @@ const lastVerifierFailed = (r: IdleReq, v: IdleNode | undefined): boolean => {
  * `setupOk` holds the status of each setup item (true when ok). A requirement whose needs-user reason, blocked node
  * question or verifier gaps name a setup item that is not ok is `waiting-setup`. With no map, nothing is waiting-setup.
  */
-export function classify(nodes: IdleNode[], reqs: IdleReq[], askFrom: Set<string>, outDir: string, setupOk?: ReadonlyMap<string, boolean>, heldIds: ReadonlySet<string> = new Set()): Classified[] {
+export function classify(nodes: IdleNode[], reqs: IdleReq[], askFrom: Set<string>, outDir: string, setupOk?: ReadonlyMap<string, boolean>, heldIds: ReadonlySet<string> = new Set(), unpublished: ReadonlySet<string> = new Set()): Classified[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const out: Classified[] = [];
   for (const r of reqs) {
@@ -222,6 +222,10 @@ export function classify(nodes: IdleNode[], reqs: IdleReq[], askFrom: Set<string
     const v = r.verifier ? byId.get(r.verifier) : undefined;
     if (linked.some((n) => ACTIVE_NODE.includes(String(n.status ?? ""))) || (v && ACTIVE_NODE.includes(String(v.status ?? "")))) {
       out.push({ ...base, cls: "active", reason: "a linked node is still active" });
+      continue;
+    }
+    if (unpublished.has(r.id)) {
+      out.push({ ...base, cls: "active", reason: "awaiting publication of its change; no builder or verifier yet" });
       continue;
     }
     if (r.status === "implemented") {

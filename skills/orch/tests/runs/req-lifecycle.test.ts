@@ -37,6 +37,12 @@ test("a requirement moves open -> implemented -> verifying -> done, and the impl
   expect(ledger().verifier).toBe("v1");
   // A different node and profile: its verdict closes the requirement, and it is not a forced close.
   expect(o("req", "verdict", run, "R1", "pass", "--node", "impl").rc).toBe(2);
+  // F39: a pass before the verifier node finishes is provisional.
+  expect(o("req", "verdict", run, "R1", "pass", "--node", "v1", "--note", "ran the bench").rc).toBe(0);
+  expect(ledger().status).toBe("verifying");
+  o("node", "update", run, "v1", "running", "--force");
+  o("node", "result", run, "v1", "--verdict", "full", "--summary", "ok", "--follow-up", "none");
+  o("node", "update", run, "v1", "done");
   expect(o("req", "verdict", run, "R1", "pass", "--node", "v1", "--note", "ran the bench").rc).toBe(0);
   expect(ledger().status).toBe("done");
   expect(ledger().forced ?? null).toBeNull();
@@ -85,8 +91,10 @@ test("a second verify round gets a fresh verifier node, not the finished one", (
   o("node", "add", run, "verify-R1", "old verifier", "--profile", "local-llm-fast");
   o("node", "update", run, "verify-R1", "done", "--force");
   const v = o("req", "verify", run, "R1", "--profile", "local-llm-fast");
+  // F33: the offline launch fails; that is a nonzero retryable result naming the fresh node, and the requirement returns to implemented.
+  expect(v.rc).toBe(1);
   expect(v.all).toMatch(/verify-R1-2/);
-  expect(ledger().verifier).toBe("verify-R1-2");
+  expect(ledger().status).toBe("implemented");
   void home;
 }, 30_000);
 

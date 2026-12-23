@@ -7,7 +7,7 @@ import { profileAllowedFor } from "../../../../src/shared/profile-usage.ts";
 import { isSmartAutoModel, validateSmartAutoProfiles } from "./smart-auto.ts";
 
 export const PROFILE_PICK_USAGE =
-  'dispatch.ts profile pick "<task>" [--complexity trivial|small|medium|large] [--kind K] [--learn] [--policy free-only] [--data-policy no-train|may-train]';
+  'dispatch.ts profile pick "<task>" [--complexity trivial|small|medium|large] [--kind K] [--learn] [--policy free-only] [--data-policy no-train|may-train] [--role any-profile|any-profile-cheapest|any-profile-efficient] [--exclude a,b] [--profile NAME] [--sandbox]\n  dispatch.ts profile route   (pure: AnyProfileRequest JSON on stdin, AnyProfileDecision JSON on stdout)';
 export const MODEL_LIST_USAGE = "dispatch.ts model list [--profile P] [--harness H]";
 export const DEFAULT_BUDGET_THRESHOLD = 85;
 export const snapshotMaxAgeSecs = (): number => Number(process.env.HARNESS_ORCH_SNAPSHOT_MAX_AGE ?? 900);

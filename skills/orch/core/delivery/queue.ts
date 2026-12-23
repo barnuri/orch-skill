@@ -2,7 +2,7 @@
 // commits and touched files are enqueued. Completed entries of one repo are grouped when their touched files do
 // not overlap. An entry that overlaps the files of the group it would join is refused (needs a human), never merged.
 // State lives in <home>/delivery/queue.json, written atomically. Enqueue is idempotent by key run/node.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export type DeliveryMode = "direct" | "pr";
@@ -21,6 +21,14 @@ export interface DeliveryEntry {
   group: string | null;
   refused_reason: string | null;
   enqueued_at: string;
+  /** Publication facts, set when delivered. */
+  target_branch?: string;
+  delivery_mode?: DeliveryMode;
+  published_head?: string;
+  pr_url?: string | null;
+  published_at?: string;
+  /** Set only once the head is confirmed on the target. */
+  merged_at?: string;
 }
 
 export interface DeliveryGroup {
@@ -110,4 +118,61 @@ export function groupQueue(q: DeliveryQueue, modeOf: (repo: string) => DeliveryM
     out[e.key] = { ...e, state: "grouped", group: id, refused_reason: null };
   }
   return { queue: { ...q, entries: out }, groups: [...groups.values()] };
+}
+
+export const QUEUE_LOCK_GRACE_MS = 5000;
+
+function pidAlive(pid: number): boolean {
+  try { process.kill(pid, 0); return true; } catch (k) { return (k as NodeJS.ErrnoException).code === "EPERM"; }
+}
+
+function readLockPid(dir: string): number | null {
+  try { const n = parseInt(readFileSync(join(dir, "pid"), "utf8").trim(), 10); return Number.isNaN(n) ? null : n; } catch { return null; }
+}
+
+// True only when the lock has no live owner: a dead pid, or an empty/missing pid after the grace period
+// (a holder that crashed between mkdir and the pid write). A fresh lock dir is never stale.
+function queueLockStale(dir: string, now: number, graceMs: number): boolean {
+  const pid = readLockPid(dir);
+  if (pid !== null) return !pidAlive(pid);
+  try { return now - statSync(dir).mtimeMs > graceMs; } catch { return false; }
+}
+
+// Shared queue lock for every production writer. Synchronous (mkdir is atomic). A stale lock is taken over under a
+// mkdir mutex (like state/lock.ts), re-checked inside it, and removed by rename so a contender never deletes a lock
+// that another owner just created. Never call the network while holding it.
+export function withQueueLock<T>(home: string, fn: () => T, waitMs = 15000, opts: { graceMs?: number; now?: () => number } = {}): T {
+  const dir = join(home, "delivery", "queue.lock.d");
+  const mutex = `${dir}.take`;
+  const graceMs = opts.graceMs ?? QUEUE_LOCK_GRACE_MS;
+  const clock = opts.now ?? Date.now;
+  mkdirSync(join(home, "delivery"), { recursive: true });
+  const t0 = Date.now();
+  for (;;) {
+    try { mkdirSync(dir); writeFileSync(join(dir, "pid"), String(process.pid)); break; } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      if (queueLockStale(dir, clock(), graceMs)) {
+        let took = false;
+        try { mkdirSync(mutex); took = true; } catch {
+          try { if (clock() - statSync(mutex).mtimeMs > graceMs) rmSync(mutex, { recursive: true, force: true }); } catch { /* gone */ }
+        }
+        if (took) {
+          try {
+            if (queueLockStale(dir, clock(), graceMs)) renameSync(dir, `${dir}.dead.${process.pid}.${Date.now()}`);
+          } catch { /* another owner won */ } finally { rmSync(mutex, { recursive: true, force: true }); }
+          continue;
+        }
+      }
+      if (Date.now() - t0 > waitMs) throw new Error("queue lock busy");
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+  try { return fn(); } finally {
+    if (readLockPid(dir) === process.pid) rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Reload under the lock, let `mutate` edit, save only when it returns true. */
+export function updateQueue(home: string, mutate: (q: DeliveryQueue) => boolean): void {
+  withQueueLock(home, () => { const q = loadQueue(home); if (mutate(q)) saveQueue(home, q); });
 }

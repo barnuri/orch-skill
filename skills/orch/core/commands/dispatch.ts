@@ -14,6 +14,8 @@ import { isHubModel, isSmartAutoModel, mergeSmartAuto, modelArg, smartAutoTierOf
 import { orchHome, paths } from "../state/home.ts";
 import { loadRun, type RunState } from "../state/store.ts";
 import { nowIso } from "../state/clock.ts";
+import { isAnyProfileMode } from "../any-profile.ts";
+import { readAnySnapshot, resolveAnyForAttempt } from "./any-profile-cli.ts";
 import { loadProfilesDoc } from "../state/settings.ts";
 import { acquireLock } from "../state/lock.ts";
 import { archiveAttempt, ev, findNode, nodeSmartAutoGlobs, OpError, setStatus } from "../runs/node.ts";
@@ -172,12 +174,20 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
     if (live) return fail(`node dispatch: ${nodeId} already has live job ${live}; pass --force to start another`);
   }
   if (rest[0] !== "--profile" && !ADAPTER_NAMES.includes(rest[0] ?? "")) {
-    const p = String(node.profile ?? "");
+    const p = String(node.profile_role || node.profile || "");
     if (!p) return fail(`node dispatch: ${nodeId} has no profile; pass --profile or an adapter`);
     rest = ["--profile", p, ...rest];
   }
   const isProfile = rest[0] === "--profile";
-  const targetName = isProfile ? rest[1] ?? "" : rest[0]!;
+  let targetName = isProfile ? rest[1] ?? "" : rest[0]!;
+  // Any-profile role: resolve to one exact permitted profile for this attempt. Explicit profiles skip this block.
+  const anyRole = isProfile && isAnyProfileMode(targetName) ? targetName : "";
+  if (anyRole) {
+    const picked = await (async () => { const cat = await loadProfilesDoc(home); return resolveAnyForAttempt(cat, anyRole, node, run, await readAnySnapshot(cat)); })();
+    if (!picked.ok) return fail(`node dispatch: ${nodeId}: ${anyRole}: ${picked.error}`);
+    targetName = picked.name;
+    rest[1] = picked.name;
+  }
   const promptIdx = isProfile ? 2 : 1;
   if (isProfile && !o.force) {
     const why = breakerRefusal(run, await loadRunEvents(home, runId), targetName, Date.now());
@@ -269,6 +279,8 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
     ...(effectiveDataPolicy ? { ORCH_TASK_DATA_POLICY: effectiveDataPolicy } : {}),
   };
   if ((run as any).muted === true) env.ORCH_MUTED = "1";
+  // Sandbox run or node: loadProfile refuses paid, unknown-price and local routes for every dispatch and retry.
+  if ((run as any).sandbox === true || (node as any).sandbox === true) env.ORCH_SANDBOX = "1";
   if (ov.modelId) { env.ORCH_MODEL_ID = ov.modelId; }
   // Keep dispatch overrides even when the preflight refuses the job.
   if (filters.include !== node.sa_include || filters.exclude !== node.sa_exclude || includeOverride) {
@@ -288,6 +300,20 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
       if (!(error instanceof HubError)) { throw error; }
       return fail(error.message, error.rc);
     }
+  }
+  if (process.env.OTEL_EXPORTER_OTLP_ENDPOINT && process.env.OTEL_SDK_DISABLED?.trim().toLowerCase() !== "true") {
+    // APM: persist the trusted run/node trace context (state.json `apm`) so later CLI calls link to it.
+    const { persistChild, ctxOf, parseTraceparent, formatTraceparent } = await import("../apm.ts");
+    let tp = "";
+    await mutateRun(home, runId, (r) => {
+      const x: any = r;
+      x.apm ??= persistChild(parseTraceparent(process.env.TRACEPARENT), null);
+      const n = findNode(r, nodeId) as any;
+      if (!n) return;
+      if (!n.apm || n.apm.ended) n.apm = persistChild(ctxOf(x.apm), x.apm.span_id);
+      tp = formatTraceparent(ctxOf(n.apm));
+    });
+    if (tp) env.TRACEPARENT = tp;
   }
   let jobId: string;
   try {
@@ -311,6 +337,7 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
     setStatus(r, nodeId, "running", jobId, "", "", "", ctx, true);
     if (adapter) n.adapter = adapter;
     if (profile) n.profile = profile;
+    if (anyRole) n.profile_role = anyRole;
     if (adapter === "freehand") { n.session = freehandSession(session) || null; }
     else if (session) { n.session = session; }
     if (model) n.model = model;
@@ -458,7 +485,7 @@ export async function retryDispatch(home: string, runId: string, nodeId: string,
   } catch (e) {
     if (!(e instanceof OpError)) throw e;
     errLine(e.message);
-    if (wake && e instanceof LockBusyError) return { rc: WAKE_TRANSIENT_RC, jobId: "" };
+    if ((wake || earlyEnd) && e instanceof LockBusyError) return { rc: WAKE_TRANSIENT_RC, jobId: "" };
     return { rc: 2, jobId: "" };
   }
 }
@@ -490,8 +517,19 @@ async function retryDispatchLocked(home: string, runId: string, nodeId: string, 
     if (why) return transient(why);
     if (await nodeLiveJob(home, runId, nodeId)) return transient("job still live");
   }
+  if (earlyEnd && !wake && !force) {
+    // The transition path shares the wake path's hold, slot and breaker gates; slot and breaker are transient (watchdog frees its claim).
+    if (n.hold) return fail(`node retry: ${nodeId} is held`);
+    const tdoc = await loadProfilesDoc(home);
+    if (slotsFree(tdoc, run, n) <= 0) return transient("no free slot (run or profile cap)");
+    const tp = String(n.profile ?? "");
+    const twhy = tp ? breakerRefusal(run, await loadRunEvents(home, runId), tp, Date.now()) : null;
+    if (twhy) return transient(twhy);
+  }
   const live = await nodeLiveJob(home, runId, nodeId);
   if (live) {
+    // An early-end resume that meets its still-live predecessor is transient: the watchdog frees its claim and retries after the job exits.
+    if (!force && earlyEnd) return transient(`job ${live} still live`);
     if (!force) return fail(`node retry: ${nodeId} already has live job ${live}; pass --force to stop it and start another`);
     // The old process tree must be gone first: the new job never shares a pane or a process with it.
     const { stopKillJob } = await import("./pause.ts");
@@ -695,6 +733,14 @@ export async function runFinish(args: string[]): Promise<number> {
     ev(ctx, "run", "", "", final, force ? `forced: ${reason}` : "");
   });
   if (rc !== 0) return rc;
+  {
+    const apm = await import("../apm.ts");
+    const fr: any = await loadRun(home, runId);
+    if (fr?.apm && !fr.apm.ended) {
+      const done = await mutateRun(home, runId, (r: any) => { if (r.apm?.ended) return; r.apm.ended = true; });
+      if (done === 0) await apm.flushPending(process.env, [{ op: "orch.run", p: fr.apm, endMs: Date.now(), outcome: final === "done" ? "ok" : final === "cancelled" ? "cancelled" : "error" }]);
+    }
+  }
   learningAfterFinish(home, true);
   if (final === "done" || pre.status === "covered") await (await import("./retro.ts")).retroAfterDone(home, runId);
   process.stdout.write((pre.status === "covered" ? "covered" : final) + "\n");
