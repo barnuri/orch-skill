@@ -1171,8 +1171,31 @@ export class WatchdogService {
         await this.act(runId, null, "goal", ["run", "advance", runId], detail);
         return;
       }
-      await this.act(runId, null, "goal", ["node", "tell", runId, "coordinator", `${stall.kind}: ${stall.message}`, "--from", "watchdog"], `goal stall nudge ${attempt}`);
+      let message = stall.message;
+      if (stall.kind === "ready-needs-prompt") {
+        // Fresh state at delivery: a prompt stored (or the node started) since detection makes its id stale.
+        const still = this.currentNeedsPrompt(runId);
+        if (still !== null) {
+          const ids = stall.signature.split(",").filter((id) => still.includes(id));
+          if (ids.length === 0) {
+            this.log(`${runId} ready-needs-prompt dropped: no listed node still lacks a prompt`);
+            return;
+          }
+          if (ids.length !== stall.signature.split(",").length) message = `LOUD: ready nodes have NO stored prompt, so the scheduler can never start them: ${ids.join(",")}. Store one: dispatch.ts node dispatch ${runId} <node> "<prompt>" or recreate with node add --prompt.`;
+        }
+      }
+      await this.act(runId, null, "goal", ["node", "tell", runId, "coordinator", `${stall.kind}: ${message}`, "--from", "watchdog"], `goal stall nudge ${attempt}`);
     });
+  }
+
+  /** Node ids that lack a prompt right now, read from disk; null when the state cannot be read (then deliver as detected). */
+  private currentNeedsPrompt(runId: string): string[] | null {
+    try {
+      const state = JSON.parse(readFileSync(join(this.home, "runs", runId, "state.json"), "utf8")) as WatchRun;
+      return this.schedulerView(runId, state, state.nodes ?? []).needsPrompt.map((n) => n.id);
+    } catch {
+      return null;
+    }
   }
 
   private routeCliSourceError(runId: string, node: WatchNode): void {
