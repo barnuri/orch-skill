@@ -276,10 +276,13 @@ export function buildRetro(input: RetroInput): RetroData {
       const ms = Array.isArray(u?.models) ? u.models.filter((m: any) => typeof m?.usd === "number") : [];
       if (ms.length) return ms.reduce((s: number, m: any) => s + m.usd, 0);
     }
+    const j = n?.job_usage?.session_usage;
+    if (typeof j?.cost_usd === "number") return j.cost_usd;
     return null;
   };
   const tokOf = (n: any): number | null => {
-    const c = n?.cost ?? n?.usage ?? {};
+    let c = n?.cost ?? n?.usage ?? {};
+    if (typeof c.input_tokens !== "number" && typeof c.output_tokens !== "number") c = n?.job_usage?.session_usage ?? c;
     const t = (c.input_tokens ?? 0) + (c.output_tokens ?? 0);
     return typeof c.input_tokens === "number" || typeof c.output_tokens === "number" ? t : null;
   };
