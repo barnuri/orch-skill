@@ -6,6 +6,8 @@ import { join } from "node:path";
 const adapterRoot = join(import.meta.dir, "../skills/orch/tests/adapters");
 const included = new Set([
   "opencode-hub-cost.test.ts",
+  "opencode-route-proof.test.ts",
+  "opencode-usage.test.ts",
   "spawn-k8s.test.ts",
 ]);
 const excluded = new Map([

@@ -106,7 +106,7 @@ jobs:
           bun test --timeout 300000 src/shared src/web/api src/web/components
           src/web/lib src/web/shell
       - name: adapter unit tests
-        run: bun test --timeout 300000 skills/orch/tests/adapters/opencode-hub-cost.test.ts skills/orch/tests/adapters/spawn-k8s.test.ts
+        run: bun test --timeout 300000 skills/orch/tests/adapters/opencode-hub-cost.test.ts skills/orch/tests/adapters/opencode-route-proof.test.ts skills/orch/tests/adapters/opencode-usage.test.ts skills/orch/tests/adapters/spawn-k8s.test.ts
       - name: guard Windows exclusions
         run: >-
           bun scripts/windows-ci-guard.ts

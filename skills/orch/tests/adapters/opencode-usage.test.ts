@@ -1,10 +1,20 @@
 import { test, expect } from "bun:test";
-import { mkdtempSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { opencodeUsage, opencodeText } from "../../core/adapters/opencode-usage";
-import { orch, seedHome, fakeBin, autoCleanup } from "../helpers";
+import { orch, seedHome, fakeBin, autoCleanup, tempDir } from "../helpers";
 autoCleanup();
+
+// Portable fake `opencode`: a bun script prints the events and records argv; a .cmd (Windows) or sh wrapper launches it.
+function fakeOpencode(events: string, job: string): string {
+  const dir = tempDir("orch-oc-bin-");
+  const script = join(dir, "opencode-fake.ts");
+  writeFileSync(script, `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(join(job, "argv"))}, process.argv.slice(2).join(" ") + "\\n");\nprocess.stdout.write(${JSON.stringify(events + "\n")});\n`);
+  if (process.platform === "win32") writeFileSync(join(dir, "opencode.cmd"), `@echo off\r\nbun "${script}" %*\r\n`);
+  else return fakeBin({ opencode: `exec bun "${script}" "$@"` });
+  return dir;
+}
 
 const step = (id: string, tokens: unknown) => JSON.stringify({ type: "step_finish", sessionID: "ses_1", part: { id, messageID: "m1", type: "step-finish", cost: 0.5, tokens } });
 
@@ -30,9 +40,9 @@ test("text output keeps only text parts; plain output passes through", () => {
 test("actual adapter with fake binary writes usage.json 1234/56 and prints human text", () => {
   const home = seedHome();
   const ev = [JSON.stringify({ type: "text", sessionID: "ses_1", part: { text: "done" } }), step("p1", { input: 1234, output: 56, cache: { read: 0, write: 0 } })].join("\n");
-  const sh = fakeBin({ opencode: `printf '%s\\n' "$*" > "$ORCH_JOB_DIR/argv"\ncat <<'EOF'\n${ev}\nEOF` });
   const job = mkdtempSync(join(tmpdir(), "oc-usage-"));
-  const o = orch(home, { PATH: `${sh}:${process.env.PATH}`, ORCH_JOB_DIR: job });
+  const sh = fakeOpencode(ev, job);
+  const o = orch(home, { PATH: `${sh}${delimiter}${process.env.PATH}`, ORCH_JOB_DIR: job });
   const r = o("run", "opencode", "hello", "-m", "opencode/big-pickle");
   expect(r.out.trim()).toBe("done");
   const u = JSON.parse(readFileSync(join(job, "usage.json"), "utf8"));
@@ -58,9 +68,9 @@ test("explicit estimated flag is kept; duplicates counted once; zero cost is bas
 test("actual adapter: partial steps and JSON error lines keep human stdout, no payload in usage.json", () => {
   const home = seedHome();
   const ev = [JSON.stringify({ type: "text", sessionID: "ses_1", part: { text: "ok" } }), step("p1", { input: 7, output: 1 }), step("p2", { output: 1 }), JSON.stringify({ type: "error", error: { message: "SECRET-PAYLOAD" } })].join("\n");
-  const sh = fakeBin({ opencode: `cat <<'EOF'\n${ev}\nEOF` });
   const job = mkdtempSync(join(tmpdir(), "oc-usage-"));
-  const r = orch(home, { PATH: `${sh}:${process.env.PATH}`, ORCH_JOB_DIR: job })("run", "opencode", "hi", "-m", "opencode/x");
+  const sh = fakeOpencode(ev, job);
+  const r = orch(home, { PATH: `${sh}${delimiter}${process.env.PATH}`, ORCH_JOB_DIR: job })("run", "opencode", "hi", "-m", "opencode/x");
   expect(r.out.trim()).toBe("ok");
   const raw = readFileSync(join(job, "usage.json"), "utf8");
   expect(raw).not.toContain("SECRET-PAYLOAD");
