@@ -1,3 +1,4 @@
+import { existsSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { writeAtomic } from "../files/atomic-write";
 const encoder = new TextEncoder();
@@ -12,8 +13,12 @@ let appendQueue: Promise<void> = Promise.resolve();
 
 export async function appendLearningArchive(ctx: ServerContext, entry: LearningArchiveEntryDto): Promise<void> {
   const append = appendQueue.then(async () => {
-    const entries = await listLearningArchive(ctx);
     const path = join(ctx.paths.home, "learning-archive.json");
+    // An unreadable file must never be overwritten with a one-entry list: keep it aside first.
+    if (existsSync(path) && (await Bun.file(path).json().then(() => false, () => true))) {
+      renameSync(path, `${path}.corrupt-${Date.now()}`);
+    }
+    const entries = await listLearningArchive(ctx);
     writeAtomic(ctx.paths.home, path, encoder.encode(`${JSON.stringify({ entries: [entry, ...entries] }, null, 2)}\n`));
   });
   appendQueue = append.catch(() => undefined);
@@ -39,4 +44,25 @@ function isArchiveEntry(value: unknown): value is LearningArchiveEntryDto {
     typeof entry.createdAt === "string" &&
     (typeof entry.pullRequestUrl === "string" || entry.pullRequestUrl === null)
   );
+}
+
+export interface ImprovementStatus {
+  readonly archiveExists: boolean;
+  readonly entries: number;
+  readonly lastEntryAt: string | null;
+  readonly lastBranch: string | null;
+  readonly fileModifiedAt: string | null;
+}
+
+export async function improvementStatus(ctx: ServerContext): Promise<ImprovementStatus> {
+  const path = join(ctx.paths.home, "learning-archive.json");
+  const entries = await listLearningArchive(ctx);
+  const latest = [...entries].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  return {
+    archiveExists: existsSync(path),
+    entries: entries.length,
+    lastEntryAt: latest?.createdAt ?? null,
+    lastBranch: latest?.branch ?? null,
+    fileModifiedAt: existsSync(path) ? statSync(path).mtime.toISOString() : null,
+  };
 }
