@@ -1,4 +1,5 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, watch, writeFileSync } from "node:fs";
+import { loadHold as loadHoldOf } from "../../../skills/orch/core/state/load";
 import { retireLegacyGate } from "../../../skills/orch/core/runs/legacy-gate";
 import type { FSWatcher } from "node:fs";
 import { join, resolve } from "node:path";
@@ -283,12 +284,17 @@ export interface EngineOptions {
   now?: () => Date;
   /** Delay before a failed start is retried (default 20 s). */
   retryMs?: number;
+  /** Delay before a load-held start is rechecked (default 60 s). */
+  holdMs?: number;
+  /** Confirms a load hold (default: the dispatcher's own `loadHold`). */
+  loadHold?: (home: string) => Promise<string | null>;
   /** Called with every state the engine reads (each state.json change and each sweep); the watchdog's hook. */
   onState?: (runId: string, state: RunState) => void;
 }
 
 const RETRY_LIMIT = 3;
 const RETRY_DELAY_MS = 20000;
+const HOLD_DELAY_MS = 60000;
 
 /** One engine over one home. `evaluate` is idempotent: claims make a second call start nothing. */
 export class RunEngine {
@@ -299,6 +305,10 @@ export class RunEngine {
   private readonly lastSkip = new Map<string, string>();
   private readonly failures = new Map<string, number>();
   private readonly retryMs: number;
+  private readonly holdMs: number;
+  private readonly loadHold: (home: string) => Promise<string | null>;
+  private readonly holdTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private halted = false;
   private readonly onState: ((runId: string, state: RunState) => void) | null;
   private readonly watchers = new Map<string, FSWatcher>();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -312,6 +322,8 @@ export class RunEngine {
     this.log = opts.log ?? stderrLog;
     this.now = opts.now ?? ((): Date => new Date());
     this.retryMs = opts.retryMs ?? RETRY_DELAY_MS;
+    this.holdMs = opts.holdMs ?? HOLD_DELAY_MS;
+    this.loadHold = opts.loadHold ?? loadHoldOf;
     this.onState = opts.onState ?? null;
   }
 
@@ -332,7 +344,10 @@ export class RunEngine {
     const globalCap = maxParallel(this.home);
     const localCap = typeof state.max_parallel === "number" && (state.max_parallel === -1 || state.max_parallel >= 1) ? (state.max_parallel === -1 ? Number.POSITIVE_INFINITY : state.max_parallel) : globalCap;
     const cap = Math.min(globalCap, localCap);
-    for (const d of decide(state, cap, settled, profileCapOf(readProfilesConfig(this.home)))) {
+    // A node with a pending load-hold timer for this attempt is treated as held: it starts nothing and takes no slot from its peers.
+    const heldNow = new Set((state.nodes ?? []).filter((n) => n.status === "waiting" && this.holdTimers.has(`${runId}/${n.id}@${attemptCount(n)}`)).map((n) => n.id));
+    const view = heldNow.size === 0 ? state : { ...state, nodes: (state.nodes ?? []).map((n) => (heldNow.has(n.id) ? { ...n, hold: "load hold pending" } : n)) };
+    for (const d of decide(view, cap, settled, profileCapOf(readProfilesConfig(this.home)))) {
       const key = `${runId}/${d.node}`;
       if (d.action === "skip") {
         if (this.lastSkip.get(key) !== d.reason) {
@@ -355,6 +370,9 @@ export class RunEngine {
       this.log(`start ${runId} ${d.node} --profile ${d.profile}`);
       const p = this.start(["node", "dispatch", runId, d.node, "--profile", d.profile, d.prompt], this.home)
         .then((rc) => {
+          if (rc === 75) {
+            return this.releaseHeldOrFailed(runId, d.node, claim);
+          }
           if (rc !== 0) {
             this.releaseFailed(runId, d.node, claim, `dispatch exit ${rc}`);
           }
@@ -388,6 +406,42 @@ export class RunEngine {
     }
   }
 
+  /** Exit 75 is also a lock timeout: only a load hold the engine confirms itself is a deferral and does not count as a failure. */
+  private async releaseHeldOrFailed(runId: string, node: string, claim: string): Promise<void> {
+    let held: string | null = null;
+    try {
+      held = await this.loadHold(this.home);
+    } catch {
+      held = null;
+    }
+    if (!held) {
+      this.releaseFailed(runId, node, claim, "dispatch exit 75");
+      return;
+    }
+    const key = `${runId}/${node}@${claim.slice(claim.lastIndexOf("@") + 1)}`;
+    try {
+      renameSync(claim, `${claim}.held-${Date.now()}`);
+    } catch {
+      // the claim is already gone
+    }
+    if (this.halted) {
+      return;
+    }
+    this.log(`start held ${runId} ${node}: ${held} (recheck in ${this.holdMs / 1000}s)`);
+    if (this.holdTimers.has(key)) {
+      return;
+    }
+    // On expiry evaluate() re-reads fresh state and decide(): a node that is no longer ready is not dispatched.
+    const t = setTimeout(() => {
+      this.holdTimers.delete(key);
+      if (!this.halted) {
+        this.evaluate(runId);
+      }
+    }, this.holdMs);
+    t.unref();
+    this.holdTimers.set(key, t);
+  }
+
   /** A failed start frees its claim (kept as `.failed-<n>`) and retries after a backoff, up to 3 times. */
   private releaseFailed(runId: string, node: string, claim: string, reason: string): void {
     const key = `${runId}/${node}`;
@@ -398,12 +452,19 @@ export class RunEngine {
     } catch {
       // the claim is already gone
     }
+    if (this.halted) {
+      return;
+    }
     if (count >= RETRY_LIMIT) {
       this.log(`start failed ${runId} ${node}: ${reason} (gave up after ${count} tries)`);
       return;
     }
     this.log(`start failed ${runId} ${node}: ${reason} (retry ${count}/${RETRY_LIMIT - 1} in ${this.retryMs / 1000}s)`);
-    setTimeout(() => this.evaluate(runId), this.retryMs).unref();
+    setTimeout(() => {
+      if (!this.halted) {
+        this.evaluate(runId);
+      }
+    }, this.retryMs).unref();
   }
 
   private notifyChanges(runId: string, state: RunState): void {
@@ -518,6 +579,11 @@ export class RunEngine {
   }
 
   stop(): void {
+    this.halted = true;
+    for (const t of this.holdTimers.values()) {
+      clearTimeout(t);
+    }
+    this.holdTimers.clear();
     if (this.sweepTimer !== null) {
       clearInterval(this.sweepTimer);
     }
