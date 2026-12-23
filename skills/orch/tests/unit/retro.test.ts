@@ -149,8 +149,8 @@ test("retro: cost backfilled from usage.models, nodes with no usage listed as un
 test("retro.md Cost renders top per-node cost lines", () => {
   const d = buildRetro({ state: { started: "2026-01-01T10:00:00Z", nodes: [node("a", { cost: { usd: 1.5 } }), node("b", { cost: { usd: 0.25 } })] }, events: [], requirements: [], now: NOW }) as any;
   const md = renderRetroMd(d, null);
-  expect(md).toContain("- node a: $1.50");
-  expect(md.indexOf("node a:")).toBeLessThan(md.indexOf("node b:"));
+  expect(md).toContain("| a | $1.50 |");
+  expect(md.indexOf("| a |")).toBeLessThan(md.indexOf("| b |"));
 });
 
 test("retro: cost falls back to the job usage file", () => {
@@ -158,4 +158,14 @@ test("retro: cost falls back to the job usage file", () => {
   const d = buildRetro({ state: { started: "2026-01-01T10:00:00Z", nodes: [n] }, events: [], requirements: [], now: NOW }) as any;
   expect(d.cost.nodes.find((c: any) => c.node === "j")).toEqual({ node: "j", usd: 0.186, tokens: 320 });
   expect(d.cost.unknown_nodes).toEqual([]);
+});
+
+test("retro: top-level job usage and full node cost table", () => {
+  const nodes = Array.from({ length: 12 }, (_, i) => node(`n${i}`, i === 0 ? { job_usage: { usd: 1.3, input_tokens: 5, output_tokens: 2, cache_read_tokens: 3 } } : { usage: { usd: 0.01 } }));
+  nodes.push(node("zz", {}));
+  const d = buildRetro({ state: { started: "2026-01-01T10:00:00Z", nodes }, events: [], requirements: [], now: NOW }) as any;
+  expect(d.cost.nodes.find((c: any) => c.node === "n0")).toEqual({ node: "n0", usd: 1.3, tokens: 10 });
+  const md = renderRetroMd(d);
+  for (let i = 0; i < 12; i++) expect(md).toContain(`| n${i} |`);
+  expect(md).toContain("| zz | unknown | unknown |");
 });

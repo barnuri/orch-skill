@@ -276,14 +276,18 @@ export function buildRetro(input: RetroInput): RetroData {
       const ms = Array.isArray(u?.models) ? u.models.filter((m: any) => typeof m?.usd === "number") : [];
       if (ms.length) return ms.reduce((s: number, m: any) => s + m.usd, 0);
     }
-    const j = n?.job_usage?.session_usage;
-    if (typeof j?.cost_usd === "number") return j.cost_usd;
+    for (const j of [n?.job_usage?.session_usage, n?.job_usage]) {
+      if (typeof j?.cost_usd === "number") return j.cost_usd;
+      if (typeof j?.usd === "number") return j.usd;
+    }
     return null;
   };
   const tokOf = (n: any): number | null => {
     let c = n?.cost ?? n?.usage ?? {};
-    if (typeof c.input_tokens !== "number" && typeof c.output_tokens !== "number") c = n?.job_usage?.session_usage ?? c;
-    const t = (c.input_tokens ?? 0) + (c.output_tokens ?? 0);
+    const hasTok = (x: any) => typeof x?.input_tokens === "number" || typeof x?.output_tokens === "number";
+    if (!hasTok(c)) c = [n?.job_usage?.session_usage, n?.job_usage].find(hasTok) ?? c;
+    const cache = (c.cache_read_tokens ?? 0) + (c.cache_creation_tokens ?? 0);
+    const t = (c.input_tokens ?? 0) + (c.output_tokens ?? 0) + (c === n?.job_usage ? cache : 0);
     return typeof c.input_tokens === "number" || typeof c.output_tokens === "number" ? t : null;
   };
   const sum = (xs: (number | null)[]) => (xs.some((x) => x !== null) ? xs.reduce<number>((s, x) => s + (x ?? 0), 0) : null);
@@ -444,7 +448,14 @@ export function renderRetroMd(d: RetroData, next: string | null): string {
   L.push("## Quality", "", `- First-attempt verifier pass rate: ${q.first_pass_rate === null ? "n/a" : `${Math.round(q.first_pass_rate * 100)}%`}`, `- Rework rate (more than one verify round): ${q.rework_rate === null ? "n/a" : `${Math.round(q.rework_rate * 100)}%`}`, `- Waived: ${q.waived.join(", ") || "none"}`, `- Superseded: ${q.superseded.join(", ") || "none"}`, "");
   L.push("## Cost", "", `- Total: ${d.cost.total_usd === null ? "unknown" : `$${d.cost.total_usd.toFixed(2)}`}, ${d.cost.total_tokens === null ? "tokens unknown" : `${d.cost.total_tokens.toLocaleString("en-US")} tokens`}`);
   for (const r of [...d.cost.requirements].sort((a, b) => (b.usd ?? 0) - (a.usd ?? 0)).slice(0, 5)) L.push(`- ${r.id}: ${r.usd === null ? "?" : `$${r.usd.toFixed(2)}`}`);
-  for (const c of [...d.cost.nodes].sort((a, b) => (b.usd ?? 0) - (a.usd ?? 0)).slice(0, 10)) L.push(`- node ${c.node}: ${c.usd === null ? "?" : `$${c.usd.toFixed(2)}`}${c.tokens === null ? "" : `, ${c.tokens.toLocaleString("en-US")} tokens`}`);
+  const costById = new Map(d.cost.nodes.map((c) => [c.node, c]));
+  const unk = new Set(d.cost.unknown_nodes);
+  const rows = [...d.cost.nodes, ...d.cost.unknown_nodes.map((id) => ({ node: id, usd: null as number | null, tokens: null as number | null }))].sort((x, y) => (y.usd ?? -1) - (x.usd ?? -1));
+  if (rows.length) {
+    L.push("", "| Node | USD | Tokens |", "| --- | --- | --- |");
+    for (const c of rows) L.push(`| ${c.node} | ${c.usd === null ? "unknown" : `$${c.usd.toFixed(2)}`} | ${c.tokens === null ? "unknown" : c.tokens.toLocaleString("en-US")} |`);
+    void costById; void unk;
+  }
   if (d.cost.unknown_nodes.length) L.push(`- Cost unknown (no usage): ${d.cost.unknown_nodes.length} nodes: ${d.cost.unknown_nodes.join(", ")}`);
   L.push("", "## Findings", "");
   if (!d.findings.length) L.push("No rule fired.");
