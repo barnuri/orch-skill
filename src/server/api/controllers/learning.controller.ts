@@ -4,7 +4,7 @@ import { z } from "zod";
 import { ErrorDto, OkDto } from "../../../shared/dto/common";
 import { LessonInputDto, LessonParamsDto, OutcomeInputDto } from "../../../shared/dto/learning";
 import { LearningArchiveEntryDto } from "../../../shared/dto/learning-archive";
-import { appendLearningArchive, listLearningArchive } from "../../learning/archive";
+import { appendLearningArchive, improvementStatus, listLearningArchive } from "../../learning/archive";
 import { jsonResponse } from "../../http/responses";
 import {
   changeLesson,
@@ -61,6 +61,18 @@ export class LearningController {
   @ResponseSchema(z.array(LearningArchiveEntryDto.schema), { description: "Archived improvement branches." })
   async archive(): Promise<Response> {
     return jsonResponse(200, await listLearningArchive(this.ctx));
+  }
+
+  @Get("/improvement-status", {
+    summary: "Improvement worker status",
+    description: "Reports whether the archive file exists, its entry count and the newest entry, to spot archive loss.",
+  })
+  @ResponseSchema(z.object({
+    archiveExists: z.boolean(), entries: z.number(), lastEntryAt: z.string().nullable(),
+    lastBranch: z.string().nullable(), fileModifiedAt: z.string().nullable(),
+  }), { description: "Improvement worker status." })
+  async improvementStatus(): Promise<Response> {
+    return jsonResponse(200, await improvementStatus(this.ctx));
   }
 
   @Post("/archive", {
