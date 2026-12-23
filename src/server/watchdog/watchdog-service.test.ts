@@ -219,6 +219,46 @@ describe("watchdog", () => {
     f.home.dispose();
   });
 
+  // Stale delivery race: detection saw nodes without prompts, then the prompt landed on disk before the tell went out.
+  const staleNeedsPrompt = async (disk: Node[], seen: Node[]): Promise<string[]> => {
+    const f = fixture();
+    f.set(disk);
+    const state = JSON.parse(readFileSync(f.home.resolve("runs/r1/state.json"), "utf8"));
+    (f.dog as unknown as { checkGoalStalls(r: string, s: unknown, n: Node[]): void }).checkGoalStalls("r1", state, seen);
+    await Promise.all([...f.dog.inflight]);
+    const out = tells(f, "ready-needs-prompt");
+    f.home.dispose();
+    return out;
+  };
+
+  test("goal loop: ready-needs-prompt is dropped when the prompt was stored before delivery", async () => {
+    const seen: Node[] = [{ id: "fix-a1", status: "waiting" }];
+    expect(await staleNeedsPrompt([{ id: "fix-a1", status: "running", prompt: "go" }], seen)).toEqual([]);
+  });
+
+  test("goal loop: ready-needs-prompt still fires for a node that really has no prompt", async () => {
+    const seen: Node[] = [{ id: "fix-a1", status: "waiting" }];
+    const out = await staleNeedsPrompt([{ id: "fix-a1", status: "waiting" }], seen);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toContain("fix-a1");
+  });
+
+  test("goal loop: mixed stale and current keeps only the node still missing a prompt", async () => {
+    const seen: Node[] = [{ id: "fix-a1", status: "waiting" }, { id: "b", status: "waiting" }];
+    const out = await staleNeedsPrompt([{ id: "fix-a1", status: "running", prompt: "go" }, { id: "b", status: "waiting" }], seen);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toContain("prompt, so the scheduler can never start them: b.");
+    expect(out[0]).not.toContain("fix-a1");
+  });
+
+  test("goal loop: dotted ids are narrowed by id, not by regex", async () => {
+    const seen: Node[] = [{ id: "fix.a1", status: "waiting" }, { id: "b.c", status: "waiting" }];
+    const out = await staleNeedsPrompt([{ id: "fix.a1", status: "running", prompt: "go" }, { id: "b.c", status: "waiting" }], seen);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toContain("start them: b.c. Store one:");
+    expect(out[0]).not.toContain("fix.a1");
+  });
+
   test("goal loop: an old goal-loop.json without the new fields still loads", async () => {
     const f = fixture();
     f.home.write("watchdog/r1/goal-loop.json", JSON.stringify({ stalls: { "run-finishable": { signature: "finish", since: T0 - 600_000, lastNudged: T0 - 600_000, count: 1 } } }));

@@ -1104,6 +1104,20 @@ function goalDropReason(m: Msg, stalls: Record<string, string> | null, acks: Rec
   return last && last !== m ? `superseded by ${last.id}` : null;
 }
 
+const NEEDS_PROMPT_RE = /^(ready-needs-prompt: LOUD: ready nodes have NO stored prompt, so the scheduler can never start them: )(.*?)(\. Store one: .*)$/s;
+
+// Revalidate a queued ready-needs-prompt tell against the live stall ids: stale ids go, still-missing ids stay. Dotted ids are safe (lazy match up to ". Store one:").
+export function narrowNeedsPrompt(m: Msg, stalls: Record<string, string> | null): { drop: string | null; text: string | null } {
+  const hit = watchdogGoalKind(m) === "ready-needs-prompt" ? NEEDS_PROMPT_RE.exec(String(m.text)) : null;
+  const sig = stalls?.["ready-needs-prompt"];
+  if (!hit || sig === undefined) return { drop: null, text: null };
+  const live = new Set(sig.split(","));
+  const listed = hit[2]!.split(",");
+  const ids = listed.filter((id) => live.has(id));
+  if (ids.length === 0) return { drop: "stale: no listed node still lacks a prompt", text: null };
+  return { drop: null, text: ids.length === listed.length ? null : `${hit[1]}${ids.join(",")}${hit[3]}` };
+}
+
 const SETTLED_NOTICE = /^(not finished: requirements open: |all nodes settled:)/;
 const OPEN_PREFIX = "not finished: requirements open: ";
 const REQ_DONE = ["done", "superseded", "waived"];
@@ -1234,13 +1248,16 @@ async function coordDigest(home: string, run: string, sid: string): Promise<Map<
     const rp = rendered.get(p.path)!;
     const exact = rp.drop === null && p.m.from === "watchdog" && String(p.m.text).startsWith(OPEN_PREFIX) && snapAcked(rp.text, facts);
     const why = goalDropReason(p.m, stalls, acks, newest) ?? settledDrop(p.m, rp, newestSettled) ?? (exact ? "unchanged acknowledged blocker snapshot" : null);
-    if (why === null) {
+    const nar = why === null ? narrowNeedsPrompt(p.m, stalls) : { drop: null, text: null };
+    if (why === null && nar.drop === null) {
+      if (nar.text !== null) rendered.set(p.path, { drop: null, text: nar.text });
       keep.push(p);
       continue;
     }
-    await dropMsg(p.path, why);
+    const reason = why ?? nar.drop!;
+    await dropMsg(p.path, reason);
     result.set(p.path, "dropped");
-    dropped.push(`${p.m.id} (${why})`);
+    dropped.push(`${p.m.id} (${reason})`);
   }
   if (dropped.length > 0) {
     await appendRunEvent(home, run, "message", "", "orch", "dropped", `dropped before the digest: ${dropped.join(", ")}`);
