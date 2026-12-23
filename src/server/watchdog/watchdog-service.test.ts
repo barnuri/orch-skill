@@ -117,6 +117,57 @@ describe("watchdog", () => {
     f.home.dispose();
   });
 
+  describe("missed early-end transition", () => {
+    const early = (extra: Record<string, unknown> = {}): Node => ({ id: "a", status: "error", error: "ended early without handoff", attempts: [], ...extra });
+    const retries = (f: Fixture): string[] => f.actions().filter((x) => x.startsWith("node retry"));
+    test("before: first sight as error; after: recovered on the first tick, once per attempt", async () => {
+      const f = fixture();
+      f.set([early({ next_retry_at: new Date(T0 - 1000).toISOString() })]);
+      await f.tick();
+      await f.tick();
+      expect(retries(f)).toEqual([`node retry r1 a --early-end --wake ${EARLY_END_MESSAGE}`]);
+      f.set([early({ attempts: [{}], next_retry_at: new Date(T0 - 1000).toISOString() })]);
+      await f.tick();
+      expect(retries(f).length).toBe(2);
+      f.home.dispose();
+    });
+    test("negative: absent next_retry_at does not bypass backoff", async () => {
+      const f = fixture();
+      f.set([early()]);
+      await f.tick();
+      expect(retries(f)).toEqual([]);
+      f.home.dispose();
+    });
+    test("waits for next_retry_at, then recovers", async () => {
+      const f = fixture();
+      f.set([early({ next_retry_at: new Date(T0 + 15000).toISOString() })]);
+      await f.tick();
+      expect(retries(f)).toEqual([]);
+      f.clock.ms = T0 + 16000;
+      await f.tick();
+      expect(retries(f).length).toBe(1);
+      f.home.dispose();
+    });
+    for (const [name, extra] of [["hold", { hold: "x" }], ["needs-user", { needs_user: "q?" }], ["limit", { limit_reached: { limit: 1 } }]] as const) {
+      test(`negative: ${name} blocks`, async () => {
+        const f = fixture();
+        f.set([early(extra)]);
+        await f.tick();
+        expect(retries(f)).toEqual([]);
+        f.home.dispose();
+      });
+    }
+    test("negative: paused run and other errors are untouched", async () => {
+      const f = fixture();
+      f.set([early()], { paused: true });
+      await f.tick();
+      f.set([early({ error: "boom" })]);
+      await f.tick();
+      expect(retries(f)).toEqual([]);
+      f.home.dispose();
+    });
+  });
+
   test("a forced done without handoff is final: the watchdog does not resume it", async () => {
     const f = fixture();
     f.set([{ id: "a", status: "running" }]);
