@@ -239,6 +239,16 @@ export async function nodeRemove(args: string[]): Promise<number> {
 
 // ---- ping --------------------------------------------------------------------------------------------
 
+// A cooperative check-in lists the node's undelivered tells on stderr. Read-only: nothing is marked, so no
+// message is lost; the node acks with `node inbox --ack`. Stdout stays as before for machine readers.
+async function surfacePending(home: string, run: string, node: string): Promise<void> {
+  const { inboxFiles } = await import("./inbox.ts");
+  for (const f of await inboxFiles(home, run, node).catch(() => [] as string[])) {
+    const m = await Bun.file(f).json().catch(() => null);
+    if (m && (m.status === "pending" || m.status === "sent")) process.stderr.write(`[pending message ${m.id} from ${m.from}] ${m.text}\n  read and ack: dispatch.ts node inbox ${run} ${node} --ack ${m.id}\n`);
+  }
+}
+
 export async function nodePing(args: string[]): Promise<number> {
   const t = await target("ping", args, NODE_PING_USAGE);
   if ("rc" in t) return t.rc;
@@ -252,6 +262,7 @@ export async function nodePing(args: string[]): Promise<number> {
   }
   const rc0 = await checked("ping", t);
   if (rc0 !== 0) return rc0;
+  await surfacePending(t.home, t.runId, t.nodeId);
   return mutateRun(t.home, t.runId, (r, ctx) => {
     const n = findNode(r, t.nodeId)!;
     n.updated = ctx.now;
