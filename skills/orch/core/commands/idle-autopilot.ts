@@ -12,7 +12,7 @@ import { loadProfilesDoc } from "../state/settings.ts";
 import { acquireLock } from "../state/lock.ts";
 import { ev } from "../runs/node.ts";
 import { loadTrippedProfiles } from "../runs/profile-breaker.ts";
-import { autopilotDefault, skipTripped, classify, DEFAULT_MAX_ATTEMPTS, unrolledLines, DEFAULT_MAX_FIX_NODES, fastFailedGapNodes, idleWithOpenWork, plan, planSignature, type Action, type AutopilotConfig, type IdleNode, type IdleReq } from "../runs/idle-autopilot.ts";
+import { autopilotDefault, skipTripped, classify, DEFAULT_MAX_ATTEMPTS, unrolledLines, DEFAULT_MAX_FIX_NODES, fastFailedGapNodes, idleWithOpenWork, heldNodeIds, plan, planSignature, type Action, type AutopilotConfig, type IdleNode, type IdleReq } from "../runs/idle-autopilot.ts";
 import { errLine, mutateRun, resolveRun } from "./node.ts";
 import { loadLedger, reqFile } from "./req.ts";
 import { readSetupStates } from "../../../../src/server/setup/setup-status.ts";
@@ -252,7 +252,7 @@ export async function runAutopilot(args: string[], deps: MessageDeps = {}): Prom
   const covers = fastFailedGapNodes(nodes, reqs);
   const idle = idleWithOpenWork(run, reqs);
   const setupOk = await setupStatus(home);
-  const classes = classify(nodes, reqs, pendingAskNodes(home, runId), join(paths.runs(home), runId, "out"), setupOk);
+  const classes = classify(nodes, reqs, pendingAskNodes(home, runId), join(paths.runs(home), runId, "out"), setupOk, heldNodeIds(nodes, (run.edges ?? []) as [string, string][]));
   for (const c of classes) w(`class ${c.id} ${c.cls}: ${c.reason}${c.gaps ? ` | gaps: ${c.gaps.split("\n")[0]!.slice(0, 160)}` : ""}`);
   const state = (run.idle_autopilot_state ?? {}) as { attempts?: Record<string, number>; last_message?: string };
   const tripped = new Set((await loadTrippedProfiles(home, runId, run)).keys());

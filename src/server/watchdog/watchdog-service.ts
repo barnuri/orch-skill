@@ -113,6 +113,7 @@ interface WatchNode {
   /** Early-end resumes done so far (`node retry --early-end` counts them). */
   resumes?: number | null;
   /** The open question for the user (`node update --needs-user`); set on a blocked-user node. */
+  hold?: string | null;
   needs_user?: string | null;
   /** Set by `node update done --force`: a person closed the node, so a missing handoff never resumes it. */
   forced_done?: string | null;
@@ -510,7 +511,7 @@ export class WatchdogService {
       }
     }
     this.checkGoalStalls(runId, state, nodes);
-    this.checkSilentRun(runId, nodes);
+    this.checkSilentRun(runId, state, nodes);
     this.checkFinish(runId, state, nodes);
     this.checkSettled(runId, state, nodes);
     if (orchestratorAbsent(state, (sid) => this.sessionAlive(sid), (sid) => this.sessionIdle(sid))) {
@@ -881,8 +882,10 @@ export class WatchdogService {
 
   /** silent: the run has active nodes but its events.jsonl was not written for stall_minutes. Nudges the coordinator
    * once per silent episode (keyed by the events file mtime), so a run nobody watches is woken up. */
-  private checkSilentRun(runId: string, nodes: WatchNode[]): void {
-    if (!nodes.some((n) => ["running", "waiting", "dispatching"].includes(n.status ?? ""))) return;
+  private checkSilentRun(runId: string, state: WatchRun, nodes: WatchNode[]): void {
+    // Only held or blocked waiting nodes is idle waiting, not a silent run (idle-held-blockers covers it).
+    const held = new Set(this.schedulerView(runId, state, nodes).waitingOn.map((w) => w.node.id));
+    if (!nodes.some((n) => ["running", "dispatching"].includes(n.status ?? "") || (n.status === "waiting" && !held.has(n.id)))) return;
     let mtime: number;
     try {
       mtime = statSync(join(this.home, "runs", runId, "events.jsonl")).mtimeMs;
@@ -1095,7 +1098,7 @@ export class WatchdogService {
     if (nodes.some((n) => ["running", "dispatching"].includes(n.status ?? "") || (n.status === "waiting" && !heldIds.has(n.id)))) return;
     const open = this.readRequirements(runId).filter((r) => !["done", "superseded", "waived"].includes(r.status));
     if (open.length === 0) return;
-    const signature = open.map((r) => `${r.id}:${r.status}`).sort().join(",") + "|" + nodes.length;
+    const signature = open.map((r) => `${r.id}:${r.status}`).sort().join(",") + "|" + nodes.length + "|" + view.waitingOn.map((w) => `${w.node.id}:${w.state}:${w.blockedBy.join("+")}:${w.node.hold ?? ""}:${w.node.needs_user ?? ""}`).sort().join(",");
     const old = file.stalls["run-idle-with-open-work"];
     const ticks = old?.signature === signature ? (old.ticks ?? 1) + 1 : 1;
     const current: GoalStallState = old?.signature === signature ? { ...old, ticks } : { signature, since: now, lastNudged: null, count: 0, ticks };
@@ -1105,7 +1108,7 @@ export class WatchdogService {
     // Held or blocked nodes exist: the autopilot never releases them. Tell the coordinator once per blocker set what holds them.
     if (view.waitingOn.length > 0) {
       const list = view.waitingOn.map((w) => `${w.node.id} (${w.state}${w.blockedBy.length ? ` on ${w.blockedBy.join("+")}` : w.node.needs_user ? ": needs user" : ": hold"})`).sort().join(", ");
-      found.push({ kind: "idle-held-blockers", signature: view.waitingOn.map((w) => `${w.node.id}:${w.state}:${w.blockedBy.join("+")}:${w.node.needs_user ?? ""}`).sort().join(",") + "|" + open.map((r) => `${r.id}:${r.status}`).sort().join(","), since: now, message: `run is idle: no node runs, only held or blocked nodes remain: ${list}. The watchdog never releases a hold. Review: dispatch.ts run status ${runId}; then release a hold, answer the input, or start independent work.` });
+      found.push({ kind: "idle-held-blockers", signature: view.waitingOn.map((w) => `${w.node.id}:${w.state}:${w.blockedBy.join("+")}:${w.node.hold ?? ""}:${w.node.needs_user ?? ""}`).sort().join(",") + "|" + open.map((r) => `${r.id}:${r.status}`).sort().join(","), since: now, message: `run is idle: no node runs, only held or blocked nodes remain: ${list}. The watchdog never releases a hold. Review: dispatch.ts run status ${runId}; then release a hold, answer the input, or start independent work.` });
     }
     if (ticks < 2 || current.count >= (GOAL_ACTION_LIMIT["run-idle-with-open-work"] ?? 1)) return;
     if (current.count > 0 && current.lastNudged !== null && now - current.lastNudged < IDLE_AUTOPILOT_RETRY_MS) return;
