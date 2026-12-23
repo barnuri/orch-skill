@@ -29,13 +29,14 @@ test("resultChip tolerates a result with null summary or follow_up", () => {
 
 test("review banner: a reviewed node is never flagged; each flagged node names its reason", () => {
   const done = { ...base, status: "done", unverified: true } as RunNode;
-  expect(reviewReason({ ...done, reviewed: true, owner_state: "finished" } as RunNode)).toBeNull();
+  expect(reviewReason({ ...done, reviewed: true, reviewed_at: "2026-01-01T00:00:00Z", owner_state: "finished" } as RunNode)).toBeNull();
+  expect(reviewReason({ ...done, reviewed: true, handoff_reason: "handoff.md is missing" } as RunNode)).toBe("no handoff");
   expect(reviewReason({ ...done, owner_state: "finished" } as RunNode)).toBe("finished by owner");
   expect(reviewReason({ ...done, result_reason: "node result was not recorded" } as RunNode)).toBe("no result recorded");
   expect(reviewReason({ ...done, handoff_reason: "handoff.md is missing" } as RunNode)).toBe("no handoff");
   expect(reviewReason({ ...done, status: "running" } as RunNode)).toBeNull();
   expect(ownerChip({ ...done, result_reason: "node result was not recorded" } as RunNode)?.text).toBe("no result recorded, unreviewed");
-  const nodes = [{ ...done, id: "a", reviewed: true } as RunNode, { ...done, id: "b", owner_state: "finished" } as RunNode];
+  const nodes = [{ ...done, id: "a", reviewed: true, reviewed_at: "2026-01-01T00:00:00Z" } as RunNode, { ...done, id: "b", owner_state: "finished" } as RunNode];
   expect(unreviewedNodes(nodes)).toEqual([{ id: "b", reason: "finished by owner" }]);
   expect(hasUnreviewed([nodes[0]!])).toBe(false);
 });

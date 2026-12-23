@@ -188,6 +188,44 @@ async function nodePane(home: string, run: string, node: string): Promise<string
   return t.split("\n")[0]!.trim();
 }
 
+const HC_AGENTS = new Set(["claude", "codex", "opencode", "pi", "cursor-agent", "agent"]);
+const HEADLESS_ARG = new Set(["-p", "--print", "run", "exec", "--headless", "--standalone-headless"]);
+
+// An hc terminal is push-capable only when it is live and its foreground process is a known interactive agent TUI.
+// A shell, pager, log viewer, headless CLI (-p, run, exec) or a terminal we cannot read is not.
+export async function hcInteractive(addr: string, id: { run: string; node: string; job: string }): Promise<{ ok: boolean; why: string }> {
+  const g = await hcCli(["get", "--json", addr]);
+  const j = g.ok ? jparse(g.stdout) : null;
+  if (!j) return { ok: false, why: `hc terminal ${addr} not readable (unverified)` };
+  if (j.state && j.state !== "live") return { ok: false, why: `hc terminal ${addr} is ${j.state} (stale)` };
+  const lb = j.labels && typeof j.labels === "object" ? j.labels : {};
+  if (lb.run !== id.run || lb.node !== id.node || lb.job !== id.job) return { ok: false, why: `hc terminal ${addr} is not job ${id.job} of ${id.run}/${id.node} (labels missing or mismatch, unverified)` };
+  const argv: unknown = j.foreground?.argv;
+  if (!Array.isArray(argv) || !argv.length) return { ok: false, why: `hc terminal ${addr} has no foreground process info (unverified)` };
+  const name = String(argv[0]).split("/").pop() ?? "";
+  if (!HC_AGENTS.has(name)) return { ok: false, why: `hc terminal ${addr} runs ${name}, not an interactive agent` };
+  if (argv.slice(1).some((a) => HEADLESS_ARG.has(String(a)))) return { ok: false, why: `hc terminal ${addr} runs a headless ${name}` };
+  return { ok: true, why: "" };
+}
+
+type Channel = { kind: "herdr" | "hc"; addr: string } | { kind: "none"; why: string };
+
+// The push channel of the node's running job: herdr pane, or a verified interactive hc terminal.
+export async function nodeChannel(home: string, run: string, node: string): Promise<Channel> {
+  const st = await loadRun(home, run);
+  const n = st ? findNode(st, node) : undefined;
+  if (!n || n.status !== "running" || !n.job_id) return { kind: "none", why: "node is not running" };
+  const rd = async (f: string) => (await Bun.file(join(paths.jobs(home), String(n.job_id), f)).text().catch(() => "")).split("\n")[0]!.trim();
+  const pane = await rd("herdr_pane");
+  if (pane) return { kind: "herdr", addr: pane };
+  const hc = await rd("hc_term");
+  if (hc) {
+    const v = await hcInteractive(hc, { run, node, job: String(n.job_id) });
+    return v.ok ? { kind: "hc", addr: hc } : { kind: "none", why: v.why };
+  }
+  return { kind: "none", why: "node has no push channel (polls only)" };
+}
+
 // True when the pane's input line still holds this message: typed, but not submitted as a turn.
 async function typedUnsubmitted(home: string, pane: string, id: string): Promise<boolean> {
   const r = await herdrCli(home, ["pane", "read", pane, "--source", "visible", "--lines", "15"]);
@@ -200,8 +238,24 @@ async function typedUnsubmitted(home: string, pane: string, id: string): Promise
 export async function inboxDeliver(home: string, run: string, node: string, path: string): Promise<string> {
   const m = await readMsg(path);
   if (m.status !== "pending") return m.status;
-  const pane = await nodePane(home, run, node);
-  if (!pane || !(await herdrEnabled(home))) return "pending";
+  const ch = await nodeChannel(home, run, node);
+  if (ch.kind === "none") {
+    await patchMsg(path, (x) => { x.last_error = `not pushed: ${ch.why}`; });
+    return "pending";
+  }
+  const text0 = `[orch message ${m.id} from ${m.from}] ${m.text}`;
+  if (ch.kind === "hc") {
+    const r = await hcCli(["send", ch.addr, text0]);
+    if (!r.ok) {
+      await patchMsg(path, (x) => { x.last_error = (r.stderr + r.stdout).trim() || "hc send failed"; });
+      return "pending";
+    }
+    // Typed into the terminal is not read by the agent: status "sent" until the node acks (node inbox --ack).
+    await patchMsg(path, (x) => { x.status = "sent"; x.sent_at = nowIso(); x.via = "hc"; x.acked = false; x.last_error = null; });
+    return "sent";
+  }
+  const pane = ch.addr;
+  if (!(await herdrEnabled(home))) return "pending";
   const text = `[orch message ${m.id} from ${m.from}] ${m.text}`;
   const alreadyTyped = await typedUnsubmitted(home, pane, m.id);
   const a = alreadyTyped ? { ok: true, stdout: "", stderr: "" } : await herdrCli(home, ["pane", "send-text", pane, text]);
@@ -267,6 +321,10 @@ export async function cmdNodeTell(args: string[]): Promise<number> {
     }
     if (!requireNode(st, a.node)) return 2;
     const result = await inboxSend(home, a.run, a.node, a.from || "orch", "tell", a.text);
+    if (result === "pending") {
+      const ch = await nodeChannel(home, a.run, a.node);
+      err(`warning: not pushed to ${a.node}: ${ch.kind === "none" ? ch.why : "push failed"}. The message stays pending until the node runs "node inbox"/"node ping"; it is not acknowledged.\n`);
+    } else if (result === "sent") err(`note: typed into ${a.node}'s terminal, not acknowledged yet.\n`);
     if (a.from === "user") {
       await runComplaintCmd([a.run, a.text]);
       const note = await inboxNew(home, a.run, "orch", "user", "tell", `user -> ${a.node} (${result}): ${a.text}`);
@@ -434,7 +492,7 @@ export async function cmdNodeInbox(args: string[]): Promise<number> {
   const pending: Msg[] = [];
   for (const f of files) {
     const m = await readMsg(f);
-    if (m.status !== "pending") continue;
+    if (m.status !== "pending" && m.status !== "sent") continue;
     pending.push(m);
     if (!peek) await markDelivered(f, via);
   }
@@ -460,10 +518,11 @@ async function inboxRetryRun(home: string, run: string): Promise<void> {
   let n = 0;
   for (const node of (await readdir(root)).sort()) {
     if (node === "orch" || node.startsWith(".")) continue;
-    if (!(await nodePane(home, run, node))) continue;
+    const ch = await nodeChannel(home, run, node);
     for (const f of await inboxFiles(home, run, node)) {
       const m = await readMsg(f);
       if (m.status !== "pending") continue;
+      if (ch.kind === "none") { out(`${m.id} ${node} pending (${ch.why}; kept for node inbox)\n`); continue; }
       const r = await inboxDeliver(home, run, node, f);
       n++;
       out(`${m.id} ${node} ${r}\n`);
@@ -1045,6 +1104,20 @@ function goalDropReason(m: Msg, stalls: Record<string, string> | null, acks: Rec
   return last && last !== m ? `superseded by ${last.id}` : null;
 }
 
+const NEEDS_PROMPT_RE = /^(ready-needs-prompt: LOUD: ready nodes have NO stored prompt, so the scheduler can never start them: )(.*?)(\. Store one: .*)$/s;
+
+// Revalidate a queued ready-needs-prompt tell against the live stall ids: stale ids go, still-missing ids stay. Dotted ids are safe (lazy match up to ". Store one:").
+export function narrowNeedsPrompt(m: Msg, stalls: Record<string, string> | null): { drop: string | null; text: string | null } {
+  const hit = watchdogGoalKind(m) === "ready-needs-prompt" ? NEEDS_PROMPT_RE.exec(String(m.text)) : null;
+  const sig = stalls?.["ready-needs-prompt"];
+  if (!hit || sig === undefined) return { drop: null, text: null };
+  const live = new Set(sig.split(","));
+  const listed = hit[2]!.split(",");
+  const ids = listed.filter((id) => live.has(id));
+  if (ids.length === 0) return { drop: "stale: no listed node still lacks a prompt", text: null };
+  return { drop: null, text: ids.length === listed.length ? null : `${hit[1]}${ids.join(",")}${hit[3]}` };
+}
+
 const SETTLED_NOTICE = /^(not finished: requirements open: |all nodes settled:)/;
 const OPEN_PREFIX = "not finished: requirements open: ";
 const REQ_DONE = ["done", "superseded", "waived"];
@@ -1175,13 +1248,16 @@ async function coordDigest(home: string, run: string, sid: string): Promise<Map<
     const rp = rendered.get(p.path)!;
     const exact = rp.drop === null && p.m.from === "watchdog" && String(p.m.text).startsWith(OPEN_PREFIX) && snapAcked(rp.text, facts);
     const why = goalDropReason(p.m, stalls, acks, newest) ?? settledDrop(p.m, rp, newestSettled) ?? (exact ? "unchanged acknowledged blocker snapshot" : null);
-    if (why === null) {
+    const nar = why === null ? narrowNeedsPrompt(p.m, stalls) : { drop: null, text: null };
+    if (why === null && nar.drop === null) {
+      if (nar.text !== null) rendered.set(p.path, { drop: null, text: nar.text });
       keep.push(p);
       continue;
     }
-    await dropMsg(p.path, why);
+    const reason = why ?? nar.drop!;
+    await dropMsg(p.path, reason);
     result.set(p.path, "dropped");
-    dropped.push(`${p.m.id} (${why})`);
+    dropped.push(`${p.m.id} (${reason})`);
   }
   if (dropped.length > 0) {
     await appendRunEvent(home, run, "message", "", "orch", "dropped", `dropped before the digest: ${dropped.join(", ")}`);

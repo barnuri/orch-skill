@@ -25,9 +25,13 @@ import { learningAfterFinish } from "./suggest.ts";
 import { expandNodeOut } from "../runs/node-out.ts";
 import { EARLY_END_ERROR } from "../runs/quick-deaths.ts";
 import { breakerRefusal, loadRunEvents } from "../runs/profile-breaker.ts";
+import { attemptsAllow, freehandAutoBlock, maxAttemptsOf, retryDue, slotsFree } from "../runs/retry-eligibility.ts";
+
+/** Exit code of a wake refused for a reason that can pass later (slots, backoff, live job, breaker): the caller keeps its claim free. */
+export const WAKE_TRANSIENT_RC = 75;
 
 export const NODE_DISPATCH_USAGE = "dispatch.ts node dispatch <run-id> <node-id> (--profile <name> | <adapter>) <prompt|@file> [--sa-include GLOBS] [--sa-exclude GLOBS] [args...]";
-export const NODE_RETRY_USAGE = "dispatch.ts node retry <run-id> <node-id> [--profile P | <adapter>] [--no-dispatch] [--force] [--early-end] [<prompt|@file>]";
+export const NODE_RETRY_USAGE = "dispatch.ts node retry <run-id> <node-id> [--profile P | <adapter>] [--no-dispatch] [--force] [--early-end [--wake]] [<prompt|@file>]";
 export const RUN_FINISH_USAGE = "dispatch.ts run finish <run-id> [--status done|error|cancelled] [--force --reason T] [--cover-stopped] [--no-gate]";
 export const RUN_RETRY_USAGE = "dispatch.ts run retry <run-id> [--profile P] [--no-dispatch]";
 const RUN_STATUSES = ["done", "error", "cancelled"];
@@ -48,17 +52,21 @@ async function readTrim(file: string): Promise<string> {
 
 const NODE_LOCK_TRIES = 600;
 const NODE_LOCK_SLEEP_MS = 50;
+const wakeChains = new Map<string, Promise<unknown>>();
 const nodeChains = new Map<string, Promise<unknown>>();
 
 // One dispatch or retry per node at a time: an in-process chain (the lock file is per pid, so two callers in one
 // process would both pass it) and a lock file (two processes). A caller that waits finds the node already running
 // and the live job, and refuses; so a node never gets two jobs.
-export async function withNodeLock<T>(home: string, runId: string, nodeId: string, fn: () => Promise<T>): Promise<T> {
+export class LockBusyError extends OpError {}
+const WAKE_LOCK_TRIES = 20; // wake never blocks long: about 1 s, then a transient 75
+
+export async function withNodeLock<T>(home: string, runId: string, nodeId: string, fn: () => Promise<T>, tries = NODE_LOCK_TRIES): Promise<T> {
   const key = `${home}\0${runId}/${nodeId}`;
   const prev = nodeChains.get(key) ?? Promise.resolve();
   const run = prev.catch(() => undefined).then(async () => {
-    const lock = await acquireLock(home, `node-${runId}-${nodeId}`, NODE_LOCK_TRIES, NODE_LOCK_SLEEP_MS);
-    if (!lock) throw new OpError(`node ${nodeId}: another dispatch or retry holds its lock`);
+    const lock = await acquireLock(home, `node-${runId}-${nodeId}`, tries, NODE_LOCK_SLEEP_MS);
+    if (!lock) throw new LockBusyError(`node ${nodeId}: another dispatch or retry holds its lock`);
     try {
       return await fn();
     } finally {
@@ -425,21 +433,37 @@ export async function profileRequire(home: string, name: string): Promise<boolea
   return false;
 }
 
-export async function retryDispatch(home: string, runId: string, nodeId: string, override: string, noDispatch: boolean, reason: string, supplied: string, force: boolean, earlyEnd = false): Promise<{ rc: number; jobId: string; out?: string }> {
+export async function retryDispatch(home: string, runId: string, nodeId: string, override: string, noDispatch: boolean, reason: string, supplied: string, force: boolean, earlyEnd = false, wake = false): Promise<{ rc: number; jobId: string; out?: string }> {
   if (process.env.ORCH_LOAD_GATE === "1") {
     const held = await waitForLoad(home);
     if (held) return (errLine(`node retry: ${nodeId} held: ${held}`), { rc: 75, jobId: "" });
   }
   try {
-    return await withNodeLock(home, runId, nodeId, () => retryDispatchLocked(home, runId, nodeId, override, noDispatch, reason, supplied, force, earlyEnd));
+    const body = () => retryDispatchLocked(home, runId, nodeId, override, noDispatch, reason, supplied, force, earlyEnd, wake);
+    if (!wake) return await withNodeLock(home, runId, nodeId, body);
+    // Lock order: node, then run. The run lock covers the slot check until dispatch has made the reservation
+    // visible (job id on the node), so two nodes of one run cannot both take the last slot.
+    return await withNodeLock(home, runId, nodeId, async () => {
+      // The lock file is per pid, so callers in one process also queue on an in-process chain.
+      const key = `${home}\0wake-${runId}`;
+      const prev = wakeChains.get(key) ?? Promise.resolve();
+      const mine = prev.catch(() => undefined).then(async () => {
+        const lock = await acquireLock(home, `wake-${runId}`, WAKE_LOCK_TRIES, NODE_LOCK_SLEEP_MS);
+        if (!lock) throw new LockBusyError(`node retry: ${nodeId}: wake deferred: run slot lock busy`);
+        try { return await body(); } finally { await lock.release(); }
+      });
+      wakeChains.set(key, mine);
+      try { return await mine; } finally { if (wakeChains.get(key) === mine) wakeChains.delete(key); }
+    }, WAKE_LOCK_TRIES);
   } catch (e) {
     if (!(e instanceof OpError)) throw e;
     errLine(e.message);
+    if (wake && e instanceof LockBusyError) return { rc: WAKE_TRANSIENT_RC, jobId: "" };
     return { rc: 2, jobId: "" };
   }
 }
 
-async function retryDispatchLocked(home: string, runId: string, nodeId: string, override: string, noDispatch: boolean, reason: string, supplied: string, force: boolean, earlyEnd: boolean): Promise<{ rc: number; jobId: string; out?: string }> {
+async function retryDispatchLocked(home: string, runId: string, nodeId: string, override: string, noDispatch: boolean, reason: string, supplied: string, force: boolean, earlyEnd: boolean, wake = false): Promise<{ rc: number; jobId: string; out?: string }> {
   const fail = (m: string) => (errLine(m), { rc: 2, jobId: "" });
   const run = await loadRun(home, runId);
   const n = run ? findNode(run, nodeId) : undefined;
@@ -448,6 +472,24 @@ async function retryDispatchLocked(home: string, runId: string, nodeId: string, 
   const retryRepo = (await resolveNodeRepo(home, runId, run, nodeId)).repo;
   const retryable = earlyEnd ? ["done", "error", "skipped", "stopped"] : ["error", "skipped", "stopped"];
   if (!retryable.includes(n.status)) return fail(`node retry: ${nodeId} is ${n.status}, not error or skipped`);
+  const transient = (m: string) => (errLine(`node retry: ${nodeId}: wake deferred: ${m}`), { rc: WAKE_TRANSIENT_RC, jobId: "" });
+  if (wake) {
+    // A missed wake only resumes: it uses the same eligibility as auto-retry and never forces, restarts or falls back.
+    if (force || override || noDispatch || !earlyEnd) return fail("node retry: --wake needs --early-end and takes no --force, profile or --no-dispatch");
+    if (n.status !== "error" || n.error !== EARLY_END_ERROR) return fail(`node retry: ${nodeId} is not an early-end error`);
+    if (n.hold || String(n.needs_user ?? "").trim() !== "" || n.limit_reached || run.paused === true || run.stopped === true) return fail(`node retry: ${nodeId} is held, paused or over its limit`);
+    const wdoc = await loadProfilesDoc(home);
+    const max = maxAttemptsOf(wdoc);
+    if (max === null || !attemptsAllow(max, n)) return fail(`node retry: ${nodeId}: no attempts left (settings.max_attempts)`);
+    const fhBlock = await freehandAutoBlock(home, n);
+    if (fhBlock) return fail(`node retry: ${nodeId}: ${fhBlock}`);
+    if (!retryDue(n, Math.floor(Date.now() / 1000))) return transient("retry not scheduled or not due");
+    if (slotsFree(wdoc, run, n) <= 0) return transient("no free slot (run or profile cap)");
+    const wp = String(n.profile ?? "");
+    const why = wp ? breakerRefusal(run, await loadRunEvents(home, runId), wp, Date.now()) : null;
+    if (why) return transient(why);
+    if (await nodeLiveJob(home, runId, nodeId)) return transient("job still live");
+  }
   const live = await nodeLiveJob(home, runId, nodeId);
   if (live) {
     if (!force) return fail(`node retry: ${nodeId} already has live job ${live}; pass --force to stop it and start another`);
@@ -516,6 +558,7 @@ async function retryDispatchLocked(home: string, runId: string, nodeId: string, 
       ? `${supplied || EARLY_END_MESSAGE}\nThe previous attempt on ${oldProfile || "unknown profile"} ended without a handoff. Partial work may already exist in the repo and in $ORCH_NODE_OUT.\n\n${withHandoffFooter(original, outDir, runId, nodeId)}\n`
       : `Previous attempt on ${oldProfile || "unknown profile"} failed with: ${summary || "unknown error"}.\nPartial work may already exist in the repo and in $ORCH_NODE_OUT. Inspect before changing files and continue carefully.\n\n${withHandoffFooter(original, outDir, runId, nodeId)}\n`);
   }
+  if (wake && mode !== "resumed") return fail(`node retry: ${nodeId}: no resumable session; a missed wake never restarts`);
   const now = nowIso();
   await mutateRun(home, runId, (r, ctx) => {
     const x = findNode(r, nodeId)!;
@@ -528,7 +571,7 @@ async function retryDispatchLocked(home: string, runId: string, nodeId: string, 
     }
     // Keep the repo of the archived attempt on the node: its job id is cleared here, and any later dispatch needs it.
     if (retryRepo && !x.repo) x.repo = retryRepo;
-    Object.assign(x, { status: "waiting", job_id: null, adapter: adapter || null, profile: profile || null, session: null, started: null, finished: null, error: null, log_tail: [], cost: null, actual_model: null, updated: now, next_retry_at: null });
+    Object.assign(x, { status: "waiting", job_id: null, adapter: adapter || null, profile: profile || null, session: null, started: null, finished: null, error: null, log_tail: [], cost: null, actual_model: null, updated: now, next_retry_at: null, result: null, result_reason: null, handoff_reason: null, unverified: null, reviewed: null, reviewed_at: null, reviewed_reason: null });
     ev(ctx, "retry", nodeId, "", "waiting", "");
     if (r.finished != null && r.status !== "covered") {
       r.status = "running";
@@ -560,6 +603,7 @@ export async function nodeRetry(args: string[]): Promise<number> {
   let noDispatch = false;
   let force = false;
   let earlyEnd = false;
+  let wake = false;
   let prompt = "";
   const rest = args.slice(2);
   for (let i = 0; i < rest.length; i++) {
@@ -568,6 +612,7 @@ export async function nodeRetry(args: string[]): Promise<number> {
     else if (a === "--no-dispatch") noDispatch = true;
     else if (a === "--force") force = true;
     else if (a === "--early-end") earlyEnd = true;
+    else if (a === "--wake") wake = true;
     else if (a.startsWith("--")) {
       errLine(`node retry: unknown argument ${a}\n  usage: ${NODE_RETRY_USAGE}`);
       return 2;
@@ -581,7 +626,7 @@ export async function nodeRetry(args: string[]): Promise<number> {
   const run = await loadRun(home, runId);
   if (!run) return (errLine(`run ${runId}: unknown run`), 2);
   if (!findNode(run, nodeId)) return (errLine(`node ${nodeId}: not in this run`), 2);
-  const res = await retryDispatch(home, runId, nodeId, override, noDispatch, earlyEnd ? "early end, resumed" : "manual retry", prompt, force, earlyEnd);
+  const res = await retryDispatch(home, runId, nodeId, override, noDispatch, earlyEnd ? "early end, resumed" : "manual retry", prompt, force, earlyEnd, wake);
   if (res.out) process.stdout.write(res.out);
   if (res.rc === 0 && res.jobId) process.stdout.write(res.jobId + "\n");
   return res.rc;

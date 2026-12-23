@@ -307,7 +307,7 @@ export class RunsController {
 
   @Post("/runs/{id}/nodes/{node}/tell", {
     summary: "Send a message to a node",
-    description: "Runs `node tell <id> <node> <text> --from user`: pushes the text into the node's herdr pane when it has one, else leaves it in the node's inbox. `output` is `<msg-id> <node> delivered|pending`.",
+    description: "Runs `node tell <id> <node> <text> --from user`: pushes the text into the node's herdr pane when it has one, else leaves it in the node's inbox. `output` is `<msg-id> <node> delivered|sent|pending`.",
   })
   @Param(RunNodeParamsDto.schema)
   @Body(NodeMessageInputDto.schema)

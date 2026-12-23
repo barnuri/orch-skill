@@ -146,6 +146,8 @@ export interface RunNode {
   reaped?: { at?: string; job?: string; reason?: string; killed?: boolean } | null;
   /** True once a result was recorded for the node (`node result`): it was reviewed. */
   reviewed?: boolean | null;
+  /** Set only by `node reviewed` (a person). A result alone never sets it, so it alone dismisses the review flag. */
+  reviewed_at?: string | null;
   /** Why the node has no result yet, e.g. "node result was not recorded". */
   result_reason?: string | null;
   /** Why the node's handoff does not count, e.g. "handoff.md is missing". */

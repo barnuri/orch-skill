@@ -21,7 +21,7 @@ const input = (): ProjectionInput => ({
     nodes: [
       { id: "a", status: "running", job_id: "j1" },
       { id: "b", status: "waiting" },
-      { id: "c", status: "waiting" },
+      { id: "c", status: "waiting", prompt: "do c" },
       { id: "d", status: "error" },
     ],
   },

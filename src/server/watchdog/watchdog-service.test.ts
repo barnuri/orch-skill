@@ -117,6 +117,57 @@ describe("watchdog", () => {
     f.home.dispose();
   });
 
+  describe("missed early-end transition", () => {
+    const early = (extra: Record<string, unknown> = {}): Node => ({ id: "a", status: "error", error: "ended early without handoff", attempts: [], ...extra });
+    const retries = (f: Fixture): string[] => f.actions().filter((x) => x.startsWith("node retry"));
+    test("before: first sight as error; after: recovered on the first tick, once per attempt", async () => {
+      const f = fixture();
+      f.set([early({ next_retry_at: new Date(T0 - 1000).toISOString() })]);
+      await f.tick();
+      await f.tick();
+      expect(retries(f)).toEqual([`node retry r1 a --early-end --wake ${EARLY_END_MESSAGE}`]);
+      f.set([early({ attempts: [{}], next_retry_at: new Date(T0 - 1000).toISOString() })]);
+      await f.tick();
+      expect(retries(f).length).toBe(2);
+      f.home.dispose();
+    });
+    test("negative: absent next_retry_at does not bypass backoff", async () => {
+      const f = fixture();
+      f.set([early()]);
+      await f.tick();
+      expect(retries(f)).toEqual([]);
+      f.home.dispose();
+    });
+    test("waits for next_retry_at, then recovers", async () => {
+      const f = fixture();
+      f.set([early({ next_retry_at: new Date(T0 + 15000).toISOString() })]);
+      await f.tick();
+      expect(retries(f)).toEqual([]);
+      f.clock.ms = T0 + 16000;
+      await f.tick();
+      expect(retries(f).length).toBe(1);
+      f.home.dispose();
+    });
+    for (const [name, extra] of [["hold", { hold: "x" }], ["needs-user", { needs_user: "q?" }], ["limit", { limit_reached: { limit: 1 } }]] as const) {
+      test(`negative: ${name} blocks`, async () => {
+        const f = fixture();
+        f.set([early(extra)]);
+        await f.tick();
+        expect(retries(f)).toEqual([]);
+        f.home.dispose();
+      });
+    }
+    test("negative: paused run and other errors are untouched", async () => {
+      const f = fixture();
+      f.set([early()], { paused: true });
+      await f.tick();
+      f.set([early({ error: "boom" })]);
+      await f.tick();
+      expect(retries(f)).toEqual([]);
+      f.home.dispose();
+    });
+  });
+
   test("a forced done without handoff is final: the watchdog does not resume it", async () => {
     const f = fixture();
     f.set([{ id: "a", status: "running" }]);
@@ -217,6 +268,46 @@ describe("watchdog", () => {
     await Promise.all([...dog.inflight, ...dog.engine.inflight]);
     expect(goalCalls(f).filter((x) => x === "run advance")).toHaveLength(1);
     f.home.dispose();
+  });
+
+  // Stale delivery race: detection saw nodes without prompts, then the prompt landed on disk before the tell went out.
+  const staleNeedsPrompt = async (disk: Node[], seen: Node[]): Promise<string[]> => {
+    const f = fixture();
+    f.set(disk);
+    const state = JSON.parse(readFileSync(f.home.resolve("runs/r1/state.json"), "utf8"));
+    (f.dog as unknown as { checkGoalStalls(r: string, s: unknown, n: Node[]): void }).checkGoalStalls("r1", state, seen);
+    await Promise.all([...f.dog.inflight]);
+    const out = tells(f, "ready-needs-prompt");
+    f.home.dispose();
+    return out;
+  };
+
+  test("goal loop: ready-needs-prompt is dropped when the prompt was stored before delivery", async () => {
+    const seen: Node[] = [{ id: "fix-a1", status: "waiting" }];
+    expect(await staleNeedsPrompt([{ id: "fix-a1", status: "running", prompt: "go" }], seen)).toEqual([]);
+  });
+
+  test("goal loop: ready-needs-prompt still fires for a node that really has no prompt", async () => {
+    const seen: Node[] = [{ id: "fix-a1", status: "waiting" }];
+    const out = await staleNeedsPrompt([{ id: "fix-a1", status: "waiting" }], seen);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toContain("fix-a1");
+  });
+
+  test("goal loop: mixed stale and current keeps only the node still missing a prompt", async () => {
+    const seen: Node[] = [{ id: "fix-a1", status: "waiting" }, { id: "b", status: "waiting" }];
+    const out = await staleNeedsPrompt([{ id: "fix-a1", status: "running", prompt: "go" }, { id: "b", status: "waiting" }], seen);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toContain("prompt, so the scheduler can never start them: b.");
+    expect(out[0]).not.toContain("fix-a1");
+  });
+
+  test("goal loop: dotted ids are narrowed by id, not by regex", async () => {
+    const seen: Node[] = [{ id: "fix.a1", status: "waiting" }, { id: "b.c", status: "waiting" }];
+    const out = await staleNeedsPrompt([{ id: "fix.a1", status: "running", prompt: "go" }, { id: "b.c", status: "waiting" }], seen);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toContain("start them: b.c. Store one:");
+    expect(out[0]).not.toContain("fix.a1");
   });
 
   test("goal loop: an old goal-loop.json without the new fields still loads", async () => {

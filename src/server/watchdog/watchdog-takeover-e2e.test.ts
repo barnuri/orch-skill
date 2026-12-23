@@ -15,10 +15,12 @@ function cleanEnv(): Record<string, string | undefined> {
   return Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(OPENCODE|CLAUDE|HERDR|CODEX|COPILOT|CURSOR|AGENT)/i.test(k)));
 }
 
+// ORCH_EVENT_ADVANCE=0: a node update must not start a real verifier job (it errors without a harness, as on CI, and the
+// next update then returns 2). Only the supervisor below advances the run.
 // The real CLI in the test home. Nothing touches the user's ~/.harness-orch.
 function dispatchIn(home: string, args: string[]): { rc: number; out: string } {
   const proc = Bun.spawnSync([process.execPath, DISPATCH, ...args], {
-    env: { ...cleanEnv(), HARNESS_ORCH_HOME: home, ORCH_HERDR: "0", ORCH_NO_ANNOUNCE: "1", ORCH_DISPATCH: "" },
+    env: { ...cleanEnv(), HARNESS_ORCH_HOME: home, ORCH_HERDR: "0", ORCH_NO_ANNOUNCE: "1", ORCH_DISPATCH: "", ORCH_EVENT_ADVANCE: "0" },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -48,6 +50,17 @@ test("a run with no orchestrator advances to done under the supervisor", async (
   expect(dispatchIn(dir, ["node", "update", RUN, "write-note", "done"]).rc).toBe(0);
   expect(dispatchIn(dir, ["req", "evidence", RUN, "R1", "--note", "handoff.md written"]).rc).toBe(0);
   expect(dispatchIn(dir, ["req", "status", RUN, "R1", "done", "--force", "--reason", "closed by the test"]).rc).toBe(0);
+
+  // req verify added a real verifier node; settle it through its own lifecycle (a skipped validation node fails verify).
+  // The verifier node is added here, as advance would, so no job is started.
+  expect(dispatchIn(dir, ["node", "add", RUN, "verify-R1", "Verify R1", "--after", "write-note"]).rc).toBe(0);
+  expect(dispatchIn(dir, ["node", "update", RUN, "verify-R1", "--clear-needs-user"]).rc).toBe(0);
+  mkdirSync(join(dir, "runs", RUN, "out", "verify-R1"), { recursive: true });
+  expect(dispatchIn(dir, ["node", "update", RUN, "verify-R1", "running"]).rc).toBe(0);
+  writeFileSync(join(dir, "runs", RUN, "out", "verify-R1", "handoff.md"), "# Handoff\n\nR1 verified.\n");
+  expect(dispatchIn(dir, ["node", "result", RUN, "verify-R1", "--verdict", "full", "--summary", "R1 verified"]).rc).toBe(0);
+  expect(dispatchIn(dir, ["node", "update", RUN, "verify-R1", "done"]).rc).toBe(0);
+  expect(runStatus(dir).nodes.find((n) => n.id === "verify-R1")?.status).toBe("done");
 
   // The supervisor alone: the caller's own terminal may have registered itself, so the registration is removed.
   const stateFile = join(dir, "runs", RUN, "state.json");
