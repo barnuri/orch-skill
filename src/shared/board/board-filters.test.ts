@@ -29,3 +29,15 @@ describe("filters", () => {
     expect(applyFilters([t, cards[3]!], { source: "all", pr: "all", issue: "all" }).length).toBe(2);
   });
 });
+
+import { matchesDoneAge } from "./board-filters";
+test("done age boundary, unknown dates, non-done", () => {
+  const now = Date.parse("2026-12-23T00:00:00Z");
+  const d = (updated: string | null, column = "done") => ({ column, updated }) as never;
+  expect(matchesDoneAge(d("2026-12-16T00:00:00Z"), "7d", now)).toBe(true);
+  expect(matchesDoneAge(d("2026-12-15T23:59:59Z"), "7d", now)).toBe(false);
+  expect(matchesDoneAge(d(null), "24h", now)).toBe(true);
+  expect(matchesDoneAge(d("junk"), "24h", now)).toBe(true);
+  expect(matchesDoneAge(d("2020-01-01T00:00:00Z", "failed"), "24h", now)).toBe(true);
+  expect(matchesDoneAge(d("2020-01-01T00:00:00Z"), "all", now)).toBe(true);
+});

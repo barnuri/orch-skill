@@ -15,3 +15,12 @@ test("corrupt or other version gives defaults", () => {
     expect(loadLinkFilters(LINK_KEY)).toEqual({ pr: "all", issue: "all" });
   }
 });
+test("done age: default, round trip, separate keys, invalid", async () => {
+  const { DONE_AGE_KEY, SANDBOX_DONE_AGE_KEY, loadDoneAge, saveDoneAge } = await import("./board-prefs");
+  expect(loadDoneAge(DONE_AGE_KEY)).toBe("7d");
+  saveDoneAge("30d", DONE_AGE_KEY);
+  expect(loadDoneAge(DONE_AGE_KEY)).toBe("30d");
+  expect(loadDoneAge(SANDBOX_DONE_AGE_KEY)).toBe("7d");
+  localStorage.setItem(DONE_AGE_KEY, "bogus");
+  expect(loadDoneAge(DONE_AGE_KEY)).toBe("7d");
+});

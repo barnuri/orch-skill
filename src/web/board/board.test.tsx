@@ -47,6 +47,24 @@ describe("BoardPage", () => {
     fireEvent.click(screen.getByText("label-a"));
     await waitFor(() => expect(screen.getByText("FULL HANDOFF")).toBeTruthy());
   });
+  test("done age: default 7d, old done hidden, hide done keeps age, persists per board", async () => {
+    const old = { ...card("old", "done"), updated: new Date(Date.now() - 10 * 86_400_000).toISOString() };
+    mockApi([old, card("unknown", "done"), card("n", "open")]);
+    const first = view();
+    await waitFor(() => expect(screen.getAllByTestId("board-card").length).toBe(3));
+    expect(screen.queryByText("label-old")).toBeNull();
+    expect(screen.getByText("label-unknown")).toBeTruthy();
+    fireEvent.click(screen.getByText("30 days"));
+    expect(screen.getByText("label-old")).toBeTruthy();
+    expect(localStorage.getItem("orch.board.doneAge.v1")).toBe("30d");
+    expect(localStorage.getItem("orch.sandboxBoard.doneAge.v1")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Hide done & cancelled"));
+    fireEvent.click(screen.getByLabelText("Hide done & cancelled"));
+    expect(localStorage.getItem("orch.board.doneAge.v1")).toBe("30d");
+    first.unmount();
+    view();
+    await waitFor(() => expect(screen.getByText("label-old")).toBeTruthy());
+  });
   test("source filter", async () => {
     mockApi([card("a", "done")]);
     view();

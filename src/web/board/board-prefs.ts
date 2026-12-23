@@ -2,7 +2,7 @@ import { BOARD_COLUMNS, type BoardColumn } from "../../shared/board/board-column
 export const HIDE_DONE_KEY = "orch.board.hideDone";
 export const SOURCE_KEY = "orch.board.source";
 export type { SourceFilter } from "../../shared/board/board-filters";
-import type { LinkFilter, SourceFilter } from "../../shared/board/board-filters";
+import { DEFAULT_DONE_AGE, DONE_AGES, type DoneAge, type LinkFilter, type SourceFilter } from "../../shared/board/board-filters";
 
 function get(key: string): string | null {
   try {
@@ -51,3 +51,12 @@ export function loadLinkFilters(key: string = LINK_KEY): LinkFilters {
   return { pr: "all", issue: "all" };
 }
 export const saveLinkFilters = (f: LinkFilters, key: string = LINK_KEY): void => set(key, JSON.stringify({ v: 1, ...f }));
+
+export const DONE_AGE_KEY = "orch.board.doneAge.v1";
+export const SANDBOX_DONE_AGE_KEY = "orch.sandboxBoard.doneAge.v1";
+/** Unknown or missing value gives the default (7 days). */
+export function loadDoneAge(key: string = DONE_AGE_KEY): DoneAge {
+  const v = get(key);
+  return DONE_AGES.find((a) => a === v) ?? DEFAULT_DONE_AGE;
+}
+export const saveDoneAge = (v: DoneAge, key: string = DONE_AGE_KEY): void => set(key, v);
