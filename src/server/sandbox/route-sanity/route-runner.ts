@@ -11,11 +11,32 @@ import type { Runner, RunnerInput } from "./route-runtime";
 
 export const MAX_OUTPUT_BYTES = 256 * 1024;
 const KILL_AFTER_ABORT_MS = 1_000;
+/** After the child exits or is aborted, a grandchild may still hold the pipe open: stop reading after this. */
+const DRAIN_AFTER_STOP_MS = 200;
+
+/** Signals the child's whole process group (grandchildren included), falling back to the child alone. */
+function killTree(proc: SpawnedProcess, signal: NodeJS.Signals): void {
+  if (proc.pid !== undefined) {
+    try {
+      process.kill(-proc.pid, signal);
+      return;
+    } catch {
+      /* group already gone */
+    }
+  }
+  try {
+    proc.kill(signal);
+  } catch {
+    /* already exited */
+  }
+}
 
 export interface SpawnedProcess {
   readonly stdout: ReadableStream<Uint8Array> | null;
   readonly stderr: ReadableStream<Uint8Array> | null;
   readonly exited: Promise<number>;
+  /** Set when the child leads its own process group: kill(-pid) then reaches grandchildren too. */
+  readonly pid?: number;
   kill(signal?: number | NodeJS.Signals): void;
 }
 export type SpawnFn = (argv: string[], opts: { cwd: string; env: Record<string, string> }) => SpawnedProcess;
@@ -32,18 +53,23 @@ export interface RunnerDeps {
 }
 
 const defaultSpawn: SpawnFn = (argv, opts) =>
-  Bun.spawn(argv, { cwd: opts.cwd, env: opts.env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  Bun.spawn(argv, { cwd: opts.cwd, env: opts.env, stdin: "ignore", stdout: "pipe", stderr: "pipe", detached: true });
 
 /** Reads at most `max` bytes, then cancels the stream. */
-async function readBounded(stream: ReadableStream<Uint8Array> | null, max: number): Promise<string> {
+async function readBounded(
+  stream: ReadableStream<Uint8Array> | null,
+  max: number,
+  stop: Promise<void>,
+): Promise<string> {
   if (stream === null) return "";
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
   try {
     while (size < max) {
-      const { done, value } = await reader.read();
-      if (done) break;
+      const r = await Promise.race([reader.read(), stop.then(() => null)]);
+      if (r === null || r.done) break;
+      const { value } = r;
       chunks.push(value.subarray(0, max - size));
       size += chunks[chunks.length - 1]!.length;
     }
@@ -155,16 +181,24 @@ export function createPinnedRunner(deps: RunnerDeps = {}): Runner {
     }
     const proc = spawn(argv, { cwd, env });
     let killTimer: ReturnType<typeof setTimeout> | undefined;
+    // `stop` resolves shortly after abort or child exit, so a pipe held open by a grandchild cannot hang the reads.
+    let stopNow: () => void = () => {};
+    const stop = new Promise<void>((r) => {
+      stopNow = r;
+    });
+    const stopSoon = () => void setTimeout(stopNow, DRAIN_AFTER_STOP_MS);
+    void proc.exited.then(stopSoon, stopSoon);
     const onAbort = () => {
-      proc.kill("SIGTERM");
-      killTimer = setTimeout(() => proc.kill("SIGKILL"), KILL_AFTER_ABORT_MS);
+      killTree(proc, "SIGTERM");
+      killTimer = setTimeout(() => killTree(proc, "SIGKILL"), KILL_AFTER_ABORT_MS);
+      stopSoon();
     };
     if (signal.aborted) onAbort();
     else signal.addEventListener("abort", onAbort, { once: true });
     try {
       const [stdout, , code] = await Promise.all([
-        readBounded(proc.stdout, max),
-        readBounded(proc.stderr, max),
+        readBounded(proc.stdout, max, stop),
+        readBounded(proc.stderr, max, stop),
         proc.exited,
       ]);
       if (signal.aborted || code !== 0) return null;
@@ -175,7 +209,8 @@ export function createPinnedRunner(deps: RunnerDeps = {}): Runner {
     } finally {
       clearTimeout(killTimer);
       signal.removeEventListener("abort", onAbort);
-      proc.kill("SIGKILL");
+      stopNow();
+      killTree(proc, "SIGKILL");
     }
   };
 }

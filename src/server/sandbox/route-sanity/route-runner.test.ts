@@ -111,6 +111,19 @@ test("abort kills the process and output is bounded", async () => {
   setTimeout(() => ac.abort(), 100);
   expect(await p).toBeNull();
   expect(Date.now() - t0).toBeLessThan(5000);
+  // A grandchild that keeps the pipe open (sh forks sleep) must not hang the reads, and must not survive.
+  const pidFile = join(tmp(), "pid");
+  const ac2 = new AbortController();
+  const nested = createPinnedRunner({ env, binaries: { opencode: fake(`sleep 30 & echo $! > ${pidFile}; wait`) } });
+  const t1 = Date.now();
+  const p2 = nested(input(ocCombo, ac2.signal));
+  for (let i = 0; i < 200 && !(await Bun.file(pidFile).text().catch(() => "")).includes("\n"); i++) await Bun.sleep(25);
+  ac2.abort();
+  expect(await p2).toBeNull();
+  expect(Date.now() - t1).toBeLessThan(5000);
+  const gpid = Number((await Bun.file(pidFile).text()).trim());
+  await Bun.sleep(1500);
+  expect(() => process.kill(gpid, 0)).toThrow(); // no orphan
   const big = createPinnedRunner({
     env,
     maxOutputBytes: 1000,
