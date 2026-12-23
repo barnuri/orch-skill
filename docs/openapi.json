@@ -22689,7 +22689,8 @@
                             "fresh",
                             "stale",
                             "dry-run",
-                            "error"
+                            "error",
+                            "drift"
                           ]
                         },
                         "error": {
@@ -22776,6 +22777,30 @@
                             "deployed",
                             "drift"
                           ]
+                        },
+                        "drift": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "actual": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "desired": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "actual",
+                              "desired"
+                            ]
+                          },
+                          "default": []
                         }
                       },
                       "required": [
@@ -23243,7 +23268,8 @@
                             "fresh",
                             "stale",
                             "dry-run",
-                            "error"
+                            "error",
+                            "drift"
                           ]
                         },
                         "error": {
@@ -23330,6 +23356,30 @@
                             "deployed",
                             "drift"
                           ]
+                        },
+                        "drift": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "actual": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "desired": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "actual",
+                              "desired"
+                            ]
+                          },
+                          "default": []
                         }
                       },
                       "required": [
@@ -32219,7 +32269,7 @@
     "/api/runs/{id}/nodes/{node}/tell": {
       "post": {
         "summary": "Send a message to a node",
-        "description": "Runs `node tell <id> <node> <text> --from user`: pushes the text into the node's herdr pane when it has one, else leaves it in the node's inbox. `output` is `<msg-id> <node> delivered|pending`.",
+        "description": "Runs `node tell <id> <node> <text> --from user`: pushes the text into the node's herdr pane when it has one, else leaves it in the node's inbox. `output` is `<msg-id> <node> delivered|sent|pending`.",
         "tags": [
           "runs"
         ],
@@ -36289,6 +36339,84 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/learning/improvement-status": {
+      "get": {
+        "summary": "Improvement worker status",
+        "description": "Reports whether the archive file exists, its entry count and the newest entry, to spot archive loss.",
+        "tags": [
+          "learning"
+        ],
+        "responses": {
+          "200": {
+            "description": "Improvement worker status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "archiveExists": {
+                      "type": "boolean"
+                    },
+                    "entries": {
+                      "type": "number"
+                    },
+                    "lastEntryAt": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "lastBranch": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "fileModifiedAt": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "archiveExists",
+                    "entries",
+                    "lastEntryAt",
+                    "lastBranch",
+                    "fileModifiedAt"
+                  ]
                 }
               }
             }

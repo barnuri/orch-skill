@@ -94,3 +94,48 @@ test("coordinator session id reads AGENT_SESSION and every harness session var, 
   expect(pick({ CLAUDE_CODE_SESSION_ID: "c1" }, "pane-sid")).toBe("pane-sid");
   expect(pick({})).toBe("");
 });
+
+test("hc tell: verified interactive only, sent not acked, poll-only warns, ping surfaces", () => {
+  const home = seedHome();
+  const log = join(tempDir(), "hc.log"); writeFileSync(log, "");
+  const lab = (n: string, job = `job-${n}`) => `{"run":"hc-1","node":"${n}","job":"${job}"}`;
+  const js = (l: string, argv: string) => `{"state":"live","labels":${l},"foreground":{"argv":${argv}}}`;
+  const mk = (argv: string, l1 = lab("a"), l2 = lab("b")) => fakeBin({ hc: `if [ "$1" = get ]; then case "$3" in t1) echo '${js(l1, argv)}';; *) echo '${js(l2, argv)}';; esac; else echo "$*" >> "${log}"; fi` });
+  const o = orch(home, { ORCH_HERDR: "0" });
+  o("run", "start", "t", "--id", "hc-1");
+  for (const n of ["a", "b", "c"]) o("node", "add", "hc-1", n, "g");
+  for (const [n, t] of [["a", "t1"], ["b", "t2"], ["c", ""]]) {
+    mkdirSync(join(home, `jobs/job-${n}`), { recursive: true });
+    if (t) writeFileSync(join(home, `jobs/job-${n}/hc_term`), t + "\n");
+    o("node", "update", "hc-1", n, "running", "--job", `job-${n}`);
+  }
+  const msg = (n: string, i: number) => readJson(join(home, "runs/hc-1/inbox", n, `${i}.json`));
+  let oh = orch(home, { ORCH_HERDR: "0", PATH: `${mk('["claude"]')}:${process.env.PATH}` });
+  expect(oh("node", "tell", "hc-1", "a", "stop").out).toMatch(/^m1 a sent$/m);
+  expect(readFileSync(log, "utf8")).toMatch(/^send t1 \[orch message m1 from orch\] stop$/m);
+  expect(msg("a", 1).status).toBe("sent");
+  // mismatch, stale job, missing labels: never typed
+  writeFileSync(log, "");
+  for (const l of [lab("x"), lab("a", "job-old"), "{}"]) {
+    const ox = orch(home, { ORCH_HERDR: "0", PATH: `${mk('["claude"]', l)}:${process.env.PATH}` });
+    expect(ox("node", "tell", "hc-1", "a", "no").all).toMatch(/not pushed.*unverified/);
+  }
+  expect(readFileSync(log, "utf8")).toBe("");
+  // headless claude -p
+  expect(orch(home, { ORCH_HERDR: "0", PATH: `${mk('["claude","-p"]', lab("a"))}:${process.env.PATH}` })("node", "tell", "hc-1", "a", "no").all).toMatch(/headless/);
+  expect(readFileSync(log, "utf8")).toBe("");
+  // shell is never typed into; the tell stays pending with a warning
+  writeFileSync(log, "");
+  oh = orch(home, { ORCH_HERDR: "0", PATH: `${mk('["zsh"]')}:${process.env.PATH}` });
+  let r = oh("node", "tell", "hc-1", "b", "stop");
+  expect(r.out).toMatch(/^m6 b pending$/m);
+  expect(r.all).toMatch(/warning: not pushed/);
+  expect(readFileSync(log, "utf8")).toBe("");
+  expect(oh("node", "tell", "hc-1", "c", "x").all).toMatch(/polls only/);
+  expect(oh("run", "messages", "hc-1", "retry").out).toMatch(/pending \(.*kept/);
+  expect(msg("b", 6).status).toBe("pending");
+  r = o("node", "ping", "hc-1", "b", "--note", "hi");
+  expect(r.all).toMatch(/pending message m6/);
+  expect(o("node", "inbox", "hc-1", "b").out).toMatch(/\[m6 from orch\] stop/);
+  expect(o("node", "inbox", "hc-1", "a").out).toMatch(/\[m1 from orch\] stop/);
+});
