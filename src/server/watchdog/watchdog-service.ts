@@ -332,6 +332,13 @@ const REQ_CLOSED = ["done", "superseded", "waived"];
 
 const IDLE_AUTOPILOT_RETRY_MS = 15 * 60_000;
 
+/** A hold reason shown in a wake: one line, no control characters, capped, so it cannot inject text or flood a tell. */
+function safeReason(v: unknown): string {
+  if (typeof v !== "string") return "";
+  const t = v.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+  return t ? ` [reason: ${t}]` : "";
+}
+
 export class WatchdogService {
   readonly engine: RunEngine;
   /** Pending actions, so tests can await them. */
@@ -1107,8 +1114,8 @@ export class WatchdogService {
     // Retry the same idempotent pass (it has its own attempt bound) up to GOAL_ACTION_LIMIT times, IDLE_AUTOPILOT_RETRY_MS apart.
     // Held or blocked nodes exist: the autopilot never releases them. Tell the coordinator once per blocker set what holds them.
     if (view.waitingOn.length > 0) {
-      const list = view.waitingOn.map((w) => `${w.node.id} (${w.state}${w.blockedBy.length ? ` on ${w.blockedBy.join("+")}` : w.node.needs_user ? ": needs user" : ": hold"})`).sort().join(", ");
-      found.push({ kind: "idle-held-blockers", signature: view.waitingOn.map((w) => `${w.node.id}:${w.state}:${w.blockedBy.join("+")}:${w.node.hold ?? ""}:${w.node.needs_user ?? ""}`).sort().join(",") + "|" + open.map((r) => `${r.id}:${r.status}`).sort().join(","), since: now, message: `run is idle: no node runs, only held or blocked nodes remain: ${list}. The watchdog never releases a hold. Review: dispatch.ts run status ${runId}; then release a hold, answer the input, or start independent work.` });
+      const list = view.waitingOn.map((w) => `${w.node.id} (${w.state}${w.blockedBy.length ? ` on ${w.blockedBy.join("+")}` : w.node.needs_user ? ": needs user" : ": hold"}${safeReason(w.node.hold)})`).sort().join(", ");
+      found.push({ kind: "idle-held-blockers", signature: view.waitingOn.map((w) => `${w.node.id}:${w.state}:${w.blockedBy.join("+")}:${w.node.hold ?? ""}:${w.node.needs_user ?? ""}`).sort().join(",") + "|" + open.map((r) => `${r.id}:${r.status}`).sort().join(","), since: now, message: `run is idle: no node runs, only held or blocked nodes remain: ${list}. The watchdog never releases a hold. Review: dispatch.ts run status ${runId}; then invoke the orch skill to release a hold, answer the input, or start independent work now; do not only check status.` });
     }
     if (ticks < 2 || current.count >= (GOAL_ACTION_LIMIT["run-idle-with-open-work"] ?? 1)) return;
     if (current.count > 0 && current.lastNudged !== null && now - current.lastNudged < IDLE_AUTOPILOT_RETRY_MS) return;

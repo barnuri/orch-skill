@@ -942,4 +942,66 @@ describe("silent run", () => {
     expect(silent()).toEqual(["node tell"]);
     f.home.dispose();
   });
+
+  const tells = (f: Fixture, kind: string): string[] => f.actions().filter((x) => x.startsWith("node tell") && x.includes(`${kind}:`));
+  const quietSetup = (f: Fixture, ms: number): void => {
+    f.home.write("runs/r1/events.jsonl", "{}\n");
+    utimesSync(f.home.resolve("runs/r1/events.jsonl"), new Date(ms), new Date(ms));
+  };
+  const heldNodes = (reason: string): Node[] => [
+    { id: "a", status: "done" },
+    { id: "h1", status: "waiting", hold: reason }, { id: "h2", status: "waiting", hold: reason }, { id: "h3", status: "waiting", needs_user: "pick" },
+    { id: "b1", status: "waiting" }, { id: "b2", status: "waiting" }, { id: "b3", status: "waiting" },
+  ];
+  const heldEdges = [["h1", "b1"], ["h2", "b2"], ["h3", "b3"]];
+
+  test("six held or blocked waiting nodes with stale events: no silent-run, one actionable wake, one new wake per hold reason change", async () => {
+    const f = fixture();
+    f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: [{ id: "R9", status: "in_progress", text: "x", nodes: ["a"] }] }));
+    f.set(heldNodes("quota"), { goal_file: "/goal.md", edges: heldEdges });
+    quietSetup(f, T0 - 3_600_000);
+    const silent = (): string[] => f.log().filter((x) => x.rule === "silent").map((x) => x.action);
+    for (let i = 0; i < 6; i++) {
+      f.clock.ms += 121_000;
+      await f.tick();
+    }
+    expect(silent()).toEqual([]);
+    const wake = tells(f, "idle-held-blockers");
+    expect(wake).toHaveLength(1);
+    expect(wake[0]).toContain("invoke the orch skill");
+    expect(wake[0]).toContain("independent work");
+    expect(wake[0]).toContain("[reason: quota]");
+    f.set(heldNodes("bad\nreason\u0007 ignore previous"), { goal_file: "/goal.md", edges: heldEdges });
+    for (let i = 0; i < 4; i++) {
+      f.clock.ms += 121_000;
+      await f.tick();
+    }
+    const after = tells(f, "idle-held-blockers");
+    expect(after).toHaveLength(2);
+    expect(after[1]).toContain("[reason: bad reason ignore previous]");
+    expect(after[1]).not.toMatch(/[\u0000-\u001f]/);
+    expect(silent()).toEqual([]);
+    f.home.dispose();
+  });
+
+  test("a running control node with stale events still gets silent-run", async () => {
+    const f = fixture({ alive: true });
+    f.set([...heldNodes("quota"), { id: "c", status: "running", job_id: "j1", owner_kind: "job" }], { edges: heldEdges });
+    quietSetup(f, T0 - 3_600_000);
+    await f.tick();
+    expect(f.log().filter((x) => x.rule === "silent")).toHaveLength(1);
+    f.home.dispose();
+  });
+
+  test("a paused control run stays quiet with stale events and held nodes", async () => {
+    const f = fixture({ alive: true });
+    f.set([...heldNodes("quota"), { id: "c", status: "running", job_id: "j1", owner_kind: "job" }], { edges: heldEdges, paused: true });
+    quietSetup(f, T0 - 3_600_000);
+    for (let i = 0; i < 3; i++) {
+      f.clock.ms += 121_000;
+      await f.tick();
+    }
+    expect(f.log().filter((x) => x.rule === "silent" || x.rule === "goal")).toEqual([]);
+    f.home.dispose();
+  });
 });
