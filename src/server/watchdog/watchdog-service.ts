@@ -20,7 +20,7 @@ import { attemptCount } from "../../shared/attempt-count";
 import { countPendingAsks, isOpenOrchestratorQuestion } from "../runs/coordinator-state";
 import { RunEngine, type Starter } from "../runs/auto-dispatch";
 import { listRuns } from "../runs/runs-reader";
-import { flagCleared, nodeStateOf, writeFlags, type ProjectionNodeInput } from "../../../skills/orch/core/runs/projection";
+import { flagCleared, nodeStateOf, settledFor, writeFlags, type ProjectionNodeInput } from "../../../skills/orch/core/runs/projection";
 import { coordinatorRouted, GOAL_ACTION_LIMIT, hasHeldTells, readGoalAcks, readGoalStalls, writeGoalStalls, type GoalStall, type GoalStallState, type GoalStalls } from "./goal-loop";
 
 /**
@@ -1021,11 +1021,12 @@ export class WatchdogService {
   private schedulerView(runId: string, state: WatchRun, nodes: WatchNode[]): { ready: WatchNode[]; needsPrompt: WatchNode[]; waitingOn: Array<{ node: WatchNode; state: string; blockedBy: string[] }> } {
     const input = nodes.map((n) => ({ ...(n as object), has_prompt_file: existsSync(join(this.home, "runs", runId, "prompts", `${n.id}.md`)) })) as unknown as ProjectionNodeInput[];
     const run = { nodes: input, edges: state.edges ?? [] };
+    const settled = settledFor(nodes as unknown as Array<{ id: string; finished?: unknown }>, (id) => existsSync(join(this.home, "runs", runId, "out", id, "handoff.md")));
     const ready: WatchNode[] = [];
     const needsPrompt: WatchNode[] = [];
     const waitingOn: Array<{ node: WatchNode; state: string; blockedBy: string[] }> = [];
     for (const n of nodes) {
-      const r = nodeStateOf(run, input.find((i) => i.id === n.id)!);
+      const r = nodeStateOf(run, input.find((i) => i.id === n.id)!, { settled });
       const st = r.state;
       if (st === "held" || st === "blocked") waitingOn.push({ node: n, state: st, blockedBy: r.blocked_by });
       if (st === "ready" || st === "queued") ready.push(n);

@@ -7,7 +7,9 @@ import { loadRun } from "../state/store.ts";
 import { loadHold } from "../state/load.ts";
 import { loadProfilesDoc, maxParallelCapFrom, runCapFrom } from "../state/settings.ts";
 import { findNode } from "../runs/node.ts";
-import { schedulerStates, type ProjectionNodeInput } from "../runs/projection.ts";
+import { BUILTIN_DEFAULTS, profileCapFromConfig } from "../../../../src/shared/profile-effective.ts";
+import { existsSync } from "node:fs";
+import { schedulerStates, settledFor, type ProjectionNodeInput } from "../runs/projection.ts";
 import { nodeDispatchStored } from "./dispatch.ts";
 import { planApply } from "./plan.ts";
 import { runFinish } from "./dispatch.ts";
@@ -68,7 +70,7 @@ export async function advanceOnce(home: string, runId: string): Promise<number> 
   const loadHeld = await loadHold(home);
   const held: string[] = [];
   const withFiles = await Promise.all(run.nodes.map(async (n: any) => ({ ...n, has_prompt_file: await Bun.file(join(home, "runs", runId, "prompts", `${n.id}.md`)).exists() })));
-  const states = schedulerStates({ nodes: withFiles as ProjectionNodeInput[], edges: run.edges ?? [] }, slots, Boolean(loadHeld));
+  const states = schedulerStates({ nodes: withFiles as ProjectionNodeInput[], edges: run.edges ?? [] }, slots, Boolean(loadHeld), { defaultProfile: String((run as any).default_profile ?? (run as any).profile ?? ""), profileCap: profileCapFromConfig(doc as any, BUILTIN_DEFAULTS.max_parallel ?? 30), settled: settledFor(run.nodes as any, (id) => existsSync(join(home, "runs", runId, "out", id, "handoff.md"))) });
   for (const n of run.nodes) {
     const st = states.get(n.id)!.state;
     if (st === "needs-prompt") manual.push(n.id);
