@@ -152,3 +152,10 @@ test("retro.md Cost renders top per-node cost lines", () => {
   expect(md).toContain("- node a: $1.50");
   expect(md.indexOf("node a:")).toBeLessThan(md.indexOf("node b:"));
 });
+
+test("retro: cost falls back to the job usage file", () => {
+  const n = node("j", { job_usage: { session_usage: { cost_usd: 0.186, input_tokens: 300, output_tokens: 20 } } });
+  const d = buildRetro({ state: { started: "2026-01-01T10:00:00Z", nodes: [n] }, events: [], requirements: [], now: NOW }) as any;
+  expect(d.cost.nodes.find((c: any) => c.node === "j")).toEqual({ node: "j", usd: 0.186, tokens: 320 });
+  expect(d.cost.unknown_nodes).toEqual([]);
+});

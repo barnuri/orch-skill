@@ -28,8 +28,13 @@ export function buildRetroFor(home: string, runId: string, now = retroNow()): Re
   const state = readJson(join(dir, "state.json"));
   if (!state) return null;
   const reqs = readJson(join(dir, "requirements.json"));
+  // Fallback cost source: jobs/<job_id>/usage.json (read-only), attached as job_usage.
+  const withUsage = { ...state, nodes: (state.nodes ?? []).map((n: any) => {
+    const u = n?.job_id ? readJson(join(paths.jobs(home), String(n.job_id), "usage.json")) : null;
+    return u ? { ...n, job_usage: u } : n;
+  }) };
   return buildRetro({
-    state,
+    state: withUsage,
     events: parseEvents(read(join(dir, "events.jsonl"))),
     requirements: Array.isArray(reqs) ? reqs : Array.isArray(reqs?.requirements) ? reqs.requirements : [],
     rolloutQueue: parseRolloutLines(read(join(dir, "rollout-queue.md"))),
