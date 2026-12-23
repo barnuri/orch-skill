@@ -51,12 +51,15 @@ describe("node markers", () => {
   test("failed and needs-review nodes carry markers instead of run-level boxes", () => {
     const failed = node({ id: "f", status: "error", error: "exit=1" });
     const review = node({ id: "r", status: "done", finished: "x", unverified: true, result_reason: "node result was not recorded" } as Partial<RunNode>);
-    const reviewed = node({ id: "ok", status: "done", finished: "x", unverified: true, reviewed: true } as Partial<RunNode>);
-    const map = markerMap(run([failed, review, reviewed]), { nowMs: now, ready: new Set() }, []);
+    const reviewed = node({ id: "ok", status: "done", finished: "x", unverified: true, reviewed: true, reviewed_at: "2026-11-24T11:00:00Z" } as Partial<RunNode>);
+    const resultOnly = node({ id: "ro", status: "done", finished: "x", unverified: true, reviewed: true } as Partial<RunNode>);
+    const map = markerMap(run([failed, review, reviewed, resultOnly]), { nowMs: now, ready: new Set() }, []);
     expect(map.get("f")?.map((m) => `${m.code}:${m.tone}:${m.title}`)).toEqual(["failed:error:exit=1"]);
     expect(map.get("r")?.map((m) => m.code)).toEqual(["review"]);
     expect(map.has("ok")).toBe(false);
-    expect(markerCounts(map).map((c) => `${c.count} ${c.code}`)).toEqual(["1 failed", "1 review"]);
+    // a recorded result alone (reviewed, no reviewed_at) is not a manual review: still flagged
+    expect(map.get("ro")?.map((m) => m.code)).toEqual(["review"]);
+    expect(markerCounts(map).map((c) => `${c.count} ${c.code}`)).toEqual(["1 failed", "2 review"]);
   });
   test("a healthy node has no marker", () => {
     expect(nodeMarkers(node({ status: "done", finished: "x" }), { nowMs: now, ready: new Set() })).toEqual([]);
