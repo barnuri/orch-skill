@@ -21,7 +21,7 @@ import { countPendingAsks, isOpenOrchestratorQuestion } from "../runs/coordinato
 import { RunEngine, type Starter } from "../runs/auto-dispatch";
 import { listRuns } from "../runs/runs-reader";
 import { flagCleared, nodeStateOf, settledFor, writeFlags, type ProjectionNodeInput } from "../../../skills/orch/core/runs/projection";
-import { coordinatorRouted, GOAL_ACTION_LIMIT, hasHeldTells, readGoalAcks, readGoalStalls, writeGoalStalls, type GoalStall, type GoalStallState, type GoalStalls } from "./goal-loop";
+import { coordinatorRouted, GOAL_ACTION_LIMIT, hasHeldTells, hasStalePendingTells, readGoalAcks, readGoalStalls, writeGoalStalls, type GoalStall, type GoalStallState, type GoalStalls } from "./goal-loop";
 
 /**
  * The one watchdog: every deterministic babysitting step for orch runs, in one place. It owns the
@@ -334,6 +334,7 @@ function counterFor(rule: WatchdogRule, action: string): keyof WatchdogCounters 
 const REQ_CLOSED = ["done", "superseded", "waived"];
 
 const IDLE_AUTOPILOT_RETRY_MS = 15 * 60_000;
+const PENDING_TELL_MIN_AGE_MS = 60_000;
 
 /** A hold reason shown in a wake: one line, no control characters, capped, so it cannot inject text or flood a tell. */
 function safeReason(v: unknown): string {
@@ -659,7 +660,7 @@ export class WatchdogService {
     if (this.coordBusy.has(runId) || (last !== undefined && nowMs - last < COORD_EVERY_MS)) {
       return;
     }
-    const pending = countPendingAsks(orchPaths(this.home).runs, runId) > 0 || hasHeldTells(join(this.home, "runs", runId, "inbox", "orch"));
+    const pending = countPendingAsks(orchPaths(this.home).runs, runId) > 0 || hasHeldTells(join(this.home, "runs", runId, "inbox", "orch")) || hasStalePendingTells(join(this.home, "runs", runId, "inbox", "orch"), nowMs, PENDING_TELL_MIN_AGE_MS);
     if ((coord.unreachable ?? null) === null && !pending) {
       return;
     }
@@ -963,7 +964,7 @@ export class WatchdogService {
         `${dir}/handoff.md missing or empty: resume ${resumes + 1} of ${MAX_EARLY_END_RESUMES} (same session)`,
       );
       // A transient refusal (slot, live job, breaker) spends no claim: the next tick checks again.
-      if (wake && rc === WAKE_TRANSIENT_RC) this.releaseClaim(runId, `unverified-${node.id}@${attempt}`);
+      if (rc === WAKE_TRANSIENT_RC) this.releaseClaim(runId, `unverified-${node.id}@${attempt}`);
     });
   }
 
@@ -1134,9 +1135,12 @@ export class WatchdogService {
       const list = view.waitingOn.map((w) => `${w.node.id} (${w.state}${w.blockedBy.length ? ` on ${w.blockedBy.join("+")}` : w.node.needs_user ? ": needs user" : ": hold"}${safeReason(w.node.hold)})`).sort().join(", ");
       found.push({ kind: "idle-held-blockers", signature: view.waitingOn.map((w) => `${w.node.id}:${w.state}:${w.blockedBy.join("+")}:${w.node.hold ?? ""}:${w.node.needs_user ?? ""}`).sort().join(",") + "|" + open.map((r) => `${r.id}:${r.status}`).sort().join(","), since: now, message: `run is idle: no node runs, only held or blocked nodes remain: ${list}. The watchdog never releases a hold. Review: dispatch.ts run status ${runId}; then invoke the orch skill to release a hold, answer the input, or start independent work now; do not only check status.` });
     }
-    if (ticks < 2 || current.count >= (GOAL_ACTION_LIMIT["run-idle-with-open-work"] ?? 1)) return;
+    if (ticks < 2) return;
+    const exhausted = current.count >= (GOAL_ACTION_LIMIT["run-idle-with-open-work"] ?? 1);
     if (current.count > 0 && current.lastNudged !== null && now - current.lastNudged < IDLE_AUTOPILOT_RETRY_MS) return;
-    next.stalls["run-idle-with-open-work"] = { ...current, count: current.count + 1, lastNudged: now };
+    // Past the limit the pass is a recheck at the normal cadence: setup or breaker state may have changed. The count stays at
+    // the limit (no budget spent); the pass keeps its own per-requirement attempt bound and never releases a hold.
+    next.stalls["run-idle-with-open-work"] = { ...current, count: exhausted ? current.count : current.count + 1, lastNudged: now };
     this.chain(runId, "idle-autopilot", async () => {
       await this.act(runId, null, "goal", ["run", "autopilot", runId], `run-idle-with-open-work: ${open.length} open requirement(s), no active node for ${ticks} ticks`);
     });

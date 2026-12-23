@@ -66,7 +66,8 @@ describe("New task form, multi-repo", () => {
     expect(form.textContent).toContain("never gets a model that may train");
     fireEvent.click(screen.getByRole("button", { name: "Create 2 tasks" }));
     await waitFor(() => expect(posted("/api/sandbox/tasks")).toBeDefined());
-    expect(posted("/api/sandbox/tasks")?.body).toEqual({ repos: ["barnuri/secret", "barnuri/open"], title: "Rename", body: "" });
+    expect(posted("/api/sandbox/tasks")?.body).toEqual({ repos: ["barnuri/secret", "barnuri/open"], title: "Rename", body: "sandbox-profile-role: any-profile" });
+    expect(posted("/api/sandbox/tasks")?.body).not.toHaveProperty("privacy");
   });
 
   test("a no-train repo shows why when picked, and the picker stops at 8 repositories", async () => {

@@ -46,6 +46,7 @@ function contextOf(options: ServerOptions): ServerContext {
     ...(options.sandboxUpdater === undefined ? {} : { sandboxUpdater: options.sandboxUpdater }),
     ...(options.freeKeys === undefined ? {} : { freeKeys: options.freeKeys }),
     ...(options.ranking === undefined ? {} : { ranking: options.ranking }),
+    ...(options.routeSanity === undefined ? {} : { routeSanity: options.routeSanity }),
     ...(options.tls === undefined ? {} : { tls: options.tls }),
     ...(options.httpsPort === undefined ? {} : { httpsPort: options.httpsPort }),
     ...(options.secureLinkHint === undefined ? {} : { secureLinkHint: options.secureLinkHint }),

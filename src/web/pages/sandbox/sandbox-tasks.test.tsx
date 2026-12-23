@@ -140,7 +140,7 @@ describe("Tasks page", () => {
     fireEvent.change(screen.getByPlaceholderText("Context, files, acceptance checks"), { target: { value: "see CI" } });
     fireEvent.click(submit);
     await waitFor(() => expect(posted("/api/sandbox/tasks")).toBeDefined());
-    expect(posted("/api/sandbox/tasks")?.body).toEqual({ repo: "barnuri/secret", title: "Fix the flaky test", body: "see CI", privacy: "no-train" });
+    expect(posted("/api/sandbox/tasks")?.body).toEqual({ repo: "barnuri/secret", title: "Fix the flaky test", body: "sandbox-profile-role: any-profile\n\nsee CI", privacy: "no-train" });
     expect(await screen.findByText(/Task created for barnuri\/secret/)).toBeTruthy();
   });
 

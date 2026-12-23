@@ -16,3 +16,12 @@
 .quota-none { border-left-color: var(--status-stale, var(--border)); opacity: .8; }
 .quota-tile.is-bad { border-left-color: var(--status-error); }
 .quota-tile.is-bad .quota-state { color: var(--status-error); }
+.quota-unknown { border-left-color: var(--status-waiting, var(--border)); }
+.rs-panel { display: grid; gap: var(--s3); padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--panel); }
+.rs-head, .rs-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.rs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.rs-row { display: grid; grid-template-columns: auto 1fr; gap: var(--s1) var(--s2); padding: var(--s2); border: 1px solid var(--border); border-radius: var(--r-sm); min-width: 0; }
+.rs-row > div { min-width: 0; overflow-wrap: anywhere; }
+.rs-meta { font-size: var(--fs-meta); color: var(--tx2); }
+.rs-fail { color: var(--status-error); font-size: var(--fs-meta); }
+.rs-confirm { padding: var(--s2); border: 1px solid var(--border); border-radius: var(--r-sm); }

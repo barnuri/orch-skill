@@ -6,8 +6,8 @@ describe("levelOf", () => {
     expect([0, 49, 50, 75, 90].map((p) => levelOf(p, false))).toEqual(["ok", "ok", "warn", "high", "crit"]);
     expect(levelOf(10, true)).toBe("out");
   });
-  test("unknown percent is ok or out only", () => {
-    expect(levelOf(null, false)).toBe("ok");
+  test("unknown percent is unknown or out, never ok", () => {
+    expect(levelOf(null, false)).toBe("unknown");
     expect(levelOf(null, true)).toBe("out");
   });
 });

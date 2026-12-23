@@ -12,6 +12,7 @@ import { defaultPrivacy, useSandboxRepos, type Privacy } from "./use-sandbox-rep
 import { TASKS_KEY } from "./use-sandbox-tasks";
 import { GROUPS_KEY } from "./use-sandbox-groups";
 import { hostQueryKey } from "../../api/hosts";
+import { DEFAULT_TASK_ROLE, ROLE_LINE_MAX, TASK_ROLES, TASK_ROLE_LABELS, isTaskRole, withRoleLine, type TaskRole } from "./task-role";
 
 /** The live source list behind the Ultracode checkbox: availability, reason and wake time of every matrix source. */
 function UltracodeOptions() {
@@ -55,6 +56,7 @@ export function TaskForm({ onCreated }: { readonly onCreated: (id: string) => vo
   const [privacy, setPrivacy] = useState<Privacy | null>(null);
   const [ultracode, setUltracode] = useState(false);
   const [issueless, setIssueless] = useState(false);
+  const [role, setRole] = useState<TaskRole>(DEFAULT_TASK_ROLE);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -85,13 +87,13 @@ export function TaskForm({ onCreated }: { readonly onCreated: (id: string) => vo
   const extraRepos = others.filter((item) => extras.includes(item.full_name));
   const group = extraRepos.length > 0;
   const picked = [selected, ...extraRepos];
-  const valid = title.trim() !== "" && title.length <= TASK_TITLE_MAX && body.length <= TASK_BODY_MAX;
+  const valid = title.trim() !== "" && title.length <= TASK_TITLE_MAX && body.length + ROLE_LINE_MAX <= TASK_BODY_MAX;
 
   const submit = async (): Promise<void> => {
     setBusy(true);
     setError("");
     if (group) {
-      const created = await sandboxApi.createTaskGroup({ repos: picked.map((item) => item.full_name), title: title.trim(), body });
+      const created = await sandboxApi.createTaskGroup({ repos: picked.map((item) => item.full_name), title: title.trim(), body: withRoleLine(body, role) });
       setBusy(false);
       if (created.kind !== "ok") {
         setError(describeFailure(created, "Could not create the task group"));
@@ -107,7 +109,7 @@ export function TaskForm({ onCreated }: { readonly onCreated: (id: string) => vo
       await queryClient.invalidateQueries({ queryKey: [`${hostQueryKey()}:${TASKS_KEY}`] });
       return;
     }
-    const result = await sandboxApi.createTask({ repo: selected.full_name, title: title.trim(), body, privacy: chosen, ...(ultracode ? { ultracode: true } : {}), ...(issueless ? { issue: false } : {}) });
+    const result = await sandboxApi.createTask({ repo: selected.full_name, title: title.trim(), body: withRoleLine(body, role), privacy: chosen, ...(ultracode ? { ultracode: true } : {}), ...(issueless ? { issue: false } : {}) });
     setBusy(false);
     if (result.kind !== "ok") {
       setError(describeFailure(result, "Could not create the task"));
@@ -149,7 +151,10 @@ export function TaskForm({ onCreated }: { readonly onCreated: (id: string) => vo
         <input className="sandbox-input" value={title} maxLength={TASK_TITLE_MAX} onChange={(event) => setTitle(event.target.value)} placeholder="What should the agent do?" />
       </label>
       <label className="sandbox-field"><span>Description</span>
-        <textarea className="sandbox-input" rows={5} value={body} maxLength={TASK_BODY_MAX} onChange={(event) => setBody(event.target.value)} placeholder="Context, files, acceptance checks" />
+        <textarea className="sandbox-input" rows={5} value={body} maxLength={TASK_BODY_MAX - ROLE_LINE_MAX} onChange={(event) => setBody(event.target.value)} placeholder="Context, files, acceptance checks" />
+      </label>
+      <label className="sandbox-field"><span>Profile role</span>
+        <Select value={role} aria-label="Profile role" options={TASK_ROLES.map((value) => ({ value, label: TASK_ROLE_LABELS[value] }))} onChange={(next) => { if (isTaskRole(next)) setRole(next); }} />
       </label>
       {group ? null : (
         <div className="sandbox-field">

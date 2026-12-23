@@ -15,6 +15,7 @@ import { ACTIVE_STATES, issueLabel, RETRY_STATES, safeLink, STATE_PALETTE } from
 import { TASKS_KEY } from "./use-sandbox-tasks";
 import { SplitPanel } from "./SplitPanel";
 import { useTaskEvents } from "./use-task-events";
+import { selectionNote } from "./task-role";
 
 /** Row detail: live event stream, last log lines, Retry, Cancel and the "Continue this task" box. */
 export function TaskDetail({ taskId, onClose, embedded = false, hideRetry = false }: {
@@ -77,6 +78,7 @@ export function TaskDetail({ taskId, onClose, embedded = false, hideRetry = fals
   const data = task.data;
   const pr = safeLink(data.pr_url);
   const logs = events.filter((event) => event.kind === "log").slice(-30);
+  const note = selectionNote({ state: data.state, reason: data.reason, sources: data.sources });
   const changes = events.filter((event) => event.kind !== "log");
   return (
     <Shell title={`Task ${data.id}`}>
@@ -111,6 +113,7 @@ export function TaskDetail({ taskId, onClose, embedded = false, hideRetry = fals
           </ol>
         </>
       )}
+      {note === null ? null : <p className="sandbox-hint" role="note">Selection: {note}</p>}
       <h3>Live events <Chip status={stream === "live" ? "done" : "waiting"}>{stream}</Chip></h3>
       {error === "" ? null : <p className="sandbox-error" role="alert">{error}</p>}
       {changes.length === 0 ? <EmptyState title="No events yet">State changes appear here while the task runs.</EmptyState> : <ol className="sandbox-events" aria-label="Task events">{changes.map((event, index) => <li key={index}>{event.text}</li>)}</ol>}
