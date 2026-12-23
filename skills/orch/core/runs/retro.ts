@@ -67,6 +67,7 @@ export interface RetroData {
     total_usd: number | null;
     total_tokens: number | null;
     nodes: { node: string; usd: number | null; tokens: number | null }[];
+    unknown_nodes: string[];
     requirements: { id: string; usd: number | null; tokens: number | null }[];
   };
   findings: Finding[];
@@ -267,7 +268,16 @@ export function buildRetro(input: RetroInput): RetroData {
   const rework = verified.length ? verified.filter((q) => q.rounds > 1).length / verified.length : null;
 
   // Cost.
-  const usdOf = (n: any): number | null => (typeof n?.cost?.usd === "number" ? n.cost.usd : null);
+  const usdOf = (n: any): number | null => {
+    if (typeof n?.cost?.usd === "number") return n.cost.usd;
+    // Backfill: derive usd from session_usage / usage (per-model rows or a total) when cost has none.
+    for (const u of [n?.session_usage, n?.usage]) {
+      if (typeof u?.usd === "number") return u.usd;
+      const ms = Array.isArray(u?.models) ? u.models.filter((m: any) => typeof m?.usd === "number") : [];
+      if (ms.length) return ms.reduce((s: number, m: any) => s + m.usd, 0);
+    }
+    return null;
+  };
   const tokOf = (n: any): number | null => {
     const c = n?.cost ?? n?.usage ?? {};
     const t = (c.input_tokens ?? 0) + (c.output_tokens ?? 0);
@@ -275,6 +285,7 @@ export function buildRetro(input: RetroInput): RetroData {
   };
   const sum = (xs: (number | null)[]) => (xs.some((x) => x !== null) ? xs.reduce<number>((s, x) => s + (x ?? 0), 0) : null);
   const costNodes = nodes.map((n) => ({ node: n.id, usd: usdOf(n), tokens: tokOf(n) })).filter((c) => c.usd !== null || c.tokens !== null);
+  const costUnknown = nodes.filter((n) => usdOf(n) === null && tokOf(n) === null).map((n) => n.id as string);
   const costReqs = requirements.map((r) => {
     const ns = [...(r.nodes ?? []).map((id: string) => byId.get(id)), ...(verifyFor.get(r.id) ?? [])].filter(Boolean);
     return { id: String(r.id), usd: sum(ns.map(usdOf)), tokens: sum(ns.map(tokOf)) };
@@ -313,7 +324,7 @@ export function buildRetro(input: RetroInput): RetroData {
       superseded: requirements.filter((r) => r.status === "superseded").map((r) => String(r.id)),
       rework_rate: rework === null ? null : Math.round(rework * 100) / 100,
     },
-    cost: { total_usd: sum(costNodes.map((c) => c.usd)), total_tokens: sum(costNodes.map((c) => c.tokens)), nodes: costNodes, requirements: costReqs },
+    cost: { total_usd: sum(costNodes.map((c) => c.usd)), total_tokens: sum(costNodes.map((c) => c.tokens)), nodes: costNodes, unknown_nodes: costUnknown, requirements: costReqs },
     findings: [],
   };
   data.findings = findingsFor(data, nodes.length);
@@ -430,6 +441,8 @@ export function renderRetroMd(d: RetroData, next: string | null): string {
   L.push("## Quality", "", `- First-attempt verifier pass rate: ${q.first_pass_rate === null ? "n/a" : `${Math.round(q.first_pass_rate * 100)}%`}`, `- Rework rate (more than one verify round): ${q.rework_rate === null ? "n/a" : `${Math.round(q.rework_rate * 100)}%`}`, `- Waived: ${q.waived.join(", ") || "none"}`, `- Superseded: ${q.superseded.join(", ") || "none"}`, "");
   L.push("## Cost", "", `- Total: ${d.cost.total_usd === null ? "unknown" : `$${d.cost.total_usd.toFixed(2)}`}, ${d.cost.total_tokens === null ? "tokens unknown" : `${d.cost.total_tokens.toLocaleString("en-US")} tokens`}`);
   for (const r of [...d.cost.requirements].sort((a, b) => (b.usd ?? 0) - (a.usd ?? 0)).slice(0, 5)) L.push(`- ${r.id}: ${r.usd === null ? "?" : `$${r.usd.toFixed(2)}`}`);
+  for (const c of [...d.cost.nodes].sort((a, b) => (b.usd ?? 0) - (a.usd ?? 0)).slice(0, 10)) L.push(`- node ${c.node}: ${c.usd === null ? "?" : `$${c.usd.toFixed(2)}`}${c.tokens === null ? "" : `, ${c.tokens.toLocaleString("en-US")} tokens`}`);
+  if (d.cost.unknown_nodes.length) L.push(`- Cost unknown (no usage): ${d.cost.unknown_nodes.length} nodes: ${d.cost.unknown_nodes.join(", ")}`);
   L.push("", "## Findings", "");
   if (!d.findings.length) L.push("No rule fired.");
   for (const f of d.findings) {

@@ -139,3 +139,16 @@ test("retro: false alarms need a reap note, partial count is per unique node", (
   expect(d.waste.false_alarms).toEqual([2]);
   expect(d.waste.partial_second_round).toEqual(["p"]);
 });
+
+test("retro: cost backfilled from usage.models, nodes with no usage listed as unknown", () => {
+  const d = buildRetro({ state: { started: "2026-01-01T10:00:00Z", nodes: [node("u", { usage: { models: [{ usd: 0.25 }, { usd: 0.25 }] } }), node("z", { usage: {} })] }, events: [], requirements: [], now: NOW }) as any;
+  expect(d.cost.nodes.find((c: any) => c.node === "u").usd).toBe(0.5);
+  expect(d.cost.unknown_nodes).toEqual(["z"]);
+});
+
+test("retro.md Cost renders top per-node cost lines", () => {
+  const d = buildRetro({ state: { started: "2026-01-01T10:00:00Z", nodes: [node("a", { cost: { usd: 1.5 } }), node("b", { cost: { usd: 0.25 } })] }, events: [], requirements: [], now: NOW }) as any;
+  const md = renderRetroMd(d, null);
+  expect(md).toContain("- node a: $1.50");
+  expect(md.indexOf("node a:")).toBeLessThan(md.indexOf("node b:"));
+});
