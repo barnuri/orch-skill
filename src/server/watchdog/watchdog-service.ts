@@ -1,4 +1,4 @@
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { startDeployWatch } from "../build/deploy-watch";
 import { startLlmHubWatch } from "../build/llm-hub-watch";
 import { makeSessionIdle } from "./session-idle";
@@ -71,7 +71,8 @@ export const TAKEOVER_MAX_ATTEMPTS: number = 5;
 export const STARTING_AFTER_MS: number = 180_000;
 export const OWNERS_EVERY_MS: number = 30_000;
 /** Resumes of a node that ended early (done, no handoff.md) before the watchdog gives up. */
-export const MAX_EARLY_END_RESUMES: number = 2;
+const WAKE_TRANSIENT_RC = 75; // keep equal to dispatch.ts WAKE_TRANSIENT_RC
+const MAX_EARLY_END_RESUMES: number = 2;
 export const EARLY_END_MESSAGE: string = "You ended early. Read your task and handoff notes, continue, and write handoff.md in $ORCH_NODE_OUT before you finish";
 const OWNERS_RECENT_MS: number = 600_000;
 const LAST_ACTIONS: number = 50;
@@ -115,6 +116,8 @@ interface WatchNode {
   /** The open question for the user (`node update --needs-user`); set on a blocked-user node. */
   hold?: string | null;
   needs_user?: string | null;
+  next_retry_at?: string | null;
+  limit_reached?: unknown;
   /** Set by `node update done --force`: a person closed the node, so a missing handoff never resumes it. */
   forced_done?: string | null;
   /** Set by `run sync`: the node's result is recorded but its job still lives with an idle log (`node reap`). */
@@ -515,6 +518,9 @@ export class WatchdogService {
           this.checkHandoff(runId, node);
         }
         this.checkInfraError(runId, node);
+      } else if (node.status === "error" && (node.error ?? "") === "ended early without handoff" && this.dueEarlyEnd(node)) {
+        // Missed transition (watchdog never saw "running"): recover on a later tick. checkHandoff's per-attempt claim bounds it.
+        this.checkHandoff(runId, node, true);
       }
     }
     this.checkGoalStalls(runId, state, nodes);
@@ -923,7 +929,15 @@ export class WatchdogService {
     this.flag(runId, node.id, "stuck-after-result", `result recorded, job ${mark.job ?? node.job_id ?? "?"} alive, log idle ${mark.idle_min ?? "?"} min: dispatch.ts node reap ${runId} ${node.id}`, "running");
   }
 
-  private checkHandoff(runId: string, node: WatchNode): void {
+  /** A steady-state early-end error is recoverable only when nothing holds it back and any retry deadline has passed. */
+  private dueEarlyEnd(node: WatchNode): boolean {
+    if (node.hold || (node.needs_user ?? "").trim() !== "" || node.limit_reached) return false;
+    // No deadline yet means auto-retry has not scheduled the backoff: wait for it, never bypass it.
+    const t = Date.parse(node.next_retry_at ?? "");
+    return !Number.isNaN(t) && t <= this.now().getTime();
+  }
+
+  private checkHandoff(runId: string, node: WatchNode, wake = false): void {
     if (handoffPresent(this.home, runId, node) || (node.status === "done" && node.forced_done)) {
       return;
     }
@@ -941,13 +955,15 @@ export class WatchdogService {
       return;
     }
     this.chain(runId, node.id, async () => {
-      await this.act(
+      const rc = await this.act(
         runId,
         node.id,
         "unverified",
-        ["node", "retry", runId, node.id, "--early-end", EARLY_END_MESSAGE],
+        ["node", "retry", runId, node.id, "--early-end", ...(wake ? ["--wake"] : []), EARLY_END_MESSAGE],
         `${dir}/handoff.md missing or empty: resume ${resumes + 1} of ${MAX_EARLY_END_RESUMES} (same session)`,
       );
+      // A transient refusal (slot, live job, breaker) spends no claim: the next tick checks again.
+      if (wake && rc === WAKE_TRANSIENT_RC) this.releaseClaim(runId, `unverified-${node.id}@${attempt}`);
     });
   }
 
@@ -1337,6 +1353,14 @@ export class WatchdogService {
       return true;
     } catch {
       return false;
+    }
+  }
+
+  private releaseClaim(runId: string, name: string): void {
+    try {
+      unlinkSync(join(watchdogDir(this.home), runId, "claims", name));
+    } catch {
+      /* already gone */
     }
   }
 

@@ -24,6 +24,7 @@ import { nodeReady } from "./run.ts";
 import { ensureHome } from "./serve.ts";
 import { gitToplevel } from "../runs/repo.ts";
 import { retryDispatch, profileRequire, nodeLiveJob, EARLY_END_ERROR } from "./dispatch.ts";
+import { attemptsAllow, freehandAutoBlock, retryDue } from "../runs/retry-eligibility.ts";
 import { ownerReportLines, ownersVerifyRun } from "./owners.ts";
 import { loopCommands } from "./loops.ts";
 import { captured } from "../io.ts";
@@ -525,9 +526,7 @@ async function autoRetryErrors(home: string, runId: string): Promise<number> {
       if (n.status !== "error" || (n.prompt ?? "") === "") return false;
       // A node over its own spend limit is not retried.
       if (n.limit_reached) return false;
-      const t = epochOf(String(n.next_retry_at ?? ""));
-      if (t === null || t > now) return false;
-      return max === -1 || (n.attempts ?? []).length + 1 < max;
+      return retryDue(n, now) && attemptsAllow(max, n);
     })
     .map((n) => String(n.id));
   const retried: string[] = [];
@@ -537,13 +536,9 @@ async function autoRetryErrors(home: string, runId: string): Promise<number> {
     const n = findNode(cur, id)!;
     const profile = String(n.profile ?? "");
     if (n.adapter === "freehand") {
-      const block = await freehandRetryBlock(home, n.job_id);
+      const block = await freehandAutoBlock(home, n);
       if (block) {
-        errLine(`auto-retry: ${id} requires manual correction (${block}).`);
-        continue;
-      }
-      if (!process.env.ORCH_RESUME_SESSION && !explicitFreehandResume(n.dispatch_args ?? []) && !await capturedFreehandSession(home, n)) {
-        errLine(`auto-retry: ${id} has no captured FreeHand session. Use node retry to start a new attempt.`);
+        errLine(`auto-retry: ${id} ${block}; use node retry to start a new attempt.`);
         continue;
       }
     }
