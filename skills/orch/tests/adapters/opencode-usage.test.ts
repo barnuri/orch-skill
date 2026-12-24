@@ -2,7 +2,7 @@ import { test, expect } from "bun:test";
 import { mkdtempSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { opencodeUsage, opencodeText } from "../../core/adapters/opencode-usage";
+import { opencodeUsage, opencodeText, opencodeErrorCategory } from "../../core/adapters/opencode-usage";
 import { orch, seedHome, fakeBin, autoCleanup, tempDir } from "../helpers";
 autoCleanup();
 
@@ -32,7 +32,7 @@ test("text output keeps only text parts; plain output passes through", () => {
   expect(opencodeText(JSON.stringify({ type: "text", part: { text: "hi" } }) + "\n" + step("p", { input: 1, output: 1 }))).toBe("hi");
   expect(opencodeText("legacy\n")).toBe("legacy\n");
   const err = JSON.stringify({ type: "error", error: { message: "secret-sk-123" } });
-  expect(opencodeText(err)).toBe("OpenCode reported an error.");
+  expect(opencodeText(err)).toBe("OpenCode reported an error (unknown).");
   expect(opencodeText(err + "\n" + JSON.stringify({ type: "text", part: { text: "ok" } }))).toBe("ok");
   expect(opencodeText('{"type":"error","error":"x"}')).toBe('{"type":"error","error":"x"}');
 });
@@ -84,4 +84,30 @@ import { opencodeText as _ot } from "../../core/adapters/opencode-usage.ts";
 _t("plain JSON that is not an OpenCode event stays intact", () => {
   const j = '{"decision":"allow","type":"x"}\n{"ok":true}\n';
   _e(_ot(j)).toBe(j);
+});
+
+test("error events emit a safe category, never the payload", () => {
+  const e = (error: unknown) => opencodeText(JSON.stringify({ type: "error", error }));
+  const cases: [unknown, string][] = [
+    [{ name: "APIError", data: { statusCode: 429, message: "slow down sk-secret" } }, "rate-limit, HTTP 429"],
+    [{ name: "APIError", data: { statusCode: 429, message: "You exceeded your current quota" } }, "quota, HTTP 429"],
+    [{ name: "APIError", data: { statusCode: 402 } }, "quota, HTTP 402"],
+    [{ name: "ProviderAuthError", data: { message: "bad key sk-1" } }, "auth"],
+    [{ name: "APIError", data: { statusCode: 401 } }, "auth, HTTP 401"],
+    [{ name: "APIError", data: { statusCode: 404, message: "model foo not found" } }, "model-not-found, HTTP 404"],
+    [{ name: "UnknownError", data: { message: "Model not found: x/y" } }, "model-not-found"],
+    [{ name: "ContextOverflowError", data: {} }, "context-length"],
+    [{ name: "APIError", data: { statusCode: 400, message: "maximum context length exceeded" } }, "context-length, HTTP 400"],
+    [{ name: "APIError", data: { statusCode: 503, message: "overloaded" } }, "server, HTTP 5xx"],
+    [{ message: "rate limit reached" }, "rate-limit"],
+    [{ message: "secret-sk-123" }, "unknown"],
+    [{ name: "APIError", data: { statusCode: 418, message: "teapot sk-9" } }, "unknown, HTTP 418"],
+  ];
+  for (const [err, cat] of cases) {
+    const out = e(err);
+    expect(out).toBe(`OpenCode reported an error (${cat}).`);
+    expect(out).not.toMatch(/sk-|secret|teapot|overloaded/);
+    expect(out.startsWith("OpenCode reported an error")).toBe(true);
+  }
+  expect(opencodeErrorCategory(null)).toBe("unknown");
 });

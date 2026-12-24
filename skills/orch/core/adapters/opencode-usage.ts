@@ -18,11 +18,39 @@ export function opencodeText(stdout: string): string {
   const evs = events(stdout);
   // An OpenCode event has a string type and a part object. Plain JSON that is not an event stream stays intact.
   const isErr = (e: any) => e.type === "error" && !e.part && e.error && typeof e.error === "object";
-  const hasErr = evs.some(isErr);
+  const errEv = evs.find(isErr);
+  const hasErr = !!errEv;
   if (!hasErr && !evs.some((e) => typeof e.type === "string" && e.part && typeof e.part === "object")) return stdout;
   const text = evs.filter((e) => e.type === "text" && typeof e.part?.text === "string").map((e) => e.part.text as string).join("");
   // An error event has no part. Never echo its payload: it can hold request data.
-  return text === "" && hasErr ? "OpenCode reported an error." : text;
+  return text === "" && hasErr ? `OpenCode reported an error (${opencodeErrorCategory(errEv.error)}).` : text;
+}
+
+const KEYWORDS: [RegExp, string][] = [
+  [/context[ _-]?(length|window|overflow)|too many tokens|maximum context/i, "context-length"],
+  [/rate[ _-]?limit|too many requests/i, "rate-limit"],
+  [/quota|insufficient[ _-]?(credit|balance|funds)|billing|usage limit/i, "quota"],
+  [/model[ _-]?not[ _-]?found|unknown model|no such model|model .{0,40}(does not exist|not supported)/i, "model-not-found"],
+  [/unauthori[sz]ed|invalid api key|authentication|forbidden/i, "auth"],
+];
+
+/** A safe error category from structured fields and fixed keywords only. Never returns any payload text. */
+export function opencodeErrorCategory(err: any): string {
+  const data = err && typeof err.data === "object" && err.data ? err.data : {};
+  const raw = [data.statusCode, err?.statusCode, err?.status, data.status].find((v) => Number.isInteger(v));
+  const code: number | undefined = raw;
+  const name = typeof err?.name === "string" ? err.name : "";
+  const words = [name, err?.type, err?.code, data.type, data.code, data.message, err?.message].filter((v) => typeof v === "string").join(" ");
+  const http = code !== undefined && code >= 100 && code <= 599 ? `, HTTP ${code}` : "";
+  if (name === "ContextOverflowError") return "context-length";
+  if (name === "ProviderAuthError") return `auth${http}`;
+  if (code === 429) return /quota|insufficient|billing|usage limit/i.test(words) ? "quota, HTTP 429" : "rate-limit, HTTP 429";
+  if (code === 401 || code === 403) return `auth${http}`;
+  if (code === 402) return "quota, HTTP 402";
+  if (code === 404 && /model/i.test(words)) return "model-not-found, HTTP 404";
+  for (const [re, cat] of KEYWORDS) if (re.test(words)) return `${cat}${http}`;
+  if (code !== undefined && code >= 500 && code <= 599) return "server, HTTP 5xx";
+  return `unknown${http}`;
 }
 
 /** The session id of the first event that has one. */
