@@ -207,6 +207,11 @@ export class ApiClient {
     return this.request("GET", `${apiBase()}/stats${since === null ? "" : `?since=${encodeURIComponent(since)}`}`, orchStatsSchema, { quiet: true });
   }
 
+  /** The server that serves this dashboard, whichever host is selected. */
+  getLocalServerInfo(): Promise<ApiResult<ServerInfoDto>> {
+    return this.request("GET", "/api/server-info", serverInfoSchema, { quiet: true });
+  }
+
   getServerInfo(): Promise<ApiResult<ServerInfoDto>> {
     return this.request("GET", `${apiBase()}/server-info`, serverInfoSchema, { quiet: true });
   }

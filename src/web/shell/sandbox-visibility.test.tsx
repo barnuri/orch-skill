@@ -65,6 +65,38 @@ describe("menu", () => {
   });
 });
 
+describe("terminal link", () => {
+  const url = "https://terminal.example:7937";
+  function serveWith(terminal: string | null, sandbox: boolean): void {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const path = String(input);
+      if (path.includes("/capabilities")) return capabilities(sandbox, true);
+      if (path.endsWith("/api/server-info")) {
+        return Response.json({ https_port: 0, https_listening: false, https_url: null, trust_path: null, cert_source: null, cert_expires: null, problem: null, secure_link_hint: true, sandbox_terminal_url: terminal });
+      }
+      return new Response("{}", { status: 404 });
+    }) as typeof fetch;
+  }
+  const rail = () => app(<Rail current="#/sandbox/setup" collapsed={false} onToggle={() => {}} />);
+
+  for (const sandbox of [true, false]) {
+    test(`opens in a new tab, sandbox installed here: ${sandbox}`, async () => {
+      serveWith(url, sandbox);
+      rail();
+      const link = await waitFor(() => screen.getByRole("link", { name: "Terminal" }));
+      expect([link.getAttribute("href"), link.getAttribute("target"), link.getAttribute("rel")]).toEqual([url, "_blank", "noopener noreferrer"]);
+    });
+  }
+
+  test("is hidden when unset", async () => {
+    serveWith(null, true);
+    rail();
+    await waitFor(() => expect(screen.getByRole("link", { name: "Setup" })).toBeTruthy());
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByRole("link", { name: "Terminal" })).toBeNull();
+  });
+});
+
 describe("SandboxRoute", () => {
   test("renders the page when visible", async () => {
     serve(() => capabilities(true));

@@ -34,7 +34,7 @@ export const ARTIFACT_USAGE = "dispatch.ts artifact <run-id> [--out DIR]";
 export const SERVE_STATUS_USAGE = "dispatch.ts serve status [--json]";
 export const SERVE_RECOVER_USAGE = "dispatch.ts serve recover [--start|--no-start]";
 export const SERVE_CONFIG_USAGE =
-  "dispatch.ts serve config show | serve config get <key> | serve config set [--host H] [--port P] [--require-token|--no-require-token] [--allow-remote|--no-allow-remote] | serve config <https_port|tls_mode|tls_cert|tls_key|secure_link_hint> <value>";
+  "dispatch.ts serve config show | serve config get <key> | serve config set [--host H] [--port P] [--require-token|--no-require-token] [--allow-remote|--no-allow-remote] | serve config <https_port|tls_mode|tls_cert|tls_key|secure_link_hint|sandbox_terminal_url> <value>";
 export const SERVE_TLS_USAGE = "dispatch.ts serve tls info | serve tls renew | serve tls trust-help";
 export const UI_USAGE = "dispatch.ts ui [--stop]";
 
@@ -256,7 +256,7 @@ function serveConfigTls(home: string, key: string, raw: string | undefined): num
   writeFileSync(tmp, JSON.stringify(cur, null, 2) + "\n");
   require("node:fs").renameSync(tmp, f.config);
   out(readText(f.config) + "\n");
-  err("serve: restart the server to apply (`dispatch.ts serve recover` or `scripts/service.ts restart`)\n");
+  if (key !== "sandbox_terminal_url") err("serve: restart the server to apply (`dispatch.ts serve recover` or `scripts/service.ts restart`)\n");
   return 0;
 }
 

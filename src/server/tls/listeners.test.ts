@@ -1,5 +1,5 @@
 import { X509Certificate } from "node:crypto";
-import { mkdtempSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, test } from "bun:test";
@@ -100,6 +100,22 @@ describe("two listeners, one app", () => {
         if (statSync(p).isDirectory()) stack.push(p);
         else if (!/\.(png|woff2?|ico)$/.test(name)) expect(readFileSync(p, "utf8")).not.toContain("PRIVATE KEY");
       }
+    }
+  });
+
+  test("/api/server-info reads sandbox_terminal_url from serve.json per request and drops a non-web URL", async () => {
+    const file = join(options.home, "serve.json");
+    const before = existsSync(file) ? readFileSync(file, "utf8") : "{}";
+    const read = async (value: string): Promise<unknown> => {
+      writeFileSync(file, JSON.stringify({ ...(JSON.parse(before) as object), sandbox_terminal_url: value }));
+      return ((await (await get(H, "/api/server-info")).json()) as Record<string, unknown>)["sandbox_terminal_url"];
+    };
+    try {
+      expect(await read("http://terminal.example:7937")).toBe("http://terminal.example:7937");
+      expect(await read("javascript:alert(1)")).toBeNull();
+      expect(await read("")).toBeNull();
+    } finally {
+      writeFileSync(file, before);
     }
   });
 

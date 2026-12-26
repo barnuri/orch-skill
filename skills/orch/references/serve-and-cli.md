@@ -30,6 +30,7 @@ Same app, routes and auth rules as HTTP. If it cannot start (certificate error, 
 | `tls_mode` | `auto` (tailscale, then mkcert, then `localca`), `tailscale`, `mkcert`, `localca`, `selfsigned`, `files` |
 | `tls_cert`, `tls_key` | absolute paths, `files` mode only |
 | `secure_link_hint` | `true` (default): the dashboard may show a quiet, dismissable "Open the secure link" hint on a non-local http page after the microphone or clipboard was tried. `false` turns it off |
+| `sandbox_terminal_url` | http(s) URL of the agent-sandbox web terminal. The Sandbox menu shows a **Terminal** link to it (new tab); empty or missing hides it. `serve config sandbox_terminal_url <url>` applies without a restart |
 
 Certificates are made lazily on the first start of the HTTPS listener, under `<home>/tls/` (keys 0600, never logged
 or served): `tailscale.crt/key` (from `tailscale cert`; needs HTTPS Certificates enabled in the Tailscale admin

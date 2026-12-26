@@ -2,6 +2,7 @@ import { Controller, Get, Response as ResponseSchema } from "@barnuri/hono-decor
 
 import { ServerInfoDto } from "../../../shared/dto/server-info";
 import { jsonResponse } from "../../http/responses";
+import { readTlsConfig } from "../../tls/config";
 import { secureHostFor } from "../../tls/manager";
 import type { ServerContext } from "../../types/server-context";
 import type { ApiContext } from "../pipeline";
@@ -30,6 +31,8 @@ export class ServerInfoController {
       cert_expires: status?.not_after ?? null,
       problem: status?.problem ?? null,
       secure_link_hint: this.ctx.secureLinkHint !== false,
+      // Read per request, so `serve config sandbox_terminal_url` needs no restart.
+      sandbox_terminal_url: readTlsConfig(this.ctx.paths.home).sandboxTerminalUrl || null,
     });
   }
 }
