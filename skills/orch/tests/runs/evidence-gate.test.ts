@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { join } from "node:path";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { orch, seedHome, nodeOf, autoCleanup } from "../helpers";
 import { handoffMismatch, logTailEvidence } from "../../core/runs/node.ts";
 import { nodeComplete } from "../../core/commands/run.ts";
@@ -53,6 +53,20 @@ test("run heal never reports ready-to-verify while an unverified done node exist
   const { healRun } = await import("../../core/commands/heal.ts");
   process.env.HARNESS_ORCH_HOME = home;
   expect(await healRun(home, R)).not.toBe("ready-to-verify");
+});
+
+test("unattended recovery: heal alone creates a gap node for an unverified done node and logs it", async () => {
+  const home = seedHome();
+  const o = orch(home, { ORCH_HEALTH_MONITOR: "0", ORCH_OWNER_FILL: "0" });
+  const R = o("run", "start", "gate3").out.trim();
+  o("req", "add", R, "do the thing");
+  o("node", "add", R, "m", "m"); o("node", "update", R, "m", "running", "--owner", "coordinator");
+  writeFileSync(join(o("node", "out", R, "m").out.trim(), "handoff.md"), CONTRA);
+  o("node", "result", R, "m", "--verdict", "full", "--summary", "browser verified");
+  o("node", "update", R, "m", "done");
+  expect(o("run", "heal", R).out).toContain(`${R}: requirements-open:gap-R1`);
+  expect(nodeOf(home, R, "gap-R1")).toBeDefined();
+  expect(readFileSync(join(home, "runs", R, "events.jsonl"), "utf8")).toContain("gap-R1");
 });
 
 test("logTailEvidence: earlier failed run superseded by final success is no evidence; final failure still is", () => {

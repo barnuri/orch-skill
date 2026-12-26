@@ -35,6 +35,15 @@ describe("guard hook", () => {
     expect(f(`rm -rf ${t}`)).toBeNull();
     expect(f(`rm -rf ${t}/runs`)).toBeNull();
   });
+  test("blocks recursive rm inside one run or job", () => {
+    for (const c of ["rm -rf ~/.harness-orch/runs/a/out", "rm -r /u/x/.harness-orch/jobs/j/log", "rm -fR $HARNESS_ORCH_HOME/runs/a/out/n",
+      "rm --recursive ~/.harness-orch/runs/a/*", "rm ~/.harness-orch/runs/a/out -r"]) {
+      expect(f(c)).not.toBeNull();
+    }
+    for (const c of ["rm -rf ~/.harness-orch/runs/a", "rm -f ~/.harness-orch/runs/a/x.log", "rm -rf ~/.harness-orch/cache/a/b", "rm -rf /tmp/runs/a/b"]) {
+      expect(f(c)).toBeNull();
+    }
+  });
   test("confirm env overrides", () => {
     expect(f("trash ~/.harness-orch", { ...env, ORCH_CONFIRM_REAL_HOME_WIPE: "1" })).toBeNull();
   });
