@@ -1,6 +1,6 @@
 // Wake replay: no flood of reviewed history on first deploy, new attempts still delivered, crash-safe dedupe,
 // pending delivery after an unreachable coordinator, all against a fake coordinator (opencode service) that records real bridge prompts.
-import { test, expect } from "bun:test";
+import { test, expect, onTestFinished } from "bun:test";
 import { join } from "node:path";
 import { readFileSync, readdirSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { orch, seedHome, tempDir, autoCleanup } from "../helpers";
@@ -36,7 +36,17 @@ test("reviewed history skipped, new attempt delivered, crash dedupe, pending del
   for (const n of ["old1", "old2", "fresh"]) { o("node", "add", R, n, n); o("node", "update", R, n, "running", "--owner", "coordinator"); o("node", "update", R, n, "done"); }
   o("node", "reviewed", R, "old1", "--reason", "read");
   o("node", "reviewed", R, "old2", "--reason", "read");
-  Object.assign(process.env, { HARNESS_ORCH_HOME: home, ...env });
+  for (const [key, value] of Object.entries({ HARNESS_ORCH_HOME: home, ...env })) {
+    const previous = process.env[key];
+    onTestFinished(() => {
+      if (previous === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = previous;
+      }
+    });
+    process.env[key] = value;
+  }
 
   // 1. First pass, coordinator unreachable: only the unreviewed node is queued; nothing is swallowed.
   const sent1 = await wakeNodeEnds(home, R);

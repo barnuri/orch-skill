@@ -25,11 +25,15 @@ afterAll(() => {
 
 type Node = Record<string, unknown> & { id: string; status: string };
 
+const retryError = (id: string, attempt = 0) => `node retry r1 ${id} --auto --expected-attempt ${attempt} --expected-status error --expected-state 0.0:error:${attempt}:`;
+const retryLost = "node retry r1 a --auto --expected-attempt 0 --expected-status error --expected-state 0.1:error:0:j1";
+const retryDone = (id: string, attempt: number) => `node retry r1 ${id} --auto --expected-attempt ${attempt} --expected-status done --expected-state 0.0:done:${attempt}: --early-end ${EARLY_END_MESSAGE}`;
+
 const T0 = Date.parse("2026-11-16T10:00:00Z");
 
 function stateOf(nodes: Node[], patch: Record<string, unknown> = {}, runId = "r1"): string {
   // A reachable orchestrator by default, so takeover (for an absent one) stays out of these rule tests.
-  return JSON.stringify({ run_id: runId, status: "running", auto_dispatch: false, nodes, edges: [], coordinator: { pane_id: "p0", unreachable: null }, ...patch });
+  return JSON.stringify({ run_id: runId, status: "running", nodes, edges: [], coordinator: { pane_id: "p0", unreachable: null }, ...patch });
 }
 
 interface Fixture {
@@ -113,7 +117,7 @@ describe("watchdog", () => {
     await f.tick();
     f.set([{ id: "a", status: "error", error: "ended early without handoff", attempts: [] }]);
     await f.tick();
-    expect(f.actions()).toContain(`node retry r1 a --early-end ${EARLY_END_MESSAGE}`);
+    expect(f.actions()).toContain(`${retryError("a")} --early-end ${EARLY_END_MESSAGE}`);
     f.home.dispose();
   });
 
@@ -125,10 +129,11 @@ describe("watchdog", () => {
       f.set([early({ next_retry_at: new Date(T0 - 1000).toISOString() })]);
       await f.tick();
       await f.tick();
-      expect(retries(f)).toEqual([`node retry r1 a --early-end --wake ${EARLY_END_MESSAGE}`]);
+      expect(retries(f)).toEqual([`${retryError("a")} --early-end --wake ${EARLY_END_MESSAGE}`]);
       f.set([early({ attempts: [{}], next_retry_at: new Date(T0 - 1000).toISOString() })]);
       await f.tick();
       expect(retries(f).length).toBe(2);
+      expect(retries(f)[1]).toBe(`${retryError("a", 1)} --early-end --wake ${EARLY_END_MESSAGE}`);
       f.home.dispose();
     });
     test("negative: absent next_retry_at does not bypass backoff", async () => {
@@ -256,6 +261,49 @@ describe("watchdog", () => {
     expect(tells(f, "ready-undispatched")).toEqual([]);
     const saved = JSON.parse(readFileSync(f.home.resolve("watchdog/r1/goal-loop.json"), "utf8"));
     expect(saved.stalls["ready-undispatched"].count).toBe(4);
+    f.home.dispose();
+  });
+
+  const mutating = (f: Fixture): string[] => goalCalls(f).filter((x) => x === "run advance" || x === "run heal");
+
+  test("manual auto_dispatch=false: ready-undispatched is told to the coordinator, never advanced", async () => {
+    const f = fixture();
+    f.set([{ id: "a", status: "waiting", prompt: "do a", updated: new Date(T0 - 121_000).toISOString() }], { auto_dispatch: false });
+    await f.tick();
+    await advanceBy(f, [121_000]);
+    expect(mutating(f)).toEqual([]);
+    expect(tells(f, "ready-undispatched").length).toBeGreaterThan(0);
+    f.home.dispose();
+  });
+
+  test("manual auto_dispatch=false: requirements-unowned is told, never healed or advanced", async () => {
+    const f = fixture();
+    f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: [{ id: "R4", status: "partial", text: "need R4", nodes: ["gap-R4"] }] }));
+    f.set([{ id: "gap-R4", status: "done" }, { id: "b", status: "blocked-user", needs_user: "pick one" }], { idle_autopilot: false, auto_dispatch: false });
+    await f.tick();
+    await advanceBy(f, [121_000, 121_000]);
+    expect(mutating(f)).toEqual([]);
+    expect(tells(f, "requirements-unowned").length).toBeGreaterThan(0);
+    f.home.dispose();
+  });
+
+  test("active pause: zero-running stall is told, never advanced; an expired pause advances again in the same tick", async () => {
+    const f = fixture();
+    f.set([{ id: "h", status: "waiting", hold: "wait for me" }], { automation_pause: { until: T0 + 10 * 60_000 } });
+    await f.tick();
+    await advanceBy(f, [121_000, 121_000]);
+    expect(mutating(f)).toEqual([]);
+    expect(goalCalls(f).filter((x) => x === "node tell").length).toBeGreaterThan(0);
+    f.home.dispose();
+  });
+
+  test("manual auto_dispatch=false: zero-running stall is told, never advanced", async () => {
+    const f = fixture();
+    f.set([{ id: "h", status: "waiting", hold: "wait for me" }], { auto_dispatch: false });
+    await f.tick();
+    await advanceBy(f, [121_000, 121_000]);
+    expect(mutating(f)).toEqual([]);
+    expect(goalCalls(f).filter((x) => x === "node tell").length).toBeGreaterThan(0);
     f.home.dispose();
   });
 
@@ -576,13 +624,13 @@ describe("watchdog", () => {
     expect(f.ruleActions()).toEqual([]);
     f.clock.ms += 61_000;
     await f.tick();
-    expect(f.ruleActions()).toEqual(["node update r1 a error --error process died", "node retry r1 a"]);
+    expect(f.ruleActions()).toEqual(["node update r1 a error --error process died --expected-state 0.0:running:0:j1", retryLost]);
     // The retried attempt dies too: no second retry, a flag instead.
     f.set([{ id: "a", status: "running", job_id: "j1", owner_kind: "job", attempts: [{}] }]);
     await f.tick();
     f.clock.ms += 121_000;
     await f.tick();
-    expect(f.ruleActions()).toEqual(["node update r1 a error --error process died", "node retry r1 a", "node update r1 a error --error process died"]);
+    expect(f.ruleActions()).toEqual(["node update r1 a error --error process died --expected-state 0.0:running:0:j1", retryLost, "node update r1 a error --error process died --expected-state 0.0:running:1:j1"]);
     // The real update leaves the node in error; the flag belongs to that status.
     f.set([{ id: "a", status: "error", error: "process died", job_id: "j1", owner_kind: "job", attempts: [{}, {}] }]);
     expect(f.dog.status().flags.map((x) => `${x.node}:${x.rule}`)).toEqual(["a:lost"]);
@@ -643,7 +691,7 @@ describe("watchdog", () => {
     await f.tick();
     f.clock.ms += 121_000;
     await f.tick();
-    expect(f.ruleActions()).toEqual(["node update r1 a error --error process died", "node retry r1 a"]);
+    expect(f.ruleActions()).toEqual(["node update r1 a error --error process died --expected-state 0.0:running:0:j1", retryLost]);
     f.home.dispose();
   });
 
@@ -705,7 +753,7 @@ describe("watchdog", () => {
     f.home.write("runs/r1/out/b/handoff.md", "# done\n");
     f.set([{ id: "a", status: "done", attempts: [] }, { id: "b", status: "done" }]);
     await f.tick();
-    expect(f.actions()).toEqual([`node retry r1 a --early-end ${EARLY_END_MESSAGE}`]);
+    expect(f.actions()).toEqual([retryDone("a", 0)]);
     expect(f.log().at(-1)?.detail).toMatch(/resume 1 of 2 \(same session\)/);
     // The resumed attempt ends early again: one more resume (the node now counts 1).
     f.set([{ id: "a", status: "running", attempts: [{}], resumes: 1 }, { id: "b", status: "done" }]);
@@ -713,6 +761,7 @@ describe("watchdog", () => {
     f.set([{ id: "a", status: "done", attempts: [{}], resumes: 1 }, { id: "b", status: "done" }]);
     await f.tick();
     expect(f.actions()).toHaveLength(2);
+    expect(f.actions()[1]).toBe(retryDone("a", 1));
     expect(f.log().at(-1)?.detail).toMatch(/resume 2 of 2/);
     // The third early end: no resume left, the node is marked error and flagged.
     f.set([{ id: "a", status: "running", attempts: [{}, {}], resumes: 2 }, { id: "b", status: "done" }]);
@@ -720,7 +769,7 @@ describe("watchdog", () => {
     f.set([{ id: "a", status: "done", attempts: [{}, {}], resumes: 2 }, { id: "b", status: "done" }]);
     await f.tick();
     expect(f.actions()).toHaveLength(3);
-    expect(f.actions()[2]).toBe("node update r1 a error --force --error ended early without handoff");
+    expect(f.actions()[2]).toBe("node update r1 a error --force --error ended early without handoff --expected-state 0.0:done:2:");
     f.set([{ id: "a", status: "error", attempts: [{}, {}], resumes: 2, error: "ended early without handoff" }, { id: "b", status: "done" }]);
     expect(f.dog.status().flags.map((x) => `${x.node}:${x.rule}`)).toEqual(["a:unverified"]);
     // The handoff shows up later: the stale flag clears on the next sweep, with no status change.
@@ -763,7 +812,7 @@ describe("watchdog", () => {
     await f.tick();
     f.set([{ id: "a", status: "done", loop_id: "loop-x", attempts: [] }, { id: "b", status: "done", attempts: [] }]);
     await f.tick();
-    expect(f.actions()).toEqual([`node retry r1 b --early-end ${EARLY_END_MESSAGE}`]);
+    expect(f.actions()).toEqual([retryDone("b", 0)]);
     f.home.dispose();
   });
 
@@ -773,12 +822,12 @@ describe("watchdog", () => {
     await f.tick();
     f.set([{ id: "a", status: "error", error: "exit=unknown", attempts: [] }, { id: "b", status: "error", error: "3 tests failed" }]);
     await f.tick();
-    expect(f.actions()).toEqual(["node retry r1 a"]);
+    expect(f.actions()).toEqual([retryError("a")]);
     f.set([{ id: "a", status: "running", attempts: [{}] }, { id: "b", status: "error", error: "3 tests failed" }]);
     await f.tick();
     f.set([{ id: "a", status: "error", error: "dispatch exit 1", attempts: [{}] }, { id: "b", status: "error", error: "3 tests failed" }]);
     await f.tick();
-    expect(f.actions()).toEqual(["node retry r1 a"]);
+    expect(f.actions()).toEqual([retryError("a")]);
     expect(f.dog.status().flags.map((x) => `${x.node}:${x.rule}`)).toEqual(["a:infra-retry"]);
     f.home.dispose();
   });
@@ -790,11 +839,11 @@ describe("watchdog", () => {
     await f.tick();
     f.clock.ms += 121_000;
     await f.tick();
-    expect(f.ruleActions()).toEqual(["node update r1 a error --error process died", "node retry r1 a"]);
+    expect(f.ruleActions()).toEqual(["node update r1 a error --error process died --expected-state 0.0:running:0:j1", retryLost]);
 
     f.set([{ id: "b", status: "error", error: "2 tests failed", attempts: [] }]);
     await f.tick();
-    expect(f.ruleActions()).toEqual(["node update r1 a error --error process died", "node retry r1 a"]);
+    expect(f.ruleActions()).toEqual(["node update r1 a error --error process died --expected-state 0.0:running:0:j1", retryLost]);
     f.home.dispose();
   });
 
@@ -842,7 +891,7 @@ describe("watchdog", () => {
     }]);
     f.clock.ms += 400_000;
     await f.tick();
-    expect(f.actions()).toEqual(["node started r1 a"]);
+    expect(f.actions()).toEqual(["node started r1 a --expected-state 0.0:running:0:j1"]);
     f.home.dispose();
   });
 
@@ -859,7 +908,7 @@ describe("watchdog", () => {
     expect(f.ruleActions()).toEqual([]);
     f.clock.ms += 2_000;
     await f.tick();
-    expect(f.actions()).toEqual(["node update r1 a error --error stuck starting", "node retry r1 a"]);
+    expect(f.actions()).toEqual(["node update r1 a error --error stuck starting --expected-state 0.0:running:0:j1", retryLost]);
     expect(isInfraError("stuck starting")).toBe(true);
     // Running for real (started_at set): never treated as starting.
     f.set([{ ...starting([{}]), started_at: new Date(f.clock.ms).toISOString() }]);
@@ -870,7 +919,7 @@ describe("watchdog", () => {
     f.set([starting([{}])]);
     f.clock.ms += 181_000;
     await f.tick();
-    expect(f.actions()).toEqual(["node update r1 a error --error stuck starting", "node retry r1 a", "node update r1 a error --error stuck starting"]);
+    expect(f.actions()).toEqual(["node update r1 a error --error stuck starting --expected-state 0.0:running:0:j1", retryLost, "node update r1 a error --error stuck starting --expected-state 0.0:running:1:j1"]);
     // The real update leaves the node in error; the flag belongs to that status.
     f.set([{ id: "a", status: "error", error: "stuck starting", attempts: [{}, {}] }]);
     expect(f.dog.status().flags.map((x) => `${x.node}:${x.rule}`)).toEqual(["a:starting"]);
@@ -912,7 +961,7 @@ describe("watchdog", () => {
     await f.tick();
     f.set([{ id: "a", status: "running", job_id: "j1", owner_kind: "job", attempts: [] }, { id: "b", status: "error", error: "exit=unknown", attempts: [] }]);
     await f.tick();
-    expect(f.ruleActions()).toEqual(["node retry r1 b"]);
+    expect(f.ruleActions()).toEqual([retryError("b")]);
     f.dog.stop();
 
     // The dashboard restarts: a fresh service, the same home, the job still alive.
@@ -932,7 +981,7 @@ describe("watchdog", () => {
     await tick2();
     f.clock.ms += 300_000;
     await tick2();
-    expect(f.ruleActions()).toEqual(["node retry r1 b"]);
+    expect(f.ruleActions()).toEqual([retryError("b")]);
     // The running job is never marked lost or stopped, and the counters carry over.
     expect(f.log().some((x) => x.node === "a")).toBe(false);
     expect(dog2.status().runs["r1"]?.retried).toBe(1);
@@ -995,7 +1044,7 @@ describe("watchdog", () => {
     await f.tick();
     f.clock.ms += 130_000;
     await f.tick();
-    expect(f.ruleActions()).toEqual(["node update r1 a error --error process died", "node retry r1 a"]);
+    expect(f.ruleActions()).toEqual(["node update r1 a error --error process died --expected-state 0.0:running:0:j1", retryLost]);
     f.home.dispose();
   });
 
@@ -1096,6 +1145,55 @@ describe("silent run", () => {
       await f.tick();
     }
     expect(f.log().filter((x) => x.rule === "silent" || x.rule === "goal")).toEqual([]);
+    f.home.dispose();
+  });
+});
+
+describe("zero-running stall and automation pause", () => {
+  const H = 3_600_000;
+  const adv = (f: Fixture): string[] => f.log().filter((x) => x.action === "run advance").map((x) => x.action);
+  const tells = (f: Fixture): string[] => f.actions().filter((x) => x.startsWith("node tell") && x.includes("zero-running-stall"));
+  const held = { id: "h", status: "waiting", hold: "wait for me" };
+
+  test("eight hour stall: both switches off, routed coordinator, acked, held only: bounded wakes, no duplicates", async () => {
+    const f = fixture();
+    f.home.write("watchdog/r1/goal-ack.json", JSON.stringify({ "zero-running-stall": { signature: "x" }, "idle-held-blockers": { signature: "x" } }));
+    f.set([held], { auto_dispatch: false, idle_autopilot: false });
+    for (let i = 0; i < 8 * 60; i++) {
+      await f.tick();
+      f.clock.ms += 60_000;
+    }
+    expect(f.clock.ms - T0).toBe(8 * H);
+    const n = tells(f).length;
+    expect(n).toBeGreaterThanOrEqual(5);
+    expect(n).toBeLessThanOrEqual(12);
+    expect(adv(f)).toEqual([]);
+    f.home.dispose();
+  });
+
+  test("restart and concurrent ticks do not repeat a wake inside its backoff", async () => {
+    const f = fixture();
+    f.set([held]);
+    await f.tick();
+    f.clock.ms += 130_000;
+    await Promise.all([f.tick(), f.tick()]);
+    const first = tells(f).length;
+    expect(first).toBe(1);
+    const dog2 = new WatchdogService(f.home.path, { now: () => new Date(f.clock.ms), log: () => undefined, pidAlive: () => true, watchAlive: () => true });
+    dog2.engine.evaluate("r1");
+    await Promise.all([...dog2.inflight, ...dog2.engine.inflight]);
+    expect(tells(f).length).toBe(first);
+    f.home.dispose();
+  });
+
+  test("an expired pause is restored through the run command once", async () => {
+    const f = fixture();
+    f.set([{ id: "a", status: "running" }], { automation_pause: { until: T0 + 1000 } });
+    await f.tick();
+    expect(f.log().some((x) => x.action === "run automation-pause")).toBe(false);
+    f.clock.ms += 5000;
+    await f.tick();
+    expect(f.log().filter((x) => x.action === "run automation-pause").length).toBe(1);
     f.home.dispose();
   });
 });

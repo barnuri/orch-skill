@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { nowIso } from "../state/clock.ts";
 import { orchHome, paths } from "../state/home.ts";
 import { loadRun, type RunState } from "../state/store.ts";
-import { ev, findNode, type Ctx } from "../runs/node.ts";
-import { mutateRun, resolveRun } from "./node.ts";
+import { checkRecovery, ev, findNode, OpError, type Ctx } from "../runs/node.ts";
+import { mutateRun, mutateRunOnce, resolveRun } from "./node.ts";
 
 export const NODE_STARTED_USAGE = "node started <run-id> <node-id> [--at ISO] [--source S]";
 export const RUN_BACKFILL_TIMING_USAGE = "run backfill-timing [<run-id>]";
@@ -28,8 +28,14 @@ export function markStartedIn(run: RunState, ctx: Ctx, node: string, at: string,
   return true;
 }
 
-export async function nodeMarkStarted(home: string, runId: string, node: string, at: string, source: string): Promise<number> {
-  return mutateRun(home, runId, (run, ctx) => {
+export async function nodeMarkStarted(home: string, runId: string, node: string, at: string, source: string, expectedState?: string): Promise<number> {
+  const mutate = expectedState === undefined ? mutateRun : mutateRunOnce;
+  return mutate(home, runId, (run, ctx) => {
+    if (expectedState !== undefined) {
+      const n = findNode(run, node);
+      if (!n) throw new OpError(`node started: missing node ${node}`);
+      checkRecovery(run, n, expectedState);
+    }
     markStartedIn(run, ctx, node, at || ctx.now, source);
   });
 }
@@ -39,8 +45,10 @@ export async function nodeStarted(args: string[]): Promise<number> {
   const runArg = args[0] ?? "", node = args[1] ?? "";
   if (!runArg || !node) { process.stderr.write(`usage: ${NODE_STARTED_USAGE}\n`); return 2; }
   let at = "", source = "cli";
+  let expectedState: string | undefined;
   for (let i = 2; i < args.length; i += 2) {
     if (args[i] === "--at") at = args[i + 1] ?? "";
+    else if (args[i] === "--expected-state") expectedState = args[i + 1] ?? "";
     else if (args[i] === "--source") source = args[i + 1] ?? "";
     else { process.stderr.write(`usage: ${NODE_STARTED_USAGE}\n`); return 2; }
   }
@@ -49,7 +57,7 @@ export async function nodeStarted(args: string[]): Promise<number> {
   const run = await loadRun(home, runId);
   if (!run) { process.stderr.write(`run ${runId}: unknown run\n`); return 2; }
   if (!findNode(run, node)) { process.stderr.write(`node ${node}: not in this run\n`); return 2; }
-  return nodeMarkStarted(home, runId, node, at, source);
+  return nodeMarkStarted(home, runId, node, at, source, expectedState);
 }
 
 function jobLogStart(home: string, job: string): string {

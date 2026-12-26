@@ -49,7 +49,7 @@ export function nodeComplete(run: any, n: any): boolean {
 export function nodeReady(run: any, x: any): boolean {
   if (x.status !== "waiting") return false;
   if (((x.needs_user ?? "") as string) !== "") return false;
-  if (((x.hold ?? "") as string) !== "") return false;
+  if (((x.hold ?? "") as string) !== "" || x.temp_hold) return false;
   for (const [src, dst] of run.edges ?? []) {
     if (dst !== x.id) continue;
     const s = (run.nodes ?? []).find((n: any) => n.id === src);

@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { join } from "node:path";
-import { seedHome, editJson, runCmd, CLI_TS, autoCleanup } from "../helpers";
+import { seedHome, editJson, writeJson, fakeBin, runCmd, CLI_TS, autoCleanup } from "../helpers";
 autoCleanup();
 
 function home() {
@@ -15,9 +15,21 @@ function home() {
       free2: { harness: "claude", model: "m3", cost: "free", quality: "best", usage: ["runs"] },
     };
   });
+  writeJson(join(h, "usage-snapshot.json"), {
+    api: { type: "subscription" },
+    captured_at: new Date().toISOString(),
+    rate_limits: { five_hour: { used_percentage: 10 } },
+  });
   return h;
 }
-const run = (h: string, args: string[], stdin?: string) => runCmd(["bun", CLI_TS, ...args], { home: h, stdin, spawn: true });
+
+const claudeBin = fakeBin({ claude: "exit 1" });
+const run = (h: string, args: string[], stdin?: string) => {
+  const env = args[1] === "pick"
+    ? { PATH: claudeBin, ORCH_BIN_DIRS: claudeBin, CLAUDE_USAGE_SNAPSHOT: join(h, "usage-snapshot.json") }
+    : undefined;
+  return runCmd(["bun", CLI_TS, ...args], { home: h, env, stdin, spawn: true });
+};
 const name = (o: string) => /^profile=(.*)$/m.exec(o)?.[1];
 
 test("role picks and shows role line; cheapest avoids paid", () => {

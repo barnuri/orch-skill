@@ -1,10 +1,12 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, watch, writeFileSync } from "node:fs";
 import { loadHold as loadHoldOf } from "../../../skills/orch/core/state/load";
+import { ID_PATTERN } from "../../../skills/orch/core/runs/node";
 import { retireLegacyGate } from "../../../skills/orch/core/runs/legacy-gate";
 import type { FSWatcher } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { dispatchPath } from "../dispatch-path";
+import { nodeStateKey } from "../../shared/node-state-key";
 import { attemptCount } from "../../shared/attempt-count";
 import { BUILTIN_DEFAULTS, profileCapFromConfig, type ProfileDefaults } from "../../shared/profile-effective";
 import { blockersOf, settledFor, type ProjectionNodeInput } from "../../../skills/orch/core/runs/projection";
@@ -24,7 +26,9 @@ export const DEFAULT_MAX_PARALLEL: number = 30;
 const AGENT_RULES: string = resolve(import.meta.dir, "../../../skills/orch/references/agent-rules.md");
 
 interface NodeState {
+  state_epoch?: string;
   id: string;
+  job_id?: string | null;
   status?: string;
   label?: string;
   acceptance?: string | null;
@@ -34,6 +38,7 @@ interface NodeState {
   attempt_count?: number | null;
   needs_user?: string | null;
   hold?: string | null;
+  temp_hold?: ProjectionNodeInput["temp_hold"];
 }
 
 export interface RunState {
@@ -42,6 +47,7 @@ export interface RunState {
   paused?: boolean;
   stopped?: boolean;
   auto_dispatch?: boolean;
+  automation_pause?: { until?: number } | null;
   max_parallel?: number | null;
   default_profile?: string | null;
   profile?: string | null;
@@ -166,14 +172,14 @@ export function profileCapOf(cfg: ProfilesConfig): (profile: string) => number {
  * A run's state.json, parsed once per (size, mtime). The 30 s sweep reads every run, and most runs are
  * finished and unchanged; re-parsing them on each sweep blocked the event loop for seconds.
  */
-function readState(home: string, runId: string): RunState | null {
+function readState(home: string, runId: string, fresh = false): RunState | null {
   const path = join(home, "runs", runId, "state.json");
   const sig = fileSig(path);
   if (sig === null) {
     stateMemo.delete(path);
     return null;
   }
-  const memo = stateMemo.get(path);
+  const memo = fresh ? undefined : stateMemo.get(path);
   if (memo !== undefined && memo.sig === sig) {
     return memo.value;
   }
@@ -184,6 +190,24 @@ function readState(home: string, runId: string): RunState | null {
   } catch {
     stateMemo.delete(path);
     return null;
+  }
+}
+
+function hasConcurrentStart(home: string, runId: string, nodeId: string, previousJob: string | null | undefined): boolean {
+  // A competing dispatch can replace state.json without changing its size or timestamp.
+  const state = readState(home, runId, true);
+  if (state?.run_id !== runId || !Array.isArray(state.nodes)) { return false; }
+  const node = state.nodes.find(n => n.id === nodeId);
+  const job = node?.job_id;
+  if (node?.status !== "running" || typeof job !== "string" || job === previousJob || !ID_PATTERN.test(job)) {
+    return false;
+  }
+  const dir = join(home, "jobs", job);
+  try {
+    const binding = readFileSync(join(dir, "node"), "utf8").trim();
+    return binding === `${runId}/${nodeId}` && !existsSync(join(dir, "exit_code"));
+  } catch {
+    return false;
   }
 }
 
@@ -223,6 +247,7 @@ export function decide(
   cap: number,
   isSettled: (id: string) => boolean = () => true,
   profileCap: (profile: string) => number = () => Infinity,
+  nowMs: number = Date.now(),
 ): Decision[] {
   if (state.auto_dispatch !== true) {
     return [];
@@ -232,6 +257,9 @@ export function decide(
   if (state.stopped === true || state.paused === true) {
     const reason = state.stopped === true ? "run stopped" : "run paused";
     return waiting.map((n) => ({ node: n.id, action: "skip", reason }));
+  }
+  if ((state.automation_pause?.until ?? 0) > nowMs) {
+    return waiting.map((n) => ({ node: n.id, action: "skip", reason: "automation paused" }));
   }
   let running = nodes.filter((n) => n.status === "running").length;
   const runningOf = new Map<string, number>();
@@ -252,7 +280,11 @@ export function decide(
       out.push({ node: n.id, action: "skip", reason: "needs the user" });
       continue;
     }
-    // A held node waits for the coordinator; it takes no slot (same rule as nodeStateOf).
+    // A hold can survive its deadline, for example when the previous job is still running.
+    if (n.temp_hold != null) {
+      out.push({ node: n.id, action: "skip", reason: `temporary hold: ${n.temp_hold.kind}` });
+      continue;
+    }
     if ((n.hold ?? "") !== "") {
       out.push({ node: n.id, action: "skip", reason: `held: ${n.hold}` });
       continue;
@@ -347,7 +379,7 @@ export class RunEngine {
     // A node with a pending load-hold timer for this attempt is treated as held: it starts nothing and takes no slot from its peers.
     const heldNow = new Set((state.nodes ?? []).filter((n) => n.status === "waiting" && this.holdTimers.has(`${runId}/${n.id}@${attemptCount(n)}`)).map((n) => n.id));
     const view = heldNow.size === 0 ? state : { ...state, nodes: (state.nodes ?? []).map((n) => (heldNow.has(n.id) ? { ...n, hold: "load hold pending" } : n)) };
-    for (const d of decide(view, cap, settled, profileCapOf(readProfilesConfig(this.home)))) {
+    for (const d of decide(view, cap, settled, profileCapOf(readProfilesConfig(this.home)), this.now().getTime())) {
       const key = `${runId}/${d.node}`;
       if (d.action === "skip") {
         if (this.lastSkip.get(key) !== d.reason) {
@@ -357,6 +389,7 @@ export class RunEngine {
         continue;
       }
       const node = (state.nodes ?? []).find((n) => n.id === d.node);
+      if (!node) { continue; }
       const claims = join(engineDir(this.home, runId), "claims");
       mkdirSync(claims, { recursive: true });
       const claim = join(claims, `${d.node}@${attemptCount(node)}`);
@@ -368,10 +401,13 @@ export class RunEngine {
       }
       this.lastSkip.delete(key);
       this.log(`start ${runId} ${d.node} --profile ${d.profile}`);
-      const p = this.start(["node", "dispatch", runId, d.node, "--profile", d.profile, d.prompt], this.home)
+      const p = this.start(["node", "dispatch", runId, d.node, "--profile", d.profile, d.prompt, "--expected-state", nodeStateKey(node)], this.home)
         .then((rc) => {
           if (rc === 75) {
             return this.releaseHeldOrFailed(runId, d.node, claim);
+          }
+          if (rc === 2 && hasConcurrentStart(this.home, runId, d.node, node?.job_id)) {
+            return;
           }
           if (rc !== 0) {
             this.releaseFailed(runId, d.node, claim, `dispatch exit ${rc}`);

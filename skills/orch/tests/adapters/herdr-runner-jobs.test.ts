@@ -1,26 +1,71 @@
 import { test, expect } from "bun:test";
 import { join } from "node:path";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { orch, seedHome, tempDir, fakeBin, fakeHerdrBin, readJson, readText, runState, waitUntil, pidAlive, pathWithout, autoCleanup } from "../helpers";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { orch, tempDir, fakeBin, fakeHerdrBin, readJson, readText, waitUntil, pidAlive, autoCleanup } from "../helpers";
 autoCleanup();
 
 const setup = () => {
   const root = tempDir();
   const fake = fakeHerdrBin();
-  const shims = fakeBin({ claude: `printf 'shim HOME=%s marker=%s\\n' "$HOME" "\${ORCH_TEST_MARKER:-none}"\n[ -z "\${ORCH_TEST_SLEEP:-}" ] || sleep "$ORCH_TEST_SLEEP"\nexit "\${ORCH_TEST_EXIT:-0}"` });
+  const shims = fakeBin({
+    sleep: `#!/usr/bin/env bun
+      import { appendFileSync, existsSync } from "node:fs";
+      import { join } from "node:path";
+      const home = process.env.HARNESS_ORCH_HOME;
+      const seconds = Number(process.argv[2]);
+      const deadline = performance.now() + seconds * 1000;
+      if (seconds === 15 || seconds === 30) {
+        appendFileSync(join(home, "helpers"), process.pid + " " + process.ppid + "\\n");
+        while (performance.now() < deadline && !existsSync(join(home, "release"))) { await Bun.sleep(25); }
+      } else {
+        await Bun.sleep(seconds * 1000);
+      }
+    `,
+    claude: `printf '%s' "$PPID" > "$ORCH_JOB_DIR/runner.pid"\nprintf 'shim HOME=%s marker=%s\\n' "$HOME" "\${ORCH_TEST_MARKER:-none}"\n[ -z "\${ORCH_TEST_SLEEP:-}" ] || sleep "$ORCH_TEST_SLEEP"\nexit "\${ORCH_TEST_EXIT:-0}"`,
+  });
   const realhome = join(root, "realhome"), home = join(root, "orch home"), webdir = join(root, "envs.d"), log = join(root, "herdr-calls.log");
   mkdirSync(realhome, { recursive: true }); mkdirSync(home, { recursive: true }); writeFileSync(log, "");
   const env = { HOME: realhome, PATH: `${fake}:${shims}:${process.env.PATH}`, ORCH_HERDR: "1", ORCH_HC: "0", ORCH_HERDR_FAKE_LOG: log, ORCH_HERDR_CLOSE_AFTER: "1", ORCH_HERDR_START_WAIT: "8", ORCH_HERDR_CALL_TIMEOUT: "40",
     ORCH_HERDR_WEB_ENVS_DIR: webdir, HERDR_SOCKET_PATH: join(realhome, "live-session.sock"), HERDR_ENV: "1", HERDR_PANE_ID: "live:p1", ORCH_RUN_ID: undefined, ORCH_NODE_ID: undefined, ORCH_NODE_ATTEMPT: undefined };
-  const d = orch(home, env as any);
+  const d = orch(home, env);
   const instCfg = join(home, "herdr/home/.config/herdr");
   const fakeState = () => { try { return readJson(join(instCfg, "fake/state.json")); } catch { return { workspaces: [], tabs: [], panes: [] }; } };
   const waitJob = (j: string) => d("wait", j, "--timeout", "90", "--interval", "0.1");
   return { root, home, webdir, log, d, env, instCfg, fakeState, waitJob, realhome, shims, fake, calls: () => readText(log) };
 };
 
+async function drain({ home, d }: ReturnType<typeof setup>): Promise<void> {
+  const server = Number(readText(join(home, "herdr/server.pid")));
+  try {
+    writeFileSync(join(home, "release"), "");
+    const jobs = join(home, "jobs");
+    const dirs = readdirSync(jobs, { withFileTypes: true }).filter(entry => entry.isDirectory());
+    // The detached pane and its PTY child lead separate groups. A second close-ended can start as the launcher exits.
+    const drained = await waitUntil(() => {
+      const leaders = dirs.flatMap(dir => ["pid", "runner.pid"].map(file => Number(readText(join(jobs, dir.name, file)))));
+      if (!leaders.every(pid => pid > 1 && !pidAlive(pid) && !pidAlive(-pid))) { return false; }
+      const helpers = readText(join(home, "helpers")).trim().split(/\s+/).map(Number);
+      return helpers.every(pid => pid > 1 && !pidAlive(pid));
+    }, 10);
+    expect(drained).toBe(true);
+  } finally {
+    const stop = d("herdr", "stop");
+    expect(server).toBeGreaterThan(1);
+    expect(await waitUntil(() => !pidAlive(server), 5)).toBe(true);
+    expect(stop.rc).toBe(0);
+  }
+}
+
 test("job panes, node tabs, retries, caps, lost panes", async () => {
   const t = setup();
+  try {
+    await checkJobs(t);
+  } finally {
+    await drain(t);
+  }
+}, 300000);
+
+async function checkJobs(t: ReturnType<typeof setup>): Promise<void> {
   const { d } = t;
   d("init");
   const job = d.env({ ORCH_HERDR_CLOSE_AFTER: "30", ORCH_TEST_MARKER: "m1", ORCH_TEST_SLEEP: "4" }, "start", "claude", "pane probe").out.trim();
@@ -68,5 +113,4 @@ test("job panes, node tabs, retries, caps, lost panes", async () => {
   expect(existsSync(join(t.home, "jobs", cap2, "herdr_pane"))).toBe(true);
   expect(existsSync(join(t.home, "jobs", cap3, "herdr_pane"))).toBe(false);
   expect(d("status", cap3).out.trim()).toBe("done exit=1");
-
-}, 300000);
+}

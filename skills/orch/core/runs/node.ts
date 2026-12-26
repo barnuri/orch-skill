@@ -3,6 +3,7 @@
 // per-op rules in lib/runs/batch.sh. Works on an in-memory run object. The caller loads and saves
 // state.json under the run lock. Each op validates everything before it mutates, so a failing op
 // leaves the run as it was. Messages match the bash text byte for byte.
+import { newNodeEpoch, nextNodeEpoch, nodeStateKey } from "../../../../src/shared/node-state-key.ts";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { nodeOutcome, type Pending } from "../apm.ts";
@@ -282,6 +283,7 @@ export function applyAdd(run: RunState, a: AddArgs, ctx: Ctx): string {
   }
   run.nodes.push({
     id: a.id,
+    state_epoch: newNodeEpoch(run),
     label: a.label,
     status: "waiting",
     profile: nn(profile),
@@ -465,6 +467,17 @@ export function setStatus(run: RunState, id: string, status: string, job: string
     }
   }
 
+  // Keep the first revision of an uninterrupted same-error reschedule. A queued retry
+  // knows the old state key, not the error text, even if it has not read this run yet.
+  if (old === "error" && status === "error" && (!err || err === n.error) && (!job || job === n.job_id)) {
+    // A node imported into this run starts at revision zero, with no inherited history.
+    if (!n.retry_rescheduled_from || n.state_epoch?.endsWith(".0")) {
+      n.retry_rescheduled_from = n.state_epoch ?? "0.0";
+    }
+  } else {
+    delete n.retry_rescheduled_from;
+  }
+  n.state_epoch = nextNodeEpoch(n);
   n.status = status;
   n.updated = ctx.now;
   if ((status === "done" || status === "error") && n.started == null) {
@@ -602,6 +615,8 @@ export function applyResult(run: RunState, a: ResultArgs, ctx: Ctx): string {
   if (a.verdict === "blocked" && summary === "") fail("node result: a blocked verdict needs a non-empty --summary");
   if (summary === "") fail("node result: --summary is required");
   const follow = oneLine(a.followUp) || (a.verdict === "full" ? "none" : "");
+  delete n.retry_rescheduled_from;
+  n.state_epoch = nextNodeEpoch(n);
   n.result = { verdict: a.verdict, summary, follow_up: follow, at: ctx.now };
   n.reviewed = true;
   n.result_reason = null;
@@ -744,6 +759,7 @@ export function doneVerify(run: RunState, id: string, ctx: Ctx): void {
 // ---- update --------------------------------------------------------------------------------------
 
 export interface UpdateArgs {
+  expectedState?: string;
   id: string;
   status: string;
   job: string;
@@ -788,6 +804,7 @@ export function parseUpdateArgs(args: string[]): UpdateArgs {
   while (i < args.length) {
     const k = args[i];
     switch (k) {
+      case "--expected-state": a.expectedState = nextValue(args, i); i++; break;
       case "--job": a.job = nextValue(args, i); i++; break;
       case "--error": a.err = nextValue(args, i); i++; break;
       case "--at": a.at = nextValue(args, i); i++; break;
@@ -900,16 +917,33 @@ const ALLOWED: Record<string, string[]> = {
 
 const ISO_Z = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$/;
 
+// Called inside the write lock before a queued recovery changes the node or emits events.
+export function checkRecovery(run: RunState, n: Record<string, any>, expected: string): void {
+  if (nodeStateKey(n) !== expected) fail(`node ${n.id}: stale automatic recovery`);
+  if (run.status !== "running" || run.paused || run.stopped || n.hold || n.temp_hold || n.limit_reached || n.needs_user?.trim()) {
+    fail(`node ${n.id}: held, paused or over its limit`);
+  }
+}
+
 // Applies one `node update` to the run. Returns the batch summary text.
 export function applyUpdate(run: RunState, a: UpdateArgs, ctx: Ctx): string {
-  requireNode(run, a.id);
+  const n = requireNode(run, a.id);
+  if (a.expectedState !== undefined) {
+    checkRecovery(run, n, a.expectedState);
+    if (a.err === "stuck starting" && (!n.seg_open || n.started_at != null || !n.dispatched_at)) {
+      fail("node update: no longer starting");
+    }
+    if (a.force) {
+      const file = join(n.out_dir || paths.runOutDir(ctx.home, ctx.runId, a.id), "handoff.md");
+      if (n.forced_done || !handoffProblem(file, n)) fail("node update: early end resolved");
+    }
+  }
   if (a.status && !NODE_STATUSES.includes(a.status)) fail(`node update: status must be one of: ${NODE_STATUSES.join(" ")}`);
   const deps = a.depsSet ? depsCheck(run, ctx, a.id, a.deps) : "";
   if (!a.status) {
     depsBlock(run, a, deps, ctx);
     return `update ${a.id}`;
   }
-  const n = requireNode(run, a.id);
   const old = String(n.status ?? "");
   if (old !== a.status && !a.force) {
     const allowed = ALLOWED[old] ?? NODE_STATUSES;

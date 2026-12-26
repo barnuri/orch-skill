@@ -7,12 +7,13 @@ import { join } from "node:path";
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { orchHome, paths } from "../state/home.ts";
-import { loadRun, writeJsonAtomic, appendEvents } from "../state/store.ts";
+import { loadRun, writeJsonAtomic, appendEvents, type RunState } from "../state/store.ts";
 import { acquireLock } from "../state/lock.ts";
 import { nowIso } from "../state/clock.ts";
 import { herdrCli, herdrEnabled } from "../adapters/herdr.ts";
 import { nudgeViaService, sessionGate, type SessionGate } from "../adapters/opencode-service.ts";
 import { goalAckEntries, goalKindOf, goalStallSignatures } from "./watchdog-ack.ts";
+import { nodeStateOf, settledFor, type ProjectionNodeInput } from "../runs/projection.ts";
 import { findNode } from "../runs/node.ts";
 import { runComplaintCmd } from "./complaint.ts";
 import { formatTitle } from "../emoji.ts";
@@ -1097,7 +1098,8 @@ function goalDropReason(m: Msg, stalls: Record<string, string> | null, acks: Rec
   if (stalls !== null && sig === undefined) {
     return `stale: no open ${kind} stall`;
   }
-  if (sig !== undefined && acks[kind] === sig) {
+  // The watchdog keeps waking a stalled run on backoff even after an ACK.
+  if (kind !== "zero-running-stall" && sig !== undefined && acks[kind] === sig) {
     return `stale: ${kind} ${sig} acked`;
   }
   const last = newest.get(kind);
@@ -1106,15 +1108,25 @@ function goalDropReason(m: Msg, stalls: Record<string, string> | null, acks: Rec
 
 const NEEDS_PROMPT_RE = /^(ready-needs-prompt: LOUD: ready nodes have NO stored prompt, so the scheduler can never start them: )(.*?)(\. Store one: .*)$/s;
 
-// Revalidate a queued ready-needs-prompt tell against the live stall ids: stale ids go, still-missing ids stay. Dotted ids are safe (lazy match up to ". Store one:").
-export function narrowNeedsPrompt(m: Msg, stalls: Record<string, string> | null): { drop: string | null; text: string | null } {
+function promptCheck(home: string, run: string, state: RunState): (id: string) => boolean {
+  const nodes = state.nodes as ProjectionNodeInput[];
+  const settled = settledFor(nodes, (id) => existsSync(join(paths.runOutDir(home, run, id), "handoff.md")));
+  return (id) => {
+    const node = nodes.find((n) => n.id === id);
+    if (!node || node.status !== "waiting") { return false; }
+    if (existsSync(join(paths.runs(home), run, "prompts", `${id}.md`))) { return false; }
+    return nodeStateOf({ nodes, edges: state.edges }, node, { settled }).state === "needs-prompt";
+  };
+}
+
+export function narrowNeedsPrompt(m: Msg, stalls: Record<string, string> | null, stillMissing?: (id: string) => boolean): { drop: string | null; text: string | null } {
   const hit = watchdogGoalKind(m) === "ready-needs-prompt" ? NEEDS_PROMPT_RE.exec(String(m.text)) : null;
   const sig = stalls?.["ready-needs-prompt"];
-  if (!hit || sig === undefined) return { drop: null, text: null };
-  const live = new Set(sig.split(","));
-  const listed = hit[2]!.split(",");
-  const ids = listed.filter((id) => live.has(id));
-  if (ids.length === 0) return { drop: "stale: no listed node still lacks a prompt", text: null };
+  if (!hit?.[2]) { return { drop: null, text: null }; }
+  const live = sig === undefined ? null : new Set(sig.split(","));
+  const listed = hit[2].split(",");
+  const ids = listed.filter((id) => (!live || live.has(id)) && (!stillMissing || stillMissing(id)));
+  if (ids.length === 0) { return { drop: "stale: no listed node still lacks a prompt", text: null }; }
   return { drop: null, text: ids.length === listed.length ? null : `${hit[1]}${ids.join(",")}${hit[3]}` };
 }
 
@@ -1124,12 +1136,27 @@ const REQ_DONE = ["done", "superseded", "waived"];
 // Only a node that is doing work owns a requirement. A waiting or blocked-user node still needs the coordinator.
 const NODE_WORKING = ["running", "dispatching"];
 
+const NODE_ERROR_NOTICE = /^Node (\S+) (?:is in error \(.*\) and no job runs for it\.|failed with a CLI or source error\. The watchdog did not retry it\.)/s;
+
+function resolvedNotice(m: Msg, state: RunState | null): string | null {
+  if (m.from !== "watchdog" || !state) { return null; }
+  if (watchdogGoalKind(m) === "zero-running-stall") {
+    if (state.status !== "running" || state.paused || state.stopped) { return "stale: run is not active"; }
+    if (state.nodes.some((n) => NODE_WORKING.includes(n.status))) { return "stale: work resumed"; }
+    if (!state.nodes.some((n) => n.status === "waiting")) { return "stale: no waiting nodes"; }
+  }
+  const id = NODE_ERROR_NOTICE.exec(String(m.text))?.[1];
+  if (!id) { return null; }
+  const status = findNode(state, id)?.status;
+  return status === "error" ? null : `stale: node ${id} is ${status ?? "missing"}, not error`;
+}
+
 type SettledFacts = { working: number; open: Map<string, { status: string; nodes: string[]; gen: number }> };
 
 // Run facts for the settled-notice recheck. null when the run or its requirements file is unreadable or missing (fail open: keep the notice).
-export async function settledFacts(home: string, run: string): Promise<SettledFacts | null> {
+export async function settledFacts(home: string, run: string, state?: RunState | null): Promise<SettledFacts | null> {
   try {
-    const st = await loadRun(home, run);
+    const st = state === undefined ? await loadRun(home, run) : state;
     if (!st || !Array.isArray(st.nodes)) {
       return null;
     }
@@ -1195,8 +1222,27 @@ function settledDrop(m: Msg, r: { drop: string | null; text: string }, newest: M
 
 export const genTag = (g?: number): string => (g ? `#${g}` : "");
 
+// Under the digest lock, reserve only the periodic wake before a possibly irreversible POST.
+async function submitWake(sid: string, text: string, path: string): Promise<"accepted" | "pending" | "uncertain"> {
+  await patchMsg(path, (x) => {
+    x.status = "uncertain";
+    x.attempted_at = nowIso();
+    x.last_error = "The sender has no confirmation for this wake. Wait for the next scheduled wake.";
+  });
+  const sent = await nudgeViaService(sid, { text, delivery: "queue" });
+  if (sent?.ok) { return "accepted"; }
+  // null means no POST. A transport error or server failure can follow acceptance.
+  const rejection = sent?.detail.match(/^http 4\d{2}\b/)?.[0];
+  if (sent && !rejection) { return "uncertain"; }
+  await patchMsg(path, (x) => {
+    x.status = "pending";
+    x.last_error = rejection ? `The service rejected the wake (${rejection}).` : "The service was unavailable before submission.";
+  });
+  return "pending";
+}
+
 // Drops the stale and superseded goal nudges among the pending gated tells, then sends the rest as one prompt.
-// Returns the outcome by message path (delivered | dropped); a path is missing when the service did not take the prompt.
+// A missing path allows the normal route to try the message.
 async function coordDigest(home: string, run: string, sid: string): Promise<Map<string, string>> {
   const pending: Array<{ path: string; m: Msg }> = [];
   for (const f of await inboxFiles(home, run, "orch")) {
@@ -1215,7 +1261,10 @@ async function coordDigest(home: string, run: string, sid: string): Promise<Map<
       newest.set(kind, m);
     }
   }
-  const facts = await settledFacts(home, run);
+  const current = await loadRun(home, run).catch(() => null);
+  const state = Array.isArray(current?.nodes) && current.nodes.every((n) => typeof n?.id === "string" && typeof n.status === "string") ? current : null;
+  const stillMissing = state ? promptCheck(home, run, state) : undefined;
+  const facts = await settledFacts(home, run, state);
   const rendered = new Map<string, { drop: string | null; text: string }>();
   const newestSettled = new Map<string, Msg>();
   for (const { path, m } of pending) {
@@ -1247,8 +1296,11 @@ async function coordDigest(home: string, run: string, sid: string): Promise<Map<
   for (const p of pending) {
     const rp = rendered.get(p.path)!;
     const exact = rp.drop === null && p.m.from === "watchdog" && String(p.m.text).startsWith(OPEN_PREFIX) && snapAcked(rp.text, facts);
-    const why = goalDropReason(p.m, stalls, acks, newest) ?? settledDrop(p.m, rp, newestSettled) ?? (exact ? "unchanged acknowledged blocker snapshot" : null);
-    const nar = why === null ? narrowNeedsPrompt(p.m, stalls) : { drop: null, text: null };
+    const why = goalDropReason(p.m, stalls, acks, newest)
+      ?? resolvedNotice(p.m, state)
+      ?? settledDrop(p.m, rp, newestSettled)
+      ?? (exact ? "unchanged acknowledged blocker snapshot" : null);
+    const nar = why === null ? narrowNeedsPrompt(p.m, stalls, stillMissing) : { drop: null, text: null };
     if (why === null && nar.drop === null) {
       if (nar.text !== null) rendered.set(p.path, { drop: null, text: nar.text });
       keep.push(p);
@@ -1266,8 +1318,15 @@ async function coordDigest(home: string, run: string, sid: string): Promise<Map<
     return result;
   }
   const text = [`${keep.length} orch updates:`, ...keep.map(({ path, m }) => `${m.id} ${m.from}: ${(rendered.get(path)?.text ?? String(m.text)).replace(/[\r\n]+/g, " ")}`)].join("\n");
-  const sent = await nudgeViaService(sid, { text, delivery: "queue" });
-  if (!sent?.ok) {
+  // Coalescing leaves at most one wake. Ordinary tells stay pending until confirmed.
+  const wake = keep.find(({ m }) => watchdogGoalKind(m) === "zero-running-stall");
+  if (wake) {
+    const outcome = await submitWake(sid, text, wake.path);
+    if (outcome !== "accepted") {
+      result.set(wake.path, outcome);
+      return result;
+    }
+  } else if (!(await nudgeViaService(sid, { text, delivery: "queue" }))?.ok) {
     return result;
   }
   for (const { path } of keep) {
@@ -1279,30 +1338,45 @@ async function coordDigest(home: string, run: string, sid: string): Promise<Map<
   return result;
 }
 
-// Service-route gate for a watchdog or orch tell: "held" (no try counted) while busy, asking or queued, else the digest.
-// null when the service cannot say or did not take the digest: the normal route goes on.
+// The file lock is reentrant for its PID. Serialize concurrent callers in this process too.
+const activeDigests = new Map<string, Promise<void>>();
+
 async function coordGated(home: string, run: string, sid: string, path: string): Promise<string | null> {
-  const hold = async (why: string) => {
-    await patchMsg(path, (x) => { x.status = "pending"; x.last_error = `held: ${why}`; });
-    return "held";
-  };
+  const key = inboxDir(home, run, "orch");
+  const prior = activeDigests.get(key);
+  const { promise, resolve } = Promise.withResolvers<void>();
+  activeDigests.set(key, promise);
+  try {
+    await prior;
+    return await coordGatedLocked(home, run, sid, path);
+  } finally {
+    resolve();
+    if (activeDigests.get(key) === promise) { activeDigests.delete(key); }
+  }
+}
+
+async function coordGatedLocked(home: string, run: string, sid: string, path: string): Promise<string | null> {
   // One digest at a time per run: a second one would see the same pending tells and send them twice.
   const lock = await acquireLock(home, `coord-digest-${run}`, DIGEST_LOCK_TRIES, LOCK_SLEEP_MS);
   if (!lock) {
-    return hold("another digest is being sent");
+    // Only the lock holder can write the receipt, including a hold reason.
+    const status = String((await readMsg(path)).status);
+    return status === "pending" ? "held" : status;
   }
   try {
-    const status = String((await readMsg(path)).status);
-    if (status !== "pending") {
-      return status;
-    }
+    const m = await readMsg(path);
+    if (m.status !== "pending") { return String(m.status); }
     const g = await sessionGate(sid);
     if (!g) {
-      return null;
+      if (watchdogGoalKind(m) !== "zero-running-stall") { return null; }
+      const outcome = await submitWake(sid, coordLines(run, m).raw, path);
+      if (outcome !== "accepted") { return outcome; }
+      return await markCoordDelivered(home, run, path, m, "opencode-service");
     }
     const why = gateHoldReason(g);
     if (why !== null) {
-      return hold(why);
+      await patchMsg(path, (x) => { x.last_error = `held: ${why}`; });
+      return "held";
     }
     return (await coordDigest(home, run, sid)).get(path) ?? null;
   } finally {
@@ -1310,13 +1384,14 @@ async function coordGated(home: string, run: string, sid: string, path: string):
   }
 }
 
-// One attempt to reach the coordinator: delivered | pending | held | dropped | unreachable | none.
+// One attempt to reach the coordinator: delivered | uncertain | pending | held | dropped | unreachable | none.
 // Order: (1) shared opencode service, (2) the recorded pane or terminal, (3) the session's TUI process terminal, (4) pending with the reason.
 export async function coordDeliver(home: string, run: string, path: string): Promise<string> {
   let c = await coordOf(home, run);
   if (!c) return "none";
   const m = await readMsg(path);
   if (m.delivered_at) return "delivered";
+  if (m.status === "uncertain") { return "uncertain"; }
   const lines = coordLines(run, m);
   const sid = String(c.session_id ?? "");
   const sessionOnly = c.transport === "session" || (String(c.pane_id ?? "") === "" && sid !== "");

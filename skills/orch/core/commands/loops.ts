@@ -757,7 +757,9 @@ async function watchStream(id: string, cmd: string, match: string, ignore: strin
     if (nowEpoch() >= deadline) { ended = "max-runtime"; break; }
     if (await watchMissed(id)) { ended = "ghost"; break; }
     pending ??= reader.read();
-    const r = await Promise.race([pending, sleep(WATCH_READ_TICK_MS).then(() => null)]);
+    const tick = Promise.withResolvers<null>();
+    const timer = setTimeout(() => tick.resolve(null), WATCH_READ_TICK_MS);
+    const r = await Promise.race([pending, tick.promise]).finally(() => clearTimeout(timer));
     if (r === null) continue;
     pending = null;
     if (r.done) {

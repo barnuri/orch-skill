@@ -15,6 +15,7 @@ import { paths } from "../state/home.ts";
 import { loadProfilesDoc, maxParallelCapFrom, runCapFrom } from "../state/settings.ts";
 import { loadLedger, REQ_OK } from "../commands/req.ts";
 
+import { waitInfoOf, type WaitInfo } from "./wait-report.ts";
 export type NodeState = "ready" | "queued" | "needs-prompt" | "held" | "blocked" | "running" | "done" | "error" | "covered" | "skipped" | (string & {});
 export type RequirementBucket = "open" | "in_progress" | "implemented" | "verifying" | "done" | "covered" | "skipped";
 
@@ -25,6 +26,7 @@ export interface ProjectionNodeInput {
   after_all?: boolean;
   needs_user?: string | null;
   hold?: string | null;
+  temp_hold?: { kind: string; reason: string; owner: string; expires_at_ms: number; next_check_ms: number; expired_at_ms?: number } | null;
   covered_by?: string | null;
   result?: { verdict?: string } | null;
   job_id?: string | null;
@@ -70,7 +72,9 @@ export interface ProjectionNode {
   state: NodeState;
   blocked_by: string[];
   hold: string | null;
+  temp_hold: { kind: string; reason: string; owner: string; expires_at_ms: number; next_check_ms: number; expired: boolean } | null;
   needs_user: string | null;
+  wait: WaitInfo | null;
   handoff: boolean;
   result: boolean;
   unverified: boolean;
@@ -195,7 +199,7 @@ export function nodeStateOf(run: { nodes: ProjectionNodeInput[]; edges?: [string
   if (n.status !== "waiting") return { state: n.status, blocked_by: [] };
   const deps = blockersOf(run, n, ctx.settled);
   if (deps.length > 0) return { state: "blocked", blocked_by: deps };
-  if ((n.needs_user ?? "") !== "" || (n.hold ?? "") !== "" || ctx.loadHeld === true) return { state: "held", blocked_by: [] };
+  if ((n.needs_user ?? "") !== "" || (n.hold ?? "") !== "" || n.temp_hold != null || ctx.loadHeld === true) return { state: "held", blocked_by: [] };
   if (String(n.prompt ?? "") === "" && n.has_prompt_file !== true) return { state: "needs-prompt", blocked_by: [] };
   if ((ctx.slots ?? Infinity) <= 0 || ctx.profileFull === true) return { state: "queued", blocked_by: [] };
   return { state: "ready", blocked_by: [] };
@@ -253,7 +257,9 @@ export function buildRunProjection(input: ProjectionInput): RunProjection {
       state,
       blocked_by,
       hold: (n.hold ?? "") === "" ? null : String(n.hold),
+      temp_hold: n.temp_hold ? { kind: n.temp_hold.kind, reason: n.temp_hold.reason, owner: n.temp_hold.owner, expires_at_ms: n.temp_hold.expires_at_ms, next_check_ms: n.temp_hold.next_check_ms, expired: n.temp_hold.expired_at_ms !== undefined } : null,
       needs_user: (n.needs_user ?? "") === "" ? null : String(n.needs_user),
+      wait: waitInfoOf(run, n),
       handoff: input.handoffs[n.id] === true,
       result: Boolean(n.result),
       unverified: n.unverified === true,

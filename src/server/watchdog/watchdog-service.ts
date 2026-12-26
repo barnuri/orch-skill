@@ -13,15 +13,17 @@ export const SYNC_BATCH_WAIT_MS: number = 200;
 import type { WatchdogAction, WatchdogCounters, WatchdogFlag, WatchdogRule, WatchdogStatus } from "../../shared/types/watchdog";
 import { isEngineNode, loopOfRun } from "../../shared/engine-node";
 import { serviceProblem } from "../../../skills/orch/core/adapters/opencode-service.ts";
+import { reconcileNodeHolds } from "../../../skills/orch/core/runs/node-recovery.ts";
 import { dispatchPath } from "../dispatch-path";
 import { orchPaths } from "../files/paths";
 import { healthWatcherFor } from "../health/health-watcher";
+import { nextNodeEpoch, nodeStateKey } from "../../shared/node-state-key";
 import { attemptCount } from "../../shared/attempt-count";
 import { countPendingAsks, isOpenOrchestratorQuestion } from "../runs/coordinator-state";
 import { RunEngine, type Starter } from "../runs/auto-dispatch";
 import { listRuns } from "../runs/runs-reader";
 import { flagCleared, nodeStateOf, settledFor, writeFlags, type ProjectionNodeInput } from "../../../skills/orch/core/runs/projection";
-import { coordinatorRouted, GOAL_ACTION_LIMIT, hasHeldTells, hasStalePendingTells, readGoalAcks, readGoalStalls, writeGoalStalls, type GoalStall, type GoalStallState, type GoalStalls } from "./goal-loop";
+import { coordinatorRouted, GOAL_ACTION_LIMIT, ZERO_RUNNING_BACKOFF_MS, ZERO_RUNNING_MAX_ACTIONS, hasHeldTells, hasStalePendingTells, claimGoalSlots, readGoalAcks, readGoalStalls, type GoalStall, type GoalStallState, type GoalStalls } from "./goal-loop";
 
 /**
  * The one watchdog: every deterministic babysitting step for orch runs, in one place. It owns the
@@ -92,6 +94,7 @@ const CLI_SOURCE_ERROR: RegExp = /ReferenceError|TypeError|SyntaxError|Cannot fi
 const TEST_FAILURE: RegExp = /tests? fail|failing tests?|test(s)? did not pass|assertion/i;
 
 interface WatchNode {
+  state_epoch?: string;
   id: string;
   status?: string;
   job_id?: string | null;
@@ -115,6 +118,7 @@ interface WatchNode {
   resumes?: number | null;
   /** The open question for the user (`node update --needs-user`); set on a blocked-user node. */
   hold?: string | null;
+  temp_hold?: unknown;
   needs_user?: string | null;
   next_retry_at?: string | null;
   limit_reached?: unknown;
@@ -122,6 +126,13 @@ interface WatchNode {
   forced_done?: string | null;
   /** Set by `run sync`: the node's result is recorded but its job still lives with an idle log (`node reap`). */
   stuck_after_result?: { job?: string; since?: string; idle_min?: number } | null;
+}
+
+function retryArgs(runId: string, node: WatchNode): string[] {
+  // Starting/lost first transition running -> error. Only an early end can resume from done.
+  const status = node.status === "done" ? "done" : "error";
+  const source = node.status === "running" ? { ...node, status, state_epoch: nextNodeEpoch(node) } : node;
+  return ["node", "retry", runId, node.id, "--auto", "--expected-attempt", String(attemptCount(node)), "--expected-status", status, "--expected-state", nodeStateKey(source)];
 }
 
 interface JobEvidence {
@@ -146,6 +157,8 @@ interface WatchRun {
   coordinator?: { session_id?: unknown; unreachable?: unknown } | null;
   idle_autopilot?: boolean;
   goal_file?: string;
+  /** Temporary automation pause (core/runs/automation-pause.ts): `until` is epoch ms. */
+  automation_pause?: { until?: number } | null;
 }
 
 export interface WatchdogOptions {
@@ -209,14 +222,21 @@ export function isInfraError(error: string | null | undefined): boolean {
   return INFRA_ERROR.test(error) && !TEST_FAILURE.test(error);
 }
 
+// checkRecovery rejects these conditional writes under the run lock, before any mutation.
+// A hold can clear before the child exits. Preserve that specific refusal across the numeric
+// Starter boundary, without treating other exit-2 errors (including stale state) as retryable.
+const HELD_BEFORE_WRITE = -2;
 export const spawnWatchdogDispatch: Starter = async (args, home) => {
+  const conditional = args[0] === "node" && ["update", "started", "replace"].includes(args[1] ?? "") && args.includes("--expected-state");
   const proc = Bun.spawn([process.execPath, dispatchPath(), ...args], {
     env: { ...process.env, HARNESS_ORCH_HOME: home, ORCH_EVENT_BY: "watchdog", ORCH_NO_ANNOUNCE: "1", ORCH_LOAD_GATE: "1", ORCH_AUTO_DISPATCH: "1" },
     stdin: "ignore",
     stdout: "ignore",
-    stderr: "ignore",
+    stderr: conditional ? "pipe" : "ignore",
   });
-  return await proc.exited;
+  const [rc, error] = await Promise.all([proc.exited, conditional ? new Response(proc.stderr).text() : undefined]);
+  if (rc === 2 && error?.trim() === `node ${args[3]}: held, paused or over its limit`) return HELD_BEFORE_WRITE;
+  return rc;
 };
 
 function defaultPidAlive(pid: number): boolean {
@@ -364,13 +384,10 @@ export class WatchdogService {
   private readonly reconcileBusy = new Set<string>();
   private readonly coordAt = new Map<string, number>();
   private readonly coordBusy = new Set<string>();
-  /** Last takeover step per run, and the runs with one in flight. */
-  private readonly takeoverAt = new Map<string, number>();
-  private readonly takeoverBusy = new Set<string>();
   /** Last `node bind-owners` start per run, and the runs with one in flight. */
   private readonly ownersAt = new Map<string, number>();
   private readonly ownersBusy = new Set<string>();
-  private readonly deadSince = new Map<string, number>();
+  private readonly deadSince = new Map<string, { state: string; since: number }>();
   /** Last silent-run nudge per run, keyed by the events.jsonl mtime it fired for. */
   private readonly silentNudged = new Map<string, string>();
   /** Last seen job log size per `<run>/<node>/<job>`, to tell a growing log from a quiet one. */
@@ -489,12 +506,13 @@ export class WatchdogService {
       return;
     }
     this.dropStaleFlags(runId, nodes);
+    state = this.expirePause(runId, state);
     const healthById = new Map((this.health(runId)?.nodes ?? []).map((n) => [n.id, n]));
     for (const node of nodes) {
       if (this.busy.has(`${runId}/${node.id}`)) {
         continue;
       }
-      if (this.engineOwned(runId, node)) {
+      if (this.engineOwned(runId, node) || node.hold || node.temp_hold || node.needs_user?.trim() || node.limit_reached) {
         this.deadSince.delete(`${runId}/${node.id}`);
         continue;
       }
@@ -519,20 +537,86 @@ export class WatchdogService {
           this.checkHandoff(runId, node);
         }
         this.checkInfraError(runId, node);
-      } else if (node.status === "error" && (node.error ?? "") === "ended early without handoff" && this.dueEarlyEnd(node)) {
-        // Missed transition (watchdog never saw "running"): recover on a later tick. checkHandoff's per-attempt claim bounds it.
-        this.checkHandoff(runId, node, true);
+      } else if (node.status === "error" && this.retryDue(node)) {
+        // A missed transition or a transient refusal can recover after backoff. Claims bound each attempt.
+        if (node.error === "ended early without handoff") { this.checkHandoff(runId, node, true); }
+        else if (isInfraError(node.error)) { this.checkInfraError(runId, node); }
       }
     }
-    this.checkGoalStalls(runId, state, nodes);
-    this.checkSilentRun(runId, state, nodes);
+    // Node holds are reconciled before scheduling. The helper may rewrite state.json, so the rest of the tick
+    // waits for it and rereads the state: a hold that expired here lets its node run in this same tick.
+    // The tick's own actions are queued after the await, so this promise settles only when they have too.
+    const p = this.afterHolds(runId, state)
+      .then(async () => { await Promise.all([...this.inflight].filter((q) => !this.holdTicks.has(q))); })
+      .catch((err: unknown) => this.log(`inspect ${runId} failed: ${err instanceof Error ? err.message : String(err)}`))
+      .finally(() => { this.holdTicks.delete(p); this.inflight.delete(p); });
+    this.holdTicks.add(p);
+    this.inflight.add(p);
+  }
+
+  /** Pending post-hold passes; they never wait on each other. */
+  private readonly holdTicks = new Set<Promise<void>>();
+
+  private async afterHolds(runId: string, before: WatchRun): Promise<void> {
+    const nowMs = this.now().getTime();
+    let released = 0;
+    try {
+      released = await reconcileNodeHolds(runId, nowMs);
+    } catch (err) {
+      // Not swallowed: recorded as an action and logged, then scheduling goes on with the state as read.
+      const detail = err instanceof Error ? err.message : String(err);
+      this.log(`reconcileNodeHolds ${runId} failed: ${detail}`);
+      this.record({ at: this.now().toISOString(), run: runId, node: null, rule: "goal", action: "reconcileNodeHolds", detail, rc: 1 });
+    }
+    const state = this.freshState(runId, before);
+    if (state.status !== "running" || state.paused === true || state.stopped === true) return;
+    const nodes = state.nodes ?? [];
+    if (released > 0) this.log(`${runId}: ${released} node hold event(s) reconciled; scheduling on fresh state`);
+    this.checkGoalStalls(runId);
+    this.checkSilentRun(runId);
     this.checkFinish(runId, state, nodes);
     this.checkSettled(runId, state, nodes);
     if (orchestratorAbsent(state, (sid) => this.sessionAlive(sid), (sid) => this.sessionIdle(sid))) {
-      this.takeover(runId, state, nodes);
+      this.takeover(runId, nodes);
     }
     this.syncRun(runId);
     this.syncCoordinator(runId, state);
+  }
+
+  /** State as on disk now; the given state when it cannot be read. */
+  private freshState(runId: string, fallback: WatchRun): WatchRun {
+    try {
+      return JSON.parse(readFileSync(join(this.home, "runs", runId, "state.json"), "utf8")) as WatchRun;
+    } catch (err) {
+      this.log(`cannot read state for ${runId}: ${err instanceof Error ? err.message : String(err)}`);
+      return fallback;
+    }
+  }
+
+  private activeGoalState(runId: string): WatchRun | null {
+    const state = this.freshState(runId, {});
+    if (!state || state.status !== "running" || state.paused || state.stopped || state.muted) { return null; }
+    return state;
+  }
+
+  private automationPaused(state: WatchRun): boolean {
+    return (state.automation_pause?.until ?? 0) > this.now().getTime();
+  }
+
+  private mayAdvance(state: WatchRun): boolean {
+    return state.auto_dispatch !== false && !this.automationPaused(state);
+  }
+
+  /** An expired automation pause is ended through the run-level command (idempotent under the run lock, so a restart,
+   * a second server or a concurrent tick restores once). Only the switches saved at pause time come back. */
+  private expirePause(runId: string, state: WatchRun): WatchRun {
+    const until = state.automation_pause?.until;
+    if (typeof until !== "number" || until > this.now().getTime()) return state;
+    if (this.busy.has(`${runId}/automation-expire`)) return state;
+    this.chain(runId, "automation-expire", async () => {
+      await this.act(runId, null, "goal", ["run", "automation-pause", runId, "--expire"], `automation pause expired at ${new Date(until).toISOString()}`);
+    });
+    return state;
   }
 
   /**
@@ -543,7 +627,7 @@ export class WatchdogService {
    *    ready nodes, runs the gate and finishes the run. Throttled per run; each action is one actions.log line.
    * Never answers a question, clears needs_user, or approves a destructive or outward-facing step.
    */
-  private takeover(runId: string, state: WatchRun, nodes: WatchNode[]): void {
+  private takeover(runId: string, nodes: WatchNode[]): void {
     for (const node of nodes) {
       if (node.status === "blocked-user") {
         this.queueQuestion(runId, node);
@@ -551,16 +635,16 @@ export class WatchdogService {
         this.takeoverRetry(runId, node);
       }
     }
-    this.takeoverSteps(runId, state);
+  }
+
+  private claimQuestion(runId: string, nodeId: string, question: string): boolean {
+    const digest = createHash("sha1").update(question.trim()).digest("hex").slice(0, 12);
+    return this.claim(runId, `blocked-${nodeId}@${digest}`);
   }
 
   private queueQuestion(runId: string, node: WatchNode): void {
     const question = (node.needs_user ?? "").trim();
-    if (question === "") {
-      return;
-    }
-    const digest = createHash("sha1").update(question).digest("hex").slice(0, 12);
-    if (!this.claim(runId, `blocked-${node.id}@${digest}`)) {
+    if (question === "" || !this.claimQuestion(runId, node.id, question)) {
       return;
     }
     const text = `Node ${node.id} is blocked-user and waits for the user: ${question}`;
@@ -570,6 +654,7 @@ export class WatchdogService {
   }
 
   private takeoverRetry(runId: string, node: WatchNode): void {
+    if (node.hold || node.temp_hold || node.needs_user?.trim() || node.limit_reached) { return; }
     const error = node.error ?? "";
     // Owned by other rules: early end (unverified), CLI or source errors (routed to the orchestrator), infra errors (infra-retry), test failures (never retried).
     if (error === "ended early without handoff" || isCliSourceError(error) || isInfraError(error) || TEST_FAILURE.test(error)) {
@@ -578,52 +663,47 @@ export class WatchdogService {
     if (this.busy.has(`${runId}/${node.id}`)) {
       return;
     }
+    if (node.next_retry_at && !this.retryDue(node)) { return; }
     const attempts = attemptCount(node);
-    if (!this.claim(runId, `takeover-${node.id}@${attempts}`)) {
+    const claim = `takeover-${node.id}@${attempts}`;
+    if (!this.claim(runId, claim)) {
       return;
     }
     const replace = attempts >= TAKEOVER_MAX_ATTEMPTS;
     // A replacement that fails again is not replaced: that grew chains like x-r2-r2-r2-r2. The user decides.
     if (replace && isReplacement(node.id)) {
       const reason = `replacement ${node.id} failed after ${attempts} attempts: ${error || "no error text"}`;
-      // queueQuestion would tell the same question again once the node is blocked-user: claim its key now.
-      this.claim(runId, `blocked-${node.id}@${createHash("sha1").update(reason).digest("hex").slice(0, 12)}`);
       this.chain(runId, node.id, async () => {
-        await this.act(runId, node.id, "takeover", ["node", "update", runId, node.id, "blocked-user", "--needs-user", reason], "replacement failed again: needs the user");
+        const rc = await this.act(runId, node.id, "takeover", ["node", "update", runId, node.id, "blocked-user", "--needs-user", reason, "--expected-state", nodeStateKey(node)], "replacement failed again: needs the user");
+        this.releaseIfHeld(runId, node, claim, rc);
+        // A competing queueQuestion can observe the block before this command returns.
+        if (rc !== 0 || !this.claimQuestion(runId, node.id, reason)) return;
         await this.act(runId, node.id, "takeover", ["node", "tell", runId, "coordinator", `Node ${node.id} is blocked-user: ${reason}`, "--from", "watchdog"], "orchestrator told");
       });
       return;
     }
     this.chain(runId, node.id, async () => {
       if (replace) {
-        await this.act(runId, node.id, "takeover", ["node", "replace", runId, node.id], `${attempts} attempts used: same goal and profile in a new node`);
+        const rc = await this.act(runId, node.id, "takeover", ["node", "replace", runId, node.id, "--expected-state", nodeStateKey(node)], `${attempts} attempts used: same goal and profile in a new node`);
+        this.releaseIfHeld(runId, node, claim, rc);
       } else {
-        await this.act(runId, node.id, "takeover", ["node", "retry", runId, node.id], `attempt ${attempts + 1} of ${TAKEOVER_MAX_ATTEMPTS}: ${error}`);
+        const rc = await this.act(runId, node.id, "takeover", retryArgs(runId, node), `attempt ${attempts + 1} of ${TAKEOVER_MAX_ATTEMPTS}: ${error}`);
+        if (rc === WAKE_TRANSIENT_RC) { this.releaseClaim(runId, claim); }
       }
     });
   }
 
-  private takeoverSteps(runId: string, state: WatchRun): void {
-    const nowMs = this.now().getTime();
-    const last = this.takeoverAt.get(runId);
-    if (this.takeoverBusy.has(runId) || (last !== undefined && nowMs - last < TAKEOVER_EVERY_MS)) {
-      return;
-    }
-    this.takeoverAt.set(runId, nowMs);
-    this.takeoverBusy.add(runId);
-    const dispatch = state.auto_dispatch === true;
-    const p = (async (): Promise<void> => {
+  private takeoverSteps(runId: string, advance: boolean): void {
+    this.chain(runId, "takeover-steps", async () => {
+      const state = this.activeGoalState(runId);
+      if (!state || this.automationPaused(state) || !orchestratorAbsent(state, this.sessionAlive, this.sessionIdle)) { return; }
       await this.act(runId, null, "takeover", ["run", "heal", runId], "orchestrator absent: gap nodes, gate, finish");
-      if (dispatch) {
+      if (!advance) { return; }
+      const current = this.activeGoalState(runId);
+      if (current?.auto_dispatch === true && this.mayAdvance(current) && orchestratorAbsent(current, this.sessionAlive, this.sessionIdle)) {
         await this.act(runId, null, "takeover", ["run", "advance", runId], "orchestrator absent: dispatch ready nodes, gate, finish");
       }
-    })()
-      .catch((err: unknown) => this.log(`takeover ${runId} failed: ${err instanceof Error ? err.message : String(err)}`))
-      .finally(() => {
-        this.takeoverBusy.delete(runId);
-        this.inflight.delete(p);
-      });
-    this.inflight.add(p);
+    });
   }
 
   /** A node the loop engine made, or one whose loop is stopped: never verified, never retried. */
@@ -747,28 +827,17 @@ export class WatchdogService {
     // node is running, not stuck. Stamp started_at through `node started` instead of calling it an error.
     const ev = this.jobEvidence(runId, node);
     if (ev.pidAlive === true || this.logActive(ev, 120_000)) {
-      const stamp = this.claim(runId, `started-${node.id}@${attemptCount(node)}`);
-      if (stamp) {
+      const claim = `started-${node.id}@${attemptCount(node)}`;
+      if (this.claim(runId, claim)) {
         this.chain(runId, node.id, async () => {
-          await this.act(runId, node.id, "starting", ["node", "started", runId, node.id], "job alive, stamped started_at");
+          const rc = await this.act(runId, node.id, "starting", ["node", "started", runId, node.id, "--expected-state", nodeStateKey(node)], "job alive, stamped started_at");
+          this.releaseIfHeld(runId, node, claim, rc);
         });
       }
       return false;
     }
-    const attempt = (node.attempts ?? []).length;
-    if (!this.claim(runId, `starting-${node.id}@${attempt}`)) {
-      return true;
-    }
     const detail = `starting for ${Math.round(waited / 1000)}s with no activity`;
-    const retry = this.claim(runId, `retry-${node.id}`);
-    this.chain(runId, node.id, async () => {
-      await this.act(runId, node.id, "starting", ["node", "update", runId, node.id, "error", "--error", "stuck starting"], detail);
-      if (retry) {
-        await this.act(runId, node.id, "starting", ["node", "retry", runId, node.id], "one automatic retry");
-      } else {
-        this.flag(runId, node.id, "starting", `${detail}; retry already used`, "error");
-      }
-    });
+    this.recoverRunning(runId, node, "starting", detail);
     return true;
   }
 
@@ -780,28 +849,40 @@ export class WatchdogService {
       return;
     }
     const nowMs = this.now().getTime();
-    const since = this.deadSince.get(key);
-    if (since === undefined) {
-      this.deadSince.set(key, nowMs);
+    const previous = this.deadSince.get(key);
+    const state = nodeStateKey(node);
+    if (previous?.state !== state) {
+      this.deadSince.set(key, { state, since: nowMs });
       return;
     }
+    const { since } = previous;
     if (nowMs - since < this.lostAfterMs) {
       return;
     }
     this.deadSince.delete(key);
-    const attempt = (node.attempts ?? []).length;
-    if (!this.claim(runId, `lost-${node.id}@${attempt}`)) {
-      return;
-    }
-    const detail = `${why}, dead for ${Math.round((nowMs - since) / 1000)}s`;
-    const retry = this.claim(runId, `retry-${node.id}`);
+    this.recoverRunning(runId, node, "lost", `${why}, dead for ${Math.round((nowMs - since) / 1000)}s`);
+  }
+
+  private recoverRunning(runId: string, node: WatchNode, rule: "lost" | "starting", detail: string): void {
+    const claim = `${rule}-${node.id}@${attemptCount(node)}`;
+    if (!this.claim(runId, claim)) return;
+    const retryClaim = `retry-${node.id}`;
+    const retry = this.claim(runId, retryClaim);
+    const error = rule === "lost" ? "process died" : "stuck starting";
     this.chain(runId, node.id, async () => {
-      await this.act(runId, node.id, "lost", ["node", "update", runId, node.id, "error", "--error", "process died"], detail);
-      if (retry) {
-        await this.act(runId, node.id, "lost", ["node", "retry", runId, node.id], "one automatic retry");
-      } else {
-        this.flag(runId, node.id, "lost", `${detail}; retry already used`, "error");
+      const rc = await this.act(runId, node.id, rule, ["node", "update", runId, node.id, "error", "--error", error, "--expected-state", nodeStateKey(node)], detail);
+      if (rc !== 0) {
+        // Release our unused retry first, before a second service can reclaim the write.
+        if (retry) this.releaseClaim(runId, retryClaim);
+        this.releaseIfHeld(runId, node, claim, rc);
+        return;
       }
+      if (!retry) {
+        this.flag(runId, node.id, rule, `${detail}; retry already used`, "error");
+        return;
+      }
+      const result = await this.act(runId, node.id, rule, retryArgs(runId, node), "one automatic retry");
+      if (result === WAKE_TRANSIENT_RC) this.releaseClaim(runId, retryClaim);
     });
   }
 
@@ -896,20 +977,20 @@ export class WatchdogService {
 
   /** silent: the run has active nodes but its events.jsonl was not written for stall_minutes. Nudges the coordinator
    * once per silent episode (keyed by the events file mtime), so a run nobody watches is woken up. */
-  private checkSilentRun(runId: string, state: WatchRun, nodes: WatchNode[]): void {
-    // Only held or blocked waiting nodes is idle waiting, not a silent run (idle-held-blockers covers it).
-    const held = new Set(this.schedulerView(runId, state, nodes).waitingOn.map((w) => w.node.id));
-    if (!nodes.some((n) => ["running", "dispatching"].includes(n.status ?? "") || (n.status === "waiting" && !held.has(n.id)))) return;
-    let mtime: number;
-    try {
-      mtime = statSync(join(this.home, "runs", runId, "events.jsonl")).mtimeMs;
-    } catch {
-      return;
-    }
+  private checkSilentRun(runId: string): void {
+    const events = join(this.home, "runs", runId, "events.jsonl");
+    const mtime = mtimeMs(events);
+    if (mtime === null) { return; }
     const quietMs = this.now().getTime() - mtime;
     const key = `${runId}@${Math.floor(mtime)}`;
     if (quietMs < stallMinutes(this.home) * 60_000 || this.silentNudged.get(runId) === key) return;
+    const current = this.activeGoalState(runId);
+    if (!current || mtimeMs(events) !== mtime) { return; }
+    const nodes = current.nodes ?? [];
+    const held = new Set(this.schedulerView(runId, current, nodes).waitingOn.map((w) => w.node.id));
+    if (!nodes.some((n) => ["running", "dispatching"].includes(n.status ?? "") || (n.status === "waiting" && !held.has(n.id)))) { return; }
     this.silentNudged.set(runId, key);
+    if (!this.claim(runId, `silent@${Math.floor(mtime)}`)) { return; }
     const min = Math.floor(quietMs / 60_000);
     this.chain(runId, "silent", async () => {
       await this.act(runId, null, "silent", ["node", "tell", runId, "coordinator", `silent-run: no run events for ${min} min while nodes are active; check the run`, "--from", "watchdog"], `no events for ${min} min`);
@@ -930,9 +1011,7 @@ export class WatchdogService {
     this.flag(runId, node.id, "stuck-after-result", `result recorded, job ${mark.job ?? node.job_id ?? "?"} alive, log idle ${mark.idle_min ?? "?"} min: dispatch.ts node reap ${runId} ${node.id}`, "running");
   }
 
-  /** A steady-state early-end error is recoverable only when nothing holds it back and any retry deadline has passed. */
-  private dueEarlyEnd(node: WatchNode): boolean {
-    if (node.hold || (node.needs_user ?? "").trim() !== "" || node.limit_reached) return false;
+  private retryDue(node: WatchNode): boolean {
     // No deadline yet means auto-retry has not scheduled the backoff: wait for it, never bypass it.
     const t = Date.parse(node.next_retry_at ?? "");
     return !Number.isNaN(t) && t <= this.now().getTime();
@@ -943,14 +1022,15 @@ export class WatchdogService {
       return;
     }
     const dir = nodeOutDir(this.home, runId, node);
-    const attempt = (node.attempts ?? []).length;
+    const attempt = attemptCount(node);
     if (!this.claim(runId, `unverified-${node.id}@${attempt}`)) {
       return;
     }
     const resumes = typeof node.resumes === "number" ? node.resumes : 0;
     if (resumes >= MAX_EARLY_END_RESUMES) {
       this.chain(runId, node.id, async () => {
-        await this.act(runId, node.id, "unverified", ["node", "update", runId, node.id, "error", "--force", "--error", "ended early without handoff"], `${dir}/handoff.md missing or empty after ${resumes} resumes`);
+        const rc = await this.act(runId, node.id, "unverified", ["node", "update", runId, node.id, "error", "--force", "--error", "ended early without handoff", "--expected-state", nodeStateKey(node)], `${dir}/handoff.md missing or empty after ${resumes} resumes`);
+        if (rc !== 0) { return; }
         this.flag(runId, node.id, "unverified", `ended early without handoff.md after ${resumes} resumes`, "error");
       });
       return;
@@ -960,7 +1040,7 @@ export class WatchdogService {
         runId,
         node.id,
         "unverified",
-        ["node", "retry", runId, node.id, "--early-end", ...(wake ? ["--wake"] : []), EARLY_END_MESSAGE],
+        [...retryArgs(runId, node), "--early-end", ...(wake ? ["--wake"] : []), EARLY_END_MESSAGE],
         `${dir}/handoff.md missing or empty: resume ${resumes + 1} of ${MAX_EARLY_END_RESUMES} (same session)`,
       );
       // A transient refusal (slot, live job, breaker) spends no claim: the next tick checks again.
@@ -973,10 +1053,10 @@ export class WatchdogService {
       this.routeCliSourceError(runId, node);
       return;
     }
-    if (!isInfraError(node.error)) {
+    if (!isInfraError(node.error) || (node.next_retry_at && !this.retryDue(node))) {
       return;
     }
-    const attempt = (node.attempts ?? []).length;
+    const attempt = attemptCount(node);
     if (!this.claim(runId, `infra-${node.id}@${attempt}`)) {
       return;
     }
@@ -985,7 +1065,11 @@ export class WatchdogService {
       return;
     }
     this.chain(runId, node.id, async () => {
-      await this.act(runId, node.id, "infra-retry", ["node", "retry", runId, node.id], node.error ?? "");
+      const rc = await this.act(runId, node.id, "infra-retry", retryArgs(runId, node), node.error ?? "");
+      if (rc === WAKE_TRANSIENT_RC) {
+        this.releaseClaim(runId, `retry-${node.id}`);
+        this.releaseClaim(runId, `infra-${node.id}@${attempt}`);
+      }
     });
   }
 
@@ -1052,16 +1136,44 @@ export class WatchdogService {
     return { ready, needsPrompt, waitingOn };
   }
 
-  /** Goal stalls (state in goal-loop.json): mechanical kinds are fixed here, the rest are told to the coordinator
-   * up to GOAL_ACTION_LIMIT times per signature. An ack in goal-ack.json for the current signature silences a kind. */
-  private checkGoalStalls(runId: string, state: WatchRun, nodes: WatchNode[]): void {
-    if (state.muted === true || state.status !== "running" || state.paused === true || state.stopped === true) return;
-    const now = this.now().getTime();
+  private checkGoalStalls(runId: string): void {
     const dir = join(watchdogDir(this.home), runId);
-    const file = readGoalStalls(dir);
-    const next: GoalStalls = { stalls: {} };
+    const actions = claimGoalSlots(this.home, dir, (file) => {
+      const state = this.activeGoalState(runId);
+      if (!state) { return null; }
+      return this.planGoalSlots(runId, state, file, readGoalAcks(dir));
+    });
+    for (const act of actions) { act(); }
+  }
+
+  private autopilotEnabled(runId: string, state: WatchRun): boolean {
+    if (this.automationPaused(state)) { return false; }
+    return state.idle_autopilot ?? (Boolean(state.goal_file) || this.readRequirements(runId).some((r) => ["in_progress", "partial", "partly"].includes(r.status)));
+  }
+
+  private goalWork(runId: string, nodes: WatchNode[]) {
+    const active = new Set(nodes.filter((n) => ["waiting", "running", "blocked-user"].includes(n.status ?? "")).map((n) => n.id));
+    const unowned = this.readRequirements(runId).filter((r) => !["done", "superseded", "waived"].includes(r.status) && !r.nodes.some((id) => active.has(id)));
+    return { active, unowned };
+  }
+
+  private zeroRunningSignature(nodes: WatchNode[], unowned: Array<{ id: string }>, view: ReturnType<WatchdogService["schedulerView"]>, acks: Map<string, string>): string | null {
+    if (nodes.some((n) => n.status === "running" || n.status === "dispatching")) { return null; }
+    if (!view.ready.length && !view.needsPrompt.length && !view.waitingOn.length) { return null; }
+    // An ACK silences the specific ready notice, not the zero-running safety net.
+    if (view.ready.length && acks.get("ready-undispatched") !== view.ready.map((n) => n.id).sort().join(",")) { return null; }
+    if (view.needsPrompt.length && acks.get("ready-needs-prompt") !== view.needsPrompt.map((n) => n.id).sort().join(",")) { return null; }
+    return `${unowned.map((r) => r.id).sort().join(",")}|${nodes.map((n) => `${n.id}:${n.status}`).sort().join(",")}`;
+  }
+
+  private planGoalSlots(runId: string, state: WatchRun, file: GoalStalls, acks: Map<string, string>) {
+    const actions: Array<() => void> = [];
+    const now = this.now().getTime();
+    const nodes = state.nodes ?? [];
+    const next: GoalStalls = { ...file, stalls: {} };
     const found: FoundGoalStall[] = [];
-    const { ready, needsPrompt } = this.schedulerView(runId, state, nodes);
+    const view = this.schedulerView(runId, state, nodes);
+    const { ready, needsPrompt } = view;
     if (ready.length > 0) {
       found.push({ kind: "ready-undispatched", signature: ready.map((n) => n.id).sort().join(","), since: Math.min(...ready.map((n) => Date.parse(n.updated ?? "") || now)), message: `ready nodes are undispatched: ${ready.map((n) => n.id).join(",")}` });
     }
@@ -1076,19 +1188,24 @@ export class WatchdogService {
     });
     if (stalled.length > 0) found.push({ kind: "running-idle", signature: stalled.map((n) => n.id).sort().join(","), since: Math.min(...stalled.map((n) => Math.max(Date.parse(n.updated ?? "") || now, Date.parse(n.started_at ?? "") || now))), message: `running nodes exceeded idle limit: ${stalled.map((n) => n.id).join(",")}. Inspect and wake them: dispatch.ts run status ${runId}, then dispatch.ts node tell ${runId} <node> "continue your goal and report progress"` });
     // Kill switch: idle_autopilot false. Unset: on with a goal file or any partial requirement (in_progress/partial/partly).
-    const autopilot = typeof state.idle_autopilot === "boolean" ? state.idle_autopilot : (typeof state.goal_file === "string" && state.goal_file !== "") || this.readRequirements(runId).some((r) => ["in_progress", "partial", "partly"].includes(r.status));
-    const active = new Set(nodes.filter((n) => ["waiting", "running", "blocked-user"].includes(n.status ?? "")).map((n) => n.id));
-    const unowned = this.readRequirements(runId).filter((r) => !["done", "superseded", "waived"].includes(r.status) && !r.nodes.some((id) => active.has(id)));
+    const autopilot = this.autopilotEnabled(runId, state);
+    const { active, unowned } = this.goalWork(runId, nodes);
     if (unowned.length > 0) {
       const stall = this.unownedStall(runId, unowned, file, next, now);
       // With the idle autopilot on, `run autopilot` owns open requirements and messages only the class D (waiting-input) items.
       if (!(autopilot && stall.kind === "requirements-waiting")) found.push(stall);
     }
-    this.checkIdleAutopilot(runId, state, nodes, file, next, now, autopilot, found);
+    this.checkIdleAutopilot(runId, state, nodes, file, next, now, autopilot, found, actions);
     const asksOpen = this.pendingAskFiles(runId).length > 0;
     // Nothing is waiting, running or blocked and every requirement is closed: the run is over. Name the exact close command and skip the watch nudge, because a run with no active node needs no watch.
     const finishable = active.size === 0 && unowned.length === 0 && !asksOpen && nodes.length > 0;
     if (finishable) found.push({ kind: "run-finishable", signature: "finish", since: now, message: `no node is active and every requirement is closed. Close the run now: dispatch.ts run finish ${runId} --status done --cover-stopped --reason "<why the stopped or errored nodes are superseded>". Do not answer this as stale.` });
+    const zeroSignature = this.zeroRunningSignature(nodes, unowned, view, acks);
+    if (!finishable && zeroSignature !== null) {
+      const stamps = nodes.map((n) => Math.max(Date.parse(n.updated ?? "") || 0, Date.parse(n.started_at ?? "") || 0)).filter((x) => x > 0);
+      const heldOnly = view.ready.length === 0 && view.needsPrompt.length === 0 && view.waitingOn.length > 0;
+      found.push({ kind: "zero-running-stall", signature: zeroSignature, since: stamps.length ? Math.max(...stamps) : now, message: `no node is running and the run is not finished (${view.ready.length} ready, ${view.waitingOn.length} held or blocked${heldOnly ? ", held only" : ""}, ${unowned.length} open requirement(s) without a node). Automation may be off. Schedule the ready nodes, release a scoped hold or start independent work now: dispatch.ts run status ${runId}` });
+    }
     // A coordinator with a session, pane or terminal route is woken through that route: no watch nudge for it.
     if (!finishable && !this.watchAlive(runId) && !coordinatorRouted(state.coordinator)) {
       found.push({ kind: "watch-missing", signature: "run-watch", since: now, message: `run watch is not live. Start it: dispatch.ts run watch ${runId}` });
@@ -1096,25 +1213,33 @@ export class WatchdogService {
     const asks = this.pendingAskFiles(runId);
     if (asks.length > 0) found.push({ kind: "ask-unanswered", signature: asks.map((a) => a.id).sort().join(","), since: Math.min(...asks.map((a) => a.at)), message: `open coordinator asks: ${asks.map((a) => `${a.id} from ${a.from}: ${a.text}`).join(" | ")}. Answer and dispatch follow-up: dispatch.ts run messages ${runId} retry` });
 
-    const acks = readGoalAcks(dir);
     for (const stall of found) {
       const old = file.stalls[stall.kind];
       const current: GoalStallState = old?.signature === stall.signature ? old : { signature: stall.signature, since: Math.min(stall.since, now), lastNudged: null, count: 0 };
       next.stalls[stall.kind] = current;
-      if ((stall.kind !== "ready-undispatched" && stall.kind !== "ready-needs-prompt" && now - current.since < GOAL_STALL_AFTER_MS) || acks.get(stall.kind) === stall.signature || !this.goalDue(stall.kind, current, now)) {
+      if ((stall.kind !== "ready-undispatched" && stall.kind !== "ready-needs-prompt" && now - current.since < GOAL_STALL_AFTER_MS) || (stall.kind !== "zero-running-stall" && acks.get(stall.kind) === stall.signature) || !this.goalDue(stall.kind, current, now)) {
         continue;
       }
       const healed = stall.kind === "requirements-unowned" ? { healedSignature: stall.signature, healedAt: now } : {};
       next.stalls[stall.kind] = { ...current, lastNudged: now, count: current.count + 1, ...healed };
-      this.goalAct(runId, stall, current.count + 1);
+      actions.push(() => this.goalAct(runId, stall, current.count + 1, now));
     }
-    writeGoalStalls(dir, next);
+    const takeoverDue = file.takeoverAt === undefined || now - file.takeoverAt >= TAKEOVER_EVERY_MS;
+    if (takeoverDue && !this.busy.has(`${runId}/takeover-steps`) && !this.automationPaused(state) && orchestratorAbsent(state, this.sessionAlive, this.sessionIdle)) {
+      next.takeoverAt = now;
+      const mechanical = ["ready-undispatched", "zero-running-stall", "requirements-unowned"];
+      const advancing = mechanical.some((kind) => next.stalls[kind]?.lastNudged === now);
+      if (next.stalls["requirements-unowned"]?.lastNudged !== now || !this.mayAdvance(state)) {
+        actions.push(() => this.takeoverSteps(runId, state.auto_dispatch === true && !advancing));
+      }
+    }
+    return { next, actions };
   }
 
   /** run-idle-with-open-work: no node running, waiting or dispatching and an open requirement. Counted per tick in
    * goal-loop.json; on the 2nd consecutive tick with the same signature the watchdog runs `run autopilot` once
    * (deterministic: classes and actions in commands/idle-autopilot.ts). Off when the run's idle autopilot is off. */
-  private checkIdleAutopilot(runId: string, state: WatchRun, nodes: WatchNode[], file: GoalStalls, next: GoalStalls, now: number, enabled: boolean, found: FoundGoalStall[]): void {
+  private checkIdleAutopilot(runId: string, state: WatchRun, nodes: WatchNode[], file: GoalStalls, next: GoalStalls, now: number, enabled: boolean, found: FoundGoalStall[], actions: Array<() => void>): void {
     if (!enabled) return;
     // Held and blocked waiting nodes do not move by themselves, so they never count as live work. Ready, queued and
     // needs-prompt nodes are the scheduler's (ready-undispatched covers them), so those still stop the idle pass.
@@ -1141,9 +1266,15 @@ export class WatchdogService {
     // Past the limit the pass is a recheck at the normal cadence: setup or breaker state may have changed. The count stays at
     // the limit (no budget spent); the pass keeps its own per-requirement attempt bound and never releases a hold.
     next.stalls["run-idle-with-open-work"] = { ...current, count: exhausted ? current.count : current.count + 1, lastNudged: now };
-    this.chain(runId, "idle-autopilot", async () => {
+    actions.push(() => this.chain(runId, "idle-autopilot", async () => {
+      const current = this.activeGoalState(runId);
+      if (!current || !this.autopilotEnabled(runId, current)) { return; }
+      const nodesNow = current.nodes ?? [];
+      if (nodesNow.some((n) => n.status === "running" || n.status === "dispatching")) { return; }
+      const viewNow = this.schedulerView(runId, current, nodesNow);
+      if (viewNow.ready.length || viewNow.needsPrompt.length) { return; }
       await this.act(runId, null, "goal", ["run", "autopilot", runId], `run-idle-with-open-work: ${open.length} open requirement(s), no active node for ${ticks} ticks`);
-    });
+    }));
   }
 
   /** requirements-unowned until this signature was healed, then requirements-waiting (a decision or external input).
@@ -1170,6 +1301,11 @@ export class WatchdogService {
       // Heal state, not the count: a goal-loop.json from before the heal rule has count 1 and no heal.
       return current.healedSignature !== current.signature;
     }
+    if (kind === "zero-running-stall") {
+      // No permanent cutoff: past ZERO_RUNNING_MAX_ACTIONS the schedule stays at its last (hourly) step and goalAct marks each wake as an escalation.
+      const wait = ZERO_RUNNING_BACKOFF_MS[Math.min(current.count, ZERO_RUNNING_BACKOFF_MS.length - 1)] ?? 0;
+      return current.lastNudged === null || now - current.lastNudged >= wait;
+    }
     const limit = GOAL_ACTION_LIMIT[kind];
     if (limit !== null && current.count >= limit) {
       return false;
@@ -1178,20 +1314,56 @@ export class WatchdogService {
     return current.lastNudged === null || now - current.lastNudged >= delay;
   }
 
+  private claimedGoalState(runId: string, stall: FoundGoalStall, at: number): WatchRun | null {
+    const dir = join(watchdogDir(this.home), runId);
+    const slot = readGoalStalls(dir).stalls[stall.kind];
+    if (slot?.signature !== stall.signature || slot.lastNudged !== at) { return null; }
+    const state = this.activeGoalState(runId);
+    if (!state) { return null; }
+    const acks = readGoalAcks(dir);
+    if (stall.kind !== "zero-running-stall" && acks.get(stall.kind) === stall.signature) { return null; }
+    const nodes = state.nodes ?? [];
+    if (stall.kind === "ready-undispatched") {
+      const ids = this.schedulerView(runId, state, nodes).ready.map((node) => node.id).sort();
+      if (ids.join(",") !== stall.signature) { return null; }
+    }
+    if (stall.kind === "zero-running-stall") {
+      const { unowned } = this.goalWork(runId, nodes);
+      const view = this.schedulerView(runId, state, nodes);
+      if (this.zeroRunningSignature(nodes, unowned, view, acks) !== stall.signature) { return null; }
+    }
+    return state;
+  }
+
   /** Mechanical stalls are fixed here; every other kind is told to the coordinator. */
-  private goalAct(runId: string, stall: FoundGoalStall, attempt: number): void {
+  private goalAct(runId: string, stall: FoundGoalStall, attempt: number, at: number): void {
     this.chain(runId, `goal-${stall.kind}`, async () => {
       const detail = `${stall.kind} ${attempt}: ${stall.message}`;
-      if (stall.kind === "ready-undispatched") {
+      // `run advance` starts nodes, so it runs only when the run's settings allow it (no live automation pause).
+      // Otherwise ready work is told to the coordinator, never started behind the user's manual settings.
+      const state = this.claimedGoalState(runId, stall, at);
+      if (!state) { return; }
+      const mayAdvance = this.mayAdvance(state);
+      if (stall.kind === "ready-undispatched" && mayAdvance) {
         await this.act(runId, null, "goal", ["run", "advance", runId], detail);
         return;
       }
-      if (stall.kind === "requirements-unowned") {
+      if (stall.kind === "zero-running-stall" && mayAdvance) {
+        // Schedule eligible work first (run advance fills free capacity, one job per node), then wake or escalate.
+        await this.act(runId, null, "goal", ["run", "advance", runId], detail);
+        if (!this.claimedGoalState(runId, stall, at)) { return; }
+      }
+      if (stall.kind === "requirements-unowned" && mayAdvance) {
         await this.act(runId, null, "goal", ["run", "heal", runId], detail);
+        const current = this.activeGoalState(runId);
+        if (!current || !this.mayAdvance(current)) { return; }
         await this.act(runId, null, "goal", ["run", "advance", runId], detail);
         return;
       }
       let message = stall.message;
+      if (stall.kind === "requirements-unowned") message += ` Automation is off: run heal and advance yourself (dispatch.ts run heal ${runId}) or turn it on.`;
+      if (stall.kind === "ready-undispatched") message += ` Automation is paused: start them yourself (dispatch.ts run advance ${runId}) or turn it on.`;
+      if (stall.kind === "zero-running-stall" && attempt > ZERO_RUNNING_MAX_ACTIONS) message = `ESCALATION (wake ${attempt}, hourly, no cutoff): ${message}`;
       if (stall.kind === "ready-needs-prompt") {
         // Fresh state at delivery: a prompt stored (or the node started) since detection makes its id stale.
         const still = this.currentNeedsPrompt(runId);
@@ -1349,6 +1521,19 @@ export class WatchdogService {
     }
   }
 
+  /** Return only this write's claim. Never replay the old argv: a new inspection must qualify again. */
+  private releaseIfHeld(runId: string, node: WatchNode, claim: string, rc: number): void {
+    if (rc === HELD_BEFORE_WRITE) {
+      this.releaseClaim(runId, claim);
+    } else if (rc === 2 && this.runDispatch !== spawnWatchdogDispatch) {
+      // An injected CLI may expose only the exit code. Require the same revision still held.
+      const current = this.freshState(runId, {}).nodes?.find(n => n.id === node.id);
+      if (current && (current.hold || current.temp_hold) && nodeStateKey(current) === nodeStateKey(node)) {
+        this.releaseClaim(runId, claim);
+      }
+    }
+  }
+
   private claim(runId: string, name: string): boolean {
     const dir = join(watchdogDir(this.home), runId, "claims");
     try {
@@ -1389,7 +1574,7 @@ export class WatchdogService {
       this.log(`${args.join(" ")} failed: ${err instanceof Error ? err.message : String(err)}`);
       rc = -1;
     }
-    this.record({ at: this.now().toISOString(), run: runId, node: nodeId, rule, action: args.slice(0, 2).join(" ") + (args[4] !== undefined && args[1] === "update" ? ` ${args[4]}` : ""), detail, rc });
+    this.record({ at: this.now().toISOString(), run: runId, node: nodeId, rule, action: args.slice(0, 2).join(" ") + (args[4] !== undefined && args[1] === "update" ? ` ${args[4]}` : ""), detail, rc: rc === HELD_BEFORE_WRITE ? 2 : rc });
     return rc;
   }
 

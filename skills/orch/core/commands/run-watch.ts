@@ -1,6 +1,8 @@
 // `run watch <run-id> [--json] [--stall-min N]`: restarts `run wait` until the run ends. Each wait batch prints
 // its events as they come. The end is read from the run's state, not from wait's exit code: exit 3 means the run
 // is settled (nothing running or ready), not ended. Exits 0 when the run ends, 2 on a bad run or argument.
+import { nodeStateKey } from "../../../../src/shared/node-state-key.ts";
+import { attemptCount } from "../../../../src/shared/attempt-count.ts";
 import { loadRun } from "../state/store.ts";
 import { orchHome } from "../state/home.ts";
 import { BIN_ORCH } from "../state/proc.ts";
@@ -51,20 +53,20 @@ async function keepGreen(home: string, runId: string, pass: string[]): Promise<v
   lastGreen = Date.now();
   const run = await loadRun(home, runId);
   if (!run) return;
-  for (const node of (run.nodes ?? []) as Array<{ id: string; status?: string; error?: string | null }>) {
+  for (const node of run.nodes) {
     const id = node.id;
     const n = node;
-    if (n.status !== "error" || /cancel/i.test(n.error ?? "")) continue;
+    if (n.status !== "error" || n.hold || n.temp_hold || n.needs_user || n.limit_reached || /cancel/i.test(n.error ?? "")) continue;
     const key = `${runId}/${id}`;
     if (Date.now() - (retriedAt[key] ?? 0) < RETRY_GAP_MS) continue;
     retriedAt[key] = Date.now();
-    const attemptList = (node as unknown as { attempts?: unknown }).attempts;
-    const attempts = Array.isArray(attemptList) ? attemptList.length : 0;
+    const attempts = attemptCount(node);
     // Attempts used up: replace the node with a fresh one (same goal, prompt, profile) and mark this one covered.
-    const verb = attempts >= MAX_AUTO_ATTEMPTS ? ["node", "replace", runId, id] : ["node", "retry", runId, id];
+    const verb = attempts >= MAX_AUTO_ATTEMPTS ? ["node", "replace", runId, id] : ["node", "retry", runId, id, "--auto", "--expected-attempt", String(attempts), "--expected-status", "error"];
+    verb.push("--expected-state", nodeStateKey(node));
     const p = Bun.spawn([process.execPath, BIN_ORCH, ...verb], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
     const out = await new Response(p.stdout).text();
-    await p.exited;
+    if (await p.exited !== 0) { continue; }
     process.stdout.write(`auto-retry ${id}: ${out.trim().split("\n").pop() ?? ""}\n`);
   }
   // Fire and forget: the nudge must never hold up the event loop.

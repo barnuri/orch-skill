@@ -4,10 +4,10 @@ import { writeFileSync } from "node:fs";
 import { orch, seedHome, tempDir, fakeBin, fakeHub, runCmd, runCmdAsync, cleanEnv, DISPATCH, readText, pathWithout, autoCleanup } from "../helpers";
 autoCleanup();
 
-const d = (env: Record<string, string | undefined>, ...a: string[]) => runCmd(["bun", DISPATCH, ...a], { env });
 const snap = (rate: object) => JSON.stringify({ api: { type: "subscription" }, captured_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"), rate_limits: rate });
 
 test("classify chooses a harness", () => {
+  const d = orch(seedHome()).env;
   const t = tempDir();
   const none = { CLAUDE_USAGE_SNAPSHOT: join(t, "no-such-file.json"), LLM_HUB_URL: "" };
   expect(d(none, "classify", "fix a typo").out.trim()).toBe("claude-native");
@@ -34,6 +34,7 @@ test("classify chooses a harness", () => {
 });
 
 test("budget-check", () => {
+  const d = orch(seedHome()).env;
   const t = tempDir();
   const bc = (file: string) => d({ CLAUDE_USAGE_SNAPSHOT: file }, "budget-check");
   let r = bc(join(t, "missing.json"));
@@ -49,6 +50,7 @@ test("budget-check", () => {
 });
 
 test("run/start argument errors and missing harnesses", () => {
+  const d = orch(seedHome()).env;
   let r = d({}, "run"); expect(r.all).toMatch(/usage: dispatch.ts run/); expect(r.rc).toBe(2);
   r = d({}, "start", "claude-native"); expect(r.all).toMatch(/usage: dispatch.ts start/); expect(r.rc).toBe(2);
   r = d({}, "run", "claude-native", "@/no/such/promptfile"); expect(r.all).toMatch(/prompt file not found/); expect(r.rc).toBe(1);

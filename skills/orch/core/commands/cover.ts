@@ -1,9 +1,11 @@
 // `run cover` / `run uncover`: mark a run whose unfinished work was copied into another run as `covered`,
 // so it stays neither `error` nor `running`.
+import { newNodeEpoch, nextNodeEpoch } from "../../../../src/shared/node-state-key.ts";
+import { retryDue } from "../runs/retry-eligibility.ts";
 import { orchHome } from "../state/home.ts";
-import { loadRun } from "../state/store.ts";
-import { ev, OpError } from "../runs/node.ts";
-import { errLine, mutateRun, resolveRun } from "./node.ts";
+import { loadRun, type RunState } from "../state/store.ts";
+import { checkRecovery, ev, OpError, type Ctx } from "../runs/node.ts";
+import { errLine, mutateRunOnce, mutateRun, resolveRun } from "./node.ts";
 
 export const RUN_COVER_USAGE = 'dispatch.ts run cover <old-run> --by <new-run> [--note "T"] [--map oldNode=newNode ...]';
 export const RUN_UNCOVER_USAGE = "dispatch.ts run uncover <run-id>";
@@ -87,8 +89,10 @@ export async function nodeReplace(args: string[]): Promise<number> {
   const runArg = args[0] ?? "";
   const nodeId = args[1] ?? "";
   let target = "";
+  let expectedState: string | undefined;
   for (let i = 2; i < args.length; i++) {
-    if (args[i] === "--run") target = args[++i] ?? "";
+    if (args[i] === "--expected-state") expectedState = args[++i] ?? "";
+    else if (args[i] === "--run") target = args[++i] ?? "";
     else return (errLine(`node replace: unknown argument ${args[i]}\n  usage: ${NODE_REPLACE_USAGE}`), 2);
   }
   const home = orchHome();
@@ -105,34 +109,49 @@ export async function nodeReplace(args: string[]): Promise<number> {
     if (t === null) return 1;
     newRun = t;
   }
-  const dst = await loadRun(home, newRun);
-  if (!dst) return (errLine(`run ${newRun}: unknown run`), 2);
-  let newId = `${nodeId}-r2`;
-  for (let k = 2; dst.nodes.some((x) => x.id === newId); k++) newId = `${nodeId}-r${k + 1}`;
-  const fresh: Record<string, any> = {
-    ...structuredClone(src),
-    id: newId,
-    status: "waiting",
-    owner: null, owner_kind: null, owner_id: null, owner_state: null,
-    job_id: null, started: null, finished: null, error: null, result: null,
-    handoff_reason: null, result_reason: null, unverified: null, auto: null,
-    next_retry_at: null, log_tail: null, cost: null, attempts: [], covered_by: null, covered_at: null,
-    replaces: `${oldId}/${nodeId}`,
-  };
-  if (newRun === oldId) fresh.after = Array.isArray(src.after) ? src.after.filter((d: string) => d !== nodeId) : [];
-  else fresh.after = [];
-  await mutateRun(home, newRun, (r, ctx) => {
-    r.nodes.push(fresh as any);
+  if (expectedState !== undefined && newRun !== oldId) return (errLine("automatic replacement must stay in the same run"), 2);
+  let newId = "";
+  function insert(dst: RunState, ctx: Ctx, src: Record<string, any>): void {
+    newId = `${nodeId}-r2`;
+    for (let k = 2; dst.nodes.some((x) => x.id === newId); k++) newId = `${nodeId}-r${k + 1}`;
+    const fresh: Record<string, any> = {
+      ...structuredClone(src),
+      id: newId,
+      state_epoch: newNodeEpoch(dst),
+      status: "waiting",
+      owner: null, owner_kind: null, owner_id: null, owner_state: null,
+      job_id: null, started: null, finished: null, error: null, result: null,
+      handoff_reason: null, result_reason: null, unverified: null, auto: null,
+      next_retry_at: null, log_tail: null, cost: null, attempts: [], covered_by: null, covered_at: null,
+      replaces: `${oldId}/${nodeId}`,
+    };
+    if (newRun === oldId) fresh.after = Array.isArray(src.after) ? src.after.filter((d: string) => d !== nodeId) : [];
+    else fresh.after = [];
+    dst.nodes.push(fresh);
     ev(ctx, "note", newId, "", "", `replaces ${oldId}/${nodeId}`);
-  });
-  const rc = await mutateRun(home, oldId, (r, ctx) => {
+  }
+  if (newRun !== oldId) {
+    const inserted = await mutateRunOnce(home, newRun, (r, ctx) => insert(r, ctx, src));
+    if (inserted !== 0) return inserted;
+  }
+  // Automatic replacement creates the clone and covers its source under the same run lock.
+  const rc = await mutateRunOnce(home, oldId, (r, ctx) => {
     const x = r.nodes.find((n) => n.id === nodeId);
-    if (!x) throw new OpError(`node replace: node ${nodeId} is not in ${oldId}`);
+    if (!x || x.status === "covered") throw new OpError(`node replace: ${nodeId} missing or already covered`);
+    if (expectedState !== undefined) {
+      checkRecovery(r, x, expectedState);
+      if (x.status !== "error" || (x.next_retry_at && !retryDue(x, Math.floor(Date.now() / 1000)))) {
+        throw new OpError(`node replace: ${nodeId} is not a due error`);
+      }
+    }
+    if (newRun === oldId) insert(r, ctx, x);
+    const previous = x.status;
+    x.state_epoch = nextNodeEpoch(x);
     x.status = "covered";
     x.covered_by = `${newRun}/${newId}`;
     x.covered_at = ctx.now;
     x.finished = x.finished ?? ctx.now;
-    ev(ctx, "status", nodeId, src.status, "covered", `by ${newRun}/${newId}`);
+    ev(ctx, "status", nodeId, previous, "covered", `by ${newRun}/${newId}`);
   });
   if (rc === 0) process.stdout.write(`covered: ${oldId}/${nodeId} by ${newRun}/${newId}\n`);
   return rc;
