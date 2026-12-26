@@ -712,6 +712,11 @@
           "secure_link_hint": {
             "type": "boolean",
             "description": "Whether the quiet secure-link hint may show (serve.json secure_link_hint)."
+          },
+          "sandbox_terminal_url": {
+            "type": "string",
+            "nullable": true,
+            "description": "Web terminal of agent-sandbox (serve.json sandbox_terminal_url); null when unset."
           }
         },
         "required": [

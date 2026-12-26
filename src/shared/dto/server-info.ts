@@ -26,4 +26,8 @@ export class ServerInfoDto extends ZodDto {
 
   @ZodField(z.boolean(), { description: "Whether the quiet secure-link hint may show (serve.json secure_link_hint)." })
   secure_link_hint!: boolean;
+
+  // Optional: the dashboard also reads this route from older hosts, which do not send it.
+  @ZodField(z.string().nullable().optional(), { description: "Web terminal of agent-sandbox (serve.json sandbox_terminal_url); null when unset." })
+  sandbox_terminal_url?: string | null;
 }

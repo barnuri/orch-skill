@@ -99,6 +99,7 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" />
     </>
   ),
+  "#/sandbox/terminal": <path d="M3 5h18v14H3zM7 9l3 3-3 3M13 15h4" />,
   "#/sandbox/llm": <path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5" />,
   "#/feedback": (
     <>
