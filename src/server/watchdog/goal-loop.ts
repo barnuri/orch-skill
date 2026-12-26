@@ -1,5 +1,8 @@
-import { mkdirSync, readdirSync, statSync, readFileSync, writeFileSync } from "node:fs";
+import { Database } from "bun:sqlite";
+import { mkdirSync, readdirSync, statSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
+import { writeAtomic } from "../files/atomic-write";
 
 // Goal loop state and policy: `<home>/watchdog/<run>/goal-loop.json` (stall per kind) and `goal-ack.json` (acked signatures).
 
@@ -13,7 +16,8 @@ export type GoalStall =
   | "ask-unanswered"
   | "run-finishable"
   | "run-idle-with-open-work"
-  | "idle-held-blockers";
+  | "idle-held-blockers"
+  | "zero-running-stall";
 
 export interface GoalStallState {
   signature: string;
@@ -30,6 +34,7 @@ export interface GoalStallState {
 
 export interface GoalStalls {
   stalls: Record<string, GoalStallState>;
+  takeoverAt?: number;
 }
 
 /** Actions per unchanged signature before the watchdog goes quiet; null means no cap (backoff only).
@@ -45,7 +50,13 @@ export const GOAL_ACTION_LIMIT: Readonly<Record<GoalStall, number | null>> = {
   "run-finishable": 2,
   "run-idle-with-open-work": 3,
   "idle-held-blockers": 1,
+  // Own bounded schedule (ZERO_RUNNING_*): never silenced by an ack, never by a coordinator route or a held-only queue.
+  "zero-running-stall": null,
 };
+
+/** After this many wakes the hourly notices explicitly escalate. */
+export const ZERO_RUNNING_MAX_ACTIONS = 12;
+export const ZERO_RUNNING_BACKOFF_MS: readonly number[] = [120_000, 300_000, 900_000, 1_800_000, 3_600_000];
 
 function readJson(path: string): unknown {
   try {
@@ -65,12 +76,34 @@ export function readGoalStalls(runDir: string): GoalStalls {
   if (!isRecord(value) || !isRecord(value["stalls"])) {
     return { stalls: {} };
   }
-  return { stalls: value["stalls"] as Record<string, GoalStallState> };
+  const takeoverAt = value["takeoverAt"];
+  return { stalls: value["stalls"] as Record<string, GoalStallState>, ...(typeof takeoverAt === "number" ? { takeoverAt } : {}) };
 }
 
-export function writeGoalStalls(runDir: string, value: GoalStalls): void {
+// SQLite's writer lock dies with its process. The atomic JSON rename commits the slots for all readers,
+// including the CLI digest. A crash before rename leaves them due, one after rename keeps their backoff.
+export function claimGoalSlots(
+  home: string,
+  runDir: string,
+  plan: (file: GoalStalls) => { next: GoalStalls; actions: Array<() => void> } | null,
+): Array<() => void> {
   mkdirSync(runDir, { recursive: true });
-  writeFileSync(join(runDir, "goal-loop.json"), JSON.stringify(value, null, 2) + "\n");
+  const lock = new Database(join(runDir, "goal-loop.lock"));
+  try {
+    lock.run("BEGIN IMMEDIATE");
+    const file = readGoalStalls(runDir);
+    const result = plan(file);
+    if (!result) { return []; }
+    if (JSON.stringify(file) !== JSON.stringify(result.next)) {
+      writeAtomic(home, join(runDir, "goal-loop.json"), Buffer.from(JSON.stringify(result.next, null, 2) + "\n"));
+    }
+    return result.actions;
+  } catch (err) {
+    if (err instanceof Error && "code" in err && err.code === "SQLITE_BUSY") { return []; }
+    throw err;
+  } finally {
+    lock.close();
+  }
 }
 
 /** Acknowledged signature per stall kind, from `goal-ack.json`. A missing or malformed file means no acks. */

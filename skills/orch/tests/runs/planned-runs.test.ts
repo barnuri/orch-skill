@@ -42,6 +42,7 @@ test("profile pick, flags, plan apply and advance, msg", async () => {
   writeFileSync(join(po, "plan.json"), JSON.stringify({ summary: "three then merge", tasks: [
     { id: "a", label: "Part A", prompt: "do A" }, { id: "b", label: "Part B", profile: "claude-default", prompt: "do B" },
     { id: "c", label: "Part C", prompt: "do C" }, { id: "merge", label: "Integrate", after: ["a", "b", "c"], prompt: "merge them" }] }));
+  handoff(home, "plan-1", "plan");
   const hub = await spawnEchoHub(1000);
   const env = { LLM_HUB_URL: hub.url };
   r = o.env(env, "run", "advance", "plan-1");

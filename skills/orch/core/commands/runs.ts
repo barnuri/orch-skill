@@ -1,5 +1,6 @@
 // Run lifecycle commands: `run start|list|retry|sync`, `__run-cancel`, `prune`. Ported from lib/runs/runs.sh
 // (cmd_run_start, cmd_run_list, cmd_run_retry, cmd_run_sync + auto retry, run_cancel, cmd_prune, auto_prune).
+import { nodeStateKey } from "../../../../src/shared/node-state-key.ts";
 import { nodeProgress } from "../../../../src/shared/node-progress.ts";
 import { profileAllowedFor, usageRefusal } from "../../../../src/shared/profile-usage.ts";
 import { mkdir, readdir, stat } from "node:fs/promises";
@@ -14,17 +15,18 @@ import { activityRows, staleMinutes, staleNodes } from "../state/timing.ts";
 import { loadProfilesDoc, runCap, settingFrom } from "../state/settings.ts";
 import { trashPath } from "../state/trash.ts";
 import { ev, findNode, setStatus, doneVerify, nextRetryAt, ID_PATTERN, handoffProblem, VERDICTS } from "../runs/node.ts";
+import { attemptCount } from "../../../../src/shared/attempt-count.ts";
 import { isEngineNode } from "../../../../src/shared/engine-node.ts";
 import { closeJobTab, hcJobTail, jobGoneNote } from "../adapters/herdr.ts";
 import { hubNodeSettle } from "../adapters/hub.ts";
 import { capturedFreehandSession, explicitFreehandResume, freehandRetryBlock } from "../adapters/freehand-session.ts";
 import { effectiveHarness, profileEligible } from "../adapters/routing.ts";
-import { errLine, mutateRun, resolveRun } from "./node.ts";
+import { errLine, mutateRun, mutateRunOnce, resolveRun } from "./node.ts";
 import { nodeReady } from "./run.ts";
 import { ensureHome } from "./serve.ts";
 import { gitToplevel } from "../runs/repo.ts";
 import { retryDispatch, profileRequire, nodeLiveJob, EARLY_END_ERROR } from "./dispatch.ts";
-import { attemptsAllow, freehandAutoBlock, retryDue } from "../runs/retry-eligibility.ts";
+import { attemptsAllow, freehandAutoBlock, maxAttemptsOf, retryDue } from "../runs/retry-eligibility.ts";
 import { ownerReportLines, ownersVerifyRun } from "./owners.ts";
 import { loopCommands } from "./loops.ts";
 import { captured } from "../io.ts";
@@ -287,13 +289,13 @@ export async function runRetry(args: string[]): Promise<number> {
 
 // ---- run sync ----------------------------------------------------------------------------------------
 
-async function markStarted(home: string, runId: string, nodeId: string, at: string, source: string): Promise<void> {
+async function markStarted(home: string, runId: string, nodeId: string, state: string, at: string, source: string): Promise<void> {
   const run = await loadRun(home, runId);
   const n = run ? findNode(run, nodeId) : undefined;
   if (!n || !(n.status === "running" && n.seg_open && n.started_at == null)) return;
   await mutateRun(home, runId, (r, ctx) => {
     const x = findNode(r, nodeId);
-    if (!x || !(x.status === "running" && x.seg_open && x.started_at == null)) return;
+    if (!x || nodeStateKey(x) !== state || !(x.status === "running" && x.seg_open && x.started_at == null)) return;
     const when = at || ctx.now;
     x.started_at = x.dispatched_at != null && when < x.dispatched_at ? x.dispatched_at : when;
     ev(ctx, "started", nodeId, "starting", "running", source);
@@ -351,6 +353,8 @@ async function runSyncBody(home: string, runId: string, rest: string[]): Promise
     if (n.status !== "running" || n.job_id == null) continue;
     const node = String(n.id);
     const job = String(n.job_id);
+    const selectedState = nodeStateKey(n);
+    const stillRunning = (x: typeof n | undefined) => x !== undefined && nodeStateKey(x) === selectedState;
     const jobDir = join(paths.jobs(home), job);
     const st = jobStatus(paths.jobs(home), job) ?? "done exit=unknown";
     const log = join(jobDir, "log");
@@ -367,7 +371,7 @@ async function runSyncBody(home: string, runId: string, rest: string[]): Promise
       // A job that ended before any sync saw it running still gets a start time: the log's creation time.
       try {
         const ls = statSync(log);
-        if (ls.size > 0) await markStarted(home, runId, node, nowIso(new Date(Math.floor((ls.birthtimeMs || ls.mtimeMs) / 1000) * 1000)), "job-log-birth");
+        if (ls.size > 0) await markStarted(home, runId, node, selectedState, nowIso(new Date(Math.floor((ls.birthtimeMs || ls.mtimeMs) / 1000) * 1000)), "job-log-birth");
       } catch {
         /* no log */
       }
@@ -379,7 +383,7 @@ async function runSyncBody(home: string, runId: string, rest: string[]): Promise
       } catch {
         /* no log */
       }
-      if (size > 0) await markStarted(home, runId, node, nowIso(new Date(Math.floor(statSync(log).mtimeMs / 1000) * 1000)), "job-log");
+      if (size > 0) await markStarted(home, runId, node, selectedState, nowIso(new Date(Math.floor(statSync(log).mtimeMs / 1000) * 1000)), "job-log");
     } else if (st === "done exit=0" || COMMIT_END_EXIT_CODES.has(st.replace(/^done exit=/, ""))) {
       const exitCode = st.replace(/^done exit=/, "");
       const commitHandoff = exitCode === "0" ? "" : commitLogHandoff(jobDir);
@@ -387,42 +391,43 @@ async function runSyncBody(home: string, runId: string, rest: string[]): Promise
       const [runOut, nodeOut] = jobFile(jobDir, "node").split("/");
       const outDir = n.out_dir || paths.runOutDir(home, runOut || runId, nodeOut || node);
       const handoffFile = join(outDir, "handoff.md");
-      const ownHandoff = commitHandoff === "" && handoffProblem(handoffFile, n) === ""
-        && !readFileSync(handoffFile, "utf8").startsWith("# Generated handoff");
-      const attemptStartMs = Date.parse(String(n.dispatched_at ?? ""));
-      const literalFile = commitHandoff === "" && !ownHandoff ? literalNodeOutHandoffSince(jobDir, attemptStartMs) : null;
-      if (literalFile) {
-        mkdirSync(outDir, { recursive: true });
-        writeFileSync(handoffFile, `> Moved by run sync from ${literalFile}: the job wrote to a folder literally named $ORCH_NODE_OUT.\n\n${readFileSync(literalFile, "utf8")}`);
-        await trashPath(home, literalFile);
-        const literalDir = join(literalFile, "..");
-        try {
-          if ((await readdir(literalDir)).length === 0) await trashPath(home, literalDir);
-        } catch {
-          /* source directory is already gone */
+      let outcome = "";
+      const committed = await mutateRunOnce(home, runId, async (r, ctx) => {
+        const current = findNode(r, node);
+        if (!stillRunning(current)) { return; }
+        const ownHandoff = commitHandoff === "" && handoffProblem(handoffFile, n) === ""
+          && !readFileSync(handoffFile, "utf8").startsWith("# Generated handoff");
+        const attemptStartMs = Date.parse(String(n.dispatched_at ?? ""));
+        const literalFile = commitHandoff === "" && !ownHandoff ? literalNodeOutHandoffSince(jobDir, attemptStartMs) : null;
+        if (literalFile) {
+          mkdirSync(outDir, { recursive: true });
+          writeFileSync(handoffFile, `> Moved by run sync from ${literalFile}: the job wrote to a folder literally named $ORCH_NODE_OUT.\n\n${readFileSync(literalFile, "utf8")}`);
+          await trashPath(home, literalFile);
+          const literalDir = join(literalFile, "..");
+          try {
+            if ((await readdir(literalDir)).length === 0) await trashPath(home, literalDir);
+          } catch {
+            /* source directory is already gone */
+          }
         }
-      }
-      // The job wrote its handoff into the repo's agent-spec/ instead of $ORCH_NODE_OUT: copy it across.
-      const specFile = commitHandoff === "" && !ownHandoff && !literalFile ? specHandoffSince(jobDir, attemptStartMs) : null;
-      if (specFile) {
-        mkdirSync(outDir, { recursive: true });
-        writeFileSync(handoffFile, `> Copied by run sync from ${specFile}: the job wrote it to agent-spec/, not $ORCH_NODE_OUT.\n\n${readFileSync(specFile, "utf8")}`);
-      }
-      if (commitHandoff !== "" || (generatedHandoff !== "" && !ownHandoff && !literalFile && !specFile)) {
-        mkdirSync(outDir, { recursive: true });
-        if (!existsSync(handoffFile) || Bun.file(handoffFile).size === 0) {
-          writeFileSync(handoffFile, commitHandoff || generatedHandoff);
-          if (commitHandoff === "") recordMissingHandoffFeedback(home, runId, node);
+        // The job wrote its handoff into the repo's agent-spec/ instead of $ORCH_NODE_OUT: copy it across.
+        const specFile = commitHandoff === "" && !ownHandoff && !literalFile ? specHandoffSince(jobDir, attemptStartMs) : null;
+        if (specFile) {
+          mkdirSync(outDir, { recursive: true });
+          writeFileSync(handoffFile, `> Copied by run sync from ${specFile}: the job wrote it to agent-spec/, not $ORCH_NODE_OUT.\n\n${readFileSync(specFile, "utf8")}`);
         }
-      }
-      let outcome = "error";
-      const committed = await mutateRun(home, runId, (r, ctx) => {
+        if (commitHandoff !== "" || (generatedHandoff !== "" && !ownHandoff && !literalFile && !specFile)) {
+          mkdirSync(outDir, { recursive: true });
+          if (!existsSync(handoffFile) || Bun.file(handoffFile).size === 0) {
+            writeFileSync(handoffFile, commitHandoff || generatedHandoff);
+            if (commitHandoff === "") recordMissingHandoffFeedback(home, runId, node);
+          }
+        }
         outcome = "error";
         if (commitHandoff === "" && !ownHandoff && !literalFile && !specFile) {
           setStatus(r, node, "error", "", EARLY_END_ERROR, "", "", ctx);
           return;
         }
-        const current = findNode(r, node);
         if (current?.prompt && !isEngineNode(runId, current) && !VERDICTS.includes(current.result?.verdict ?? "")) {
           setStatus(r, node, "error", "", "ended early without node result", "", "", ctx);
           return;
@@ -435,20 +440,23 @@ async function runSyncBody(home: string, runId: string, rest: string[]): Promise
         doneVerify(r, node, ctx);
         outcome = "done";
       });
-      if (committed === 0) { await hubNodeSettle(runId, node, outcome).catch(() => 0); }
+      if (committed === 0 && outcome) { await hubNodeSettle(runId, node, outcome).catch(() => 0); }
     } else if (st.startsWith("done")) {
       const gone = st.startsWith("done exit=unknown") ? jobGoneNote(jobDir) : "";
-      await mutateRun(home, runId, (r, ctx) => {
+      let failed = false;
+      const committed = await mutateRunOnce(home, runId, (r, ctx) => {
+        if (!stillRunning(findNode(r, node))) { return; }
         if (gone) ev(ctx, "note", node, "", "", gone);
         setStatus(r, node, "error", "", st.replace(/^done /, ""), "", "", ctx);
+        failed = true;
       });
-      await hubNodeSettle(runId, node, "error").catch(() => 0);
+      if (committed === 0 && failed) { await hubNodeSettle(runId, node, "error").catch(() => 0); }
     }
     const captured = n.adapter === "freehand" ? await capturedFreehandSession(home, n) : undefined;
     await mutateRun(home, runId, (r) => {
       const x = findNode(r, node);
-      if (!x) return;
-      if (captured !== undefined && x.job_id === job) { x.session = captured || null; }
+      if (!x || x.job_id !== job) return;
+      if (captured !== undefined) { x.session = captured || null; }
       x.log_tail = tail;
       if (cost) x.cost = cost;
     });
@@ -502,40 +510,40 @@ async function autoRetryErrors(home: string, runId: string): Promise<number> {
   // Limits read the usd the jobs and owner-fill just recorded: a hit pauses the run, and a paused run retries nothing.
   if ((await limitsPaused(home, runId)) === true) return 0;
   const run = await loadRun(home, runId);
-  if (!run || run.status === "cancelled" || run.status === "covered") return 0;
+  if (!run || run.status !== "running" || run.paused || run.stopped) return 0;
   const doc = await loadProfilesDoc(home);
-  const maxRaw = settingFrom(doc, "max_attempts", "5");
-  if (!(maxRaw === "-1" || (/^[0-9]+$/.test(maxRaw) && Number(maxRaw) >= 1))) {
+  const max = maxAttemptsOf(doc);
+  if (max === null) {
     errLine("settings.max_attempts must be -1 or an integer >= 1");
     return 2;
   }
-  const max = Number(maxRaw);
-  if (!(max === -1 || max > 1)) return 0;
+  if (max === 1) return 0;
   let slots = (await runCap(home, run.max_parallel)) - run.nodes.filter((n) => n.status === "running").length;
-  const unscheduled = run.nodes.filter((n) => n.status === "error" && (n.prompt ?? "") !== "" && (n.next_retry_at ?? "") === "").map((n) => String(n.id));
+  const eligible = (n: (typeof run.nodes)[number]) => n.status === "error" && n.prompt && !n.hold && !n.temp_hold &&
+    !n.limit_reached && !n.needs_user?.trim() && attemptsAllow(max, n);
+  const unscheduled = run.nodes.filter(n => eligible(n) && !n.next_retry_at)
+    .map(n => ({ id: String(n.id), state: nodeStateKey(n) }));
   if (unscheduled.length) {
-    await mutateRun(home, runId, (r, ctx) => {
-      for (const id of unscheduled) {
+    const rc = await mutateRunOnce(home, runId, (r, ctx) => {
+      if (r.status !== "running" || r.paused || r.stopped) { return; }
+      for (const { id, state } of unscheduled) {
         const x = findNode(r, id);
-        if (x) x.next_retry_at = nextRetryAt(x, ctx.now);
+        if (x && eligible(x) && !x.next_retry_at && nodeStateKey(x) === state) { x.next_retry_at = nextRetryAt(x, ctx.now); }
       }
     });
+    if (rc !== 0) { return rc; }
   }
   const now = Math.floor(Date.now() / 1000);
-  const fresh = (await loadRun(home, runId))!;
-  const due = fresh.nodes
-    .filter((n) => {
-      if (n.status !== "error" || (n.prompt ?? "") === "") return false;
-      // A node over its own spend limit is not retried.
-      if (n.limit_reached) return false;
-      return retryDue(n, now) && attemptsAllow(max, n);
-    })
-    .map((n) => String(n.id));
+  const due = run.nodes.filter(n => eligible(n) && retryDue(n, now))
+    .map(n => ({ id: String(n.id), state: nodeStateKey(n), attempt: attemptCount(n), status: String(n.status), scheduled: true }));
   const retried: string[] = [];
-  for (const id of due) {
+  for (const plan of due) {
     if (slots <= 0) break;
-    const cur = (await loadRun(home, runId))!;
-    const n = findNode(cur, id)!;
+    const { id } = plan;
+    const cur = await loadRun(home, runId);
+    if (!cur || cur.status !== "running" || cur.paused || cur.stopped) { break; }
+    const n = findNode(cur, id);
+    if (!n || !eligible(n) || nodeStateKey(n) !== plan.state || !retryDue(n, now)) { continue; }
     const profile = String(n.profile ?? "");
     if (n.adapter === "freehand") {
       const block = await freehandAutoBlock(home, n);
@@ -573,7 +581,7 @@ async function autoRetryErrors(home: string, runId: string): Promise<number> {
       errLine(`auto-retry: ${id} not retried: ${tripped}`);
       continue;
     }
-    const r = await retryDispatch(home, runId, id, override, false, reason, "", false, earlyEnd);
+    const r = await retryDispatch(home, runId, id, override, false, reason, "", false, earlyEnd, false, plan);
     if (r.rc !== 0) return r.rc;
     retried.push(id);
     slots--;

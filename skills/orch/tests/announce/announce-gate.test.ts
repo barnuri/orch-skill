@@ -21,7 +21,7 @@ const mk = () => {
 
 test("announce: a run waiting on a ready gate is active, not idle", () => {
   const t = mk();
-  t.seed([{ id: "a", status: "done" }, { id: "finish-gate", status: "waiting", after_all: true }]);
+  t.seed([{ id: "a", status: "done" }, { id: "finish-gate", status: "waiting", after_all: true, prompt: "Verify the run." }]);
   expect(t.ann("--quiet").rc).toBe(0);
   const j = t.activity();
   expect(j.active).toBe(true);
@@ -30,9 +30,16 @@ test("announce: a run waiting on a ready gate is active, not idle", () => {
 
 test("announce: a gate behind a node that is not terminal does not count", () => {
   const t = mk();
-  t.seed([{ id: "a", status: "waiting" }, { id: "finish-gate", status: "waiting", after_all: true }]);
+  t.seed([{ id: "a", status: "waiting" }, { id: "finish-gate", status: "waiting", after_all: true, prompt: "Verify the run." }]);
   t.ann("--quiet");
   expect(t.activity().active).toBe(false);
+});
+
+test("announce: a gate without a prompt stays idle after its dependency finishes", () => {
+  const t = mk();
+  t.seed([{ id: "a", status: "done" }, { id: "finish-gate", status: "waiting", after_all: true }]);
+  expect(t.ann("--quiet").rc).toBe(0);
+  expect(t.activity()).toMatchObject({ active: false, summary: "" });
 });
 
 test("announce: a node waiting on the user uses the question emoji", () => {

@@ -1,3 +1,4 @@
+import { newNodeEpoch } from "../../../../src/shared/node-state-key.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { acquireLock } from "../state/lock.ts";
@@ -115,6 +116,7 @@ export async function runMerge(args: string[]): Promise<number> {
 
     const moved = sourceNow.nodes.filter((node) => selected.has(String(node.id))).map((node) => {
       const clone = structuredClone(node);
+      clone.state_epoch = newNodeEpoch(destinationNow);
       if ((clone.out_dir ?? "") === "") {
         const existingOutDir = join(paths.runs(home), sourceId, "out", String(clone.id));
         if (existsSync(existingOutDir)) clone.out_dir = existingOutDir;

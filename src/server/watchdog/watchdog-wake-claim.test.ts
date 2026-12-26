@@ -42,7 +42,7 @@ test("early-end wake: first retry returns 75 and frees the claim, next due tick 
   };
   const retries = (): string[][] => (existsSync(home.resolve("wake.retries")) ? readFileSync(home.resolve("wake.retries"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as string[]) : []);
   const claims = (): string => join(home.path, "watchdog", "r1", "claims", "unverified-a@0");
-  const expected = ["node", "retry", "r1", "a", "--early-end", "--wake", EARLY_END_MESSAGE];
+  const expected = ["node", "retry", "r1", "a", "--auto", "--expected-attempt", "0", "--expected-status", "error", "--expected-state", "0.0:error:0:", "--early-end", "--wake", EARLY_END_MESSAGE];
 
   await tick();
   expect(retries()).toEqual([expected]);

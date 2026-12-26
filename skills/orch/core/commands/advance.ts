@@ -1,19 +1,19 @@
 // `run advance`: one scheduler step (sync, apply a finished plan, dispatch ready nodes), optionally looped.
 // Ported from lib/runs/plan.sh (run_advance_once, cmd_run_advance). `run sync` still runs through dispatch.ts
 // runs in-process (stdout muted, pause answered by run sync itself as in bash).
+import { nodeStateKey } from "../../../../src/shared/node-state-key.ts";
 import { join } from "node:path";
-import { orchHome } from "../state/home.ts";
+import { orchHome, paths } from "../state/home.ts";
 import { loadRun } from "../state/store.ts";
-import { loadHold } from "../state/load.ts";
+import { loadHold, waitForLoad } from "../state/load.ts";
 import { loadProfilesDoc, maxParallelCapFrom, runCapFrom } from "../state/settings.ts";
-import { findNode } from "../runs/node.ts";
+import { findNode, ID_PATTERN, OpError } from "../runs/node.ts";
 import { BUILTIN_DEFAULTS, profileCapFromConfig } from "../../../../src/shared/profile-effective.ts";
 import { existsSync } from "node:fs";
 import { schedulerStates, settledFor, type ProjectionNodeInput } from "../runs/projection.ts";
-import { nodeDispatchStored } from "./dispatch.ts";
+import { dispatchNodeJob, runFinish, withNodeLock } from "./dispatch.ts";
 import { planApply } from "./plan.ts";
-import { runFinish } from "./dispatch.ts";
-import { resolveRun } from "./node.ts";
+import { errLine, resolveRun } from "./node.ts";
 import { runSync as runSyncCmd } from "./runs.ts";
 import { hitText } from "../limits.ts";
 
@@ -34,6 +34,42 @@ async function syncQuiet(runId: string): Promise<boolean> {
 }
 
 const count = (run: any, ...st: string[]) => (run.nodes ?? []).filter((n: any) => st.includes(n.status)).length;
+
+async function hasNewJob(home: string, runId: string, nodeId: string, previousJob: unknown, job: unknown): Promise<boolean> {
+  if (typeof job !== "string" || job === previousJob || !ID_PATTERN.test(job)) { return false; }
+  const dir = join(paths.jobs(home), job);
+  const binding = await Bun.file(join(dir, "node")).text().catch(() => "");
+  return binding.trim() === `${runId}/${nodeId}` && !existsSync(join(dir, "exit_code"));
+}
+
+async function dispatchReady(home: string, runId: string, nodeId: string, previousJob: unknown, prompt: string, expectedState: string): Promise<"started" | "concurrent" | "failed"> {
+  // As in dispatchNodeJob, wait for load before taking the node lock.
+  const gated = process.env.ORCH_LOAD_GATE === "1";
+  const held = gated ? await waitForLoad(home) : await loadHold(home);
+  if (held && gated) {
+    errLine(`node dispatch: ${nodeId} held: ${held}`);
+    return "failed";
+  }
+  if (held) { errLine(`warning: ${held}: starting ${nodeId} anyway (manual dispatch)`); }
+  try {
+    return await withNodeLock(home, runId, nodeId, async () => {
+      const run = await loadRun(home, runId);
+      const node = run ? findNode(run, nodeId) : undefined;
+      // Check before dispatch: a real spawn failure can return the same code as a lost race.
+      if (node?.status === "running" && await hasNewJob(home, runId, nodeId, previousJob, node.job_id)) {
+        return "concurrent";
+      }
+      const target = node?.profile ? ["--profile", node.profile] : node?.adapter ? [node.adapter] : [];
+      const extra = ((node?.dispatch_args ?? []) as string[]).filter(arg => arg !== "");
+      const result = await dispatchNodeJob(home, runId, nodeId, [...target, prompt, ...extra], { locked: true, automatic: true, expectedState });
+      return result.rc === 0 ? "started" : "failed";
+    });
+  } catch (error) {
+    if (!(error instanceof OpError)) { throw error; }
+    errLine(error.message);
+    return "failed";
+  }
+}
 
 export async function advanceOnce(home: string, runId: string): Promise<number> {
   if (!(await syncQuiet(runId))) return 1;
@@ -65,6 +101,7 @@ export async function advanceOnce(home: string, runId: string): Promise<number> 
   }
   const slots = runCapFrom(maxParallelCapFrom(doc), run.max_parallel) - count(run, "running");
   const dispatched: string[] = [];
+  const concurrent: string[] = [];
   const queued: string[] = [];
   const manual: string[] = [];
   const loadHeld = await loadHold(home);
@@ -79,16 +116,19 @@ export async function advanceOnce(home: string, runId: string): Promise<number> 
     else if (st === "ready") {
       const pf = join(home, "runs", runId, "prompts", `${n.id}.md`);
       const prompt = (await Bun.file(pf).exists()) ? `@${pf}` : String(n.prompt ?? "");
-      if ((await nodeDispatchStored(home, runId, n.id, prompt)).rc !== 0) return 1;
+      const outcome = await dispatchReady(home, runId, n.id, n.job_id, prompt, nodeStateKey(n));
+      if (outcome === "failed") { return 1; }
+      if (outcome === "concurrent") { concurrent.push(n.id); continue; }
       dispatched.push(n.id);
     }
   }
   run = (await loadRun(home, runId))!;
   out(`dispatched: ${dispatched.join(",")}\nqueued: ${queued.join(",")}\n`);
+  if (concurrent.length) { out(`already running: ${concurrent.join(",")}\n`); }
   if (held.length) out(`held: ${loadHeld}: ${held.join(",")}\n`);
   if (manual.length) out(`needs-prompt: ${manual.join(",")}\n`);
   out(`running: ${count(run, "running")}  waiting: ${count(run, "waiting")}  done: ${count(run, "done", "skipped")}  error: ${count(run, "error")}\n`);
-  if (dispatched.length === 0 && count(run, "running") === 0 && count(run, "waiting") > 0) {
+  if (dispatched.length === 0 && concurrent.length === 0 && count(run, "running") === 0 && count(run, "waiting") > 0) {
     out(`blocked: ${run.nodes.filter((n) => n.status === "waiting").map((n) => n.id).join(",")}\n`);
     return 3;
   }

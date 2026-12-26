@@ -1,4 +1,5 @@
 // `run pause | resume | stop | set | guard` and `node cancel`. Port of lib/runs/pause.sh.
+import { nextNodeEpoch, nodeStateKey } from "../../../../src/shared/node-state-key.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { orchHome, paths } from "../state/home.ts";
@@ -6,11 +7,12 @@ import { loadRun } from "../state/store.ts";
 import { descendants, pidAlive, signalTree, sleep } from "../state/proc.ts";
 import { closeJobTab } from "../adapters/herdr.ts";
 import { capturedFreehandSession, explicitFreehandResume, freehandRetryBlock } from "../adapters/freehand-session.ts";
-import { ev, findNode, segClose, setStatus } from "../runs/node.ts";
-import { mutateRun } from "./node.ts";
+import { checkRecovery, ev, findNode, OpError, segClose, setStatus } from "../runs/node.ts";
+import { mutateRun, mutateRunOnce } from "./node.ts";
 import { dispatchNodeJob } from "./dispatch.ts";
 import { coordinatorRecord, coordinatorAutoRecord, coordSweep, coordinatorStarter } from "./inbox.ts";
 import { healthMonitorAutostart } from "./health.ts";
+import { noteManualSwitch, type PauseRun } from "../runs/automation-pause.ts";
 
 const RUN_PAUSE_USAGE = "dispatch.ts run pause <run-id>";
 const RUN_RESUME_USAGE = "dispatch.ts run resume <run-id> [--stopped]";
@@ -97,7 +99,7 @@ export async function runSet(args: string[]): Promise<number> {
   if (key === "max_parallel" && value !== "-1" && (!/^[0-9]+$/.test(value) || Number(value) < 1 || Number(value) > 30)) return (err("run set: max_parallel must be -1 or an integer 1-30\n"), 2);
   if (!(await requireRun(home, run))) return 2;
   const rc = await mutateRun(home, run, (r, ctx) => {
-    if (key === "auto_dispatch") r.auto_dispatch = value === "true";
+    if (key === "auto_dispatch") { r.auto_dispatch = value === "true"; noteManualSwitch(r as unknown as PauseRun, "auto_dispatch"); }
     else r.max_parallel = Number(value);
     note(ctx, `${key} ${value}`);
   });
@@ -111,7 +113,7 @@ async function runSetAutopilot(home: string, run: string, key: string, value: st
   if (key === "max_fix_nodes" && (!/^[0-9]+$/.test(value) || Number(value) < 1 || Number(value) > 30)) return (err("run set: max_fix_nodes must be an integer 1-30\n"), 2);
   if (!(await requireRun(home, run))) return 2;
   const rc = await mutateRun(home, run, (r, ctx) => {
-    if (key === "idle_autopilot") r.idle_autopilot = value === "true";
+    if (key === "idle_autopilot") { r.idle_autopilot = value === "true"; noteManualSwitch(r as unknown as PauseRun, "idle_autopilot"); }
     else if (key === "max_fix_nodes") r.max_fix_nodes = Number(value);
     else if (value === "") delete r[key];
     else r[key] = value;
@@ -168,6 +170,7 @@ export async function runStop(args: string[]): Promise<number> {
       if (n.status !== "running") continue;
       segClose(n, ctx.now);
       n.finished_at = ctx.now;
+      n.state_epoch = nextNodeEpoch(n);
       n.status = "stopped";
       n.stopped_at = ctx.now;
       n.next_retry_at = null;
@@ -203,9 +206,17 @@ async function redispatch(home: string, run: string, node: any): Promise<boolean
     }
     message = "Continue the interrupted task from where you left off. Check the existing work before making changes.";
   }
-  const rc0 = await mutateRun(home, run, (r) => { findNode(r, id)!.status = "waiting"; });
+  let expectedState = "";
+  const rc0 = await mutateRunOnce(home, run, (r) => {
+    const current = findNode(r, id);
+    if (!current) throw new OpError(`resume: missing node ${id}`);
+    checkRecovery(r, current, nodeStateKey(node));
+    current.state_epoch = nextNodeEpoch(current);
+    current.status = "waiting";
+    expectedState = nodeStateKey(current);
+  });
   if (rc0 !== 0) return false;
-  const res = await dispatchNodeJob(home, run, id, [...target, message, ...extra], { resume });
+  const res = await dispatchNodeJob(home, run, id, [...target, message, ...extra], { resume, expectedState, automatic: true });
   if (res.rc !== 0) return false;
   if (message !== prompt) {
     await mutateRun(home, run, (r) => {

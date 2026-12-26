@@ -1,6 +1,7 @@
 // `run settle <run> --reason T [--commit SHA] [--accept-partial]`: close a run whose work was finished outside its nodes
 // (main-session takeover). Unfinished nodes become skipped, handoff-stale done nodes are accepted, open requirements are
 // marked handled with the reason and commit as evidence. Nothing is deleted; every change is recorded in the reason fields.
+import { nextNodeEpoch } from "../../../../src/shared/node-state-key.ts";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { acquireLock } from "../state/lock.ts";
@@ -58,6 +59,7 @@ export async function runSettle(args: string[]): Promise<number> {
         }
         continue;
       }
+      node.state_epoch = nextNodeEpoch(node);
       if (node.role === "validation") {
         // A validation node must pass: the main session ran the checks itself, so it closes as done with the evidence in its handoff.
         const dir = typeof node.out_dir === "string" && node.out_dir !== "" ? node.out_dir : paths.runOutDir(home, runId, String(node.id));

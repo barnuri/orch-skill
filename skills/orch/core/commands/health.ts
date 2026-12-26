@@ -14,6 +14,7 @@ import { BIN_ORCH, isUint, runLimited } from "../state/proc.ts";
 import { nowIso } from "../state/clock.ts";
 import { opencodeDbPath, sessionIndex, type Sess } from "./owners.ts";
 import { nodeReady } from "./run.ts";
+import { waitInfoOf } from "../runs/wait-report.ts";
 import { watchAliveStatus } from "./loops.ts";
 
 export const RUN_HEALTH_USAGE = "dispatch.ts run health <run-id> [--json] [--nudge] | run health --ensure-monitors";
@@ -62,7 +63,7 @@ export function classify(r: RunState, runId: string, now: number, stall: number,
   const cap = runCapFrom(globalCap, (r as { max_parallel?: number | null }).max_parallel);
   const slots = Number.isFinite(cap) ? Math.max(0, cap - running) : null;
   const waiting = r.nodes.filter((n) => n.status === "waiting").map((n) => ({
-    id: n.id, needs: nn(n.needs_user), hold: nn(n.hold), ready: nodeReady(r, n), gate: n.after_all ?? false,
+    id: n.id, needs: nn(n.needs_user), hold: nn(n.hold), th: n.temp_hold ?? null, ready: nodeReady(r, n), gate: n.after_all ?? false,
     deps: (r.edges ?? []).filter((e: any) => e[1] === n.id).map((e: any) => e[0] as string),
   }));
   const ready = waiting.filter((w) => w.ready).map((w) => w.id);
@@ -94,6 +95,7 @@ export function classify(r: RunState, runId: string, now: number, stall: number,
     let nt: string;
     if (w.needs != null) nt = `needs the user: ${w.needs}`;
     else if (w.hold != null) nt = `held: ${w.hold}`;
+    else if (w.th) nt = `held (${w.th.kind}): ${w.th.reason}`;
     else if (w.ready) nt = "ready";
     else {
       const blockers = [
@@ -102,7 +104,7 @@ export function classify(r: RunState, runId: string, now: number, stall: number,
       ];
       nt = "waiting on " + [...new Set(blockers)].sort().join(",");
     }
-    return { id: w.id, status: "waiting", health: w.needs != null ? "needs-user" : w.hold != null ? "held" : "ok", owner_id: null, last_activity: null, idle_min: null, note: nt };
+    return { id: w.id, status: "waiting", health: w.needs != null ? "needs-user" : (w.hold != null || w.th) ? "held" : "ok", owner_id: null, last_activity: null, idle_min: null, note: nt, wait: waitInfoOf(r, r.nodes.find((x) => x.id === w.id), now * 1000) };
   });
   const changes: any[] = [];
   if (Object.keys(prev).length > 0) {

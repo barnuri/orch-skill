@@ -1,6 +1,7 @@
 import { test, expect } from "bun:test";
-import { join } from "node:path";
-import { orch, orchSpawn, seedHome, fakeBin, readJson, readText, runState, autoCleanup } from "../helpers";
+import { delimiter, join } from "node:path";
+import { orch, orchSpawn, seedHome, fakeBin, listFiles, readJson, readText, runState, autoCleanup, pidAlive, waitUntil } from "../helpers";
+import { listHomeProcs } from "../lib/reap.ts";
 autoCleanup();
 
 test("schedule mute and unmute set the flag, list shows it", () => {
@@ -27,19 +28,52 @@ test("a run and a job started under ORCH_MUTED carry the flag", () => {
   expect(runState(home, muted).muted).toBe(true);
 });
 
-test("a muted prompt schedule starts its job with ORCH_MUTED and a muted marker", () => {
+test("a muted prompt schedule starts its job with ORCH_MUTED and a muted marker", async () => {
   const home = seedHome();
-  const sh = fakeBin({ claude: 'printf "ran\\n"' });
-  const o = orch(home, { PATH: `${sh}:${process.env.PATH}`, ORCH_HERDR: "0" });
+  const sh = fakeBin({ claude: `#!/usr/bin/env bun
+console.log("ORCH_MUTED=" + (process.env.ORCH_MUTED ?? "unset"));` });
+  const o = orch(home, { PATH: [sh, process.env.PATH].join(delimiter), ORCH_BIN_DIRS: sh, ORCH_HERDR: "0" });
   const id = o("schedule", "add", "--name", "q", "--cron", "0 9 * * *", "--prompt", "hi", "--profile", "claude-default").out.trim();
-  o("schedule", "mute", id);
-  expect(o("schedule", "run", id).rc).toBe(0);
-  const job = readJson(join(home, "schedules", id, "schedule.json")).runs[0].ref as string;
-  expect(readText(join(home, "jobs", job, "muted")).trim()).toBe("1");
-  o("schedule", "unmute", id);
-  o("schedule", "run", id);
-  const jobs = readJson(join(home, "schedules", id, "schedule.json")).runs.map((r: any) => r.ref);
-  expect(readText(join(home, "jobs", jobs[0], "muted"))).toBe("");
+  const file = join(home, "schedules", id, "schedule.json");
+  const startJob = (action: "mute" | "unmute"): string => {
+    expect(o("schedule", action, id).rc).toBe(0);
+    expect(o("schedule", "run", id).rc).toBe(0);
+    const ref = readJson<{ runs: { ref: string }[] }>(file).runs[0]?.ref ?? "";
+    expect(ref).toMatch(/^\S+$/);
+    return ref;
+  };
+  try {
+    const muted = startJob("mute");
+    expect(readText(join(home, "jobs", muted, "muted")).trim()).toBe("1");
+    const unmuted = startJob("unmute");
+    expect(unmuted).not.toBe(muted);
+    expect(readText(join(home, "jobs", unmuted, "muted"))).toBe("");
+
+    for (const ref of [muted, unmuted]) {
+      const dir = join(home, "jobs", ref);
+      const pid = readText(join(dir, "pid")).trim();
+      expect(pid).toMatch(/^[1-9]\d*$/);
+      const result = o("wait", ref, "--timeout", "30", "--interval", "0.1");
+      expect(result.rc, result.all).toBe(0);
+      expect(result.out.trim()).toBe("done exit=0");
+      expect(await waitUntil(() => !pidAlive(Number(pid)), 10), `job ${ref}, pid ${pid}`).toBe(true);
+      expect(readText(join(dir, "log"))).toContain(ref === muted ? "ORCH_MUTED=1\n" : "ORCH_MUTED=unset\n");
+    }
+  } catch (error) {
+    // A launch can fail before startJob returns a ref. Only this fixture writes jobs in this home.
+    try {
+      const jobs = join(home, "jobs");
+      const drainSeconds = 30;
+      const drained = await waitUntil(() => {
+        const finished = listFiles(jobs).every((ref) => readText(join(jobs, ref, "exit_code")).trim() !== "");
+        return finished && !listHomeProcs().some((proc) => proc.home === home);
+      }, drainSeconds);
+      if (!drained) { console.warn(`Fake jobs in ${home} did not exit within ${drainSeconds} seconds.`); }
+    } catch (drainError) {
+      console.warn(`Could not check fake jobs in ${home}.`, drainError);
+    }
+    throw error;
+  }
 });
 
 test("msg send skips the Herdr notification for a muted run", async () => {

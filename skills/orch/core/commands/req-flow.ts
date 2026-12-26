@@ -257,6 +257,19 @@ async function markNotForced(home: string, runId: string, id: string): Promise<v
   }
 }
 
+const FENCE = "verify-fence ";
+
+/** Identity of the finished implementation behind a requirement: linked node ids with finish time and verdict. */
+export function implementationFingerprint(nodes: any[], r: { nodes: string[] }): string {
+  return r.nodes.map((id) => { const n = nodes.find((x) => x.id === id); return `${id}|${n?.finished_at ?? n?.updated ?? ""}|${n?.result?.verdict ?? ""}`; }).sort().join(";");
+}
+
+/** True when the last failed or partial verdict judged exactly this implementation: no automatic re-verification. */
+export function verifierFenced(nodes: any[], r: { nodes: string[]; evidence?: any[] }): boolean {
+  const last = [...(r.evidence ?? [])].reverse().map((e) => String(e.note ?? "")).find((n) => n.startsWith(FENCE));
+  return !!last && last === FENCE + implementationFingerprint(nodes, r);
+}
+
 /** Supervisor step. Moves requirements along: finished work -> implemented -> verifier node -> done or gaps. Returns what it did. */
 export async function advanceRequirements(home: string, runId: string): Promise<string[]> {
   const did: string[] = [];
@@ -270,7 +283,7 @@ export async function advanceRequirements(home: string, runId: string): Promise<
   for (const r of (await loadLedger(home, runId)).requirements) {
     if (REQ_OK.includes(r.status)) continue;
     const linked = r.nodes.map((n) => (run.nodes as any[]).find((x) => x.id === n));
-    if ((r.status === "open" || r.status === "in_progress") && linked.length > 0 && linked.every((n) => n && n.status === "done" && n.result?.verdict === "full")) {
+    if ((r.status === "open" || r.status === "in_progress") && linked.length > 0 && linked.every((n) => n && n.status === "done" && n.result?.verdict === "full") && !verifierFenced(run.nodes as any[], r)) {
       if ((await reqEvidence([runId, r.id, "--note", `nodes ${r.nodes.join(", ")} done with a full result`])) === 0 && (await reqStatus([runId, r.id, "implemented"])) === 0) did.push(`${r.id} implemented`);
     }
     const now = (await loadLedger(home, runId)).requirements.find((x) => x.id === r.id)!;
@@ -303,6 +316,9 @@ export async function advanceRequirements(home: string, runId: string): Promise<
         await reqEvidence([runId, r.id, "--note", `verifier ${v.id} finished ${v.result?.verdict ?? "without a verdict"}: ${gaps || "no detail"}`]);
         await reqStatus([runId, r.id, "in_progress", "--reason", `verifier ${v.id} did not pass it`]);
         const made = await createRequirementGaps(home, runId, now, [gaps && gaps.toLowerCase() !== "none" ? gaps : `verifier ${v.id} did not pass ${r.id}: read ${join(paths.runOutDir(home, runId, v.id), "handoff.md")}`]);
+        const fresh = await loadRun(home, runId);
+        const after = (await loadLedger(home, runId)).requirements.find((x) => x.id === r.id);
+        if (fresh && after) await reqEvidence([runId, r.id, "--note", FENCE + implementationFingerprint(fresh.nodes as any[], after)]);
         did.push(`${r.id} gaps ${made.join(",")}`);
       }
     }

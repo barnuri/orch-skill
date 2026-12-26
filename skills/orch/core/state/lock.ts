@@ -75,16 +75,34 @@ export class OrchLock {
 
   async release(): Promise<void> {
     const f = this.file;
-    if ((await readPid(f)) === process.pid) await Bun.write(f, "");
+    try {
+      if ((await readPid(f)) === process.pid) await Bun.write(f, "");
+    } finally {
+      localRunWriters.delete(f);
+    }
   }
 }
+
+// A pid file admits its own pid. Two independent run writers in one CLI process must
+// still serialize, including while an automatic retry validates its snapshot.
+const localRunWriters = new Set<string>();
 
 // Polls for the lock: `tries` attempts, `sleepMs` apart (bash run_lock: 600 x 50 ms; node batch: 150 x 200 ms).
 // Returns the held lock, or null when another live process still holds it at the last try.
 export async function acquireLock(home: string, name: string, tries: number, sleepMs: number): Promise<OrchLock | null> {
   const lock = new OrchLock(home, name);
+  const file = name.startsWith("run-") ? lockFile(home, name) : null;
   for (let i = 0; i <= tries; i++) {
-    if (await lock.acquire()) return lock;
+    if (!file || !localRunWriters.has(file)) {
+      if (file) { localRunWriters.add(file); }
+      let held = false;
+      try {
+        held = await lock.acquire();
+        if (held) { return lock; }
+      } finally {
+        if (!held && file) { localRunWriters.delete(file); }
+      }
+    }
     await Bun.sleep(sleepMs);
   }
   return null;

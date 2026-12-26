@@ -2,6 +2,7 @@ import { test, expect } from "bun:test";
 import { join } from "node:path";
 import { existsSync, writeFileSync, renameSync } from "node:fs";
 import { orch, seedHome, tempDir, fakeBin, readJson, readText, editJson, runState, waitUntil, pidAlive, autoCleanup } from "../helpers";
+import { scanRunners } from "../../core/ghosts";
 autoCleanup();
 
 const setup = (shims: Record<string, string>, env: Record<string, string> = {}) => {
@@ -21,9 +22,26 @@ test("streaming watch, loop runs, when-idle, truncation", async () => {
     claude: `echo "sess=\${ORCH_SESSION_ID:-} resume=\${ORCH_RESUME_SESSION:-}"\nexit "\${SHIM_EXIT:-0}"`,
     beat: "while :; do echo beat; sleep 1; done",
   });
-  let w = o("watch", "start", "--name", "beat", "beat", "--match", "beat", "--until", "beat").out.trim();
-  await until(() => watchState(w).status === "done");
-  expect(ws(w)).toMatch(/done until/);
+  const stream = async (name: string, args: string[], check: (id: string) => Promise<void>): Promise<void> => {
+    const result = o("watch", "start", "--name", name, ...args);
+    expect(result.rc).toBe(0);
+    const id = result.out.trim();
+    // A short source can reach EOF and clear its PID before watch start returns.
+    const pid: number | null = watchState(id).pid;
+    try {
+      await check(id);
+    } finally {
+      if (watchState(id).status === "running") { o("watch", "stop", id); }
+      const exited = () => pid ? !pidAlive(pid) : !scanRunners().some(
+        (p) => p.home === home && p.kind === "watch" && p.id === id,
+      );
+      expect(await waitUntil(exited, 3)).toBe(true);
+    }
+  };
+  await stream("beat", ["beat", "--match", "beat", "--until", "beat"], async (w) => {
+    await until(() => watchState(w).status === "done");
+    expect(ws(w)).toMatch(/done until/);
+  });
   await until(() => Bun.spawnSync(["pgrep", "-f", join(bin, "beat")]).exitCode !== 0, 10);
   expect(Bun.spawnSync(["pgrep", "-f", join(bin, "beat")]).exitCode).not.toBe(0);
   let id = o("loop", "start", "--every", "1s", "--max", "2", "--profile", "claude-default", "Check the PR").out.trim();
@@ -57,11 +75,15 @@ echo "ran: $*" >> "${flag}/ran.log"` });
   await until(() => existsSync(join(flag, "ran.log")));
   expect(readText(join(flag, "ran.log"))).toMatch(/ran: run check/);
   oi("loop", "stop", lid);
-  w = o("watch", "start", "--name", "quiet", "beat", "--match", "nomatch", "--max-runtime", "2s").out.trim();
-  await until(() => watchState(w).status === "done");
-  expect(ws(w)).toMatch(/done max-runtime/);
+  await stream("quiet", ["beat", "--match", "nomatch", "--max-runtime", "2s"], async (w) => {
+    await until(() => watchState(w).status === "done");
+    expect(ws(w)).toMatch(/done max-runtime/);
+  });
   const long = "x".repeat(2500);
-  w = o("watch", "start", "--name", "long", `printf '${long}\\n'`).out.trim();
-  await until(() => readText(join(home, "watches", w, "events.jsonl")).length > 0);
-  expect(JSON.parse(readText(join(home, "watches", w, "events.jsonl")).split("\n")[0]).text).toMatch(/…$/);
+  await stream("long", [`printf '${long}\\n'`], async (w) => {
+    await until(() => readText(join(home, "watches", w, "events.jsonl")).length > 0);
+    expect(JSON.parse(readText(join(home, "watches", w, "events.jsonl")).split("\n")[0]).text).toMatch(/…$/);
+    await until(() => watchState(w).status === "done");
+    expect(ws(w)).toBe("done source ended");
+  });
 }, 300000);

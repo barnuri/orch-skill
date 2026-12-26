@@ -1,29 +1,31 @@
 // `node reap <run> <node>`: end a finished-but-alive node. Kills only that node's job process tree, keeps the recorded
 // result and handoff, and sets the node done with a reason. Also the `run sync` hook that reports such nodes once
 // to the orchestrator and, when settings.reap_after_result_min is set, reaps them by itself.
+import { nodeStateKey } from "../../../../src/shared/node-state-key.ts";
 import { orchHome } from "../state/home.ts";
 import { loadRun } from "../state/store.ts";
 import { nowIso } from "../state/clock.ts";
 import { loadProfilesDoc } from "../state/settings.ts";
 import { captured, out } from "../io.ts";
-import { doneVerify, ev, findNode, setStatus } from "../runs/node.ts";
+import { doneVerify, ev, findNode, OpError, setStatus } from "../runs/node.ts";
 import { findStuckAfterResult, jobChildBusy, reapAfterResultMinutes, reapCommand, resultAgeSec, resultGraceSeconds, stuckAfterResultMinutes, stuckAfterResultOf } from "../runs/stuck-after-result.ts";
 import { hubNodeSettle } from "../adapters/hub.ts";
-import { errLine, mutateRun, resolveRun } from "./node.ts";
+import { errLine, mutateRunOnce, resolveRun } from "./node.ts";
 import { stopKillJob } from "./pause.ts";
 import { msgSend } from "./msg.ts";
 
 export const NODE_REAP_USAGE = 'dispatch.ts node reap <run-id> <node-id> [--reason "<text>"] [--force]';
 
 /** Kills the node's job tree and closes the node done. The caller checked the node is running with a job. */
-export async function reapNode(home: string, runId: string, nodeId: string, reason: string): Promise<{ killed: boolean; rc: number }> {
-  const run = await loadRun(home, runId);
-  const n = run ? findNode(run, nodeId) : null;
-  const job = String(n?.job_id ?? "");
-  const killed = job ? await stopKillJob(home, job) : false;
-  const rc = await mutateRun(home, runId, (r, ctx) => {
+export async function reapNode(home: string, runId: string, nodeId: string, reason: string, expectedState: string): Promise<{ killed: boolean; rc: number }> {
+  let killed = false;
+  const rc = await mutateRunOnce(home, runId, async (r, ctx) => {
     const x = findNode(r, nodeId);
-    if (!x || x.status !== "running") return;
+    if (!x || x.status !== "running" || !x.job_id || nodeStateKey(x) !== expectedState) {
+      throw new OpError(`node reap: ${nodeId} changed`);
+    }
+    const job = String(x.job_id);
+    killed = await stopKillJob(home, job);
     setStatus(r, nodeId, "done", "", "", "", "", ctx);
     doneVerify(r, nodeId, ctx);
     x.reaped = { at: ctx.now, job, reason, killed };
@@ -61,7 +63,7 @@ export async function nodeReap(args: string[]): Promise<number> {
     return (errLine(`node reap refused: ${nodeId} has no result or handoff for this attempt (or its job ended); use node cancel, or --force`), 1);
   }
   const why = reason || `finished but alive: ${proof?.evidence ?? "forced"} recorded, job ${n.job_id} still running`;
-  const r = await reapNode(home, runId, nodeId, why);
+  const r = await reapNode(home, runId, nodeId, why, nodeStateKey(n));
   if (r.rc !== 0) return 1;
   out(`reaped: ${nodeId} (${r.killed ? "job killed" : "no live job"}, result kept: ${proof?.verdict || "unknown"})\n`);
   return 0;
@@ -88,7 +90,7 @@ export async function syncStuckAfterResult(home: string, runId: string): Promise
       const age = resultAgeSec(n, now);
       if (n.status !== "running" || !n.job_id || age === null || age < grace) continue;
       if (stuckAfterResultOf(home, runId, n, now + 365 * 86_400_000, 1) === null) continue; // job already gone
-      const r = await reapNode(home, runId, String(n.id), `result-exit: job ${n.job_id} still alive ${age}s after node result (settings.result_grace_sec ${grace})`);
+      const r = await reapNode(home, runId, String(n.id), `result-exit: job ${n.job_id} still alive ${age}s after node result (settings.result_grace_sec ${grace})`, nodeStateKey(n));
       reapedIds.add(String(n.id));
       lines.push(`reaped-after-result: ${n.id} alive ${age}s after result${r.rc === 0 ? "" : " (failed)"}`);
     }
@@ -99,30 +101,33 @@ export async function syncStuckAfterResult(home: string, runId: string): Promise
   const ids = new Set(stuck.map((s) => s.node));
   const cleared = run.nodes.filter((n) => n.stuck_after_result && n.status === "running" && !ids.has(String(n.id))).map((n) => String(n.id));
   if (cleared.length) {
-    await mutateRun(home, runId, (r) => {
+    await mutateRunOnce(home, runId, (r) => {
       for (const id of cleared) {
         const x = findNode(r, id);
-        if (x) x.stuck_after_result = null;
+        if (x && nodeStateKey(x) === nodeStateKey(findNode(run, id)!)) x.stuck_after_result = null;
       }
     });
   }
   for (const s of stuck) {
+    const selected = findNode(run, s.node)!;
+    const expectedState = nodeStateKey(selected);
     if (reapMin > 0 && s.idleMin >= reapMin) {
-      const r = await reapNode(home, runId, s.node, `auto-reap: finished but alive, idle ${s.idleMin} min (settings.reap_after_result_min ${reapMin})`);
+      const r = await reapNode(home, runId, s.node, `auto-reap: finished but alive, idle ${s.idleMin} min (settings.reap_after_result_min ${reapMin})`, expectedState);
       lines.push(`reaped-after-result: ${s.node} idle ${s.idleMin} min${r.rc === 0 ? "" : " (failed)"}`);
       continue;
     }
     const cmd = reapCommand(runId, s.node);
     lines.push(`stuck-after-result: ${s.node} idle ${s.idleMin} min (job ${s.job}): ${cmd}`);
-    const prev = findNode(run, s.node)?.stuck_after_result;
+    const prev = selected.stuck_after_result;
     if (prev && prev.job === s.job) continue;
     const since = nowIso(new Date(Math.floor((now - s.idleMin * 60_000) / 1000) * 1000));
-    await mutateRun(home, runId, (r, ctx) => {
+    const rc = await mutateRunOnce(home, runId, (r, ctx) => {
       const x = findNode(r, s.node);
-      if (!x) return;
+      if (!x || nodeStateKey(x) !== expectedState) throw new OpError(`stuck-after-result: ${s.node} changed`);
       x.stuck_after_result = { job: s.job, since, idle_min: s.idleMin, evidence: s.evidence, noted_at: ctx.now };
       ev(ctx, "note", s.node, "", "", `stuck after result: ${s.evidence} recorded, job ${s.job} alive, log idle ${s.idleMin} min`);
     });
+    if (rc !== 0) continue;
     const text = `node ${s.node} is finished but alive: its ${s.evidence} is recorded, job ${s.job} still runs and its log has been idle ${s.idleMin} min (likely a background or --watch command). Fix: ${cmd}`;
     const sent = await captured({}, () => msgSend([runId, "--to", "orch", "--from", "orch", text]));
     if (sent.code !== 0) errLine(`stuck-after-result: message to orch failed: ${sent.stderr.trim()}`);

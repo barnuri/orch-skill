@@ -79,6 +79,17 @@ export async function mutateRun(
     errLine(e.message);
     return 2;
   }
+  return mutateRunOnce(home, runId, mutate);
+}
+
+export class TransientRefusal extends Error {}
+
+// Skip the speculative dry run for mutations that need hydrated attempts or have non-repeatable effects.
+export async function mutateRunOnce(
+  home: string,
+  runId: string,
+  mutate: (run: RunState, ctx: Ctx) => unknown,
+): Promise<number> {
   const lock = await acquireLock(home, `run-${runId}`, RUN_LOCK_TRIES, RUN_LOCK_SLEEP_MS);
   if (!lock) {
     errLine(`run ${runId}: state is locked by another writer`);
@@ -94,12 +105,12 @@ export async function mutateRun(
     const hub = await loadHub(home);
     const ctx = newCtx(home, runId, { hub, chain: await loadChain(home, run) });
     try {
-      mutate(run, ctx);
+      await mutate(run, ctx);
     } catch (e) {
       flushStderr(ctx);
-      if (e instanceof OpError) {
+      if (e instanceof OpError || e instanceof TransientRefusal) {
         errLine(e.message);
-        return 2;
+        return e instanceof TransientRefusal ? 75 : 2;
       }
       throw e;
     }
@@ -164,7 +175,9 @@ export async function nodeUpdate(args: string[]): Promise<number> {
     errLine((e as Error).message);
     return 2;
   }
-  const rc = await mutateRun(home, runId, (run, ctx) => applyUpdate(run, a, ctx));
+  // The speculative copy omits archived attempts. A conditional write needs the actual count.
+  const mutate = a.expectedState === undefined ? mutateRun : mutateRunOnce;
+  const rc = await mutate(home, runId, (run, ctx) => applyUpdate(run, a, ctx));
   if (rc === 0 && ["done", "error", "skipped"].includes(a.status)) await finalFill(home, runId);
   if (rc === 0 && ["done", "error", "skipped", "covered"].includes(a.status)) await advanceOnEvent(home, runId);
   return rc;
@@ -176,6 +189,7 @@ export async function advanceOnEvent(home: string, runId: string): Promise<void>
   if (process.env.ORCH_EVENT_ADVANCE === "0" || process.env.ORCH_IN_ADVANCE === "1") return;
   const run = await loadRun(home, runId);
   if (!run || run.auto_dispatch !== true || run.paused === true || run.stopped === true || run.status !== "running") return;
+  if ((run.automation_pause?.until ?? 0) > Date.now()) { return; }
   process.env.ORCH_IN_ADVANCE = "1";
   const w = process.stdout.write;
   (process.stdout as any).write = () => true;

@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync,
 import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
+import { nodeStateKey } from "../../../../src/shared/node-state-key.ts";
 import { nodeProgress } from "../../../../src/shared/node-progress.ts";
 import { runLimited } from "../state/proc.ts";
 import { orchHome, paths } from "../state/home.ts";
@@ -15,7 +16,7 @@ import { loadRun, type RunState } from "../state/store.ts";
 import { addFeedback, readFeedback } from "../feedback.ts";
 import { applyReport, doneVerify, ev, findNode, ownerParse, parseReportArgs, setStatus, SMART_AUTO_TIERS, type Ctx } from "../runs/node.ts";
 import { loadEnvFile, nodeSelectionsText } from "./selections.ts";
-import { mutateRun, resolveRun } from "./node.ts";
+import { mutateRun, mutateRunOnce, resolveRun } from "./node.ts";
 import { nodeOutPath } from "../runs/node-out.ts";
 
 const OWNER_BY = "owner-liveness";
@@ -1146,6 +1147,14 @@ export function ownerReportLines(rows: string[][]): string[] {
   return [...(f ? [`owner finished: ${f}`] : []), ...(i ? [`owner idle: ${i}`] : []), ...(g ? [`owner gone: ${g}`] : [])];
 }
 
+// Owner probes and hook events can wait behind a cancellation, a rebind or a new attempt.
+// Check both the selected job and owner before applying the observation, including its events.
+function sameOwner(run: RunState, selected: Record<string, any>): boolean {
+  const current = findNode(run, selected.id);
+  return !!current && nodeStateKey(current) === nodeStateKey(selected) && current.owner === selected.owner &&
+    current.owner_kind === selected.owner_kind && current.owner_id === selected.owner_id && current.owner_bind === selected.owner_bind;
+}
+
 // owners_verify_run: rows [node, owner_state, note] per checked node. apply=false reads only.
 export async function ownersVerifyRun(home: string, runId: string, apply: boolean, deadline = 0): Promise<string[][]> {
   if (process.env.ORCH_OWNER_VERIFY === "0") return [];
@@ -1176,6 +1185,7 @@ export async function ownersVerifyRun(home: string, runId: string, apply: boolea
     if (apply) {
       const now = nowIso();
       ops.push((r, ctx) => {
+        if (!sameOwner(r, n)) return;
         applyOwnerState(r, ctx, node, state, note, id, OWNER_BY, now);
         if (state !== prev && (state !== "alive" || prev !== "")) emit(ctx, OWNER_BY, "owner", node, prev, state, `owner ${id}: ${state}`);
       });
@@ -1183,7 +1193,7 @@ export async function ownersVerifyRun(home: string, runId: string, apply: boolea
     rows.push([node, state, note]);
   }
   if (apply) {
-    await commit(home, runId, ops);
+    if (ops.length) await mutateRunOnce(home, runId, (r, ctx) => { for (const op of ops) op(r, ctx); });
     await ownersFillRun(home, runId, dl).catch(() => []);
   }
   return rows;
@@ -1364,6 +1374,10 @@ export async function ownerEvent(args: string[]): Promise<number> {
   const run = await loadRun(home, reg.run);
   const node = run ? findNode(run, reg.node) : undefined;
   if (!run || !node) return 0;
+  if (node.owner_id && node.owner_id !== sid && node.job_id !== sid) return 0;
+  const observe = (op: Op) => mutateRunOnce(home, reg.run, (r, ctx) => {
+    if (sameOwner(r, node)) op(r, ctx);
+  });
   const by = `owner-event:${harness}`;
   const now = nowIso();
   const started = (r: RunState, ctx: Ctx) => patch(r, reg.node, (x) => {
@@ -1374,20 +1388,23 @@ export async function ownerEvent(args: string[]): Promise<number> {
   });
   switch (kind) {
     case "started":
-      if (node.status === "waiting") await mutateRun(home, reg.run, (r, ctx) => { ctx.by = by; setStatus(r, reg.node, "running", "", "", "", sid, ctx); });
-      else if (node.status === "running") await commit(home, reg.run, [started]);
+      if (node.status === "waiting") await observe((r, ctx) => { ctx.by = by; setStatus(r, reg.node, "running", "", "", "", sid, ctx); });
+      else if (node.status === "running") await observe(started);
       return 0;
     case "alive": {
       if (node.status !== "running") return 0;
       const last = node.owner_checked ? isoEpoch(node.owner_checked) : 0;
       const recent = last > 0 && Math.floor(Date.now() / 1000) - last < HEARTBEAT_DEBOUNCE_SECS;
-      await commit(home, reg.run, [started, ...(recent ? [] : [(r: RunState, ctx: Ctx) => applyOwnerState(r, ctx, reg.node, "alive", "", sid, by, now)])]);
+      await observe((r, ctx) => {
+        started(r, ctx);
+        if (!recent) applyOwnerState(r, ctx, reg.node, "alive", "", sid, by, now);
+      });
       return 0;
     }
     case "finished":
     case "failed":
       if (node.status !== "running") return 0;
-      await commit(home, reg.run, [(r, ctx) => applyOwnerState(r, ctx, reg.node, kind, note, sid, by, now)]);
+      await observe((r, ctx) => applyOwnerState(r, ctx, reg.node, kind, note, sid, by, now));
       return 0;
     default:
       err(`owner event: unknown kind ${kind}`);

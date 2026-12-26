@@ -112,7 +112,7 @@ describe("orchestrator absence: who may take over", () => {
     const actions = f.takeover().map((a) => `${a.action} ${a.node ?? ""}`.trim());
     expect(actions).toContain("run heal");
     expect(actions).toContain("node retry a");
-    expect(f.calls()).toContain(`node retry ${RUN} a`);
+    expect(f.calls()).toContain(`node retry ${RUN} a --auto --expected-attempt 0 --expected-status error --expected-state 0.0:error:0:`);
   });
 });
 
@@ -171,7 +171,7 @@ describe("takeover: blocked-user, retry, replace and routing", () => {
     await f.tick();
     const calls = f.calls();
     expect(calls.some((c) => c.startsWith("node replace"))).toBe(false);
-    expect(calls).toContain(`node update ${RUN} a-r2 blocked-user --needs-user replacement a-r2 failed after ${TAKEOVER_MAX_ATTEMPTS} attempts: boom`);
+    expect(calls).toContain(`node update ${RUN} a-r2 blocked-user --needs-user replacement a-r2 failed after ${TAKEOVER_MAX_ATTEMPTS} attempts: boom --expected-state 0.0:error:${TAKEOVER_MAX_ATTEMPTS}:`);
     const tells = calls.filter((c) => c.startsWith(`node tell ${RUN} coordinator`));
     expect(tells).toHaveLength(1);
     expect(tells[0]).toContain("Node a-r2 is blocked-user: replacement a-r2 failed");
@@ -185,7 +185,7 @@ describe("takeover: blocked-user, retry, replace and routing", () => {
     const f = fixture();
     f.set([{ id: "a-r2", status: "error", error: "boom", attempts: [] }], absent);
     await f.tick();
-    expect(f.calls()).toContain(`node retry ${RUN} a-r2`);
+    expect(f.calls()).toContain(`node retry ${RUN} a-r2 --auto --expected-attempt 0 --expected-status error --expected-state 0.0:error:0:`);
   });
 
   test("heal runs at most once per takeover interval", async () => {

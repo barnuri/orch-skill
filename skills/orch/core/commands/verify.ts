@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { orchHome, paths } from "../state/home.ts";
 import { loadRun, readJson, type RunState } from "../state/store.ts";
 import { errLine, resolveRun } from "./node.ts";
+import { waitInfoOf } from "../runs/wait-report.ts";
 import { needsFollowUp, resultText } from "../runs/node.ts";
 import { LEGACY_GATE_ID } from "../runs/legacy-gate.ts";
 import { handoffProblemOf, reqProblems } from "./req.ts";
@@ -89,7 +90,9 @@ export async function verifyRun(home: string, runId: string, run: RunState): Pro
   fails.push(...(await reqProblems(home, runId, run)));
   for (const n of nodes) {
     if (n.needs_user) fails.push({ nodes: [n.id], msg: `node ${n.id} needs the user: ${n.needs_user}`, hint: `ask the user, then dispatch.ts node update ${runId} ${n.id} --clear-needs-user` });
-    if (n.hold) fails.push({ nodes: [n.id], msg: `node ${n.id} is on hold: ${n.hold}`, hint: `dispatch.ts node update ${runId} ${n.id} --clear-hold` });
+    if (n.hold && !n.temp_hold) fails.push({ nodes: [n.id], msg: `node ${n.id} is on hold: ${n.hold}`, hint: `dispatch.ts node update ${runId} ${n.id} --clear-hold` });
+    const w = n.temp_hold ? waitInfoOf(run, n) : null;
+    if (w) fails.push({ nodes: [n.id], msg: `node ${n.id} is on ${w.kind}: ${w.reason} (owner ${w.owner ?? "none"}, next check ${w.next_check_ms ? new Date(w.next_check_ms).toISOString() : "none"})`, hint: `${w.safe_action}; dispatch.ts node unhold ${runId} ${n.id} --reason T` });
   }
   fails.push(...(await openAsks(home, runId)));
   return fails;

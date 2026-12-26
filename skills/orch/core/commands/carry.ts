@@ -1,5 +1,6 @@
 // `run carry`: move the unfinished part of a run into a new run. Port of lib/runs/carry.sh.
 // The new run is created by `dispatch.ts run start` (still bash); the state edits are done here.
+import { newNodeEpoch, nextNodeEpoch } from "../../../../src/shared/node-state-key.ts";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { orchHome, paths } from "../state/home.ts";
 import { loadRun } from "../state/store.ts";
@@ -46,6 +47,7 @@ export async function runCarry(args: string[]): Promise<number> {
   const ids = new Set(keep.map((n) => n.id));
   let code = await mutateRun(home, newRun, (run) => {
     run.nodes = structuredClone(keep);
+    for (const n of run.nodes) n.state_epoch = newNodeEpoch(run);
     run.edges = (old.edges ?? []).filter((e: string[]) => ids.has(e[0]) && ids.has(e[1]));
     run.continued_from = runId;
   });
@@ -54,6 +56,7 @@ export async function runCarry(args: string[]): Promise<number> {
   code = await mutateRun(home, runId, (run) => {
     for (const n of run.nodes) {
       if (!moves(n)) continue;
+      n.state_epoch = nextNodeEpoch(n);
       n.status = "skipped";
       n.error = `moved to run ${newRun}`;
       n.skip_reason = `moved to run ${newRun}`;

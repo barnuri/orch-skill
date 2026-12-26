@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { seedHome, orch, autoCleanup, editJson } from "../helpers";
 autoCleanup();
 
-const ENV = { ORCH_TRASH_MOVE: "1", LLM_HUB_URL: "http://127.0.0.1:1", LLM_HUB_KEY: "dummy" };
+const ENV = { ORCH_TRASH_MOVE: "1", ORCH_RETRO_WRITER: "0", LLM_HUB_URL: "http://127.0.0.1:1", LLM_HUB_KEY: "dummy" };
 const LONG_AGO = "2020-01-01T00:00:00Z";
 const HEAVY_TEXT = "r".repeat(5000);
 const ATTEMPT_LINE = '{"attempt":1}\n';
