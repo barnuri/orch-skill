@@ -1,7 +1,7 @@
 ---
 name: orch-self-heal
 description: >
-  Recover stuck or failed orch runs. Read run status, let the supervisor act, read its actions,
+  (BN) Recover stuck or failed orch runs. Read run status, let the supervisor act, read its actions,
   and handle only flags that need an orchestrator. Use when a run is stuck, a node failed, or the
   user asks to recover runs. Triggers: "recover my runs", "the run is stuck", "node failed",
   "orch-self-heal".
