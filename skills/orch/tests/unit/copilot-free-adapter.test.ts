@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { copilotFreeArgv, isCopilotFree } from "../../core/adapters/copilot.ts";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { copilotFreeArgv, copilotNodeDirs, isCopilotFree } from "../../core/adapters/copilot.ts";
 
 test("the free profile (model auto) is detected, a named model is not", () => {
   expect(isCopilotFree(["--model", "auto"], {})).toBe(true);
@@ -14,4 +17,16 @@ test("the argv is headless, drops --model auto, never allows all paths and never
   expect(argv).not.toContain("--model");
   expect(argv).not.toContain("--allow-all-paths");
   expect(argv.join(" ")).not.toMatch(/gh[pousr]_|token/i);
+});
+
+test("the node out folder and the orch home are added, so the handoff and node result are reachable", () => {
+  const out = mkdtempSync(join(tmpdir(), "copilot-out-"));
+  const home = mkdtempSync(join(tmpdir(), "copilot-home-"));
+  const dirs = copilotNodeDirs({ ORCH_NODE_OUT: out, HARNESS_ORCH_HOME: home, OTHER: "/x" });
+  expect(dirs).toEqual([out, home]);
+  expect(copilotNodeDirs({ ORCH_NODE_OUT: join(out, "missing"), HARNESS_ORCH_HOME: join(home, "missing") })).toEqual([]);
+  const argv = copilotFreeArgv("fix it", ["--model", "auto"], dirs);
+  expect(argv).toContain(`--add-dir=${out}`);
+  expect(argv).toContain(`--add-dir=${home}`);
+  expect(argv).not.toContain("--allow-all-paths");
 });
