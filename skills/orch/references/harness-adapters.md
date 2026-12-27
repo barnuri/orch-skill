@@ -36,7 +36,7 @@ unknown ids. A `finished` event sets the node `done` with `auto`, `unverified` a
 | kilo | replay | none | none | none |
 | cline | replay | none | none | none |
 | antigravity | replay | none | none | none |
-| freehand | runs only (`settings.harness_usage.freehand = ["runs"]`); `$ORCH_RESUME_SESSION` adds `--resume <id>` (the last part of the `result` event's `session` path); `$ORCH_CHAT_EFFORT` adds `--effort <level>` | none | none | none |
+| freehand | chat and runs; `$ORCH_RESUME_SESSION` adds `--resume <id>` (the last part of the `result` event's `session` path); `$ORCH_CHAT_EFFORT` adds `--effort <level>` | none | none | none |
 | gemini | replay (no session extraction) | none | none | none |
 | amp | replay (no session extraction) | none | none | none |
 | grok | replay (no session extraction) | none | none | none |
@@ -69,7 +69,7 @@ When a coordinator gives free-text owners ("agent ses_x (spawned)", or none), `n
 | Profiles | `freehand-hub` (through llm-hub, `--provider openai-chat`) and `freehand` (its own keys: `OPENAI_API_KEY`, ChatGPT sign-in) |
 | Routing | strengths: long-horizon terminal tasks with a frontier model. avoid_for: free or weak models, tasks that need approval, host runs. risk: high. `min_complexity: medium`, `parallel_ok: false` |
 | Safety | No sandbox, no approval. orch refuses (exit 126) unless `ORCH_FREEHAND_CONTAINER=1` or `freehand_host_ok: true` (profile or settings). The agent-sandbox worker sets it and runs Freehand inside the pod. |
-| Chat | not offered (`harness_usage.freehand = ["runs"]`): its headless mode resumes by directory, not by a per-chat id |
+| Chat | offered: the chat reads the session id from turn 1's `--json` events and passes `--resume <id>`; without an id it replays the history |
 | Credential card | `freehand-login` (Setup > Models, Harness logins) |
 
 Sources (read 2026-12-15): https://microsoft.github.io/FreeHand/, and in https://github.com/microsoft/FreeHand
