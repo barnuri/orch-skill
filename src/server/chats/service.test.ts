@@ -281,9 +281,18 @@ describe("rules on create and configure", () => {
     expect(() => service.createChat({ harness: "claude", profile: "main", project_id: "prj-x" })).toThrow(expect.objectContaining({ status: 404 }));
   });
 
-  test("a disabled harness is refused at send with a message naming an enabled alternative, not at create", () => {
+  test("a chat on a disabled harness moves to an enabled one at send and says so", async () => {
     const { service, home } = setup();
+    const chat = service.createChat({ harness: "claude", profile: "main" });
     home.write("profiles.json", JSON.stringify({ ...PROFILES, settings: { disabled_harnesses: ["claude"] } }));
+    const sent = await turn(service, chat.id, "x");
+    expect([service.chat(chat.id).harness, service.chat(chat.id).profile]).toEqual(["copilot", "cp"]);
+    expect(service.store.getMessage(sent.assistant)?.warning).toContain("claude is not enabled for chats");
+  });
+
+  test("with no usable harness the send is refused and the chat keeps its harness", () => {
+    const { service, home } = setup();
+    home.write("profiles.json", JSON.stringify({ ...PROFILES, settings: { disabled_harnesses: ["claude", "copilot"] } }));
     const chat = service.createChat({ harness: "claude", profile: "main" });
     let message = "";
     try {
@@ -292,7 +301,7 @@ describe("rules on create and configure", () => {
       message = (err as Error).message;
     }
     expect(message).toContain('harness "claude" is disabled');
-    expect(message).toContain("Switch to copilot (profile cp)");
+    expect(service.chat(chat.id).harness).toBe("claude");
   });
 
   test("a bad profile or model on a usable harness names the fix on that harness, not another harness", () => {

@@ -161,7 +161,7 @@ export class ChatsController {
   @ResponseSchema(ErrorDto.schema, { status: 404, description: "No such chat." })
   read(c: ApiContext): Response {
     try {
-      const chat = this.service.chat(idOf(c));
+      const chat = this.service.onEnabledHarness(idOf(c));
       return jsonResponse(200, { ...this.shown(chat), effective_cwd: this.service.effectiveCwd(chat), warning: this.service.warningFor(chat) });
     } catch (err) {
       return failure(err);

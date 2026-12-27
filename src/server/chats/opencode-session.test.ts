@@ -180,12 +180,11 @@ describe("opencode as a chat harness", () => {
     expect(["/a/x.png", "/a/n.TXT", "/a/c.json", "/a/doc.pdf", "/a/b.zip", "/a/noext"].map(attachesNatively)).toEqual([true, true, true, false, false, false]);
   });
 
-  test("a chat created on a disabled claude is switched to opencode and then runs", async () => {
+  test("a chat created on a disabled claude moves to opencode on send and runs", async () => {
     const { service } = setup();
     const chat = service.createChat({ harness: "claude", profile: "cl" });
-    expect(() => service.sendMessage(chat.id, { content: "x" })).toThrow(/Switch to opencode \(profile oc\)/);
-    service.configureChat(chat.id, { harness: "opencode", profile: "oc", model_id: null });
     expect(await turn(service, chat.id, "hi")).toBe("turns=1");
+    expect(service.chat(chat.id).harness).toBe("opencode");
   });
 });
 

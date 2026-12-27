@@ -37,3 +37,14 @@ export function isValidAllowedModelEntry(entry: string, maxLen: number): boolean
   }
   return true;
 }
+
+/** Harnesses that reach the hub natively: every model tagged "hub" is served by them, whatever its `harnesses` list says. */
+const HUB_NATIVE_HARNESSES = ["freehand"];
+
+export function modelRunsOn(spec: unknown, harness: unknown): boolean {
+  const { harnesses, tags } = (spec ?? {}) as { harnesses?: unknown; tags?: unknown };
+  if (Array.isArray(harnesses) && harnesses.includes(harness)) {
+    return true;
+  }
+  return HUB_NATIVE_HARNESSES.includes(String(harness)) && Array.isArray(tags) && tags.includes("hub");
+}

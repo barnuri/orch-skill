@@ -500,7 +500,7 @@ export class ChatAutomation {
   }
 
   async createLoop(chatId: string, input: LoopInput): Promise<{ id: string }> {
-    const chat = this.service.chat(chatId);
+    const chat = this.service.onEnabledHarness(chatId);
     if (chat.archived_at !== null) throw new HttpError(409, "chat is archived");
     const cwd = this.service.effectiveCwd(chat);
     const args = ["loop", "start", "--every", `${Math.max(1, Math.round(input.every))}s`, "--max", String(input.max ?? 0), "--chat", chatId, "--mode", input.mode ?? "message", "--label", input.label];
