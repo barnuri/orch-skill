@@ -36,7 +36,7 @@ import { cliExport, writeRouteProof } from "./opencode-route-proof.ts";
 import { captureFreehandSession, explicitFreehandResume } from "./freehand-session.ts";
 import { freehandCommand, freehandHubSession, freehandRefusal, freehandResult, freehandTrust, FREEHAND_REFUSED_RC } from "./freehand.ts";
 import { clineCommand } from "./cline.ts";
-import { copilotFreeArgv, isCopilotFree } from "./copilot.ts";
+import { copilotFreeArgv, copilotNodeDirs, isCopilotFree } from "./copilot.ts";
 import { cursorHeadlessFlags, devinArgv, kiroArgv } from "./external-agents.ts";
 import { antigravityCommand } from "./antigravity.ts";
 import { ampCommand } from "./amp.ts";
@@ -620,7 +620,7 @@ async function adapterCopilot(prompt: string, args: string[], e: Env): Promise<n
   if (!bin) return 127;
   if (isCopilotFree(args, e)) {
     delete e.COPILOT_PROVIDER_HEADERS;
-    return (await exec([bin, ...copilotFreeArgv(prompt, args)], e)).rc;
+    return (await exec([bin, ...copilotFreeArgv(prompt, args, copilotNodeDirs(e))], e)).rc;
   }
   const headers = mergeHeaderLines(e.COPILOT_PROVIDER_HEADERS, e.ORCH_SMART_AUTO_HUB_ROUTE === "1" ? smartAutoHeaders(e) : []);
   if (headers) { e.COPILOT_PROVIDER_HEADERS = headers; }
