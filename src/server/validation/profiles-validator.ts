@@ -4,6 +4,7 @@ import { SmartAutoConfigError, validateSmartAutoProfiles } from "../../../skills
 import {
   isValidAllowedModelEntry,
   modelAllowEntryMatches,
+  modelRunsOn,
 } from "../../shared/types/model-pattern";
 import {
   COMPLEXITY_VALUES,
@@ -508,8 +509,7 @@ function profileCrossIssues(
     if (!isPlainObject(modelSpec)) {
       issues.push({ path: `${path}.model`, reason: "no such model id" });
     } else if (harness !== "") {
-      const harnessList = modelSpec["harnesses"];
-      if (!Array.isArray(harnessList) || !harnessList.includes(harness)) {
+      if (!modelRunsOn(modelSpec, harness)) {
         issues.push({ path: `${path}.model`, reason: "model does not support this harness" });
       }
     }
@@ -528,8 +528,7 @@ function profileCrossIssues(
       const modelSpec = models[entry];
       if (isPlainObject(modelSpec)) {
         if (harness !== "") {
-          const harnessList = modelSpec["harnesses"];
-          if (!Array.isArray(harnessList) || !harnessList.includes(harness)) {
+          if (!modelRunsOn(modelSpec, harness)) {
             issues.push({ path: entryPath, reason: "model does not support this harness" });
           }
         }
@@ -539,8 +538,7 @@ function profileCrossIssues(
         if (!isPlainObject(raw)) {
           return false;
         }
-        const harnessList = raw["harnesses"];
-        if (harness !== "" && (!Array.isArray(harnessList) || !harnessList.includes(harness))) {
+        if (harness !== "" && !modelRunsOn(raw, harness)) {
           return false;
         }
         const slug = typeof raw["slug"] === "string" ? raw["slug"] : "";

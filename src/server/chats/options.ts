@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { harnessUsage, usageRefusal } from "../../shared/profile-usage";
+import { modelRunsOn } from "../../shared/types/model-pattern";
 
 interface ModelSpec { slug?: string; harnesses?: string[]; description?: string; behaves_as?: string; cost?: string; quality?: string; tags?: string[] }
 interface ProfileSpec {
@@ -89,7 +90,7 @@ function modelsOf(doc: ProfilesDoc, profile: ProfileSpec, use: "chat" | "runs" =
   const out: ModelOption[] = [];
   for (const [id, spec] of Object.entries(doc.models ?? {})) {
     const slug = spec.slug ?? id;
-    if (!(spec.harnesses ?? []).includes(profile.harness ?? "")) {
+    if (!modelRunsOn(spec, profile.harness ?? "")) {
       continue;
     }
     if (allowed.length > 0 && !allowed.some((entry) => matches(id, slug, entry))) {
@@ -170,6 +171,20 @@ export function buildOptions(home: string, harnessIds: readonly string[], use: "
 /** The reason a profile cannot start or move a chat (limited to orch runs by its profile or harness), or null. Unknown profiles pass: the launch check names them. */
 export function chatUsageRefusal(home: string, profileName: string): string | null {
   return usageRefusal(readProfiles(home), profileName, "chat");
+}
+
+/** True when settings turn the harness off for chats: disabled, or limited to orch runs. */
+export function harnessOffForChat(home: string, harness: string): boolean {
+  const doc = readProfiles(home);
+  return harness !== "" && ((doc.settings?.disabled_harnesses ?? []).includes(harness) || !harnessUsage(doc, harness).includes("chat"));
+}
+
+/** Where a chat moves when its harness is off: the default profile when usable, else the first usable one. */
+export function fallbackSelection(options: ChatOptions): { harness: string; profile: string } | null {
+  const usable = options.harnesses
+    .filter((h) => h.enabled && h.available)
+    .flatMap((h) => h.profiles.filter((p) => p.enabled && p.configured).map((p) => ({ harness: h.id, profile: p.name })));
+  return usable.find((u) => u.profile === options.default_profile) ?? usable[0] ?? null;
 }
 
 export interface Launch {

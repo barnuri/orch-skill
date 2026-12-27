@@ -9,7 +9,7 @@ import { MAX_CONTENT_CHARS, MAX_TITLE_CHARS } from "./limits";
 import { ensureSubfolder, normaliseSubfolder, reasonOf, SubfolderError, subfolderProblem } from "./subfolder";
 import { parentProblem, subProjectFolder } from "./subprojects";
 import { chatRoots, FolderError, folderUsable, type FolderList, listFolders, validateFolder } from "./folders";
-import { alternativeHint, buildOptions, chatUsageRefusal, EFFORTS, type ChatOptions, resolveLaunch } from "./options";
+import { alternativeHint, buildOptions, chatUsageRefusal, EFFORTS, type ChatOptions, fallbackSelection, harnessOffForChat, resolveLaunch } from "./options";
 import { OpencodeSession } from "./sessions/opencode-session";
 import { OpencodeServerPool } from "./sessions/opencode-server";
 import { ClaudeSession } from "./sessions/claude-session";
@@ -107,6 +107,8 @@ export class ChatService {
   /** Every chat's events, for observers that are not a page (push notifications). */
   readonly events = new Set<(chatId: string, event: ChatEvent) => void>();
   private readonly turns = new Map<string, Turn>();
+  /** Said on a chat's next reply: it was moved off a harness that is off. */
+  private readonly moved = new Map<string, string>();
   /** Fingerprint of the memories the agent last heard about, per chat (see workspaceInstructions). */
   private readonly lastBlock = new Map<string, string>();
   private readonly browser = new BrowserProfiles(() => this.home);
@@ -384,6 +386,25 @@ export class ChatService {
   }
 
   // ---- chats ----
+
+  /**
+   * A chat whose harness is off moves to an enabled one, so nothing starts on the old harness. The old
+   * session id cannot be resumed there. Unchanged while a reply runs or when no harness is usable.
+   */
+  onEnabledHarness(id: string): ChatRow {
+    const chat = this.chat(id);
+    if (chat.archived_at !== null || chat.status === "running" || this.turns.has(id) || !harnessOffForChat(this.home, chat.harness)) {
+      return chat;
+    }
+    const next = fallbackSelection(this.options());
+    if (next === null) {
+      return chat;
+    }
+    this.moved.set(id, `${chat.harness} is not enabled for chats, so this chat now runs on ${next.harness} (profile ${next.profile}).`);
+    const row = this.store.updateChat(id, { ...next, model_id: null, effort: null, session_id: null }, false) as ChatRow;
+    void this.manager.drop(id);
+    return row;
+  }
 
   /** Never rejected for a disabled, missing or unconfigured harness: the check happens when a turn is sent. */
   createChat(input: { project_id?: string | null; title?: string; harness: string; profile: string; model_id?: string | null; cwd?: string | null; subfolder?: string | null; effort?: string | null }): ChatRow {
@@ -682,7 +703,7 @@ export class ChatService {
   }
 
   sendMessage(chatId: string, input: { content: string; attachment_ids?: string[] }): { user_message_id: string; assistant_message_id: string } {
-    const chat = this.chat(chatId);
+    const chat = this.onEnabledHarness(chatId);
     if (chat.archived_at !== null) {
       throw new HttpError(409, "chat is archived");
     }
@@ -960,7 +981,8 @@ export class ChatService {
     let usage = { input: 0, output: 0, cost: null as number | null, model: null as string | null };
     let served: string | null = null;
     let truncated = false;
-    let warning: string | null = null;
+    let warning: string | null = this.moved.get(chat.id) ?? null;
+    this.moved.delete(chat.id);
     let outcome: { status: "done" | "error" | "stopped"; error: string | null } | null = null;
     let interrupted = false;
     let asked = false;

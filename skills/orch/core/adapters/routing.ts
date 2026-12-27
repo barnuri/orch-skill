@@ -4,6 +4,7 @@ import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { profileAllowedFor } from "../../../../src/shared/profile-usage.ts";
+import { modelRunsOn } from "../../../../src/shared/types/model-pattern.ts";
 import { isSmartAutoModel, validateSmartAutoProfiles } from "./smart-auto.ts";
 
 export const PROFILE_PICK_USAGE =
@@ -17,12 +18,8 @@ export type Catalog = { profiles?: Record<string, any>; models?: Record<string, 
 const list = (v: unknown): any[] => (Array.isArray(v) ? v : []);
 const hasHarness = (m: any, h: string) => Array.isArray(m?.harnesses) && m.harnesses.includes(h);
 // A model serves a profile on its own harness, on the active harness, or (hub models) on any harness once swapped.
-/** Harnesses that reach the hub natively: every model tagged "hub" is served by them, whatever its `harnesses` list says. */
-const HUB_NATIVE_HARNESSES = ["freehand"];
-
 function serves(cat: Catalog, m: any, prof: any): boolean {
-  if (hasHarness(m, prof?.harness)) return true;
-  if (HUB_NATIVE_HARNESSES.includes(prof?.harness) && Array.isArray(m?.tags) && m.tags.includes("hub")) return true;
+  if (modelRunsOn(m, prof?.harness)) return true;
   const eff = effectiveHarness(cat, prof);
   if (eff === prof?.harness) return false;
   return hasHarness(m, eff) || (Array.isArray(m?.tags) && m.tags.includes("hub"));
