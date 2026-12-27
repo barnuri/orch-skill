@@ -45,7 +45,7 @@ const EXTRA_BIN_DIRS: Readonly<Record<string, string>> = { opencode: join(".open
 
 /** True when the harness binary is on PATH or in its installer's own folder, the same places the chat session looks. */
 export function harnessAvailable(id: string): boolean {
-  const bin = BINARY[id] ?? id;
+  const bin = (id === "claude" ? process.env.ORCH_CHAT_CLAUDE_BIN : undefined) ?? BINARY[id] ?? id;
   if (Bun.which(bin) !== null) {
     return true;
   }
