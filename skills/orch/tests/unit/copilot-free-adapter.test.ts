@@ -24,7 +24,9 @@ test("the node out folder and the orch home are added, so the handoff and node r
   const home = mkdtempSync(join(tmpdir(), "copilot-home-"));
   const dirs = copilotNodeDirs({ ORCH_NODE_OUT: out, HARNESS_ORCH_HOME: home, OTHER: "/x" });
   expect(dirs).toEqual([out, home]);
-  expect(copilotNodeDirs({ ORCH_NODE_OUT: join(out, "missing"), HARNESS_ORCH_HOME: join(home, "missing") })).toEqual([]);
+  // A missing orch home stays out; a missing node out folder is created (the live a8294eea run had none, so the handoff mkdir was refused).
+  const fresh = join(out, "missing", "node");
+  expect(copilotNodeDirs({ ORCH_NODE_OUT: fresh, HARNESS_ORCH_HOME: join(home, "missing") })).toEqual([fresh]);
   const argv = copilotFreeArgv("fix it", ["--model", "auto"], dirs);
   expect(argv).toContain(`--add-dir=${out}`);
   expect(argv).toContain(`--add-dir=${home}`);
