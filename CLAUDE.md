@@ -163,7 +163,7 @@ that never holds edits), not the working tree, so it shows only committed, teste
   real service when the deploy checkout exists.
 - The watchdog checks every 2 minutes (`ORCH_DEPLOY_WATCH=0` turns it off) and starts `deploy.ts` when
   `origin/master` is past `current.json`.
-- The header shows `deployed <sha>`, `N commits behind master` and `deploy failed: <reason>` (from `/api/build` `deploy`).
+- The header shows only `N commits behind master` and `deploy failed: <reason>` (from `/api/build` `deploy`). The deployed sha and **Update now** are on the Updates page only.
 - A restart is safe while a run is active: the service pauses running runs on SIGTERM and resumes
   `auto_resume` runs at boot (stopped runs stay stopped).
 
