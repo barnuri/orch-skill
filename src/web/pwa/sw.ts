@@ -1,5 +1,5 @@
 import { safeClickUrl } from "../../shared/push";
-import { OFFLINE_URL, appOfScope, cacheName, classify, planNotification, reminderActionRequest, staleCaches } from "./sw-strategy";
+import { OFFLINE_URL, appOfScope, cacheName, classify, fetchWithRetry, planNotification, reminderActionRequest, staleCaches, withLocalHost } from "./sw-strategy";
 
 // Bundled by the server (src/server/pwa/sw-build.ts) into /sw.js (scope /) and /chat/sw.js (scope /chat/).
 declare const __SW_VERSION__: string;
@@ -49,12 +49,15 @@ sw.addEventListener("message", ((e: { data?: { type?: string } }) => {
 
 async function networkFirst(req: Request, fallbackOffline: boolean): Promise<Response> {
   const cache = await caches.open(CACHE);
+  // The page shell is the same for every query (`?host=`), so a navigation may use any cached copy.
+  const match = (): Promise<Response | undefined> => cache.match(req, { ignoreSearch: fallbackOffline });
   try {
-    const res = await fetch(req);
+    // Retries only when the next step is the offline page: a cached page is better than waiting.
+    const res = fallbackOffline && (await match()) === undefined ? await fetchWithRetry(() => fetch(req)) : await fetch(req);
     if (res.ok) void cache.put(req, res.clone());
     return res;
   } catch {
-    const hit = await cache.match(req);
+    const hit = await match();
     if (hit !== undefined) return hit;
     const offline = fallbackOffline ? await cache.match(OFFLINE_URL) : undefined;
     return offline ?? new Response("offline", { status: 503, headers: { "content-type": "text/plain" } });
@@ -98,7 +101,7 @@ sw.addEventListener("notificationclick", ((e: ClickEv) => {
     e.waitUntil(fetch(act.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(act.body) }).then(() => undefined).catch(() => undefined));
     return;
   }
-  const url = safeClickUrl(e.notification.data?.url, sw.location.origin);
+  const url = withLocalHost(safeClickUrl(e.notification.data?.url, sw.location.origin), sw.location.origin);
   e.waitUntil(
     sw.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (wins) => {
       const target = wins.find((w) => new URL(w.url).origin === sw.location.origin);

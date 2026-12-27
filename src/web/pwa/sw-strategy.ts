@@ -34,6 +34,27 @@ export const appOfScope = (scope: string): SwApp => (new URL(scope).pathname.sta
 
 export const OFFLINE_URL = "/offline.html";
 
+// Right after a phone wakes, the VPN link is often not up for a few seconds.
+export const NAVIGATION_RETRY_MS: readonly number[] = [400, 1200, 2500];
+
+export async function fetchWithRetry<T>(run: () => Promise<T>, delays: readonly number[] = NAVIGATION_RETRY_MS): Promise<T> {
+  for (const ms of delays) {
+    try {
+      return await run();
+    } catch {
+      await new Promise((done) => setTimeout(done, ms));
+    }
+  }
+  return run();
+}
+
+/** A notification comes from this server, so its page must not open on a remote host the browser had selected. */
+export function withLocalHost(path: string, origin: string): string {
+  const u = new URL(path, origin);
+  if (!u.searchParams.has("host")) u.searchParams.set("host", "local");
+  return `${u.pathname}${u.search}${u.hash}`;
+}
+
 export interface NotificationPlan {
   title: string;
   options: {

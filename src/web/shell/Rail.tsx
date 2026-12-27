@@ -1,4 +1,5 @@
 import { chatOnlyUrl } from "../chats/chat-only-link";
+import { selectedHostSnapshot } from "../api/hosts";
 import { NavIcon } from "./NavIcons";
 import { UpdatesDot } from "./UpdatesDot";
 import { useState } from "react";
@@ -95,7 +96,7 @@ export function Rail({ current, collapsed, onToggle }: { current: string; collap
               {item}
               <a
                 className="rail-open"
-                href={chatOnlyUrl(location.origin, null)}
+                href={chatOnlyUrl(location.origin, null, selectedHostSnapshot().id)}
                 target="_blank"
                 rel="noopener"
                 title="Open chat-only in a new tab"

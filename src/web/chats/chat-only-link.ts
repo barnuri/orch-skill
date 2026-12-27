@@ -13,8 +13,8 @@ export function chatOnlyHash(pathname: string, search: string): string | null {
   return project === null || project === "" ? null : `#/projects/${encodeURIComponent(project)}`;
 }
 
-/** Link to the chat-only page; `chatId` opens one thread. */
-export function chatOnlyUrl(origin: string, chatId: string | null): string {
+/** Link to the chat-only page; `chatId` opens one thread, `hostId` is the host that has it. */
+export function chatOnlyUrl(origin: string, chatId: string | null, hostId?: string): string {
   const path = chatId === null ? "/chat" : `/chat/${encodeURIComponent(chatId)}`;
-  return `${origin}${path}`;
+  return `${origin}${path}${hostId === undefined ? "" : `?host=${encodeURIComponent(hostId)}`}`;
 }

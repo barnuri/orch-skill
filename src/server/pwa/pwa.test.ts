@@ -138,6 +138,16 @@ describe("service workers", () => {
     expect(r.headers.get("content-security-policy")).toContain("default-src 'none'");
   });
 
+  test("the offline page reloads by itself: its script is allowed by hash, and HEAD answers the probe", async () => {
+    const r = await get("/offline.html");
+    const script = /<script>([\s\S]*)<\/script>/.exec(await r.text())?.[1] ?? "";
+    for (const part of ["location.reload()", '"online"', "visibilitychange"]) expect(script).toContain(part);
+    const csp = r.headers.get("content-security-policy");
+    expect(csp).toContain(`script-src 'sha256-${new Bun.CryptoHasher("sha256").update(script).digest("base64")}'`);
+    expect(csp).toContain("connect-src 'self'");
+    expect((await fetch(new URL("/offline.html", srv.url), { method: "HEAD" })).status).toBe(200);
+  });
+
   const req = (url: string, over: Partial<{ method: string; mode: string }> = {}) => classify({ method: "GET", mode: "cors", origin: "https://h:6725", url: `https://h:6725${url}`, ...over });
 
   test("routes: network-first for pages, cache-first for hashed assets, never for private paths", () => {

@@ -2,6 +2,7 @@ import { sandboxParentId } from "../../shared/sandbox-host";
 import type { HostInput, HostRegistration, HostTestResult, HostsEnvelope } from "../../shared/types/hosts";
 
 const SELECTED_HOST_KEY = "orch-selected-host";
+const HOST_PARAM = "host";
 
 export interface SelectedHost {
   id: string;
@@ -13,7 +14,7 @@ export const LOCAL_HOST: SelectedHost = { id: "local", name: "This PC" };
 const listeners = new Set<() => void>();
 let selectedHost = readSelectedHost();
 
-function readSelectedHost(): SelectedHost {
+function readStoredHost(): SelectedHost {
   try {
     const value = localStorage.getItem(SELECTED_HOST_KEY);
     if (value === null) {
@@ -27,6 +28,44 @@ function readSelectedHost(): SelectedHost {
     return LOCAL_HOST;
   }
   return LOCAL_HOST;
+}
+
+/** `?host=<id>` in the page URL wins over the stored choice, so a reloaded or shared link opens the host it was made on. */
+function readSelectedHost(): SelectedHost {
+  const stored = readStoredHost();
+  const id = typeof location === "undefined" ? null : new URLSearchParams(location.search).get(HOST_PARAM);
+  if (id === null || id === "" || id === stored.id) {
+    return stored;
+  }
+  return id === LOCAL_HOST.id ? LOCAL_HOST : { id, name: id };
+}
+
+/** `search` with the host set. */
+export function hostSearch(search: string, hostId: string): string {
+  const params = new URLSearchParams(search);
+  params.set(HOST_PARAM, hostId);
+  return `?${params.toString()}`;
+}
+
+// Pages addressed by an id that only one host knows.
+const HOST_OWNED_HASH = /^#\/(chats|run|projects)(\/|\?|$)/;
+
+function writeHostParam(hostId: string): void {
+  history.replaceState(history.state, "", `${location.pathname}${hostSearch(location.search, hostId)}${location.hash}`);
+}
+
+/** Keeps the host in the address bar: always for a remote host, and on chat, run and project pages for this one. */
+export function syncHostUrl(): void {
+  const current = new URLSearchParams(location.search).get(HOST_PARAM);
+  if (current === selectedHost.id || (current === null && selectedHost.id === LOCAL_HOST.id && !HOST_OWNED_HASH.test(location.hash))) {
+    return;
+  }
+  writeHostParam(selectedHost.id);
+}
+
+export function trackHostUrl(): void {
+  syncHostUrl();
+  window.addEventListener("hashchange", syncHostUrl);
 }
 
 function notify(): void {
@@ -54,6 +93,9 @@ export function selectHost(host: HostRegistration | SelectedHost): void {
     }
   } catch {
     // The choice remains active for this page when storage is blocked.
+  }
+  if (typeof location !== "undefined" && new URLSearchParams(location.search).has(HOST_PARAM)) {
+    writeHostParam(selectedHost.id);
   }
   notify();
 }

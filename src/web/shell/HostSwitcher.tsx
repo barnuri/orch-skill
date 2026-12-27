@@ -27,6 +27,8 @@ export function HostSwitcher() {
     fresh.current = true;
     void hosts.refetch();
   }, [open]);
+  // A host taken from `?host=` is only an id until the list arrives.
+  const name = hosts.data?.items?.find((host) => host.id === selected.id)?.name ?? selected.name;
   const slow = useSlowLoad(open && hosts.isPending);
   useEffect(() => {
     const close = (event: PointerEvent): void => {
@@ -45,7 +47,7 @@ export function HostSwitcher() {
     <div className="host-switcher" ref={root}>
       <Button className="host-badge" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen((value) => !value)}>
         <span className={`host-dot ${selected.id === LOCAL_HOST.id ? "is-local" : "is-remote"}`} aria-hidden="true" />
-        <span className="host-badge-label">{selected.name}</span>
+        <span className="host-badge-label">{name}</span>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
       </Button>
       {open ? (

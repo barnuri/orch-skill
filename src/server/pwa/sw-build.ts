@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const WEB = resolve(import.meta.dir, "../../web/pwa");
-const SOURCES = [resolve(WEB, "sw.ts"), resolve(WEB, "sw-strategy.ts"), resolve(import.meta.dir, "../../shared/push.ts")];
+const SOURCES = [resolve(WEB, "sw.ts"), resolve(WEB, "sw-strategy.ts"), resolve(import.meta.dir, "../../shared/push.ts"), resolve(import.meta.dir, "routes.ts")];
 
 let built: Promise<{ code: string; version: string }> | null = null;
 
