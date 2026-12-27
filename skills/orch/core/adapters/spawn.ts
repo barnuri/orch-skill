@@ -393,7 +393,7 @@ export async function hubModelList(e: Env, home: string = orchHome(), now: numbe
   // Cache misses are not proof that a route is absent. Confirm them against the hub.
   const fallback = requiredId ? null : cached?.data ?? null;
   if (cached && typeof cached.at === "number" && now >= cached.at && now - cached.at < HUB_MODELS_TTL_MS
-    && (!requiredId || cached.data?.some((item) => item?.id === requiredId))) return cached.data ?? null;
+    && (!requiredId || cached.data?.some((item) => hubListed(item?.id, requiredId)))) return cached.data ?? null;
   try {
     const res = await fetch(`${url}/models`, {
       headers: e.LLM_HUB_KEY ? { Authorization: `Bearer ${e.LLM_HUB_KEY}` } : {},
@@ -416,7 +416,7 @@ export async function hubModelList(e: Env, home: string = orchHome(), now: numbe
 /** The orch-llm-hub model entry: the hub's price and limits when its catalog lists the id (opencode records $0 without a cost). */
 export function orchHubModelEntry(id: string, hub: HubModel[] | null): Record<string, unknown> {
   const fallback = { id, limit: { ...DEFAULT_HUB_LIMIT } };
-  const m = hub?.find((x) => x.id === id);
+  const m = hub?.find((x) => x.id === id) ?? hub?.find((x) => hubListed(x.id, id));
   if (!m) { return fallback; }
   const fresh = hubProviderEntry(m);
   const known = typeof m.context_window === "number" && m.context_window > 0;
@@ -425,12 +425,17 @@ export function orchHubModelEntry(id: string, hub: HubModel[] | null): Record<st
 
 type HubLookup = (id: string) => Promise<HubModel[] | null>;
 
+// The hub lists some routes only as their `[1m]` context tier and still serves the base id.
+export function hubListed(listed: string | undefined, id: string): boolean {
+  return listed === id || listed === `${id}[1m]`;
+}
+
 async function checkedHubModels(e: Env, id: string, lookup?: HubLookup): Promise<HubModel[] | null> {
   if (!/^[^/\s]+(?:\/[^/\s]+)+$/.test(id)) {
     throw new SmartAutoConfigError(`invalid hub model '${id}': expected <profile>/<model>`);
   }
   const models = await (lookup ? lookup(id) : hubModelList(e, orchHome(), Date.now(), id)).catch(() => null);
-  if (models && !models.some((item) => item.id === id)) {
+  if (models && !models.some((item) => hubListed(item.id, id))) {
     throw new SmartAutoConfigError(`invalid hub model '${id}': not listed by the hub`);
   }
   return models;
