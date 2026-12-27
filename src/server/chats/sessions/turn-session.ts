@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { readCopilotServedModel } from "../served-model";
 import { codexSessionId } from "../../../../skills/orch/core/adapters/codex";
+import { captureFreehandSession, freehandSession } from "../../../../skills/orch/core/adapters/freehand-session";
 import { buildReplayPrompt } from "./history-replay";
 import { agentCouldNotRun, INTERRUPTED_TEXT, startTurn, tailTurn, TurnHandle, type TurnParser, turnsDir } from "./turn-files";
 import { type AgentEvent, type AgentSession, type SessionParams, type TurnInfo, withAttachments } from "./types";
@@ -36,6 +37,14 @@ export function sweepPromptDirs(olderThanMs: number = 60 * 60 * 1000, dir: strin
 
 const LOST_SESSION = /session|chat|conversation|not found|no such|invalid|unknown|resume/i;
 const CAPTURE_TIMEOUT_MS = 15_000;
+
+/** The session Freehand reported in its `--json` events, or null. */
+function reportedFreehandSession(streamFile: string): string | null {
+  let found: string | null = null;
+  const capture = captureFreehandSession((id) => { found = id; });
+  try { capture(`${readFileSync(streamFile, "utf8")}\n`); } catch {}
+  return found;
+}
 
 interface TurnResult { code: number; stdout: string; stderr: string; streamed: boolean }
 
@@ -72,6 +81,7 @@ export class PlainParser implements TurnParser {
  * text; there are no tool or usage events. Memory across turns, per harness:
  *  - copilot, pi: the dashboard mints the session id on turn 1 and resumes it afterwards.
  *  - cursor-agent: `cursor-agent create-chat` mints the id before turn 1.
+ *  - freehand: the id is read from turn 1's `--json` events.
  *  - opencode: turn 1 gets a title; the id opencode minted is read back from `opencode session list`.
  *  - local-llm, and any turn with no usable session id: the history is replayed in the prompt.
  * A stored id the harness no longer knows starts a fresh session, with a warning on the reply.
@@ -162,6 +172,10 @@ export class TurnSession implements AgentSession {
     if (harness === "opencode" && session !== null && !session.startsWith("ses")) {
       session = null;
     }
+    // Freehand mints its own ids: an orch-minted uuid stored earlier is not resumable.
+    if (harness === "freehand" && session !== null && freehandSession(session) === "") {
+      session = null;
+    }
     for (let attempt = 0; ; attempt++) {
       const env = this.baseEnv();
       let minted: string | null = session;
@@ -170,12 +184,12 @@ export class TurnSession implements AgentSession {
           minted = await this.createCursorChat(env);
         } else if (harness === "opencode") {
           env.ORCH_SESSION_TITLE = title;
-        } else if (harness !== "local-llm" && harness !== "codex" && harness !== "aider" && harness !== "goose") {
+        } else if (harness !== "local-llm" && harness !== "codex" && harness !== "freehand" && harness !== "aider" && harness !== "goose") {
           minted = crypto.randomUUID();
         }
       }
       // Without a session the model has no memory: replay the history instead.
-      const replay = forceReplay || (minted === null && (harness === "cursor-agent" || harness === "opencode" || harness === "codex" || harness === "local-llm" || harness === "aider" || harness === "goose"));
+      const replay = forceReplay || (minted === null && (harness === "cursor-agent" || harness === "opencode" || harness === "codex" || harness === "freehand" || harness === "local-llm" || harness === "aider" || harness === "goose"));
       const built = replay ? buildReplayPrompt(history, withAttachments(prompt, attachments), this.params.replayBudget) : null;
       if (built?.truncated === true) {
         yield { type: "context-truncated" };
@@ -191,7 +205,7 @@ export class TurnSession implements AgentSession {
         env.ORCH_SESSION_ID = minted;
       }
       const text = built?.prompt ?? withAttachments(prompt, attachments);
-      const streamFile = harness === "codex" ? join(turnsDir(this.params.home), `${turnId}.codex.jsonl`) : "";
+      const streamFile = harness === "codex" || harness === "freehand" ? join(turnsDir(this.params.home), `${turnId}.${harness}.jsonl`) : "";
       if (streamFile !== "") env.ORCH_ADAPTER_STREAM_FILE = streamFile;
       const turnStart = Date.now() - 1000;
       const result = yield* this.runOnce(this.attempt++ === 0 ? turnId : `${turnId}.r${this.attempt - 1}`, turnId, text, env, minted);
@@ -217,6 +231,12 @@ export class TurnSession implements AgentSession {
         id = codexSessionId(raw);
         if (id === null && history.length === 0) {
           yield { type: "warning", message: "codex did not report its thread id; later messages replay the conversation in the prompt." };
+        }
+      }
+      if (harness === "freehand") {
+        id = reportedFreehandSession(streamFile) ?? session;
+        if (id === null && history.length === 0) {
+          yield { type: "warning", message: "freehand did not report its session id; later messages replay the conversation in the prompt." };
         }
       }
       if (harness === "opencode" && session === null) {

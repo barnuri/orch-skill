@@ -14,6 +14,7 @@ Each chat stores the harness-side session id in `chats.session_id`. Code: `src/s
 | cursor-agent | `--resume [chatId]`, `create-chat` | `cursor-agent create-chat` runs before turn 1 and prints the id | session | create-chat fails or id rejected: replay + warning |
 | opencode | `--session <id>` (id must exist), `--continue`, `--title` | turn 1 gets `--title orch-chat-<chatId>` (`ORCH_SESSION_TITLE`); the id is read from `opencode session list --format json` by title | session | list unreadable or id rejected: replay + warning |
 | codex | `exec resume <threadId>` | turn 1's `--json` stream yields `thread.started.thread_id`; subsequent turns resume it | session | missing or rejected id: replay + warning |
+| freehand | `--resume <id>` | turn 1's `--json` events yield the session; read from `ORCH_ADAPTER_STREAM_FILE` | session | no id: history is replayed; rejected id: replay + warning |
 | aider | none (`--no-stream --message`) | none | replay | history is sent in the prompt every turn |
 | goose | `run --no-session` | none | replay | history is sent in the prompt every turn |
 | kilo | `run --auto` | none | replay | history is sent in the prompt every turn |
