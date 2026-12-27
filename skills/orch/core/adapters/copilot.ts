@@ -1,4 +1,4 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, statSync } from "node:fs";
 import type { Env } from "./spawn.ts";
 import { orchHome } from "../state/home.ts";
 
@@ -24,6 +24,14 @@ export function isCopilotFree(args: readonly string[], env: Env): boolean {
 
 /** The folders a node must write outside its workspace: the handoff folder and the orch home (`node result`). */
 export function copilotNodeDirs(env: Env): string[] {
+  // The node out folder may not exist yet: Copilot's path guard then refuses the mkdir, and no handoff is written.
+  if (env.ORCH_NODE_OUT) {
+    try {
+      mkdirSync(env.ORCH_NODE_OUT, { recursive: true });
+    } catch {
+      // unwritable: leave it out, the filter below drops it
+    }
+  }
   const dirs = [env.ORCH_NODE_OUT, orchHome(env as NodeJS.ProcessEnv)].filter((dir): dir is string => typeof dir === "string" && dir !== "");
   return [...new Set(dirs)].filter((dir) => existsSync(dir) && statSync(dir).isDirectory());
 }
