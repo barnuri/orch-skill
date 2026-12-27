@@ -18,6 +18,12 @@ const hubRow = { provider: "groq", enabled: true, state: "ready", keys: [{ last4
 const fakeFetch = (async (input: string | URL | Request) => {
   const url = String(input);
   if (url.startsWith("http://dispatcher.invalid/budget")) return Response.json({ now: 1, sources: [], chain: [], waiting: [], natives: { rows: natives, usable: 1, total: 1, last_discovery: 1, fallback: false } });
+  if (url.startsWith("http://dispatcher.invalid/route-probe/eligible"))
+    return Response.json({ eligible: [
+      { harness: "freehand", route: "hub", provider: "groq", model: "groq/openai/gpt-oss-120b" },
+      { harness: "freehand", route: "hub", provider: "groq", model: "groq/llama-x" },
+      { harness: "opencode", route: "native", provider: "opencode", model: "big-pickle" },
+    ] });
   if (url.endsWith("/api/free/status")) return Response.json({ order: [], providers: [hubRow] });
   return new Response("?", { status: 404 });
 }) as unknown as typeof fetch;
