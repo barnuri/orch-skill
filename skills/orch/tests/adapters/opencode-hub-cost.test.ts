@@ -134,3 +134,10 @@ test("a cached miss requires confirmation, and a stale listing cannot block a va
   answer = () => Response.json({ error: "not a catalog" });
   expect(await hubModelList(e, home, 4_000_001, MAI.id)).toBeNull();
 });
+
+test("a route the hub lists only as its [1m] tier is accepted under its base id", async () => {
+  const e = routeEnv("http://hub.invalid/v1");
+  const id = "openrouter-free/z-ai/glm-5.3:free";
+  expect(await opencodeSmartAutoConfig(e, ["-m", `llm-hub/${id}`], async () => [{ id: `${id}[1m]` }])).toBe(true);
+  await expect(opencodeSmartAutoConfig(routeEnv("http://hub.invalid/v1"), ["-m", "llm-hub/other/x"], async () => [{ id: `${id}[1m]` }])).rejects.toThrow("not listed by the hub");
+});
