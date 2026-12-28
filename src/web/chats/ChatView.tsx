@@ -6,7 +6,7 @@ import { Select } from "../components/Select";
 import { OverflowMenu } from "../components/OverflowMenu";
 import { useToast } from "../components/Toast";
 import { autoLabel } from "../../shared/auto-model";
-import { isAutoChat, isLive, messageDurationMs, modelLabel, resolvePickers } from "../lib/chat-logic";
+import { isAutoChat, isLive, isReply, messageDurationMs, modelLabel, resolvePickers } from "../lib/chat-logic";
 import type { Selection } from "../lib/chat-logic";
 import { formatDuration } from "../lib/duration";
 import type { Attachment, Chat, ChatOptions, Message, Project } from "../lib/chat-types";
@@ -241,7 +241,7 @@ function ChatViewBody({ chatId, onOpenDrawer }: { chatId: string; onOpenDrawer: 
   // Another chat opened in the same view: the loop belongs to the old thread, so end it.
   useEffect(() => stopVoice, [chatId, stopVoice]);
   const modelUsed = [...rows].reverse().find((m) => m.role === "assistant" && m.model_used !== null)?.model_used ?? null;
-  const lastReply = [...rows].reverse().find((m) => m.role === "assistant") ?? null;
+  const lastReply = [...rows].reverse().find(isReply) ?? null;
   const autoChat = chat !== undefined && isAutoChat(options.data, { harness: chat.harness, profile: chat.profile, model: chat.model_id });
 
   const unread = chat?.unread === 1;

@@ -32,6 +32,27 @@ describe("formatDuration", () => {
 });
 
 describe("message ordering and events", () => {
+  test("8d and 5d schedule errors stay between turns on reload, paging and stream replay", () => {
+    const post = (id: string, created_at: string) => msg(id, { created_at, status: "error", parts: [
+      { type: "automation", kind: "schedule", level: "error", item_id: "listing", title: "Schedule paused: בדוק את הפרסום" },
+    ] });
+    const before = msg("msg-1", { role: "user", created_at: "2026-12-19T08:00:00Z" });
+    const first = post("msg-2", "2026-12-20T10:00:00+02:00");
+    const between = msg("msg-3", { created_at: "2026-12-20T08:01:00Z", content: "עדכון" });
+    const second = post("msg-4", "2026-12-23T04:00:00-04:00");
+    const current = msg("msg-5", { status: "streaming", created_at: "2026-12-28T08:00:00Z" });
+    const expected = [before, first, between, second, current];
+    expect(sortMessages([...expected].reverse())).toEqual(expected);
+    const page = prependOlder([second, current], [second, between, before]);
+    const event = { event: "message", data: { message: first } };
+    const live = applyChatEvent(applyChatEvent(page, event, current.created_at), event, current.created_at);
+    expect(live).toEqual(expected);
+    expect(resumeId(live)).toBe("msg-5.0");
+    expect(retryTarget(live.slice(0, 4))).toBeNull();
+    const replay = applyChatEvent(live, { event: "done", data: { message_id: second.id, status: "error" } }, current.created_at);
+    expect(replay[3]?.finished_at).toBeNull();
+    expect(sortMessages(replay).map(m => m.id)).toEqual(expected.map(m => m.id));
+  });
   test("sorts by id so tool rows land after their assistant row", () => {
     expect(sortMessages([msg("msg-c"), msg("msg-a"), msg("msg-b")]).map((m) => m.id)).toEqual(["msg-a", "msg-b", "msg-c"]);
   });

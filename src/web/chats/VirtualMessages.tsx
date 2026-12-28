@@ -1,7 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { isLive, retryTarget } from "../lib/chat-logic";
+import { isLive, isReply, retryTarget } from "../lib/chat-logic";
 import type { Attachment, Message } from "../lib/chat-types";
 import { groupThread } from "./chat-group";
 import { MessageView, ToolsView } from "./MessageView";
@@ -39,7 +39,7 @@ export function VirtualMessages({ messages, hasOlder, loadingOlder, onLoadOlder,
   const working = [...messages].reverse().find((m) => m.role === "assistant" && isLive(m));
   const items = useMemo(() => groupThread(messages), [messages]);
   const thinking = useMemo(() => thinkingRowId(messages), [messages]);
-  const lastReply = [...messages].reverse().find((m) => m.role === "assistant" || m.role === "user");
+  const lastReply = [...messages].reverse().find((m) => isReply(m) || m.role === "user");
   const regen = lastReply !== undefined && lastReply.role === "assistant" && !isLive(lastReply) && retry === null
     ? [...messages].reverse().find((m) => m.role === "user" && m.id < lastReply.id)
     : undefined;
