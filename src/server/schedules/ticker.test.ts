@@ -132,7 +132,7 @@ describe("detachedSpawn", () => {
 });
 
 describe("reminders", () => {
-  const delivered = (): { list: string[]; deliver: (h: string, s: Record<string, unknown>, at: number) => void } => {
+  const delivered = (): { list: string[]; deliver: import("./ticker").ReminderDeliver } => {
     const list: string[] = [];
     return { list, deliver: (_h, s, at) => void list.push(`${String(s["id"])}@${at}`) };
   };

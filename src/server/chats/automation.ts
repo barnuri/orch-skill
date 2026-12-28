@@ -17,6 +17,8 @@ import { readSchedules } from "../schedules/schedule-reader";
 import type { ServerContext } from "../types/server-context";
 import { pushHubFor } from "../push/hub";
 import { runReminderPrompt } from "../reminders/do-action";
+import { deliverReminder } from "../reminders/deliver";
+import { fireReminder } from "../schedules/ticker";
 import { listEntries, patchEntry } from "../reminders/inbox-store";
 import { goalClosing } from "../../shared/chat-automation";
 import { HttpError, chatServiceFor } from "./service";
@@ -246,7 +248,27 @@ export class ChatAutomation {
     if (this.service.chat(chatId).archived_at !== null) {
       throw new HttpError(409, "chat is archived");
     }
-    await this.fire(s, { advance: false });
+    if (s.kind !== "reminder") {
+      return this.fire(s, { advance: false });
+    }
+    if (this.firing.has(s.id)) { return; }
+    this.firing.add(s.id);
+    try {
+      const now = this.now();
+      let entryId: string | undefined;
+      await fireReminder(this.home, s, Math.floor(now / 1000), now,
+        async (home, schedule, at) => {
+          const { entry } = await deliverReminder(home, schedule, at, { manual: true, now: this.now, notify: this.notify });
+          entryId = entry.id;
+        },
+        async (args) => { this.ok(await this.run([...args, "--manual"])); });
+      if (entryId) {
+        this.sweepReminders(entryId);
+        await this.autoRunReminders(entryId);
+      }
+    } finally {
+      this.firing.delete(s.id);
+    }
   }
 
   private async record(id: string, status: "ok" | "failed" | "skipped", f: { messageId?: string | null; ms?: number; error?: string | null; note?: string; advance?: boolean }): Promise<void> {
@@ -355,8 +377,9 @@ export class ChatAutomation {
    * skipped and logged. The claim file makes a fire happen once even with two servers or a double tick.
    */
   /** Posts reminder inbox entries into their attached chat (the ticker cannot reach the chat service). A gone chat leaves a note. */
-  sweepReminders(): void {
+  sweepReminders(entryId?: string): void {
     for (const e of listEntries(this.home)) {
+      if (entryId && e.id !== entryId) { continue; }
       if (e.chat_id === null || e.chat_posted === true || e.note === "chat gone") continue;
       const chat = this.service.store.getChat(e.chat_id);
       if (chat === null) {
@@ -373,8 +396,9 @@ export class ChatAutomation {
   }
 
   /** auto_run: a prompt reminder with auto_run runs once, the same path as "Do it for me". */
-  async autoRunReminders(): Promise<void> {
+  async autoRunReminders(entryId?: string): Promise<void> {
     for (const e of listEntries(this.home)) {
+      if (entryId && e.id !== entryId) { continue; }
       if (e.kind !== "prompt" || e.ran || e.state !== "open" || e.note?.startsWith("auto-run failed")) continue;
       const sched = readSchedules(this.home).find((x) => x.id === e.schedule_id);
       if (sched?.payload?.type !== "prompt" || sched.payload.auto_run !== true) continue;
@@ -388,7 +412,7 @@ export class ChatAutomation {
     await this.autoRunReminders();
     const nowMs = this.now();
     for (const s of readSchedules(this.home)) {
-      if (s.target?.kind !== "chat" || !s.enabled) {
+      if (s.kind === "reminder" || s.target?.kind !== "chat" || !s.enabled) {
         continue;
       }
       const chat = this.service.store.getChat(s.target.chat_id);

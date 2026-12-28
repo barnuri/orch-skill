@@ -14,13 +14,14 @@ export interface DeliverDeps {
   postToChat?: (chatId: string, text: string) => void;
   fetcher?: Fetcher;
   now?: () => number;
+  manual?: boolean;
 }
 
 export const entryId = (scheduleId: string, fireAt: number): string => `${scheduleId}@${fireAt}`;
 
-function textOf(s: Schedule): string {
+export function reminderText(s: Schedule): string {
   const p = s.payload;
-  return p?.type === "message" ? p.text : p?.type === "prompt" ? p.prompt : s.name;
+  return p?.type === "message" ? p.text : p?.type === "prompt" ? s.prompt ?? p.prompt : s.name;
 }
 
 /**
@@ -31,11 +32,12 @@ function textOf(s: Schedule): string {
 export async function deliverReminder(home: string, s: Schedule, fireAt: number, deps: DeliverDeps = {}): Promise<{ entry: InboxEntry; token: string }> {
   const nowS = Math.floor((deps.now ?? Date.now)() / 1000);
   const { token, fields } = newToken(nowS);
-  const text = redactSecrets(textOf(s));
+  const text = redactSecrets(reminderText(s));
+  const id = entryId(s.id, fireAt);
   const prompt = s.payload?.type === "prompt";
   const chatId = s.target?.kind === "chat" ? s.target.chat_id : null;
   const entry: InboxEntry = {
-    id: entryId(s.id, fireAt), schedule_id: s.id, fire_at: fireAt, created_at: new Date(nowS * 1000).toISOString(), title: s.name, text,
+    id: deps.manual ? `${id}-manual-${crypto.randomUUID()}` : id, schedule_id: s.id, fire_at: fireAt, created_at: new Date(nowS * 1000).toISOString(), title: s.name, text,
     state: "open", kind: prompt ? "prompt" : "message", chat_id: chatId, note: null, snoozed_until: null, ran: false, ...fields,
   };
   if (chatId !== null && deps.chatExists !== undefined && deps.postToChat !== undefined) {
