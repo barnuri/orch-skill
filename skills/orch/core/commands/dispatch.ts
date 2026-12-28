@@ -15,7 +15,8 @@ import { HubError, hubNodeExpect } from "../adapters/hub.ts";
 import { effectiveHarness, modelIdResolve, modelSlugResolve, nodeModelOverride } from "../adapters/routing.ts";
 import { isHubModel, isSmartAutoModel, mergeSmartAuto, modelArg, smartAutoTierOf } from "../adapters/smart-auto.ts";
 import { orchHome, paths } from "../state/home.ts";
-import { loadRun, type RunState } from "../state/store.ts";
+import { loadRun, saveRun, type RunState } from "../state/store.ts";
+import { jobStatus } from "../state/proc.ts";
 import { isAnyProfileMode } from "../any-profile.ts";
 import { readAnySnapshot, resolveAnyForAttempt } from "./any-profile-cli.ts";
 import { loadProfilesDoc } from "../state/settings.ts";
@@ -28,6 +29,7 @@ import { closureProblems } from "../runs/closure.ts";
 import { learningAfterFinish } from "./suggest.ts";
 import { expandNodeOut } from "../runs/node-out.ts";
 import { EARLY_END_ERROR } from "../runs/quick-deaths.ts";
+import { jobOfToken, unadoptedJob, type StartReservation } from "../runs/start-reservation.ts";
 import { breakerRefusal, loadRunEvents } from "../runs/profile-breaker.ts";
 import { previousJobBlock, tempHoldBlock } from "../runs/node-recovery.ts";
 import { attemptsAllow, freehandAutoBlock, maxAttemptsOf, retryDue, slotsFree } from "../runs/retry-eligibility.ts";
@@ -91,16 +93,8 @@ export async function nodeLiveJob(home: string, runId: string, nodeId: string): 
   const names = await readdir(paths.jobs(home)).catch(() => [] as string[]);
   for (const job of names.sort()) {
     if ((await readTrim(join(paths.jobs(home), job, "node"))) !== `${runId}/${nodeId}`) continue;
-    const pid = Number(await readTrim(join(paths.jobs(home), job, "pid")));
-    if (!pid) continue;
-    const exitCode = await readTrim(join(paths.jobs(home), job, "exit_code"));
-    if (exitCode !== "") continue;
-    try {
-      process.kill(pid, 0);
-      return job;
-    } catch {
-      /* not alive */
-    }
+    // Covers a Herdr job whose pane script has not written its pid yet.
+    if (jobStatus(paths.jobs(home), job) === "running") return job;
   }
   return null;
 }
@@ -183,11 +177,16 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
   const service = o.service === true || process.env[SERVICE_START_ENV] === "1";
   const expected = o.expectedAttempt ?? attemptCount(node);
   const expectedState = o.expectedState ?? nodeStateKey(node);
-  const checkStart = (current: RunState) => {
+  // A spawned job is recorded even when a hold or a switch changed since: only the node itself must be unchanged.
+  const checkNode = (current: RunState) => {
     const x = findNode(current, nodeId);
     if (!x || nodeStateKey(x) !== expectedState || x.status !== "waiting" || attemptCount(x) !== expected || x.job_id !== node.job_id || (o.storedPrompt !== undefined && x.job_id)) {
       throw new OpError(`node dispatch: ${nodeId}: waiting reservation changed`);
     }
+    return x;
+  };
+  const checkStart = (current: RunState) => {
+    const x = checkNode(current);
     if (automatic && (current.status !== "running" || current.paused || current.stopped || x.hold || x.limit_reached || x.needs_user?.trim())) {
       throw new OpError(`node dispatch: ${nodeId}: held, paused or over its limit`);
     }
@@ -203,6 +202,11 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
     }
     return x;
   };
+  const orphan = !o.force && unadoptedJob(home, node);
+  if (orphan) {
+    errLine(`node dispatch: ${nodeId}: recording job ${orphan.jobId}, which already finished; no new start`);
+    return recordStarted(home, runId, nodeId, orphan.jobId, orphan.reservation, checkNode);
+  }
   checkStart(run);
   if (automatic || (!o.force && process.env.ORCH_NODE_DISPATCH_FORCE !== "1")) {
     const live = await nodeLiveJob(home, runId, nodeId);
@@ -346,24 +350,41 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
     if (rc !== 0) { return { rc, jobId: "" }; }
     if (tp) env.TRACEPARENT = tp;
   }
-  // The node lock reserves the start through job binding. Serialize the last check and spawn
-  // invocation with writers, but do not wait for an adapter while holding the run lock.
+  const reservation: StartReservation = {
+    token: crypto.randomUUID(),
+    attempt: expected,
+    pid: process.pid,
+    tier,
+    repo: found.repo,
+    hub_route: hubRoute,
+    profile_role: anyRole,
+    prompt: o.storedPrompt ?? rawPrompt,
+    dispatch_args: passArgs,
+    data_policy: effectiveDataPolicy,
+    messages: pendingMessages,
+  };
+  // The node lock serializes starts. The last check, the reservation and the spawn invocation run under the run
+  // lock, so a hold or a switch lands before the start (refused here) or after it (sees the reservation).
   const lock = await acquireLock(home, `run-${runId}`, RUN_LOCK_TRIES, RUN_LOCK_SLEEP_MS);
   if (!lock) { return fail(`run ${runId}: state is locked by another writer`, 75); }
   let jobId: string;
+  let reserved = false;
   try {
     let started: ReturnType<typeof spawnNode>;
     try {
       const current = await loadRun(home, runId);
       if (!current) { return fail(`run ${runId}: unknown run`); }
-      checkStart(current);
+      const target = checkStart(current);
       try {
         await mkdir(outDir, { recursive: true });
         await Bun.write(join(outDir, "goal.md"), `${nodeGoal}\n`);
       } catch {
         return fail(`node dispatch: cannot create ${outDir}`, 1);
       }
-      started = spawnNode({ home, runId, nodeId, target: { kind: isProfile ? "profile" : "adapter", name: targetName }, prompt, args: passArgs, env: { ...env, ORCH_BIND_NODE: `${runId}/${nodeId}` }, repo: found.repo, resumeSession: o.resume || process.env.ORCH_RESUME_SESSION || undefined });
+      target.start_reservation = reservation;
+      await saveRun(home, runId, current);
+      reserved = true;
+      started = spawnNode({ home, runId, nodeId, target: { kind: isProfile ? "profile" : "adapter", name: targetName }, prompt, args: passArgs, env: { ...env, ORCH_BIND_NODE: `${runId}/${nodeId}`, ORCH_BIND_TOKEN: reservation.token }, repo: found.repo, resumeSession: o.resume || process.env.ORCH_RESUME_SESSION || undefined });
       // Observe an immediate adapter rejection while releasing the lock.
       started.catch(() => undefined);
     } finally {
@@ -371,35 +392,51 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
     }
     ({ jobId } = await started);
   } catch (e) {
+    if (reserved) { await dropReservation(home, runId, nodeId, reservation.token); }
     if (e instanceof OpError) { throw e; }
     return { rc: Number((e as { code?: unknown }).code) || 1, jobId: "" };
   }
   const jobDir = join(paths.jobs(home), jobId);
   await Bun.write(join(jobDir, "node"), `${runId}/${nodeId}\n`);
+  return recordStarted(home, runId, nodeId, jobId, reservation, checkNode);
+}
+
+// A failed start frees the node for holds, unless its job exists and may still have to be adopted.
+async function dropReservation(home: string, runId: string, nodeId: string, token: string): Promise<void> {
+  if (jobOfToken(home, token)) return;
+  await mutateRunOnce(home, runId, (r) => {
+    const n = findNode(r, nodeId);
+    if (n?.start_reservation?.token === token) { delete n.start_reservation; }
+  });
+}
+
+async function recordStarted(home: string, runId: string, nodeId: string, jobId: string, res: StartReservation, checkNode: (r: RunState) => any): Promise<{ rc: number; jobId: string }> {
+  const jobDir = join(paths.jobs(home), jobId);
   const adapter = await readTrim(join(jobDir, "adapter"));
   const [profile, session, model, modelId] = await Promise.all(["profile", "session", "model", "model_id"].map((f) => readTrim(join(jobDir, f))));
-  const transport = adapter === "claude" || adapter === "opencode" || (hubRoute && (adapter === "pi" || adapter === "copilot")) ? "headers" : adapter === "claude-native" ? "" : "preset-model";
+  const transport = adapter === "claude" || adapter === "opencode" || (res.hub_route && (adapter === "pi" || adapter === "copilot")) ? "headers" : adapter === "claude-native" ? "" : "preset-model";
   const rc = await mutateRunOnce(home, runId, (r, ctx) => {
-    const n = checkStart(r);
-    if (!node.tier && tier) n.tier = tier;
-    n.repo = found.repo;
+    const n = checkNode(r);
+    delete n.start_reservation;
+    if (!n.tier && res.tier) n.tier = res.tier;
+    n.repo = res.repo;
     if (String(n.needs_user ?? "").startsWith("dispatch refused:")) n.needs_user = null;
     n.metadata_transport = transport || null;
-    n.worker_identity = transport === "headers" ? `${runId}/${nodeId}/${attempt}` : null;
+    n.worker_identity = transport === "headers" ? `${runId}/${nodeId}/${res.attempt + 1}` : null;
     setStatus(r, nodeId, "running", jobId, "", "", "", ctx, true);
     if (adapter) n.adapter = adapter;
     if (profile) n.profile = profile;
-    if (anyRole) n.profile_role = anyRole;
+    if (res.profile_role) n.profile_role = res.profile_role;
     if (adapter === "freehand") { n.session = freehandSession(session) || null; }
     else if (session) { n.session = session; }
     if (model) n.model = model;
     if (modelId) n.model_id = modelId;
-    n.prompt = o.storedPrompt ?? rawPrompt;
-    n.dispatch_args = passArgs;
-    if (effectiveDataPolicy) n.data_policy = effectiveDataPolicy;
+    n.prompt = res.prompt;
+    n.dispatch_args = res.dispatch_args;
+    if (res.data_policy) n.data_policy = res.data_policy;
   });
   if (rc !== 0) return { rc, jobId };
-  for (const file of pendingMessages) { await markDelivered(file, "retry"); }
+  for (const file of res.messages) { await markDelivered(file, "retry"); }
   const pane = await readTrim(join(jobDir, "herdr_pane"));
   if (pane) {
     const hh = await readTrim(join(jobDir, "herdr_home"));

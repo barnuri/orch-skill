@@ -1220,7 +1220,7 @@ export class WatchdogService {
       const old = file.stalls[stall.kind];
       const current: GoalStallState = old?.signature === stall.signature ? old : { signature: stall.signature, since: Math.min(stall.since, now), lastNudged: null, count: 0 };
       next.stalls[stall.kind] = current;
-      if ((stall.kind !== "ready-undispatched" && stall.kind !== "ready-needs-prompt" && now - current.since < GOAL_STALL_AFTER_MS) || (stall.kind !== "zero-running-stall" && acks.get(stall.kind) === stall.signature) || !this.goalDue(stall.kind, current, now)) {
+      if ((stall.kind !== "ready-undispatched" && stall.kind !== "ready-needs-prompt" && now - current.since < GOAL_STALL_AFTER_MS) || (stall.kind !== "zero-running-stall" && acks.get(stall.kind) === stall.signature) || !this.goalDue(stall.kind, current, now, this.mayAdvance(state))) {
         continue;
       }
       // Only a heal that can run counts as healed; with automation off the coordinator is told again later.
@@ -1300,12 +1300,13 @@ export class WatchdogService {
   }
 
   /** The kind still has actions left for this signature, and its backoff step has passed. */
-  private goalDue(kind: GoalStall, current: GoalStallState, now: number): boolean {
-    if (kind === "requirements-unowned") {
-      // Heal state, not the count: a goal-loop.json from before the heal rule has count 1 and no heal.
+  private goalDue(kind: GoalStall, current: GoalStallState, now: number, canAdvance: boolean): boolean {
+    // Heal state, not the count: a goal-loop.json from before the heal rule has count 1 and no heal.
+    if (kind === "requirements-unowned" && (canAdvance || current.healedSignature === current.signature)) {
       return current.healedSignature !== current.signature;
     }
-    if (kind === "zero-running-stall") {
+    // With automation off no heal happens, so the notice backs off like the zero-running one.
+    if (kind === "zero-running-stall" || kind === "requirements-unowned") {
       // No permanent cutoff: past ZERO_RUNNING_MAX_ACTIONS the schedule stays at its last (hourly) step and goalAct marks each wake as an escalation.
       const wait = ZERO_RUNNING_BACKOFF_MS[Math.min(current.count, ZERO_RUNNING_BACKOFF_MS.length - 1)] ?? 0;
       return current.lastNudged === null || now - current.lastNudged >= wait;

@@ -297,6 +297,7 @@ One file per item, written only by `dispatch.ts feedback …` and the `/api/feed
 - Node options from `node add`: `role` (planning, investigation, implementation, validation,
   conversation), `tier` (efficiency, balance, intelligence, fast), `plan_backed` (boolean) and
   `acceptance` (free text). Each is `null` or `false` when the node was added without it.
+- `start_reservation` is saved on a waiting node under the run lock before the job is spawned, and removed when the job is recorded. While the dispatching process lives, `node hold` and `node update --hold` are refused; a pause or `auto_dispatch false` set after it does not stop that start. Its `token` is also in `jobs/<id>/start_token`: a job that exited 0 before it was recorded is recorded by the next dispatch instead of starting again.
 - `worker_identity` is `<run>/<node>/<attempt>` for a dispatch with `metadata_transport: "headers"`
   (Claude, OpenCode, and Copilot or pi on a hub route). Other harnesses record `preset-model`
   and no worker identity. `claude-native` records neither.

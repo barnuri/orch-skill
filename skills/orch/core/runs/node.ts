@@ -3,6 +3,7 @@
 // per-op rules in lib/runs/batch.sh. Works on an in-memory run object. The caller loads and saves
 // state.json under the run lock. Each op validates everything before it mutates, so a failing op
 // leaves the run as it was. Messages match the bash text byte for byte.
+import { startInProgress } from "./start-reservation.ts";
 import { newNodeEpoch, nextNodeEpoch, nodeStateKey } from "../../../../src/shared/node-state-key.ts";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -897,6 +898,7 @@ function depsBlock(run: RunState, a: UpdateArgs, deps: string, ctx: Ctx): void {
     n.updated = ctx.now;
   }
   if (a.holdSet) {
+    if (a.hold && startInProgress(n)) fail(`node update: ${a.id} is starting; a hold cannot stop that start`);
     n.hold = nn(a.hold);
     n.updated = ctx.now;
   }
