@@ -215,6 +215,7 @@ test("default host path forwards to the dispatcher, no host spawn, bounded cance
         init?.signal?.addEventListener("abort", () => reject(new Error("aborted"))),
       );
     if (mode === "bad") return Response.json({ id: "other", actualModel: null, toolUseOk: true, reason: "" });
+    if (url.pathname.endsWith("/start")) return Response.json({ id: body.id }, { status: 202 });
     return Response.json({ id: body.id, actualModel: "groq/openai/gpt-oss-120b", toolUseOk: true, reason: "ok" });
   }) as unknown as typeof fetch;
   const spawn = spyOn(Bun, "spawn");
@@ -225,8 +226,7 @@ test("default host path forwards to the dispatcher, no host spawn, bounded cance
     actualModel: "groq/openai/gpt-oss-120b",
     toolUseOk: true,
   });
-  expect(posts).toHaveLength(1);
-  expect(posts[0]!.path).toBe("/route-probe");
+  expect(posts.map((x) => x.path)).toEqual(["/route-probe/start", "/route-probe/result"]);
   expect(posts[0]!.auth).toBe("Bearer t");
   expect(Object.keys(posts[0]!.body).sort()).toEqual(["harness", "id", "model", "provider", "route"]);
   mode = "bad";

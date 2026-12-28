@@ -48,8 +48,10 @@ export class RouteSanityService {
 
   /** Every discovered combo, with its persisted state. Unavailable combos keep their reason. */
   async list(): Promise<{ candidate: RouteCandidate; state: ComboState }[]> {
+    const candidates = await this.options.discover();
+    // Read after the slow discovery, so a result recorded meanwhile is not missed.
     const saved = this.read();
-    return (await this.options.discover()).map((candidate) => {
+    return candidates.map((candidate) => {
       const id = comboId(candidate);
       return { candidate, state: saved[id] ?? { id, lastVerifiedSuccess: null, latestAttempt: null } };
     });
