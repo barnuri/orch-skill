@@ -3,13 +3,14 @@ import { nextNodeEpoch, nodeStateKey } from "../../../../src/shared/node-state-k
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { orchHome, paths } from "../state/home.ts";
-import { loadRun } from "../state/store.ts";
-import { descendants, pidAlive, signalTree, sleep } from "../state/proc.ts";
+import { loadRun, type RunState } from "../state/store.ts";
+import { descendants, jobStatus, pidAlive, signalTree, sleep } from "../state/proc.ts";
 import { closeJobTab } from "../adapters/herdr.ts";
 import { capturedFreehandSession, explicitFreehandResume, freehandRetryBlock } from "../adapters/freehand-session.ts";
 import { checkRecovery, ev, findNode, OpError, segClose, setStatus } from "../runs/node.ts";
 import { mutateRun, mutateRunOnce } from "./node.ts";
-import { dispatchNodeJob } from "./dispatch.ts";
+import { dispatchNodeJob, nodeLiveJob } from "./dispatch.ts";
+import { startInProgress } from "../runs/start-reservation.ts";
 import { coordinatorRecord, coordinatorAutoRecord, coordSweep, coordinatorStarter } from "./inbox.ts";
 import { healthMonitorAutostart } from "./health.ts";
 import { noteManualSwitch, type PauseRun } from "../runs/automation-pause.ts";
@@ -21,6 +22,7 @@ const RUN_SET_USAGE = "dispatch.ts run set <run-id> (auto_dispatch true|false|ma
 const COORD_USAGE = "dispatch.ts run set <run-id> orchestrator   (run in the orchestrator pane: HERDR_PANE_ID, HERDR_SOCKET_PATH set)\ndispatch.ts run set <run-id> coordinator   (alias)";
 const NODE_CANCEL_USAGE = "dispatch.ts node cancel <run-id> <node-id>";
 const STOP_GRACE = () => Number(process.env.RUN_STOP_GRACE ?? 5);
+const STOP_START_WAIT = () => Number(process.env.RUN_STOP_START_WAIT ?? 60);
 
 const out = (s: string) => process.stdout.write(s);
 const err = (s: string) => process.stderr.write(s);
@@ -149,25 +151,52 @@ export async function stopKillJob(home: string, job: string): Promise<boolean> {
   return true;
 }
 
+// A start reserved before the stop still spawns its job, so wait for it to be recorded (and for a Herdr job to
+// write its pid) before looking for jobs to kill.
+async function settleStarts(home: string, run: string): Promise<{ state: RunState; pending: string[] }> {
+  const deadline = Date.now() + STOP_START_WAIT() * 1000;
+  for (;;) {
+    const state = (await loadRun(home, run))!;
+    const pending = state.nodes.filter((n) => startInProgress(n) || pidPending(home, n)).map((n) => String(n.id));
+    if (pending.length === 0 || Date.now() >= deadline) return { state, pending };
+    await sleep(100);
+  }
+}
+
+function pidPending(home: string, node: any): boolean {
+  const job = node.status === "running" ? String(node.job_id ?? "") : "";
+  return !!job && !jobPid(home, job) && jobStatus(paths.jobs(home), job) === "running";
+}
+
 export async function runStop(args: string[]): Promise<number> {
   if (args.length !== 1 || !args[0]) return (err(`usage: ${RUN_STOP_USAGE}\n`), 2);
   const [run] = args;
   const home = orchHome();
-  const st = await requireRun(home, run);
-  if (!st) return 2;
+  if (!(await requireRun(home, run))) return 2;
   let rc = await mutateRun(home, run, (r, ctx) => {
     r.stopped = true;
     r.auto_resume = false;
     r.stopped_at = ctx.now;
   });
   if (rc !== 0) return 1;
+  const { state, pending } = await settleStarts(home, run);
   let killed = 0;
-  for (const n of st.nodes.filter((x) => x.status === "running")) {
-    if (n.job_id && (await stopKillJob(home, String(n.job_id)))) killed++;
+  const unrecorded = new Set<string>();
+  for (const n of state.nodes) {
+    if (n.status === "running") {
+      if (n.job_id && (await stopKillJob(home, String(n.job_id)))) killed++;
+    } else if (n.status === "waiting" && n.start_reservation) {
+      // The dispatcher died between the spawn and the record.
+      const job = await nodeLiveJob(home, run, String(n.id));
+      if (job && (await stopKillJob(home, job))) {
+        killed++;
+        unrecorded.add(String(n.id));
+      }
+    }
   }
   rc = await mutateRun(home, run, (r, ctx) => {
     for (const n of r.nodes) {
-      if (n.status !== "running") continue;
+      if (n.status !== "running" && !unrecorded.has(String(n.id))) continue;
       segClose(n, ctx.now);
       n.finished_at = ctx.now;
       n.state_epoch = nextNodeEpoch(n);
@@ -179,7 +208,9 @@ export async function runStop(args: string[]): Promise<number> {
   });
   if (rc !== 0) return 1;
   out(`stopped: ${run} (killed ${killed} job(s))\n`);
-  return 0;
+  if (pending.length === 0) return 0;
+  err(`run stop: ${pending.join(", ")} still starting; run \`dispatch.ts run stop ${run}\` again to kill the job\n`);
+  return 1;
 }
 
 async function redispatch(home: string, run: string, node: any): Promise<boolean> {

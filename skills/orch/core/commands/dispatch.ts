@@ -187,6 +187,9 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
   };
   const checkStart = (current: RunState) => {
     const x = checkNode(current);
+    if (current.stopped) {
+      throw new OpError(`node dispatch: ${nodeId}: run stopped (dispatch.ts run resume ${runId} --stopped)`);
+    }
     if (automatic && (current.status !== "running" || current.paused || current.stopped || x.hold || x.limit_reached || x.needs_user?.trim())) {
       throw new OpError(`node dispatch: ${nodeId}: held, paused or over its limit`);
     }
