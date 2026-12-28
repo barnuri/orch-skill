@@ -6,7 +6,7 @@ import * as spawn from "../../core/adapters/spawn.ts";
 import { main } from "../../core/cli.ts";
 import { dispatchNodeJob } from "../../core/commands/dispatch.ts";
 import { holdSafeAction } from "../../core/runs/node-recovery.ts";
-import { autoCleanup, cleanEnv, editJson, nodeOf, runState, seedHome } from "../helpers";
+import { autoCleanup, cleanEnv, editJson, nodeOf, runState, seedHome, waitUntil } from "../helpers";
 
 autoCleanup();
 const saved = process.env;
@@ -74,6 +74,55 @@ test("a hold during a start is refused and the job is recorded", async () => {
   s.finish();
   expect((await pending).rc).toBe(0);
   expect(nodeOf(home, "r", "a")).toMatchObject({ status: "running", job_id: "fake" });
+});
+
+for (const [name, o] of [["service", { automatic: true, service: true }], ["manual", {}]] as const) {
+  test(`run stop during a ${name} start waits for the job and kills it`, async () => {
+    const home = await setup();
+    const s = slowSpawn();
+    const pending = start(o);
+    await s.spawned;
+    const worker = Bun.spawn(["sleep", "30"], { detached: true });
+    writeJob(home, "fake", { node: "r/a", pid: String(worker.pid) });
+    const stopping = main(["run", "stop", "r"]);
+    await waitUntil(() => runState(home, "r").stopped === true);
+    s.finish();
+    expect((await pending).rc).toBe(0);
+    expect(await stopping).toBe(0);
+    await worker.exited;
+    expect(nodeOf(home, "r", "a")).toMatchObject({ status: "stopped", job_id: "fake" });
+  });
+}
+
+test("run stop reports a start that outlasts its wait", async () => {
+  await setup();
+  process.env.RUN_STOP_START_WAIT = "0";
+  const s = slowSpawn();
+  const pending = start();
+  await s.spawned;
+  expect(await main(["run", "stop", "r"])).toBe(1);
+  s.finish();
+  await pending;
+});
+
+test("run stop kills a job whose dispatcher died before recording it", async () => {
+  const home = await setup();
+  const worker = Bun.spawn(["sleep", "30"], { detached: true });
+  editJson(join(home, "runs/r/state.json"), (s: any) => {
+    s.nodes[0].start_reservation = { id: "t1", attempt: 0, pid: 0 };
+  });
+  writeJob(home, "lost", { node: "r/a", start_id: "t1", pid: String(worker.pid) });
+  expect(await main(["run", "stop", "r"])).toBe(0);
+  await worker.exited;
+  expect(nodeOf(home, "r", "a").status).toBe("stopped");
+});
+
+test("a stopped run takes no new start", async () => {
+  await setup();
+  const s = slowSpawn();
+  expect(await main(["run", "stop", "r"])).toBe(0);
+  expect(await start()).toEqual({ rc: 2, jobId: "" });
+  expect(s.starts).toHaveBeenCalledTimes(0);
 });
 
 test("a failed start frees the node for a hold", async () => {
