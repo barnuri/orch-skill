@@ -109,6 +109,19 @@ Each item: what happened, the cost, the rule now.
 - **REPEATED** (priority critical): 14 (8 early ends, guard 10 fails 6 of 9), 28 (ready idle, 1541 min), 29 (error idle, see 47); (priority high): 13 (owner-bind 3 of 18 fail), 15 (guard P20 fails), 41 (hub-expect 3 of 3 fail).
 - Guards added: none in code. Task files: agent-spec/learning/2026-12-07-{ready-node-nudge-only,instant-fail-error-idle,guard-tests-failing}.md. Guard files: 8 of 13 pass. No guard: 9, 17, 23, 30, 37-40. No commit.
 
+## 2026-12-22 review
+
+- Runs: 18 with node activity since 2026-12-07 (1777 nodes, 331 attempts under 1 min, 2 nodes in error ≈1958 min, 3 running: agent-sandbox-2(-prewipe), 20261221-181107-65fa). Per-node ready lag sum 67171 min is created-to-started and includes planned waits; not split by cause. Early-end, handoff and duplicate-job counts not re-measured.
+- New: none confirmed. 331 sub-minute attempts continue lesson 47 (instant-fail error idle; task file 2026-12-07-instant-fail-error-idle.md still open).
+- Repeated: none re-measured beyond 47; lessons 14, 28, 29 keep **REPEATED** (priority critical) until their 2026-12-07 task files close.
+- Guard tests: core-gaps/ 35 pass 0 fail (13, 14, 15, 41 now pass); other guards see line below. Guards added: none. No commit.
+
 ## 2026-12-23 idle recovery
 
 - R37: a run with zero running nodes, six waiting nodes (held, or blocked on deps, quota or input) and independent open work stayed idle. The idle check counted every waiting node as live work, so `run autopilot` never ran and no message named the blockers. Rule: only a ready, queued or needs-prompt waiting node counts as live. A held or blocked node does not. The watchdog never releases a hold. It sends one `idle-held-blockers` message that names the blockers and the review command, and sends it again when the blocker set changes. Guard: `src/server/watchdog/watchdog-service.test.ts` (six waiting nodes, ready node, running node, kill switch).
+
+## 2026-12-28 review
+- Since Dec 22: 16 changed runs (10 with events), 803 attempts, 72 restarts. Node-min: 4,849 queued (98 after dependencies), 218 starting, 3,454 running, 44 stalled, 4,462 in error. No overlap or confirmed claim/cap bug.
+- **REPEATED** P0: 3/12/19 stale status (110 min), 14 missing handoff (94 on 77 nodes), 20 repeated ask (1), 28/29/46/47 idle, 42 quota, 13/36/45/48 guard failures. **REPEATED** P1: Nov 28 missing watch (1 alert).
+- New: 49 retries after skip/cover, 50 missing result receipts (25), 51 exit before start stamp (4), 52 transport errors treated as early ends, 53 reworded timeout, 54 compaction ID conflicts (20), 55 blocked time misclassified, 56 guard regressions.
+- Guards: 185 passed, 6 failed (owner-bind 1, Herdr 5). Eight code-guard tasks in `agent-spec/learning/2026-12-28-*.md`, no code changes. Node list and coverage: `agent-spec/2026-12-28-run-learning/report-runs.md`.
