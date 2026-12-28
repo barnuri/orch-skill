@@ -1114,6 +1114,35 @@
         "cursor-free"
       ]
     },
+    "grok-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "grok",
+      "model": "grok-4.7",
+      "description": "grok-free: external agent on the signed-in free account, opt-in, may train.",
+      "cost": "free",
+      "free": true,
+      "route": "native",
+      "source": "native",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": false,
+      "priority": 1,
+      "flags": [
+        "--yolo",
+        "--no-auto-update"
+      ],
+      "env": {
+        "GROK_CONFIG": "{}"
+      },
+      "auth": [],
+      "allowed_models": [
+        "grok-4.7"
+      ]
+    },
     "grok-llm-hub-free": {
       "usage": [
         "runs"
