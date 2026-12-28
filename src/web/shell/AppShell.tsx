@@ -35,6 +35,7 @@ const ChatsPage = lazy(() => import("../chats/ChatsPage").then((m) => ({ default
 const HostsPage = lazy(() => import("../pages/HostsPage").then((m) => ({ default: m.HostsPage })));
 
 const RAIL_KEY = "orch-rail";
+const MOBILE_RAIL = "(max-width: 719px), (max-height: 500px) and (pointer: coarse)";
 const TITLE_PREFIX = "orch — ";
 
 function sectionTitle(route: Route): string {
@@ -87,22 +88,38 @@ function Page({ route }: { route: Route }): ReactNode {
 export function AppShell() {
   const route = useRoute();
   const authRequired = useAuthRequired();
-  const [collapsed, setCollapsed] = useState(() => {
+  const inChat = route.kind === "chats" || route.kind === "project";
+  const [mobile, setMobile] = useState(() => window.matchMedia?.(MOBILE_RAIL).matches ?? false);
+  const [chatCollapsed, setChatCollapsed] = useState(true);
+  const [globalCollapsed, setGlobalCollapsed] = useState(() => {
     try {
       return localStorage.getItem(RAIL_KEY) === "collapsed";
     } catch {
       return false;
     }
   });
+  useEffect(() => {
+    const query = window.matchMedia?.(MOBILE_RAIL);
+    if (!query) return;
+    const update = () => setMobile(query.matches);
+    query.addEventListener?.("change", update);
+    return () => query.removeEventListener?.("change", update);
+  }, []);
+  useEffect(() => {
+    if (!inChat) setChatCollapsed(true);
+  }, [inChat]);
+  const collapsed = inChat && !mobile ? chatCollapsed : globalCollapsed;
   const toggleRail = () => {
-    setCollapsed((c) => {
-      try {
-        localStorage.setItem(RAIL_KEY, c ? "open" : "collapsed");
-      } catch {
-        /* storage blocked: the choice lasts for this page */
-      }
-      return !c;
-    });
+    if (inChat) {
+      setChatCollapsed(value => !value);
+      return;
+    }
+    setGlobalCollapsed(!globalCollapsed);
+    try {
+      localStorage.setItem(RAIL_KEY, globalCollapsed ? "open" : "collapsed");
+    } catch {
+      /* storage blocked: the choice lasts for this page */
+    }
   };
   const current = route.kind === "sandbox" ? `#/sandbox/${route.screen}` : SECTION_HREF[route.kind];
   useEffect(() => {
