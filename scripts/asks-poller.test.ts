@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pollOnce, type Ask } from "./lib/asks-poller.ts";
+import { heartbeatAlert, pollOnce, withHostServices, writeHeartbeat, type Ask } from "./lib/asks-poller.ts";
 
 const asks = (count: number): Ask[] => Array.from(
   { length: count },
@@ -93,7 +93,6 @@ test("invalid limits fail before fetching or sending", async () => {
 });
 
 test("host-services asks reach the inbox and seen.json", async () => {
-  const { withHostServices } = await import("./lib/asks-poller.ts");
   const sent: string[] = [];
   const o = options(withHostServices([{ key: "a", title: "A" }], [{ key: "svc-down", title: "orch stopped" }]), sent);
   expect((await pollOnce(o)).sent).toBe(2);
@@ -101,19 +100,45 @@ test("host-services asks reach the inbox and seen.json", async () => {
   expect(readFileSync(o.statePath, "utf8")).toContain("host-services:svc-down");
 });
 
-import { heartbeatAlert, writeHeartbeat } from "./lib/asks-poller.ts";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join as joinPath } from "node:path";
-import { expect as ex, test as tst } from "bun:test";
-
-tst("heartbeat fault injection: missing, stale, corrupt alert; fresh does not", () => {
-  const p = joinPath(mkdtempSync(joinPath(tmpdir(), "hb-")), "heartbeat.json");
-  ex(heartbeatAlert(p, 60_000)).toContain("dead");
+test("heartbeat fault injection: missing, stale, corrupt alert; fresh does not", () => {
+  const p = join(mkdtempSync(join(tmpdir(), "hb-")), "heartbeat.json");
+  expect(heartbeatAlert(p, 60_000)).toContain("dead");
   const t0 = new Date("2026-01-01T00:00:00Z");
   writeHeartbeat(p, t0);
-  ex(heartbeatAlert(p, 60_000, new Date(t0.getTime() + 30_000))).toBeNull();
-  ex(heartbeatAlert(p, 60_000, new Date(t0.getTime() + 120_000))).toContain("dead");
+  expect(heartbeatAlert(p, 60_000, new Date(t0.getTime() + 30_000))).toBeNull();
+  expect(heartbeatAlert(p, 60_000, new Date(t0.getTime() + 120_000))).toContain("dead");
   Bun.write(p, "{garbage");
-  return Bun.sleep(20).then(() => ex(heartbeatAlert(p, 60_000)).toContain("unreadable"));
+  return Bun.sleep(20).then(() => expect(heartbeatAlert(p, 60_000)).toContain("unreadable"));
+});
+
+const start = Date.parse("2026-12-01T00:00:00Z");
+const sha: Ask = { key: "sha:deployed-behind-master@2026-12-01T00:00:00Z", id: "sha:deployed-behind-master", title: "Deployed sha differs from master", askedAt: new Date(start).toISOString() };
+
+test("SHA mismatch stays eligible but silent through exactly 15 minutes without delaying other asks", async () => {
+  const sent: string[] = [];
+  let now = start + 15 * 60_000;
+  const poll = { ...options([sha, ...asks(1)], sent), now: () => now, perTick: 1 };
+  expect((await pollOnce(poll)).sent).toBe(1);
+  expect(sent[0]).not.toContain(sha.title!);
+  now++;
+  expect((await pollOnce(poll)).sent).toBe(1);
+  expect(sent[1]).toContain(sha.title!);
+  expect((await pollOnce(poll)).sent).toBe(0);
+});
+
+test("an open failed-rollout finding bypasses the SHA grace period", async () => {
+  const failure = { key: "failure", id: "failed-rollout:helm" };
+  const poll = { ...options([sha, failure], []), now: () => start };
+  expect((await pollOnce(poll)).sent).toBe(2);
+});
+
+test("host and plain SHA copies use one slot and do not replay when a source disappears", async () => {
+  const sent: string[] = [];
+  const host = { ...sha, key: "other-key", rolloutStatus: "failed" };
+  const poll = { ...options(withHostServices([sha], [host]), sent), now: () => start };
+  expect((await pollOnce(poll)).sent).toBe(1);
+  expect(sent[0].split(sha.title!)).toHaveLength(2);
+  expect(sent[0]).not.toContain("[host-services]");
+  poll.fetchAsks = async () => withHostServices([], [host]);
+  expect((await pollOnce(poll)).sent).toBe(0);
 });
