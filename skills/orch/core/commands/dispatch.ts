@@ -29,7 +29,7 @@ import { closureProblems } from "../runs/closure.ts";
 import { learningAfterFinish } from "./suggest.ts";
 import { expandNodeOut } from "../runs/node-out.ts";
 import { EARLY_END_ERROR } from "../runs/quick-deaths.ts";
-import { jobOfToken, unadoptedJob, type StartReservation } from "../runs/start-reservation.ts";
+import { jobOfStart, unadoptedJob, type StartReservation } from "../runs/start-reservation.ts";
 import { breakerRefusal, loadRunEvents } from "../runs/profile-breaker.ts";
 import { previousJobBlock, tempHoldBlock } from "../runs/node-recovery.ts";
 import { attemptsAllow, freehandAutoBlock, maxAttemptsOf, retryDue, slotsFree } from "../runs/retry-eligibility.ts";
@@ -351,7 +351,7 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
     if (tp) env.TRACEPARENT = tp;
   }
   const reservation: StartReservation = {
-    token: crypto.randomUUID(),
+    id: crypto.randomUUID(),
     attempt: expected,
     pid: process.pid,
     tier,
@@ -384,7 +384,7 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
       target.start_reservation = reservation;
       await saveRun(home, runId, current);
       reserved = true;
-      started = spawnNode({ home, runId, nodeId, target: { kind: isProfile ? "profile" : "adapter", name: targetName }, prompt, args: passArgs, env: { ...env, ORCH_BIND_NODE: `${runId}/${nodeId}`, ORCH_BIND_TOKEN: reservation.token }, repo: found.repo, resumeSession: o.resume || process.env.ORCH_RESUME_SESSION || undefined });
+      started = spawnNode({ home, runId, nodeId, target: { kind: isProfile ? "profile" : "adapter", name: targetName }, prompt, args: passArgs, env: { ...env, ORCH_BIND_NODE: `${runId}/${nodeId}`, ORCH_START_ID: reservation.id }, repo: found.repo, resumeSession: o.resume || process.env.ORCH_RESUME_SESSION || undefined });
       // Observe an immediate adapter rejection while releasing the lock.
       started.catch(() => undefined);
     } finally {
@@ -392,7 +392,7 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
     }
     ({ jobId } = await started);
   } catch (e) {
-    if (reserved) { await dropReservation(home, runId, nodeId, reservation.token); }
+    if (reserved) { await dropReservation(home, runId, nodeId, reservation.id); }
     if (e instanceof OpError) { throw e; }
     return { rc: Number((e as { code?: unknown }).code) || 1, jobId: "" };
   }
@@ -402,11 +402,11 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
 }
 
 // A failed start frees the node for holds, unless its job exists and may still have to be adopted.
-async function dropReservation(home: string, runId: string, nodeId: string, token: string): Promise<void> {
-  if (jobOfToken(home, token)) return;
+async function dropReservation(home: string, runId: string, nodeId: string, id: string): Promise<void> {
+  if (jobOfStart(home, id)) return;
   await mutateRunOnce(home, runId, (r) => {
     const n = findNode(r, nodeId);
-    if (n?.start_reservation?.token === token) { delete n.start_reservation; }
+    if (n?.start_reservation?.id === id) { delete n.start_reservation; }
   });
 }
 

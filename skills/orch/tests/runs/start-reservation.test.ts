@@ -100,9 +100,9 @@ test("a job that exited 0 before the run recorded it is adopted, not run again",
   const starts = mock(async () => ({ jobId: "second" }));
   spawn.setSpawnNode(starts);
   editJson(join(home, "runs/r/state.json"), (s: any) => {
-    s.nodes[0].start_reservation = { token: "t1", attempt: 0, pid: 0, tier: "", repo: home, hub_route: false, profile_role: "", prompt: "work", dispatch_args: [], data_policy: "", messages: [] };
+    s.nodes[0].start_reservation = { id: "t1", attempt: 0, pid: 0, tier: "", repo: home, hub_route: false, profile_role: "", prompt: "work", dispatch_args: [], data_policy: "", messages: [] };
   });
-  writeJob(home, "first", { node: "r/a", start_token: "t1", exit_code: "0", adapter: "claude" });
+  writeJob(home, "first", { node: "r/a", start_id: "t1", exit_code: "0", adapter: "claude" });
   expect(await start({ automatic: true })).toEqual({ rc: 0, jobId: "first" });
   expect(starts).toHaveBeenCalledTimes(0);
   expect(nodeOf(home, "r", "a")).toMatchObject({ status: "running", job_id: "first", adapter: "claude" });
