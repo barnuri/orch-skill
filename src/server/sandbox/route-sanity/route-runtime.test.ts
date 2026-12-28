@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { BudgetViewSchema } from "../../../shared/dto/sandbox";
 import { createRouteRuntime, type Runner } from "./route-runtime";
 
 const homes: string[] = [];
@@ -132,6 +133,24 @@ test("fails closed: no budget, no hub, wrong runtime", async () => {
   const f = fixture();
   const c = await createRouteRuntime(f.h, { fetcher: f.fetcher, env: {} }).discover();
   expect(c.find((x) => x.provider === "groq")?.unavailableReason).toBeNull();
+});
+
+test("a per-model limit source from the dispatcher does not reject the owner budget", () => {
+  const source = {
+    id: "groq:openai/gpt-oss-120b",
+    kind: "provider-model",
+    label: "groq gpt-oss-120b",
+    group: "groq",
+    policy: "may-train",
+    state: "cooling",
+    until: 1,
+    reason: "rate limited",
+    confidence: "known",
+    windows: [],
+    serving_now: false,
+  };
+  const parsed = BudgetViewSchema.safeParse({ now: 1, sources: [source], chain: [], waiting: [] });
+  expect(parsed.success).toBe(true);
 });
 
 test("probe proves exact model and tool use", async () => {
