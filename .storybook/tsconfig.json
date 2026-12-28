@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "types": ["bun-types", "node", "vite/client"], "typeRoots": ["../node_modules/@types", "../node_modules"] },
+  "include": ["*.ts", "../stories/**/*.tsx"]
+}
