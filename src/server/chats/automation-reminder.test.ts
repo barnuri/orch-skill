@@ -4,6 +4,7 @@ import { deliverReminder } from "../reminders/deliver";
 import { runReminderPrompt } from "../reminders/do-action";
 import { listEntries } from "../reminders/inbox-store";
 import { evaluateSchedules } from "../schedules/ticker";
+import { ChatAutomation, type Runner, type Spawned } from "./automation";
 import { installHooks, setup } from "./automation-fixture";
 
 installHooks();
@@ -69,7 +70,35 @@ test("at exactly seven days chat-first evaluation cannot send just the title or 
   expect(s.schedule(s.id).last_check.result).toBe("fired");
   expect(s.schedule(s.id).runs).toHaveLength(1);
   expect(listEntries(s.home.path)).toMatchObject([{ text: prompt, ran: true }]);
+  expect(s.messages().filter(m => m.content === `Reminder: ${prompt}`)).toHaveLength(1);
   expect(s.messages().filter(m => m.role === "user").map(m => m.content)).toEqual([prompt]);
+});
+
+test("an in-flight auto-run excludes approval and another sweep; a rejected start allows an explicit retry", async () => {
+  const s = await reminder(["--auto-run", "--run-in", "new"]);
+  const edited = "Inspect the sample shipment and report shortages.";
+  await s.auto.editSchedule(s.chat.id, s.id, { prompt: edited });
+  const schedule = s.schedule(s.id);
+  const { entry } = await deliverReminder(s.home.path, schedule, s.due);
+  const pending = Promise.withResolvers<Spawned>();
+  const calls: string[][] = [];
+  const run: Runner = async args => {
+    calls.push([...args]);
+    return calls.length === 1 ? pending.promise : { code: 0, out: "started", err: "" };
+  };
+  const auto = new ChatAutomation(s.service, { home: s.home.path, run });
+  const approve = () => runReminderPrompt(s.home.path, s.service, run, entry, schedule);
+  const first = auto.autoRunReminders();
+  await auto.autoRunReminders();
+  expect(await approve()).toMatchObject({ ok: false, status: 409 });
+  pending.resolve({ code: 1, out: "", err: "profile unavailable" });
+  await first;
+  await auto.autoRunReminders();
+  expect(calls).toEqual([["start", edited]]);
+  expect((await approve()).ok).toBe(true);
+  await auto.autoRunReminders();
+  expect(calls).toEqual([["start", edited], ["start", edited]]);
+  expect(listEntries(s.home.path)).toMatchObject([{ ran: true, state: "done" }]);
 });
 
 test("manual reminder checks age, preserves a coincident due time, and waits for approval of the edited prompt", async () => {
