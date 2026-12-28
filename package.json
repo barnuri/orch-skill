@@ -9,7 +9,8 @@
   "homepage": "https://github.com/barnuri/orch-skill",
   "description": "orch dashboard server and client. The skill itself (skills/orch) needs none of this to run the CLI.",
   "scripts": {
-    "storybook": "storybook dev --host 127.0.0.1 --port 6006 --no-open --disable-telemetry",
+    "storybook": "storybook dev --host 127.0.0.1 --port 6006 --disable-telemetry",
+    "typecheck:storybook": "tsc -p .storybook",
     "build-storybook": "storybook build --output-dir dist/storybook --disable-telemetry",
     "test:storybook": "vitest run --config .storybook/vitest.config.ts",
     "test": "ORCH_HERDR=0 bun scripts/heavy-test-lock.ts run -- bun scripts/test-limits.ts --profile src-local -- bun test --timeout {per_test_ms} --parallel=6 --retry=1 --timings=${TMPDIR:-/tmp}/orch-bun-test-timings.json --update-timings src",

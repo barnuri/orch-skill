@@ -5,4 +5,5 @@ export default {
   stories: ["../stories/**/*.stories.tsx"],
   addons: ["@storybook/addon-a11y", "@storybook/addon-vitest"],
   core: { disableTelemetry: true },
+  previewHead: (head) => `${head}<link rel="icon" href="data:,">`,
 } satisfies StorybookConfig;
