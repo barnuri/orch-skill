@@ -347,7 +347,7 @@ export const BudgetSourceSchema = z.looseObject({
   label: z.string(),
   group: z.string(),
   policy: z.enum(["no-train", "may-train"]),
-  state: z.enum(["ready", "cooling", "quarantined", "needs-key", "needs-login"]),
+  state: z.enum(["ready", "cooling", "quarantined", "needs-key", "needs-login", "uncertified"]),
   until: z.number().nullable(),
   reason: z.string().nullable(),
   confidence: z.enum(["known", "estimated", "unknown"]),

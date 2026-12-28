@@ -2,7 +2,7 @@ import type { FreeKeyRow } from "../../../shared/dto/sandbox-free-keys";
 import { resetsIn, type BudgetSource } from "./budget-view";
 
 /** One state vocabulary for the Free model keys card and the Budget board. */
-export type TruthWord = "ready" | "cooling" | "quarantined" | "no key" | "inactive" | "needs login" | "no working model" | "unverified";
+export type TruthWord = "ready" | "cooling" | "quarantined" | "no key" | "inactive" | "needs login" | "not certified free" | "no working model" | "unverified";
 
 export interface SourceTruth {
   readonly word: TruthWord;
@@ -54,6 +54,7 @@ export function providerTruth(row: FreeKeyRow, sources: readonly BudgetSource[])
 export function sourceTruth(source: BudgetSource, rows: readonly FreeKeyRow[]): SourceTruth {
   const own: SourceTruth = source.state === "needs-key" ? { word: "no key", reason: "", until: null }
     : source.state === "needs-login" ? { word: "needs login", reason: "", until: null }
+    : source.state === "uncertified" ? { word: "not certified free", reason: source.reason ?? "", until: null }
     : { word: source.state, reason: source.reason ?? "", until: source.until };
   const match = /^key:([^:]+):\d+$/.exec(source.id);
   if (match === null) return own;
