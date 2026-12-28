@@ -331,6 +331,30 @@ function tailLines(path: string): string[] {
   }
 }
 
+/** True when everything written after `offset` is the silent-run alert and its delivery receipts. */
+function onlySilenceAlert(path: string, offset: number): boolean {
+  let fd: number | null = null;
+  try {
+    const size = statSync(path).size;
+    if (size <= offset || size - offset > LOG_TAIL_BYTES) { return false; }
+    const buf = Buffer.alloc(size - offset);
+    fd = openSync(path, "r");
+    readSync(fd, buf, 0, buf.length, offset);
+    return buf.toString("utf8").split("\n").filter((line) => line.trim() !== "").every((line) => {
+      const event = JSON.parse(line) as Record<string, unknown>;
+      const note = String(event.note);
+      return event.kind === "message" && ((event.from === "watchdog" && note.startsWith("silent-run:")) ||
+        (event.from === "orch" && /^m\d+(,m\d+)* to coordinator\b/.test(note)));
+    });
+  } catch {
+    return false;
+  } finally {
+    if (fd !== null) {
+      closeSync(fd);
+    }
+  }
+}
+
 function counterFor(rule: WatchdogRule, action: string): keyof WatchdogCounters | null {
   if (action === "flag") {
     return rule === "stalled" ? "stalled" : "flagged";
@@ -390,8 +414,8 @@ export class WatchdogService {
   private readonly ownersAt = new Map<string, number>();
   private readonly ownersBusy = new Set<string>();
   private readonly deadSince = new Map<string, { state: string; since: number }>();
-  /** Last silent-run nudge per run, keyed by the events.jsonl mtime it fired for. */
-  private readonly silentNudged = new Map<string, string>();
+  /** Last silent-run nudge per run: the events.jsonl mtime and size it covers. */
+  private readonly silentNudged = new Map<string, { mtime: number; size: number }>();
   /** Last seen job log size per `<run>/<node>/<job>`, to tell a growing log from a quiet one. */
   private readonly logSize = new Map<string, number>();
   private readonly lastStatus = new Map<string, Map<string, string>>();
@@ -978,20 +1002,25 @@ export class WatchdogService {
   }
 
   /** silent: the run has active nodes but its events.jsonl was not written for stall_minutes. Nudges the coordinator
-   * once per silent episode (keyed by the events file mtime), so a run nobody watches is woken up. */
+   * once per silent episode (the alert's own events do not start a new one), so a run nobody watches is woken up. */
   private checkSilentRun(runId: string): void {
     const events = join(this.home, "runs", runId, "events.jsonl");
     const mtime = mtimeMs(events);
     if (mtime === null) { return; }
     const quietMs = this.now().getTime() - mtime;
-    const key = `${runId}@${Math.floor(mtime)}`;
-    if (quietMs < stallMinutes(this.home) * 60_000 || this.silentNudged.get(runId) === key) return;
+    const previous = this.silentNudged.get(runId);
+    if (quietMs < stallMinutes(this.home) * 60_000 || previous?.mtime === mtime) { return; }
+    const size = statSync(events).size;
+    if (previous && onlySilenceAlert(events, previous.size)) {
+      this.silentNudged.set(runId, { mtime, size });
+      return;
+    }
     const current = this.activeGoalState(runId);
     if (!current || mtimeMs(events) !== mtime) { return; }
     const nodes = current.nodes ?? [];
     const held = new Set(this.schedulerView(runId, current, nodes).waitingOn.map((w) => w.node.id));
     if (!nodes.some((n) => ["running", "dispatching"].includes(n.status ?? "") || (n.status === "waiting" && !held.has(n.id)))) { return; }
-    this.silentNudged.set(runId, key);
+    this.silentNudged.set(runId, { mtime, size });
     if (!this.claim(runId, `silent@${Math.floor(mtime)}`)) { return; }
     const min = Math.floor(quietMs / 60_000);
     this.chain(runId, "silent", async () => {

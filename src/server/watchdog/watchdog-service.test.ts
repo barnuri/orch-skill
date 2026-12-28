@@ -1112,6 +1112,39 @@ describe("silent run", () => {
     f.home.dispose();
   });
 
+  for (const outcome of ["delivered", "held"]) {
+    test(`a ${outcome} silence alert does not start another silent episode`, async () => {
+      const f = fixture({ alive: true });
+      try {
+        f.set([{ id: "a", status: "running", job_id: "j1", owner_kind: "job" }]);
+        const file = "runs/r1/events.jsonl";
+        let events = "";
+        const advance = async (...added: Record<string, string>[]): Promise<void> => {
+          events += added.map((event) => JSON.stringify(event) + "\n").join("");
+          f.home.write(file, events);
+          utimesSync(f.home.resolve(file), new Date(f.clock.ms), new Date(f.clock.ms));
+          f.clock.ms += 16 * 60_000;
+          await f.tick();
+        };
+        const nudges = (): number => f.log().filter((entry) => entry.rule === "silent").length;
+        const alert = { kind: "message", from: "watchdog", to: outcome, note: "silent-run: no run events for 16 min" };
+        const receipt = { kind: "message", from: "orch", to: "delivered", note: "m1 to coordinator (digest)" };
+        await advance({ kind: "node", to: "running" });
+        expect(nudges()).toBe(1);
+        await advance(...(outcome === "delivered" ? [receipt, alert] : [alert]));
+        expect(nudges()).toBe(1);
+        if (outcome === "held") {
+          await advance(receipt);
+          expect(nudges()).toBe(1);
+        }
+        await advance({ kind: "ask", from: "a" });
+        expect(nudges()).toBe(2);
+      } finally {
+        f.home.dispose();
+      }
+    });
+  }
+
   const tells = (f: Fixture, kind: string): string[] => f.actions().filter((x) => x.startsWith("node tell") && x.includes(`${kind}:`));
   const quietSetup = (f: Fixture, ms: number): void => {
     f.home.write("runs/r1/events.jsonl", "{}\n");
