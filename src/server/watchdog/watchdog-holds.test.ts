@@ -29,11 +29,11 @@ function make(patch: Record<string, unknown>, nodes: Record<string, unknown>[]) 
 }
 
 describe("R55 watchdog with R56 holds", () => {
-  test("8h offline stall, held only: wakes continue, held node never advanced", async () => {
+  test("8h offline stall, held only: one wake, held node never advanced", async () => {
     const f = make({}, [{ id: "h", status: "waiting", temp_hold: { kind: "manual", reason: "r", owner: "o", set_at_ms: T0, expires_at_ms: T0 + 9 * H, next_check_ms: T0 + 9 * H } }]);
     for (let i = 0; i < 8 * 60; i++) { await f.tick(); f.clock.ms += 60_000; }
     const tells = f.actions().filter((x) => x.startsWith("node tell") && x.includes("zero-running-stall"));
-    expect(tells.length).toBeGreaterThanOrEqual(5);
+    expect(tells).toHaveLength(1);
     // fake dispatch never starts a node; the state shows the hold untouched
     const st = JSON.parse(readFileSync(f.home.resolve("runs/r1/state.json"), "utf8"));
     expect(st.nodes[0].temp_hold.kind).toBe("manual");

@@ -24,6 +24,8 @@ export interface GoalStallState {
   since: number;
   lastNudged: number | null;
   count: number;
+  /** Last claimed coordinator notice, independent of automatic retries and scheduler signatures. */
+  notifiedMessage?: string;
   /** requirements-unowned: the signature the watchdog already ran `run heal` and `run advance` for. Absent in old files. */
   healedSignature?: string | null;
   /** When that heal ran (epoch ms). */
@@ -50,12 +52,10 @@ export const GOAL_ACTION_LIMIT: Readonly<Record<GoalStall, number | null>> = {
   "run-finishable": 2,
   "run-idle-with-open-work": 3,
   "idle-held-blockers": 1,
-  // Own bounded schedule (ZERO_RUNNING_*): never silenced by an ack, never by a coordinator route or a held-only queue.
+  // Automatic advance still retries on backoff. Coordinator notices are content-gated.
   "zero-running-stall": null,
 };
 
-/** After this many wakes the hourly notices explicitly escalate. */
-export const ZERO_RUNNING_MAX_ACTIONS = 12;
 export const ZERO_RUNNING_BACKOFF_MS: readonly number[] = [120_000, 300_000, 900_000, 1_800_000, 3_600_000];
 
 function readJson(path: string): unknown {

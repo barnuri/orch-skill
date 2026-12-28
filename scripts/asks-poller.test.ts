@@ -127,7 +127,7 @@ test("SHA mismatch stays eligible but silent through exactly 15 minutes without 
 });
 
 test("an open failed-rollout finding bypasses the SHA grace period", async () => {
-  const failure = { key: "failure", id: "failed-rollout:helm" };
+  const failure = { key: "failure", id: "failed-rollout:helm", askedAt: sha.askedAt };
   const poll = { ...options([sha, failure], []), now: () => start };
   expect((await pollOnce(poll)).sent).toBe(2);
 });
@@ -139,6 +139,23 @@ test("host and plain SHA copies use one slot and do not replay when a source dis
   expect((await pollOnce(poll)).sent).toBe(1);
   expect(sent[0].split(sha.title!)).toHaveLength(2);
   expect(sent[0]).not.toContain("[host-services]");
+  poll.fetchAsks = async () => withHostServices([], [host]);
+  expect((await pollOnce(poll)).sent).toBe(0);
+});
+
+test("an older failed rollout cannot release a new SHA mismatch", async () => {
+  const old = { key: "older", id: "failed-rollout:helm", askedAt: new Date(start - 60_000).toISOString() };
+  const sent: string[] = [];
+  expect((await pollOnce({ ...options([sha, old], sent), now: () => start })).sent).toBe(1);
+  expect(sent[0]).not.toContain(sha.title!);
+});
+
+test("a host copy that first appears after delivery stays silent when the main feed clears", async () => {
+  const host = { ...sha, key: "host-copy" };
+  const poll = { ...options([sha], []), now: () => start + 16 * 60_000 };
+  expect((await pollOnce(poll)).sent).toBe(1);
+  poll.fetchAsks = async () => withHostServices([sha], [host]);
+  expect((await pollOnce(poll)).sent).toBe(0);
   poll.fetchAsks = async () => withHostServices([], [host]);
   expect((await pollOnce(poll)).sent).toBe(0);
 });

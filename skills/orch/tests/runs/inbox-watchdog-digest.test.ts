@@ -44,7 +44,7 @@ function setup() {
   return { home, command, posts, queue, stalls };
 }
 
-test("a matching ACK still delivers all 11 zero-running digests over eight hours with a watchdog restart", async () => {
+test("a matching ACK delivers one unchanged zero-running digest over eight hours with a watchdog restart", async () => {
   const { home, command, posts } = setup();
   command("node", "add", run, "h", "held");
   command("node", "update", run, "h", "--hold", "manual");
@@ -77,11 +77,11 @@ test("a matching ACK still delivers all 11 zero-running digests over eight hours
       expect((await goalAcks(home, run))[zero]).toBe("|h:waiting");
     }
   }
-  expect(attempts).toEqual([2, 7, 22, 52, 112, 172, 232, 292, 352, 412, 472]);
+  expect(attempts).toEqual([2]);
   expect(starts).toEqual([]);
-  expect(posts).toHaveLength(11);
+  expect(posts).toHaveLength(1);
   const messages = await inboxFiles(home, run, "orch");
-  expect(messages).toHaveLength(11);
+  expect(messages).toHaveLength(1);
   for (const [i, path] of messages.entries()) {
     const message = await readMsg(path);
     expect(message).toMatchObject({ status: "delivered", via: "digest" });
@@ -162,4 +162,82 @@ test("the digest drops resolved watchdog errors but preserves current errors and
   expect(await coordDeliver(home, run, pending)).toBe("dropped");
   expect((await readMsg(cliError)).drop_reason).toContain("fixed.1");
   expect(posts).toEqual([`2 orch updates:\nm3 watchdog: ${cleanup("broken")}\nm4 orch: ${source}`]);
+});
+
+test("an event wait excludes one requirement until signalled and a timed wait silences the run", async () => {
+  const { home, command } = setup();
+  const requirements = ["R1", "R2"].map((id) => ({ id, status: "partial", text: `work on ${id}`, nodes: [] }));
+  writeJson(join(home, "runs", run, "requirements.json"), { requirements });
+  command("watchdog", "wait", run, "--req", "R1", "--event", "rollout");
+  command("watchdog", "wait", run, "--until", "10m");
+  const calls: string[] = [];
+  const start = Date.now();
+  const tick = async (minute: number) => {
+    const dog = new WatchdogService(home, {
+      now: () => new Date(start + minute * 60_000), health: () => null, watchAlive: () => true,
+      sessionAlive: () => true, sessionIdle: () => false, engineStart: async () => 0,
+      run: async (args) => {
+        const text = args[4];
+        if (text && /^(requirements-unowned|zero-running-stall):/.test(text)) { calls.push(text); }
+        return 0;
+      },
+    });
+    dog.engine.evaluate(run);
+    await Promise.all([...dog.inflight, ...dog.engine.inflight]);
+  };
+  await tick(0);
+  await tick(8);
+  expect(calls).toEqual([]);
+  await tick(11);
+  await tick(14);
+  expect(calls).toHaveLength(2);
+  expect(calls.join(" ")).toContain("R2");
+  expect(calls.join(" ")).not.toContain("R1");
+  command("watchdog", "signal", run, "other");
+  await tick(21);
+  expect(calls).toHaveLength(2);
+  command("watchdog", "signal", run, "rollout");
+  await tick(25);
+  await tick(28);
+  expect(calls).toHaveLength(4);
+  expect(calls.slice(2).join(" ")).toContain("R1");
+  expect(calls.slice(2).join(" ")).toContain("2 open requirement");
+});
+
+test("the direct service route rechecks the node and prompt after the session probe", async () => {
+  const { home, command, posts, queue } = setup();
+  for (const id of ["late", "started", "missing"]) { command("node", "add", run, id, id, "--parallel"); }
+  const pending = await queue(needsPrompt("late,started,missing"));
+  spyOn(service, "sessionGate").mockImplementationOnce(async () => {
+    command("node", "update", run, "started", "running");
+    await Bun.write(join(home, "runs", run, "prompts", "late.md"), "go");
+    return null;
+  });
+  expect(await coordDeliver(home, run, pending)).toBe("delivered");
+  expect(posts[0]).toContain("start them: missing. Store one:");
+  const resolved = await queue(needsPrompt("late,started"));
+  spyOn(service, "sessionGate").mockResolvedValue(null);
+  expect(await coordDeliver(home, run, resolved)).toBe("dropped");
+  expect(posts).toHaveLength(1);
+});
+
+test("a wait also drops a zero-running notice already queued for delivery", async () => {
+  const { home, command, posts, queue } = setup();
+  command("node", "add", run, "h", "held");
+  const pending = await queue(`${zero}: idle`);
+  command("watchdog", "wait", run, "--event", "deploy");
+  expect(await coordDeliver(home, run, pending)).toBe("dropped");
+  expect(posts).toEqual([]);
+  command("watchdog", "wait", run, "--clear");
+  expect(await coordDeliver(home, run, await queue(`${zero}: idle`))).toBe("delivered");
+});
+
+test("a queued count-only stall respects a subsequent requirement wait", async () => {
+  const { home, command, posts, queue, stalls } = setup();
+  writeJson(join(home, "runs", run, "requirements.json"), { requirements: [{ id: "R1", status: "partial", nodes: [] }] });
+  stalls({ [zero]: "R1|" });
+  const pending = await queue(`${zero}: 1 open requirement(s) without a node`);
+  command("watchdog", "wait", run, "--req", "R1", "--until", "30m");
+  expect(await coordDeliver(home, run, pending)).toBe("dropped");
+  expect(posts).toEqual([]);
 });

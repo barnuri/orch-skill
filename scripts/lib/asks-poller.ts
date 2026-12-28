@@ -68,18 +68,38 @@ function isShaMismatch(ask: Ask): boolean {
     || ask.title?.replace(/^\[host-services\]\s*/, "") === "Deployed sha differs from master";
 }
 
+function askTime(ask: Ask): number {
+  return Date.parse(ask.askedAt ?? ask.key.split("@")[1] ?? "");
+}
+
 // /asks lists unresolved findings. A failed Helm rollout is a separate finding.
 // Keep both source keys so a later poll with only one source cannot replay its copy.
-function eligible(asks: Ask[], seen: Record<string, string>, now: number): Ask[] {
-  const copies = asks.filter((a) => isShaMismatch(a) && a.rolloutStatus !== "succeeded" && a.rolloutStatus !== "superseded");
-  const failed = asks.some((a) => a.id === "failed-rollout:helm") || copies.some((a) => a.rolloutStatus === "failed");
-  const overdue = copies.some((a) => {
-    const since = Date.parse(a.askedAt ?? a.key.split("@")[1] ?? "");
+function eligible(asks: Ask[], seen: Record<string, string>, now: number): { fresh: Ask[]; aliasesAdded: boolean } {
+  const copies = asks.filter((a) => isShaMismatch(a) && (!a.rolloutStatus || ["pending", "running", "failed"].includes(a.rolloutStatus)));
+  const failures = asks.filter((a) => a.id === "failed-rollout:helm");
+  const actionable = copies.some((ask) => {
+    if (ask.rolloutStatus === "failed") { return true; }
+    const since = askTime(ask);
+    // An older open failure is not evidence that this rollout failed.
+    if (!ask.rolloutStatus && failures.some((failure) => askTime(failure) >= since)) { return true; }
     return now - since > SHA_GRACE_MS;
   });
-  const alreadySent = copies.some((a) => a.key.replace(/^host-services:/, "") in seen || `host-services:${a.key}` in seen || a.key in seen);
-  const mismatch = !alreadySent && (failed || overdue) ? copies[0] : undefined;
-  return asks.filter((a) => isShaMismatch(a) ? a === mismatch : !(a.key in seen));
+  const keys = copies.map((ask) => ask.key.replace(/^host-services:/, ""));
+  const sentKey = keys.flatMap((key) => [key, `host-services:${key}`]).find((key) => key in seen);
+  // A source that appears late can have a different timestamp in its key. Remember
+  // that alias while the two feeds overlap, even on a poll that sends nothing.
+  let aliasesAdded = false;
+  if (sentKey) {
+    for (const key of keys) {
+      if (!(key in seen)) {
+        seen[key] = seen[sentKey]!;
+        aliasesAdded = true;
+      }
+    }
+  }
+  const mismatch = !sentKey && actionable ? copies[0] : undefined;
+  const fresh = asks.filter((a) => isShaMismatch(a) ? a === mismatch : !(a.key in seen));
+  return { fresh, aliasesAdded };
 }
 
 export async function pollOnce(options: PollOpts): Promise<PollResult> {
@@ -92,8 +112,9 @@ export async function pollOnce(options: PollOpts): Promise<PollResult> {
   const asks = await options.fetchAsks(options.url);
   const seen = loadSeen(options.statePath);
   const now = options.now?.() ?? Date.now();
-  const fresh = eligible(asks.filter((ask) => ask.key), seen, now);
+  const { fresh, aliasesAdded } = eligible(asks.filter((ask) => ask.key), seen, now);
   if (fresh.length === 0) {
+    if (aliasesAdded) { saveSeen(options.statePath, seen, options.keep); }
     return { fetched: asks.length, sent: 0, suppressed: 0 };
   }
   const batch = fresh.slice(0, options.perTick);
