@@ -298,6 +298,17 @@ describe("watchdog", () => {
     f.home.dispose();
   });
 
+  test("manual mode: the unowned-requirement notice backs off instead of repeating every minute", async () => {
+    const f = fixture();
+    f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: [{ id: "R4", status: "partial", text: "need R4", nodes: ["gap-R4"] }] }));
+    f.set([{ id: "gap-R4", status: "done" }], { idle_autopilot: false, auto_dispatch: false });
+    await f.tick();
+    await advanceBy(f, Array.from({ length: 30 }, () => 60_000));
+    expect(tells(f, "requirements-unowned").length).toBeGreaterThan(0);
+    expect(tells(f, "requirements-unowned").length).toBeLessThanOrEqual(5);
+    f.home.dispose();
+  });
+
   test("active pause: zero-running stall is told, never advanced; an expired pause advances again in the same tick", async () => {
     const f = fixture();
     f.set([{ id: "h", status: "waiting", hold: "wait for me" }], { automation_pause: { until: T0 + 10 * 60_000 } });

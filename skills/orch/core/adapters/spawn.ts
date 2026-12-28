@@ -1003,9 +1003,13 @@ export async function cmdStart(args: string[]): Promise<number> {
   e.ORCH_JOB_DIR = jobDir;
   // The node binding is durable before the worker starts, so a restart finds a live job the run does not know yet.
   if (e.ORCH_BIND_NODE) w("node", e.ORCH_BIND_NODE);
-  delete e.ORCH_BIND_NODE;
-  // The worker is not the service: its own dispatch commands are not fenced by another run's switches.
-  delete e.ORCH_SERVICE_START;
+  if (e.ORCH_START_ID) w("start_id", e.ORCH_START_ID);
+  // The worker inherits neither the binding nor the service fence: its own dispatch commands are its own.
+  // The Herdr launcher reads process.env, so clear both.
+  for (const key of ["ORCH_BIND_NODE", "ORCH_START_ID", "ORCH_SERVICE_START"]) {
+    delete e[key];
+    delete process.env[key];
+  }
   // APM: the job is a fresh child span of the caller's TRACEPARENT; the detached job-run records it.
   if (apmEndpoint(e)) {
     const apmParent = parseTraceparent(e.TRACEPARENT);
