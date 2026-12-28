@@ -128,3 +128,27 @@ describe("route sanity", () => {
     expect(sanitizeReason("key sk-abcdefghijk1 https://u:p@host")).not.toMatch(/abcdefghijk1|u:p@/);
   });
 });
+
+test("list returns a result that was recorded while discovery ran", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "rs-order-"));
+  let gate: Promise<void> | null = null;
+  const s = new RouteSanityService({
+    home: dir,
+    discover: async () => {
+      await gate;
+      return [A];
+    },
+    probe: ok,
+  });
+  try {
+    await s.start([ID.a]);
+    let release = () => {};
+    gate = new Promise<void>((resolve) => (release = resolve));
+    const listing = s.list();
+    await s.idle();
+    release();
+    expect((await listing)[0]?.state.latestAttempt?.result).toBe("success");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -16,7 +16,9 @@ export class SandboxRouteSanityController {
   @Get("/route-sanity", { summary: "Route sanity rows", description: "Every route combo with its last verified success and latest attempt, and whether a batch runs." })
   @ResponseSchema(RouteSanityRowsSchema, { description: "Rows and running flag." })
   async rows(): Promise<Response> {
-    return jsonResponse(200, { rows: await this.service.list(), running: await this.service.isRunning() });
+    // Read the flag first: a batch records its results before it stops, so "not running" then means the rows are final.
+    const running = await this.service.isRunning();
+    return jsonResponse(200, { rows: await this.service.list(), running });
   }
 
   @Post("/route-sanity/preview", { summary: "Preview a selection", description: "Validates the selection and returns the call count. Makes no call." })
