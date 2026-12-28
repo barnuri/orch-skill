@@ -1,5 +1,7 @@
 #!/usr/bin/env bun
 /** CLI over the route sanity API of the orch server of this host (same guard as the web page). Explicit repeated `--select <id>` only: no selection runs nothing, no implicit all. */
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { comboId } from "../src/shared/route-sanity";
 import type { RouteSanityPort } from "../src/server/sandbox/route-sanity/route-sanity-port";
 import { HttpRouteSanity, RouteSanityUnreachableError } from "../src/server/sandbox/route-sanity/route-sanity-http";
@@ -32,6 +34,6 @@ export async function main(argv: readonly string[], service: RouteSanityPort, ou
 }
 
 if (import.meta.main) {
-  const home = process.env.HARNESS_ORCH_HOME ?? `${process.env.HOME}/.harness-orch`;
+  const home = process.env.HARNESS_ORCH_HOME ?? join(homedir(), ".harness-orch");
   process.exit(await main(process.argv.slice(2), new HttpRouteSanity(home), (s) => console.log(s)));
 }
