@@ -52,6 +52,7 @@ export function VirtualMessages({ messages, hasOlder, loadingOlder, onLoadOlder,
     estimateSize: () => 88,
     overscan: 8,
     anchorTo: "end",
+    useAnimationFrameWithResizeObserver: true,
     getItemKey: (i) => { const it = items[i]; return it === undefined ? i : it.kind === "message" ? it.message.id : it.id; },
   });
 
