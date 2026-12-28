@@ -54,6 +54,8 @@ export async function hostProbe(
       path: "/route-probe",
       body: { id, harness: combo.harness, route: combo.route, provider: combo.provider, model: combo.model },
       signal: inner.signal,
+      // The reply comes only when the probe job ends; `timer` above already bounds it.
+      connectTimeoutMs: deps.timeoutMs,
     });
     const response = await request;
     if (inner.signal.aborted) return null;
