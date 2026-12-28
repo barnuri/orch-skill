@@ -24,7 +24,7 @@ export function startBackgroundWatchers(home: string, send: (m: WorkerMessage) =
   // Reminders are delivered here (inbox, push, Slack). Posting into the attached chat needs the chat service, so the API
   // process does it: ChatAutomation sweeps inbox entries that name a chat and are not yet posted.
   startTicker(home, (h, schedule, at) =>
-    deliverReminder(h, schedule as never, at, { notify: (category, input) => send({ type: "notify", category, input }) }),
+    deliverReminder(h, schedule, at, { notify: (category, input) => send({ type: "notify", category, input }) }),
   );
   startHerdrWatcher(home);
   const watchdog = startWatchdog(home);

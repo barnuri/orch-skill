@@ -1,5 +1,5 @@
 import { evaluateCondition, type CheckOutcome } from "../reminders/condition";
-import type { ReminderCondition } from "../../shared/types/schedule";
+import type { Schedule } from "../../shared/types/schedule";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -17,20 +17,13 @@ export interface Ticker {
   stop(): void;
 }
 
-interface ScheduleFile {
-  kind?: string;
-  enabled?: boolean;
-  next_at?: number | null;
-  runs?: { started_at?: string; status?: string }[];
-}
-
 type Spawner = (args: string[], home: string) => void;
 /** Delivers one reminder fire in-process (inbox, chat, channels). The full schedule record is passed through. */
-export type ReminderDeliver = (home: string, schedule: Record<string, unknown>, fireAt: number) => void | Promise<unknown>;
+export type ReminderDeliver = (home: string, schedule: Schedule, fireAt: number) => void | Promise<unknown>;
 
-function readSchedule(path: string): ScheduleFile | null {
+function readSchedule(path: string): Schedule | null {
   try {
-    return JSON.parse(readFileSync(path, "utf8")) as ScheduleFile;
+    return JSON.parse(readFileSync(path, "utf8")) as Schedule;
   } catch {
     return null;
   }
@@ -67,7 +60,7 @@ function scheduleIds(home: string): string[] {
   }
 }
 
-function ranSince(sched: ScheduleFile, atMs: number): boolean {
+function ranSince(sched: Schedule, atMs: number): boolean {
   return (sched.runs ?? []).some((r) => r.started_at !== undefined && Date.parse(r.started_at) >= atMs);
 }
 
@@ -100,7 +93,7 @@ export function evaluateSchedules(home: string, nowMs: number, spawn: Spawner = 
           continue;
         }
         if (claimOnce(join(claims, String(next)), { fire: `${id}@${next}`, claimed_at: nowMs })) {
-          fireReminder(home, id, dir, next, deliver, spawn);
+          void fireReminder(home, sched, next, nowMs, deliver, spawn).catch((err) => console.error("schedule fired", id, err));
         }
       }
       continue;
@@ -131,35 +124,20 @@ export function evaluateSchedules(home: string, nowMs: number, spawn: Spawner = 
   }
 }
 
-function fireReminder(home: string, id: string, dir: string, at: number, deliver: ReminderDeliver, spawn: Spawner): void {
-  const full = readSchedule(join(dir, "schedule.json")) as Record<string, unknown> | null;
-  if (full === null) return;
-  const cond = full["condition"] as ReminderCondition | undefined;
-  const done = (check?: CheckOutcome): void =>
-    spawn(["schedule", "fired", id, "--at", String(at), ...(check ? ["--check", check.result, "--detail", check.detail] : [])], home);
-  if (cond === undefined) {
+export async function fireReminder(home: string, schedule: Schedule, at: number, nowMs: number, deliver: ReminderDeliver, record: (args: string[], home: string) => void | Promise<void>): Promise<void> {
+  let check: CheckOutcome | undefined = schedule.condition && await evaluateCondition(schedule.condition, nowMs);
+  if (!check || check.result === "fired") {
     try {
-      const r = deliver(home, full, at);
-      if (r instanceof Promise) void r.catch(() => undefined).finally(() => done());
-      else done();
-    } catch {
-      done();
+      const result = deliver(home, schedule, at);
+      if (result) { await result; }
+    } catch (err) {
+      console.error("reminder delivery failed", schedule.id, err);
+      check = { result: "error", detail: "reminder delivery failed" };
     }
-    return;
   }
-  void (async () => {
-    let check: CheckOutcome | undefined;
-    if (cond !== undefined) {
-      check = await evaluateCondition(cond, Date.now());
-      if (check.result !== "fired") return done(check);
-    }
-    try {
-      await deliver(home, full, at);
-    } catch {
-      // delivery errors never block the advance
-    }
-    done(check);
-  })();
+  const args = ["schedule", "fired", schedule.id, "--at", String(at)];
+  if (check) { args.push("--check", check.result, "--detail", check.detail); }
+  await record(args, home);
 }
 
 function newestClaim(claims: string, nowMs: number): { at: number; claimedAt: number } | null {

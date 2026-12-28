@@ -302,7 +302,7 @@ function fired(args: string[]): number {
   patch(id, (o) => {
     // A snooze answered at or after the fire time wins: it already set next_at/enabled. Advance only when next_at is still the fired time.
     const snoozedAfter = o.last_ack?.action === "snooze" && o.last_ack.at >= at;
-    const advance = !snoozedAfter && o.next_at === at;
+    const advance = !args.includes("--manual") && !snoozedAfter && o.next_at === at;
     o.runs = [{ started_at: t, ended_at: t, kind: "reminder", ref: "", status: check === "fired" || check === null ? "ok" : check === "skipped" ? "skipped" : "failed", exit: null, model: null, ...(check ? { note: detail } : {}) }, ...o.runs].slice(0, RUNS_KEEP);
     if (check) o.last_check = { at: nowEpoch(), result: check, detail };
     o.last_run_at = t;
