@@ -415,7 +415,10 @@ the token can read job logs and rewrite `profiles.json`.
 - **On a shared multi-user host, set `ORCH_REQUIRE_TOKEN=1`** (or install the service with
   `--require-token`). That is the one case where the bypass matters: another local account can
   reach `127.0.0.1` and would otherwise get in.
-- Every non-loopback peer presents the bearer token, always.
+- Every non-loopback peer presents the bearer token unless you opt out with
+  `dispatch.ts serve config set --allow-remote` (or `install --allow-remote`) and restart the server.
+  Then anyone who reaches the port can run commands on the machine. A cross-origin browser request
+  still needs the token.
 - The background service binds `127.0.0.1` by default. Keep it that way unless you want LAN access.
 - `dispatch.ts ui` binds `0.0.0.0` (it was built to be opened from a phone on the same LAN). Use
   `dispatch.ts serve --host 127.0.0.1` when that is not what you want.

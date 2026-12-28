@@ -15,6 +15,9 @@ The dashboard server config, its chat store and API, and the full subcommand gra
 | `require_token` | when `true`, loopback peers must present the bearer token too |
 | `allow_remote` | when `true`, non-loopback peers need no bearer token |
 
+A browser request whose `Origin` differs from its `Host` needs the token even when the peer would otherwise need none,
+so another web page cannot drive the server. A reverse proxy in front of orch must keep `Origin` and `Host` consistent.
+
 ### Optional HTTPS listener (opt-in)
 
 HTTP on `port` is the default and stays that way. Every internal caller (dashboard to `dispatch.ts`, watchdog,

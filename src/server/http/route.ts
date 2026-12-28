@@ -41,16 +41,30 @@ export function apiRoute(
  * could already read the token file, so asking for it back adds friction without adding a barrier.
  * Every other peer still presents the bearer token unless `--allow-remote` is set. That opt-in
  * is what a LAN-bound dashboard uses when the token is more hassle than protection.
+ * Neither bypass covers a cross-origin browser request: without a token, any web page the
+ * user opens could otherwise drive the server.
  */
 export function authorized(ctx: ServerContext, req: Request, server: Server<undefined>): boolean {
   const loopback = isLoopbackPeer(server, req);
-  if (loopback && !ctx.requireToken) {
-    return true;
-  }
-  if (!loopback && !ctx.requireRemoteToken) {
+  const tokenless = loopback ? !ctx.requireToken : !ctx.requireRemoteToken;
+  if (tokenless && !crossOrigin(req)) {
     return true;
   }
   return isAuthorized(req, ctx.tokenDigest);
+}
+
+// Browsers send Origin on every cross-origin fetch and every non-GET request; other clients send none.
+function crossOrigin(req: Request): boolean {
+  const origin = req.headers.get("origin");
+  if (origin === null) {
+    return false;
+  }
+  try {
+    const { protocol, host } = new URL(origin);
+    return host !== new URL(`${protocol}//${req.headers.get("host")}`).host;
+  } catch {
+    return true;
+  }
 }
 
 export function logError(err: unknown): void {
