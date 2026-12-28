@@ -10486,6 +10486,7 @@
                             "type": "string",
                             "enum": [
                               "provider-key",
+                              "provider-model",
                               "native-model",
                               "harness-login",
                               "worker-slot"
@@ -11572,6 +11573,7 @@
                             "type": "string",
                             "enum": [
                               "provider-key",
+                              "provider-model",
                               "native-model",
                               "harness-login",
                               "worker-slot"

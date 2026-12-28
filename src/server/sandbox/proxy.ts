@@ -11,6 +11,8 @@ export interface ForwardOptions {
   readonly path: string;
   readonly body?: unknown;
   readonly signal?: AbortSignal;
+  /** How long to wait for the response headers. Raise it for a request the dispatcher answers only when its work ends. */
+  readonly connectTimeoutMs?: number;
   /** Extra request headers, e.g. the rollout admin token the caller sent. */
   readonly extraHeaders?: Readonly<Record<string, string>>;
   readonly env?: Readonly<Record<string, string | undefined>>;
@@ -33,7 +35,7 @@ export async function forwardToDispatcher(options: ForwardOptions): Promise<Resp
     throw error;
   }
   const connect = new AbortController();
-  const timer = setTimeout(() => connect.abort(), CONNECT_TIMEOUT_MS);
+  const timer = setTimeout(() => connect.abort(), options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS);
   const signals = options.signal === undefined ? [connect.signal] : [connect.signal, options.signal];
   const headers = new Headers({ Authorization: target.authorization, Accept: "application/json, text/event-stream" });
   const init: RequestInit = { method: options.method, headers, redirect: "error", signal: AbortSignal.any(signals) };
