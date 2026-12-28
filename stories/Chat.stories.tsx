@@ -35,12 +35,13 @@ function Chat({ messages, running, older }: { messages: Message[]; running: bool
   const [client] = useState(() => new QueryClient());
   const [drawer, setDrawer] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const side = useSidebarMode(() => setDrawer(value => !value), true);
+  const side = useSidebarMode(() => setDrawer(value => !value));
   return <QueryClientProvider client={client}><ToastProvider><AutomationContext.Provider value={automation}>
   <div className="chats-layout" style={{ height: "100dvh" }} data-drawer={drawer || undefined} data-side={side.wide ? side.mode : "open"}>
     <aside className="chats-side" id="chats-side">
       <button className="side-close" aria-label="Close" onClick={() => setDrawer(false)}>×</button>
       {side.wide && side.mode === "rail" ? <SideRail waiting={false} projectId={null} onChange={side.change} onNavigate={fn()} /> : <SideHead onChange={side.change} />}
+      {(!side.wide || side.mode === "open") && <div className="side"><span className="thread" aria-current="page">Event enquiries</span></div>}
     </aside>
     {side.wide && side.mode === "hidden" && <SideFloat onChange={side.change} />}
     <section className="chats-main"><div className="chat-view">

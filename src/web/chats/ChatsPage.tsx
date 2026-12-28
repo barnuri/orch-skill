@@ -34,7 +34,7 @@ export function ChatsPage({ chatId, projectId }: Props) {
   const route = useRoute();
   const draftRoute = route.kind === "chats" && route.draft === true ? route : null;
   const toggleDrawer = useCallback((): void => { setDrawer((d) => !d); }, []);
-  const side = useSidebarMode(toggleDrawer, chatId !== null);
+  const side = useSidebarMode(toggleDrawer);
 
   useEffect(() => {
     document.body.classList.add("chats-page");

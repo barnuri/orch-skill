@@ -50,7 +50,7 @@ function fake(): void {
 
 function setWidth(wide: boolean): void {
   (window as unknown as { matchMedia: unknown }).matchMedia = (query: string) => ({
-    matches: query.includes("min-width: 900px") ? wide : false,
+    matches: query.includes("min-width: 900px") ? wide : query.includes("max-width: 719px") && !wide,
     media: query,
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
@@ -111,22 +111,66 @@ describe("sidebar preference storage", () => {
   });
 });
 
+describe("main navigation in Chat", () => {
+  const rail = () => document.querySelector(".shell")?.getAttribute("data-rail");
+  const navigate = (hash: string) => {
+    location.hash = hash;
+    fireEvent(window, new window.Event("hashchange"));
+  };
+
+  for (const saved of [null, "open", "collapsed"]) {
+    test(`temporary override survives Chat routes and restores ${saved ?? "the default"} on exit`, async () => {
+      if (saved) localStorage.setItem("orch-rail", saved);
+      mount(<AppShell />);
+      await screen.findByTestId("start-page");
+      expect(rail()).toBe("collapsed");
+      expect(layout().dataset.side).toBe("open");
+      fireEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
+      for (const hash of ["#/projects/prj-1", "#/chats/chat-1", "#/chats/chat-2", "#/chats"]) {
+        navigate(hash);
+        expect(rail()).toBe("open");
+        expect(localStorage.getItem("orch-rail")).toBe(saved);
+      }
+      key({ key: "b", ctrlKey: true });
+      expect(layout().dataset.side).toBe("rail");
+      expect(rail()).toBe("open");
+      navigate("#/how");
+      expect(rail()).toBe(saved ?? "open");
+      navigate("#/projects/prj-1");
+      expect(rail()).toBe("collapsed");
+      expect(localStorage.getItem("orch-rail")).toBe(saved);
+    });
+  }
+
+  test("mobile keeps the tab layout and does not change either preference", async () => {
+    setWidth(false);
+    writeSidebarMode("hidden");
+    mount(<AppShell />);
+    await screen.findByTestId("start-page");
+    expect(rail()).toBe("open");
+    key({ key: "b", metaKey: true });
+    expect(layout().hasAttribute("data-drawer")).toBe(true);
+    expect(readSidebarMode()).toBe("hidden");
+    expect(localStorage.getItem("orch-rail")).toBeNull();
+  });
+});
+
 for (const [name, shell] of shells) {
   describe(`sidebar collapse in the ${name}`, () => {
-    test("conversation defaults to a rail without saving it, then respects explicit open across chats", async () => {
+    test("history defaults to open, then respects the keyboard choice across chats", async () => {
       location.hash = "#/chats/chat-1";
       const view = mount(shell());
-      await screen.findByRole("button", { name: "Expand chats sidebar" });
+      await screen.findByRole("button", { name: "Collapse chats sidebar" });
       expect(localStorage.getItem(SIDEBAR_MODE_KEY)).toBeNull();
       key({ key: "b", ctrlKey: true });
-      expect(layout().dataset.side).toBe("open");
+      expect(layout().dataset.side).toBe("rail");
       view.unmount();
       location.hash = "#/chats/chat-2";
       mount(shell());
-      await screen.findByRole("button", { name: "Collapse chats sidebar" });
-      expect(layout().dataset.side).toBe("open");
-      key({ key: "b", metaKey: true });
+      await screen.findByRole("button", { name: "Expand chats sidebar" });
       expect(layout().dataset.side).toBe("rail");
+      key({ key: "b", metaKey: true });
+      expect(layout().dataset.side).toBe("open");
     });
 
     test("a saved hidden conversation stays hidden", async () => {
