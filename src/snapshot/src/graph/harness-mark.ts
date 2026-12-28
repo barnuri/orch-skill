@@ -89,6 +89,7 @@ const MARKS: Readonly<Record<string, HarnessMark>> = {
   roo: { paths: ["M4 13 L4 3 L9 3 C12 3 12 8 9 8 L4 8","M8 8 L12 13"], box: AUTHORED_BOX, filled: false },
   kiro: { paths: ["M4 3 L4 13","M12 3 L4 8 L12 13"], box: AUTHORED_BOX, filled: false },
   devin: { paths: ["M4 3 L4 13 L8 13 C13 13 13 3 8 3 Z"], box: AUTHORED_BOX, filled: false },
+  ccode: { paths: ["M13 5 L8 3 L3 8 L8 13 L13 11"], box: AUTHORED_BOX, filled: false },
   freehand: { paths: ["M4 13 L4 6", "M7 13 L7 3", "M10 13 L10 5", "M13 13 L13 8", "M3 13 L14 13"], box: AUTHORED_BOX, filled: false },
 };
 
@@ -119,6 +120,7 @@ export const HARNESS_MARK_IDS: readonly string[] = [
   "dsh",
   "kiro",
   "devin",
+  "ccode",
   "droid",
   "qwen",
   "kimi",
