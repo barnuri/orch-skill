@@ -77,7 +77,8 @@ describe("chat settings fold", () => {
       location.hash = "#/chats/chat-1";
       const first = mount(shell());
       await screen.findByTestId("settings-summary");
-      expect(screen.getByTestId("settings-summary").textContent).toBe("claude · main · M");
+      expect(screen.getByTestId("settings-summary").textContent).toBe("M");
+      expect(screen.getByTestId("picker-summary").textContent).toBe("claude · main · M");
       expect(toggle().getAttribute("aria-expanded")).toBe("false");
       expect(panelOf().hasAttribute("inert")).toBe(true);
       fireEvent.click(toggle());
@@ -130,7 +131,8 @@ describe("effort control", () => {
     location.hash = "#/chats/chat-1";
     mount(<ChatShell />);
     await screen.findByTestId("settings-summary");
-    expect(screen.getByTestId("settings-summary").textContent).toBe("claude · main · M · high");
+    expect(screen.getByTestId("settings-summary").textContent).toBe("M");
+    expect(screen.getByTestId("picker-summary").textContent).toBe("claude · main · M · high");
     fireEvent.click(toggle());
     const effort = screen.getByTestId("picker-effort");
     fireEvent.click(effort.querySelector("button") as HTMLElement);

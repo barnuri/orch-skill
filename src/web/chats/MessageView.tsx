@@ -5,6 +5,7 @@ import { formatTokens, isLive, messageDurationMs, messageNotes } from "../lib/ch
 import type { Attachment, Message } from "../lib/chat-types";
 import { fmtUsd, rel } from "../lib/format";
 import { AttachmentTile } from "./Attachments";
+import { OverflowMenu } from "../components/OverflowMenu";
 import { partsOf } from "./chat-group";
 import { CopyButton } from "./CopyButton";
 import { ErrorNotice } from "./ErrorNotice";
@@ -36,8 +37,16 @@ function Footer({ message, now, fallbackModel, autoChat, onRegenerate }: { messa
   return (
     <div className="msg-foot" data-testid="msg-foot">
       {message.status === "stopped" ? <span className="msg-status is-stopped">Stopped</span> : null}
+      {message.content.trim() !== "" && !isLive(message) ? <CopyButton text={message.content} label="Copy" className="msg-act msg-copy" /> : null}
+      <details className="msg-details" onKeyDown={event => {
+        if (event.key === "Escape" && event.currentTarget.open) {
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector("summary")?.focus();
+        }
+      }}>
+      <summary>Reply details and actions</summary>
+      <div className="msg-details-body">
       <SpeakButton message={message} />
-      {message.content.trim() !== "" && !isLive(message) ? <CopyButton text={message.content} label="Copy" className="msg-act" /> : null}
       {onRegenerate !== undefined ? <button type="button" className="msg-act" data-testid="msg-regenerate" onClick={onRegenerate}>Regenerate</button> : null}
       {autoChat === true ? (
         <span className="msg-meta mono" data-testid="msg-model" title={message.model_used ?? "The agent did not report which model served this reply"}>{autoLabel(message.model_used)}</span>
@@ -51,6 +60,8 @@ function Footer({ message, now, fallbackModel, autoChat, onRegenerate }: { messa
       {ms !== null ? <span className="msg-meta mono" data-testid="msg-duration">{formatDuration(ms)}</span> : null}
       {tokens !== null ? <span className="msg-meta mono">{tokens}</span> : null}
       {message.cost_usd !== null ? <span className="msg-meta mono">{fmtUsd(message.cost_usd)}</span> : null}
+      </div>
+      </details>
     </div>
   );
 }
@@ -132,7 +143,9 @@ function UserMessage({ message, onOpenImage }: { message: Message; onOpenImage: 
       </div>
       {automation !== null && message.content.trim() !== "" ? (
         <div className="msg-foot">
-          <button type="button" className="msg-act" data-testid="msg-schedule-this" onClick={() => { automation.openCreate("schedules", message.content); }}>Schedule this</button>
+          <OverflowMenu label="Message actions" align="start" className="user-actions">
+            <button type="button" className="msg-act" data-testid="msg-schedule-this" onClick={() => { automation.openCreate("schedules", message.content); }}>Schedule this</button>
+          </OverflowMenu>
         </div>
       ) : null}
     </div>

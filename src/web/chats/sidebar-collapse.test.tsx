@@ -113,6 +113,29 @@ describe("sidebar preference storage", () => {
 
 for (const [name, shell] of shells) {
   describe(`sidebar collapse in the ${name}`, () => {
+    test("conversation defaults to a rail without saving it, then respects explicit open across chats", async () => {
+      location.hash = "#/chats/chat-1";
+      const view = mount(shell());
+      await screen.findByRole("button", { name: "Expand chats sidebar" });
+      expect(localStorage.getItem(SIDEBAR_MODE_KEY)).toBeNull();
+      key({ key: "b", ctrlKey: true });
+      expect(layout().dataset.side).toBe("open");
+      view.unmount();
+      location.hash = "#/chats/chat-2";
+      mount(shell());
+      await screen.findByRole("button", { name: "Collapse chats sidebar" });
+      expect(layout().dataset.side).toBe("open");
+      key({ key: "b", metaKey: true });
+      expect(layout().dataset.side).toBe("rail");
+    });
+
+    test("a saved hidden conversation stays hidden", async () => {
+      writeSidebarMode("hidden");
+      location.hash = "#/chats/chat-1";
+      mount(shell());
+      await screen.findByRole("button", { name: "Show chats sidebar" });
+      expect(layout().dataset.side).toBe("hidden");
+    });
     test("open by default with the chevron; collapse to the rail and expand again, focus follows", async () => {
       mount(shell());
       await screen.findAllByText("Hello");

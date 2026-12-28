@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { newChatHash } from "../router/route";
-import { isSidebarShortcut, readSidebarMode, SIDEBAR_WIDE_QUERY, toggledMode, writeSidebarMode } from "../lib/sidebar-prefs";
+import { isSidebarShortcut, savedSidebarMode, SIDEBAR_WIDE_QUERY, toggledMode, writeSidebarMode } from "../lib/sidebar-prefs";
 import type { SidebarMode } from "../lib/sidebar-prefs";
 
 export const SIDE_PANEL_ID = "chats-side";
@@ -35,9 +35,10 @@ const FOCUS_ID: Readonly<Record<SidebarMode, string>> = { open: "side-collapse",
  * The sidebar's open, rail or hidden state: saved globally, restored on load, toggled by Cmd or Ctrl+B (wide screens only).
  * A change the person makes moves focus to the control that undoes it, so the keyboard never lands on a hidden element.
  */
-export function useSidebarMode(onNarrowToggle: () => void): { mode: SidebarMode; wide: boolean; change: (next: SidebarMode) => void } {
+export function useSidebarMode(onNarrowToggle: () => void, conversation: boolean): { mode: SidebarMode; wide: boolean; change: (next: SidebarMode) => void } {
   const wide = useWideSidebar();
-  const [mode, setMode] = useState<SidebarMode>(() => readSidebarMode());
+  const [choice, setMode] = useState(() => savedSidebarMode());
+  const mode = choice ?? (wide && conversation ? "rail" : "open");
   const refocus = useRef(false);
   const change = useCallback((next: SidebarMode): void => {
     refocus.current = true;

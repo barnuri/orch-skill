@@ -1,9 +1,10 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { PauseHistory } from "./PauseHistory";
 import { isLive, isReply, retryTarget } from "../lib/chat-logic";
 import type { Attachment, Message } from "../lib/chat-types";
-import { groupThread } from "./chat-group";
+import { groupThread, type ThreadItem } from "./chat-group";
 import { MessageView, ToolsView } from "./MessageView";
 import { ThinkingContext, thinkingRowId } from "./thread-live";
 import { WorkingIndicator } from "./WorkingIndicator";
@@ -32,12 +33,13 @@ export function VirtualMessages({ messages, hasOlder, loadingOlder, onLoadOlder,
   const parent = useRef<HTMLDivElement>(null);
   const [stick, setStick] = useState(true);
   const stickRef = useRef(true);
-  const anchor = useRef<{ firstId: string | null; height: number }>({ firstId: null, height: 0 });
   const anyLive = messages.some(isLive);
   const now = useNow(anyLive);
   const retry = retryTarget(messages);
   const working = [...messages].reverse().find((m) => m.role === "assistant" && isLive(m));
-  const items = useMemo(() => groupThread(messages), [messages]);
+  const previous = useRef<ThreadItem[]>([]);
+  const items = useMemo(() => groupThread(messages, previous.current), [messages]);
+  useLayoutEffect(() => { previous.current = items; }, [items]);
   const thinking = useMemo(() => thinkingRowId(messages), [messages]);
   const lastReply = [...messages].reverse().find((m) => isReply(m) || m.role === "user");
   const regen = lastReply !== undefined && lastReply.role === "assistant" && !isLive(lastReply) && retry === null
@@ -49,7 +51,8 @@ export function VirtualMessages({ messages, hasOlder, loadingOlder, onLoadOlder,
     getScrollElement: () => parent.current,
     estimateSize: () => 88,
     overscan: 8,
-    getItemKey: (i) => { const it = items[i]; return it === undefined ? i : it.kind === "tools" ? it.id : it.message.id; },
+    anchorTo: "end",
+    getItemKey: (i) => { const it = items[i]; return it === undefined ? i : it.kind === "message" ? it.message.id : it.id; },
   });
 
   const onScroll = useCallback(() => {
@@ -61,19 +64,9 @@ export function VirtualMessages({ messages, hasOlder, loadingOlder, onLoadOlder,
     stickRef.current = near;
     setStick(near);
     if (el.scrollTop < NEAR_TOP_PX && hasOlder && !loadingOlder) {
-      anchor.current = { firstId: messages[0]?.id ?? null, height: el.scrollHeight };
       void onLoadOlder();
     }
-  }, [hasOlder, loadingOlder, messages, onLoadOlder]);
-
-  useLayoutEffect(() => {
-    const el = parent.current;
-    const first = messages[0]?.id ?? null;
-    if (el !== null && anchor.current.firstId !== null && first !== anchor.current.firstId) {
-      el.scrollTop += el.scrollHeight - anchor.current.height;
-      anchor.current = { firstId: null, height: 0 };
-    }
-  }, [messages]);
+  }, [hasOlder, loadingOlder, onLoadOlder]);
 
   const total = virt.getTotalSize();
   useEffect(() => {
@@ -96,8 +89,11 @@ export function VirtualMessages({ messages, hasOlder, loadingOlder, onLoadOlder,
     <div className="thread-wrap">
       <ThinkingContext.Provider value={thinking}>
       <div className="thread-scroll" ref={parent} onScroll={onScroll} data-testid="thread-scroll">
-        {loadingOlder ? <p className="thread-note">Loading earlier messages…</p> : null}
-        {!hasOlder && messages.length > 0 ? <p className="thread-note">Start of the conversation</p> : null}
+        {messages.length > 0 ? <p className="thread-note" role="status">
+          {loadingOlder ? "Loading earlier messages…" : hasOlder ? (
+            <button type="button" className="link-btn" onClick={() => void onLoadOlder()}>Load earlier messages</button>
+          ) : "Start of the conversation"}
+        </p> : null}
         <div className="thread-inner" style={{ height: total }}>
           {virt.getVirtualItems().map((item) => {
             const entry = items[item.index];
@@ -112,7 +108,7 @@ export function VirtualMessages({ messages, hasOlder, loadingOlder, onLoadOlder,
                 className="thread-item"
                 style={{ transform: `translateY(${item.start}px)` }}
               >
-                {entry.kind === "tools" ? <ToolsView messages={entry.messages} now={now} /> : <MessageView
+                {entry.kind === "pauses" ? <PauseHistory events={entry.events} /> : entry.kind === "tools" ? <ToolsView messages={entry.messages} now={now} /> : <MessageView
                   message={entry.message}
                   now={now}
                   fallbackModel={fallbackModel}

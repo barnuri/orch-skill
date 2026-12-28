@@ -9,6 +9,7 @@ const { MessageView, ToolsView } = await import("./MessageView");
 const { TodoPanel } = await import("./Todos");
 const { CopyButton } = await import("./CopyButton");
 const { groupThread } = await import("./chat-group");
+const { PauseHistory } = await import("./PauseHistory");
 const { latestTodos, partsForToolCall } = await import("../../shared/chat-parts");
 const Markdown = (await import("./Markdown")).default;
 
@@ -22,6 +23,32 @@ const row = (over: Partial<Message>): Message => ({ id: "msg-1", chat_id: "c", r
 const call = (id: string, state: "running" | "done" | "error", extra: Partial<Extract<ChatPart, { type: "tool-call" }>> = {}): Message =>
   row({ id, parts: [{ type: "tool-call", id, name: "bash", summary: "ls -la", state, started_at: "2026-01-01T00:00:00Z", ...extra }] });
 const noop = () => {};
+
+test("only adjacent pause events for the same schedule share a row, with isolated title and full history", () => {
+  cleanup();
+  const pause = (id: string, schedule: string, content: string) => row({ id, role: "assistant", status: "error", content,
+    created_at: `2026-12-${id}T08:00:00Z`, parts: [{ type: "automation", kind: "schedule", level: "error", title: "Schedule paused: הודעות", item_id: schedule }] });
+  const first = pause("20", "a", "paused after 3 failed runs in a row: disabled harness. Details.");
+  const second = pause("23", "a", "paused after 3 failed runs in a row: unknown profile. More details.");
+  const question = row({ id: "request", parts: [{ type: "question" }] });
+  const items = groupThread([first, second, pause("24", "b", "other"), question, pause("25", "b", "again")]);
+  expect(items.map(item => item.kind)).toEqual(["pauses", "pauses", "message", "pauses"]);
+  expect(groupThread([first, question, second])).toHaveLength(3);
+  expect(groupThread([first, { ...second, parts: [...second.parts ?? [], { type: "question" }] }])).toHaveLength(2);
+  const group = items[0];
+  if (group?.kind !== "pauses") throw new Error("missing history");
+  expect(group.id).toBe(first.id);
+  expect(groupThread([first, second], groupThread([second]))[0]).toMatchObject({ id: second.id });
+  const { container } = render(<PauseHistory events={group.events} />);
+  const summary = container.querySelector("summary");
+  if (!summary) throw new Error("missing summary");
+  expect(summary.textContent).toContain("unknown profile");
+  expect(summary.textContent).not.toContain("disabled harness");
+  expect(summary.querySelector("bdi")?.dir).toBe("auto");
+  fireEvent.click(summary);
+  expect(Array.from(container.querySelectorAll("div > time"), t => t.getAttribute("datetime"))).toEqual([first.created_at, second.created_at]);
+  expect(Array.from(container.querySelectorAll("p"), p => p.textContent)).toEqual([first.content, second.content]);
+});
 
 describe("tool card", () => {
   test("shows name, summary, state and duration; red state only for error", () => {
@@ -129,6 +156,7 @@ describe("copy", () => {
     let again = 0;
     render(<MessageView message={row({ role: "assistant", content: "answer" })} now={0} onOpenImage={noop} onRegenerate={() => { again++; }} />);
     expect(screen.getByRole("button", { name: "Copy" })).not.toBeNull();
+    fireEvent.click(screen.getByText("Reply details and actions"));
     fireEvent.click(screen.getByTestId("msg-regenerate"));
     expect(again).toBe(1);
   });
