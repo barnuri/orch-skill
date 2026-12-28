@@ -287,25 +287,29 @@ describe("watchdog", () => {
     f.home.dispose();
   });
 
-  test("manual mode: work no node represents keeps being escalated", async () => {
+  test("manual mode: work no node represents is reported once", async () => {
     const f = fixture();
     f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: [{ id: "R4", status: "partial", text: "need R4", nodes: [] }] }));
     f.set([], { idle_autopilot: false, auto_dispatch: false });
     await f.tick();
     await advanceBy(f, [121_000, 121_000, 3_600_000, 3_600_000]);
     expect(mutating(f)).toEqual([]);
-    expect(tells(f, "zero-running-stall").length).toBeGreaterThan(1);
+    expect(tells(f, "zero-running-stall")).toHaveLength(1);
     f.home.dispose();
   });
 
-  test("manual mode: the unowned-requirement notice backs off instead of repeating every minute", async () => {
+  test("manual mode: only changed content repeats an unowned-requirement notice", async () => {
     const f = fixture();
     f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: [{ id: "R4", status: "partial", text: "need R4", nodes: ["gap-R4"] }] }));
     f.set([{ id: "gap-R4", status: "done" }], { idle_autopilot: false, auto_dispatch: false });
     await f.tick();
     await advanceBy(f, Array.from({ length: 30 }, () => 60_000));
-    expect(tells(f, "requirements-unowned").length).toBeGreaterThan(0);
-    expect(tells(f, "requirements-unowned").length).toBeLessThanOrEqual(5);
+    expect(tells(f, "requirements-unowned")).toHaveLength(1);
+    f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: [{ id: "R4", status: "partial", text: "changed text", nodes: [] }] }));
+    await advanceBy(f, [121_000, 3_600_000]);
+    expect(tells(f, "requirements-unowned")).toHaveLength(2);
+    expect(tells(f, "requirements-unowned")[1]).toContain("changed text");
+    expect(tells(f, "zero-running-stall")).toHaveLength(1);
     f.home.dispose();
   });
 
@@ -1177,7 +1181,7 @@ describe("zero-running stall and automation pause", () => {
   const tells = (f: Fixture): string[] => f.actions().filter((x) => x.startsWith("node tell") && x.includes("zero-running-stall"));
   const held = { id: "h", status: "waiting", hold: "wait for me" };
 
-  test("eight hour stall: both switches off, routed coordinator, acked, held only: bounded wakes, no duplicates", async () => {
+  test("eight hour stall: both switches off, routed coordinator, acked, held only: one wake", async () => {
     const f = fixture();
     f.home.write("watchdog/r1/goal-ack.json", JSON.stringify({ "zero-running-stall": { signature: "x" }, "idle-held-blockers": { signature: "x" } }));
     f.set([held], { auto_dispatch: false, idle_autopilot: false });
@@ -1186,9 +1190,13 @@ describe("zero-running stall and automation pause", () => {
       f.clock.ms += 60_000;
     }
     expect(f.clock.ms - T0).toBe(8 * H);
-    const n = tells(f).length;
-    expect(n).toBeGreaterThanOrEqual(5);
-    expect(n).toBeLessThanOrEqual(12);
+    expect(tells(f)).toHaveLength(1);
+    f.set([held, { ...held, id: "another" }], { auto_dispatch: false, idle_autopilot: false });
+    await f.tick();
+    f.clock.ms += 130_000;
+    await f.tick();
+    expect(tells(f)).toHaveLength(2);
+    expect(tells(f)[1]).toContain("2 held or blocked");
     expect(adv(f)).toEqual([]);
     f.home.dispose();
   });

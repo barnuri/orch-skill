@@ -81,9 +81,9 @@ for (const mode of ["manual", "auto", "pause", "ready ACK"] as const) {
       expect(await Promise.all(workers.map(({ child }) => child.exited))).toEqual([0, 0, 0]);
     }
     expect(readyTells).toEqual(mode === "ready ACK" ? [0] : []);
-    expect(tells).toEqual(mode === "ready ACK" ? SLOTS.map((minute) => minute + 3) : SLOTS);
+    expect(tells).toEqual(mode === "ready ACK" ? [3] : [0]);
     expect(advances).toEqual(mode === "auto" ? SLOTS : []);
-    expect(readGoalStalls(home.resolve("watchdog/r1")).stalls["zero-running-stall"]?.count).toBe(SLOTS.length);
+    expect(readGoalStalls(home.resolve("watchdog/r1")).stalls["zero-running-stall"]?.count).toBe(mode === "auto" ? SLOTS.length : 1);
   }, 40_000);
 }
 
@@ -98,7 +98,7 @@ function watchdog(run: (args: string[]) => void) {
   };
 }
 
-test("a crash before claim publication frees the lock, a crash on dispatch preserves the slot until the next deadline", async () => {
+test("a crash before claim publication frees the lock, a crash on dispatch preserves the claimed notice across deadlines", async () => {
   setRun({});
   expect(await worker("before").child.exited).toBe(71);
   const first = worker("after");
@@ -109,7 +109,7 @@ test("a crash before claim publication frees the lock, a crash on dispatch prese
     const tells = async (minute: number) => (await replacement.tick(minute)).filter((c) => c.startsWith("node tell"));
     expect(await tells(0)).toHaveLength(0);
     expect(await tells(4)).toHaveLength(0);
-    expect(await tells(5)).toHaveLength(1);
+    expect(await tells(5)).toHaveLength(0);
   } finally {
     replacement.child.send(-1);
     expect(await replacement.child.exited).toBe(0);

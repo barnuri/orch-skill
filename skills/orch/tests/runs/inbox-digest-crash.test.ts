@@ -118,7 +118,7 @@ for (const mode of ["before", "reject", "unavailable"]) {
   }, 20_000);
 }
 
-test("an uncertain twelfth wake does not change the next hourly escalation after restart", async () => {
+test("an uncertain wake is not replayed after restart", async () => {
   const { home, queue, accepted, retry, race } = setup();
   const start = Date.now();
   const prompts: string[] = [];
@@ -140,19 +140,17 @@ test("an uncertain twelfth wake does not change the next hourly escalation after
   for (const minute of [0, 2, 7, 22, 52, 112, 172, 232, 292, 352, 412, 472, 532]) {
     await tick(minute);
   }
-  expect(prompts).toHaveLength(12);
-  await queue(prompts[11] ?? "");
+  expect(prompts).toHaveLength(1);
+  await queue(prompts[0] ?? "");
   await retry("accepted", 73);
   const dir = join(home, "runs", run, "inbox", "orch");
   expect(hasStalePendingTells(dir, start + 591 * 60_000, 60_000)).toBe(false);
   await tick(591);
-  expect(prompts).toHaveLength(12);
+  expect(prompts).toHaveLength(1);
   await tick(592);
-  expect(prompts).toHaveLength(13);
-  expect(prompts[12]).toStartWith("zero-running-stall: ESCALATION (wake 13, hourly, no cutoff):");
-  await queue(prompts[12] ?? "");
+  expect(prompts).toHaveLength(1);
   await race();
-  expect(accepted()).toEqual(prompts.slice(11).map((text, index) => `1 orch updates:\nm${index + 1} watchdog: ${text}`));
+  expect(accepted()).toEqual(prompts.map((text, index) => `1 orch updates:\nm${index + 1} watchdog: ${text}`));
 }, 20_000);
 
 test("a timed-out contender cannot reset an uncertain receipt to pending", async () => {

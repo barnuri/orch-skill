@@ -114,6 +114,8 @@ export const COMMANDS: Record<string, Handler> = {
   "limits set": L(() => import("./commands/limits.ts"), (m) => m.limitsSet),
   "limits clear": L(() => import("./commands/limits.ts"), (m) => m.limitsClear),
   "limits resume": L(() => import("./commands/limits.ts"), (m) => m.limitsResume),
+  "watchdog wait": L(() => import("./commands/watchdog-wait.ts"), (m) => m.watchdogWait),
+  "watchdog signal": L(() => import("./commands/watchdog-wait.ts"), (m) => (a) => m.watchdogWait(a, true)),
   "watchdog ack": L(() => import("./commands/watchdog-ack.ts"), (m) => m.watchdogAck),
   "run health": L(health, (m) => m.runHealth),
   "node add": L(node, (m) => m.nodeAdd),

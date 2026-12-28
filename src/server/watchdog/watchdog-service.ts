@@ -23,7 +23,8 @@ import { countPendingAsks, isOpenOrchestratorQuestion } from "../runs/coordinato
 import { RunEngine, type Starter } from "../runs/auto-dispatch";
 import { listRuns } from "../runs/runs-reader";
 import { flagCleared, nodeStateOf, settledFor, writeFlags, type ProjectionNodeInput } from "../../../skills/orch/core/runs/projection";
-import { coordinatorRouted, GOAL_ACTION_LIMIT, ZERO_RUNNING_BACKOFF_MS, ZERO_RUNNING_MAX_ACTIONS, hasHeldTells, hasStalePendingTells, claimGoalSlots, readGoalAcks, readGoalStalls, type GoalStall, type GoalStallState, type GoalStalls } from "./goal-loop";
+import { activeWaits, type WatchdogWait } from "../../../skills/orch/core/runs/watchdog-wait";
+import { coordinatorRouted, GOAL_ACTION_LIMIT, ZERO_RUNNING_BACKOFF_MS, hasHeldTells, hasStalePendingTells, claimGoalSlots, readGoalAcks, readGoalStalls, type GoalStall, type GoalStallState, type GoalStalls } from "./goal-loop";
 
 /**
  * The one watchdog: every deterministic babysitting step for orch runs, in one place. It owns the
@@ -147,6 +148,7 @@ interface JobEvidence {
 }
 
 interface WatchRun {
+  watchdog_waits?: WatchdogWait[];
   status?: string;
   paused?: boolean;
   stopped?: boolean;
@@ -1151,10 +1153,12 @@ export class WatchdogService {
     return state.idle_autopilot ?? (Boolean(state.goal_file) || this.readRequirements(runId).some((r) => ["in_progress", "partial", "partly"].includes(r.status)));
   }
 
-  private goalWork(runId: string, nodes: WatchNode[]) {
+  private goalWork(runId: string, nodes: WatchNode[], state: WatchRun) {
     const active = new Set(nodes.filter((n) => ["waiting", "running", "blocked-user"].includes(n.status ?? "")).map((n) => n.id));
     const unowned = this.readRequirements(runId).filter((r) => !["done", "superseded", "waived"].includes(r.status) && !r.nodes.some((id) => active.has(id)));
-    return { active, unowned };
+    const waits = activeWaits(state.watchdog_waits, this.now().getTime());
+    const visible = unowned.filter((r) => !waits.requirements.has(r.id));
+    return { active, unowned, visible, waits };
   }
 
   private zeroRunningSignature(nodes: WatchNode[], unowned: Array<{ id: string }>, view: ReturnType<WatchdogService["schedulerView"]>, acks: Map<string, string>, state: WatchRun): string | null {
@@ -1180,7 +1184,7 @@ export class WatchdogService {
       found.push({ kind: "ready-undispatched", signature: ready.map((n) => n.id).sort().join(","), since: Math.min(...ready.map((n) => Date.parse(n.updated ?? "") || now)), message: `ready nodes are undispatched: ${ready.map((n) => n.id).join(",")}` });
     }
     if (needsPrompt.length > 0) {
-      found.push({ kind: "ready-needs-prompt", signature: needsPrompt.map((n) => n.id).sort().join(","), since: Math.min(...needsPrompt.map((n) => Date.parse(n.updated ?? "") || now)), message: `LOUD: ready nodes have NO stored prompt, so the scheduler can never start them: ${needsPrompt.map((n) => n.id).join(",")}. Store one: dispatch.ts node dispatch ${runId} <node> "<prompt>" or recreate with node add --prompt.` });
+      found.push({ kind: "ready-needs-prompt", signature: needsPrompt.map((n) => n.id).sort().join(","), since: Math.min(...needsPrompt.map((n) => Date.parse(n.updated ?? "") || now)), message: this.needsPromptMessage(runId, needsPrompt.map((n) => n.id)) });
     }
     const stalled = nodes.filter((n) => {
       if (n.status !== "running") return false;
@@ -1191,20 +1195,26 @@ export class WatchdogService {
     if (stalled.length > 0) found.push({ kind: "running-idle", signature: stalled.map((n) => n.id).sort().join(","), since: Math.min(...stalled.map((n) => Math.max(Date.parse(n.updated ?? "") || now, Date.parse(n.started_at ?? "") || now))), message: `running nodes exceeded idle limit: ${stalled.map((n) => n.id).join(",")}. Inspect and wake them: dispatch.ts run status ${runId}, then dispatch.ts node tell ${runId} <node> "continue your goal and report progress"` });
     // Kill switch: idle_autopilot false. Unset: on with a goal file or any partial requirement (in_progress/partial/partly).
     const autopilot = this.autopilotEnabled(runId, state);
-    const { active, unowned } = this.goalWork(runId, nodes);
-    if (unowned.length > 0) {
-      const stall = this.unownedStall(runId, unowned, file, next, now);
+    const { active, unowned: allUnowned, visible: unowned, waits } = this.goalWork(runId, nodes, state);
+    // A wait controls delivery, not automatic repair. Keep the full heal signature while automation is on.
+    const canAdvance = this.mayAdvance(state);
+    const repair = canAdvance ? allUnowned : unowned;
+    if ((canAdvance || !waits.run) && repair.length > 0) {
+      const stall = this.unownedStall(runId, repair, file, next, now);
       // With the idle autopilot on, `run autopilot` owns open requirements and messages only the class D (waiting-input) items.
-      if (!(autopilot && stall.kind === "requirements-waiting")) found.push(stall);
+      if (stall.kind !== "requirements-waiting" || (!autopilot && !waits.run && repair.length === unowned.length)) {
+        found.push(stall);
+      }
     }
     this.checkIdleAutopilot(runId, state, nodes, file, next, now, autopilot, found, actions);
     const asksOpen = this.pendingAskFiles(runId).length > 0;
     // Nothing is waiting, running or blocked and every requirement is closed: the run is over. Name the exact close command and skip the watch nudge, because a run with no active node needs no watch.
-    const finishable = active.size === 0 && unowned.length === 0 && !asksOpen && nodes.length > 0;
+    const finishable = active.size === 0 && allUnowned.length === 0 && !asksOpen && nodes.length > 0;
     if (finishable) found.push({ kind: "run-finishable", signature: "finish", since: now, message: `no node is active and every requirement is closed. Close the run now: dispatch.ts run finish ${runId} --status done --cover-stopped --reason "<why the stopped or errored nodes are superseded>". Do not answer this as stale.` });
     const goalOnly = nodes.length === 0 && Boolean(state.goal_file);
     const zeroSignature = this.zeroRunningSignature(nodes, unowned, view, acks, state);
-    if (!finishable && zeroSignature !== null) {
+    const waitingOnly = allUnowned.length > 0 && !unowned.length && !nodes.length;
+    if (!finishable && (canAdvance || !waits.run) && !waitingOnly && zeroSignature !== null) {
       const stamps = nodes.map((n) => Math.max(Date.parse(n.updated ?? "") || 0, Date.parse(n.started_at ?? "") || 0)).filter((x) => x > 0);
       const heldOnly = view.ready.length === 0 && view.needsPrompt.length === 0 && view.waitingOn.length > 0;
       found.push({ kind: "zero-running-stall", signature: zeroSignature, since: stamps.length ? Math.max(...stamps) : now, message: `no node is running and the run is not finished (${view.ready.length} ready, ${view.waitingOn.length} held or blocked${heldOnly ? ", held only" : ""}, ${unowned.length} open requirement(s) without a node${goalOnly ? ", goal file work has no node" : ""}). Automation may be off. Schedule the ready nodes, release a scoped hold or start independent work now: dispatch.ts run status ${runId}` });
@@ -1219,14 +1229,18 @@ export class WatchdogService {
     for (const stall of found) {
       const old = file.stalls[stall.kind];
       const current: GoalStallState = old?.signature === stall.signature ? old : { signature: stall.signature, since: Math.min(stall.since, now), lastNudged: null, count: 0 };
+      // Scheduler signatures include node IDs. A different ID alone must not repeat the same notice.
+      if (old?.notifiedMessage !== undefined) { current.notifiedMessage = old.notifiedMessage; }
       next.stalls[stall.kind] = current;
-      if ((stall.kind !== "ready-undispatched" && stall.kind !== "ready-needs-prompt" && now - current.since < GOAL_STALL_AFTER_MS) || (stall.kind !== "zero-running-stall" && acks.get(stall.kind) === stall.signature) || !this.goalDue(stall.kind, current, now, this.mayAdvance(state))) {
+      if ((stall.kind !== "ready-undispatched" && stall.kind !== "ready-needs-prompt" && now - current.since < GOAL_STALL_AFTER_MS) || (stall.kind !== "zero-running-stall" && acks.get(stall.kind) === stall.signature) || !this.goalDue(stall, current, now, canAdvance, waits.run)) {
         continue;
       }
-      // Only a heal that can run counts as healed; with automation off the coordinator is told again later.
+      const contentGated = stall.kind === "zero-running-stall" || stall.kind === "requirements-unowned";
+      const notify = !contentGated || (!waits.run && current.notifiedMessage !== stall.message && !(stall.kind === "requirements-unowned" && canAdvance));
+      const notice = contentGated && notify ? { notifiedMessage: stall.message } : {};
       const healed = stall.kind === "requirements-unowned" && this.mayAdvance(state) ? { healedSignature: stall.signature, healedAt: now } : {};
-      next.stalls[stall.kind] = { ...current, lastNudged: now, count: current.count + 1, ...healed };
-      actions.push(() => this.goalAct(runId, stall, current.count + 1, now));
+      next.stalls[stall.kind] = { ...current, lastNudged: now, count: current.count + 1, ...healed, ...notice };
+      actions.push(() => this.goalAct(runId, stall, current.count + 1, now, notify));
     }
     const takeoverDue = file.takeoverAt === undefined || now - file.takeoverAt >= TAKEOVER_EVERY_MS;
     if (takeoverDue && !this.busy.has(`${runId}/takeover-steps`) && !this.automationPaused(state) && orchestratorAbsent(state, this.sessionAlive, this.sessionIdle)) {
@@ -1285,7 +1299,7 @@ export class WatchdogService {
    * The healed entry is carried into `next` unchanged, so the heal never repeats for the same signature. */
   private unownedStall(runId: string, unowned: Array<{ id: string; text: string }>, file: GoalStalls, next: GoalStalls, now: number): FoundGoalStall {
     const signature = unowned.map((r) => r.id).sort().join(",");
-    const list = unowned.map((r) => `${r.id} (${r.text})`).join("; ");
+    const list = unowned.map((r) => `${r.id} (${r.text})`).sort().join("; ");
     const prior = file.stalls["requirements-unowned"];
     if (prior?.signature !== signature || prior.healedSignature !== signature) {
       return { kind: "requirements-unowned", signature, since: now, message: `open requirements have no ready/running node: ${list}` };
@@ -1300,14 +1314,17 @@ export class WatchdogService {
   }
 
   /** The kind still has actions left for this signature, and its backoff step has passed. */
-  private goalDue(kind: GoalStall, current: GoalStallState, now: number, canAdvance: boolean): boolean {
+  private goalDue(stall: FoundGoalStall, current: GoalStallState, now: number, canAdvance: boolean, waiting: boolean): boolean {
+    const { kind } = stall;
+    if (!canAdvance && (kind === "requirements-unowned" || kind === "zero-running-stall")) {
+      return current.notifiedMessage !== stall.message;
+    }
     // Heal state, not the count: a goal-loop.json from before the heal rule has count 1 and no heal.
-    if (kind === "requirements-unowned" && (canAdvance || current.healedSignature === current.signature)) {
+    if (kind === "requirements-unowned") {
       return current.healedSignature !== current.signature;
     }
-    // With automation off no heal happens, so the notice backs off like the zero-running one.
-    if (kind === "zero-running-stall" || kind === "requirements-unowned") {
-      // No permanent cutoff: past ZERO_RUNNING_MAX_ACTIONS the schedule stays at its last (hourly) step and goalAct marks each wake as an escalation.
+    if (kind === "zero-running-stall") {
+      if (!waiting && current.notifiedMessage !== stall.message) { return true; }
       const wait = ZERO_RUNNING_BACKOFF_MS[Math.min(current.count, ZERO_RUNNING_BACKOFF_MS.length - 1)] ?? 0;
       return current.lastNudged === null || now - current.lastNudged >= wait;
     }
@@ -1332,8 +1349,13 @@ export class WatchdogService {
       const ids = this.schedulerView(runId, state, nodes).ready.map((node) => node.id).sort();
       if (ids.join(",") !== stall.signature) { return null; }
     }
-    if (stall.kind === "zero-running-stall") {
-      const { unowned } = this.goalWork(runId, nodes);
+    if (["zero-running-stall", "requirements-unowned", "requirements-waiting"].includes(stall.kind)) {
+      const { visible: unowned, unowned: all, waits } = this.goalWork(runId, nodes, state);
+      const canAdvance = this.mayAdvance(state);
+      if (waits.run && !canAdvance) { return null; }
+      if (stall.kind !== "zero-running-stall") {
+        return (canAdvance ? all : unowned).map((r) => r.id).sort().join(",") === stall.signature ? state : null;
+      }
       const view = this.schedulerView(runId, state, nodes);
       if (this.zeroRunningSignature(nodes, unowned, view, acks, state) !== stall.signature) { return null; }
     }
@@ -1341,7 +1363,7 @@ export class WatchdogService {
   }
 
   /** Mechanical stalls are fixed here; every other kind is told to the coordinator. */
-  private goalAct(runId: string, stall: FoundGoalStall, attempt: number, at: number): void {
+  private goalAct(runId: string, stall: FoundGoalStall, attempt: number, at: number, notify: boolean): void {
     this.chain(runId, `goal-${stall.kind}`, async () => {
       const detail = `${stall.kind} ${attempt}: ${stall.message}`;
       // `run advance` starts nodes, so it runs only when the run's settings allow it (no live automation pause).
@@ -1354,9 +1376,10 @@ export class WatchdogService {
         return;
       }
       if (stall.kind === "zero-running-stall" && mayAdvance) {
-        // Schedule eligible work first (run advance fills free capacity, one job per node), then wake or escalate.
+        // Retry scheduling on backoff, independently of whether there is a new notice.
         await this.act(runId, null, "goal", ["run", "advance", runId], detail);
-        if (!this.claimedGoalState(runId, stall, at)) { return; }
+        const latest = this.claimedGoalState(runId, stall, at);
+        if (!latest || activeWaits(latest.watchdog_waits, this.now().getTime()).run) { return; }
       }
       if (stall.kind === "requirements-unowned" && mayAdvance) {
         await this.act(runId, null, "goal", ["run", "heal", runId], detail);
@@ -1365,34 +1388,23 @@ export class WatchdogService {
         await this.act(runId, null, "goal", ["run", "advance", runId], detail);
         return;
       }
+      if (!notify) { return; }
       let message = stall.message;
       if (stall.kind === "requirements-unowned") message += ` Automation is off: run heal and advance yourself (dispatch.ts run heal ${runId}) or turn it on.`;
       if (stall.kind === "ready-undispatched") message += ` Automation is paused: start them yourself (dispatch.ts run advance ${runId}) or turn it on.`;
-      if (stall.kind === "zero-running-stall" && attempt > ZERO_RUNNING_MAX_ACTIONS) message = `ESCALATION (wake ${attempt}, hourly, no cutoff): ${message}`;
       if (stall.kind === "ready-needs-prompt") {
         // Fresh state at delivery: a prompt stored (or the node started) since detection makes its id stale.
-        const still = this.currentNeedsPrompt(runId);
-        if (still !== null) {
-          const ids = stall.signature.split(",").filter((id) => still.includes(id));
-          if (ids.length === 0) {
-            this.log(`${runId} ready-needs-prompt dropped: no listed node still lacks a prompt`);
-            return;
-          }
-          if (ids.length !== stall.signature.split(",").length) message = `LOUD: ready nodes have NO stored prompt, so the scheduler can never start them: ${ids.join(",")}. Store one: dispatch.ts node dispatch ${runId} <node> "<prompt>" or recreate with node add --prompt.`;
-        }
+        const still = new Set(this.schedulerView(runId, state, state.nodes ?? []).needsPrompt.map((n) => n.id));
+        const ids = stall.signature.split(",").filter((id) => still.has(id));
+        if (!ids.length) { return; }
+        message = this.needsPromptMessage(runId, ids);
       }
       await this.act(runId, null, "goal", ["node", "tell", runId, "coordinator", `${stall.kind}: ${message}`, "--from", "watchdog"], `goal stall nudge ${attempt}`);
     });
   }
 
-  /** Node ids that lack a prompt right now, read from disk; null when the state cannot be read (then deliver as detected). */
-  private currentNeedsPrompt(runId: string): string[] | null {
-    try {
-      const state = JSON.parse(readFileSync(join(this.home, "runs", runId, "state.json"), "utf8")) as WatchRun;
-      return this.schedulerView(runId, state, state.nodes ?? []).needsPrompt.map((n) => n.id);
-    } catch {
-      return null;
-    }
+  private needsPromptMessage(runId: string, ids: string[]): string {
+    return `LOUD: ready nodes have NO stored prompt, so the scheduler can never start them: ${ids.join(",")}. Store one: dispatch.ts node dispatch ${runId} <node> "<prompt>" or recreate with node add --prompt.`;
   }
 
   private routeCliSourceError(runId: string, node: WatchNode): void {
