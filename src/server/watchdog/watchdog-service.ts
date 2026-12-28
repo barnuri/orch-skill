@@ -229,7 +229,7 @@ const HELD_BEFORE_WRITE = -2;
 export const spawnWatchdogDispatch: Starter = async (args, home) => {
   const conditional = args[0] === "node" && ["update", "started", "replace"].includes(args[1] ?? "") && args.includes("--expected-state");
   const proc = Bun.spawn([process.execPath, dispatchPath(), ...args], {
-    env: { ...process.env, HARNESS_ORCH_HOME: home, ORCH_EVENT_BY: "watchdog", ORCH_NO_ANNOUNCE: "1", ORCH_LOAD_GATE: "1", ORCH_AUTO_DISPATCH: "1" },
+    env: { ...process.env, HARNESS_ORCH_HOME: home, ORCH_EVENT_BY: "watchdog", ORCH_NO_ANNOUNCE: "1", ORCH_LOAD_GATE: "1", ORCH_AUTO_DISPATCH: "1", ORCH_SERVICE_START: "1" },
     stdin: "ignore",
     stdout: "ignore",
     stderr: conditional ? "pipe" : "ignore",
@@ -1157,9 +1157,11 @@ export class WatchdogService {
     return { active, unowned };
   }
 
-  private zeroRunningSignature(nodes: WatchNode[], unowned: Array<{ id: string }>, view: ReturnType<WatchdogService["schedulerView"]>, acks: Map<string, string>): string | null {
+  private zeroRunningSignature(nodes: WatchNode[], unowned: Array<{ id: string }>, view: ReturnType<WatchdogService["schedulerView"]>, acks: Map<string, string>, state: WatchRun): string | null {
+    // Work no node represents (an open requirement, or a goal file with no node yet) that automation will not pick up.
+    const orphaned = !this.mayAdvance(state) && (unowned.length > 0 || (nodes.length === 0 && Boolean(state.goal_file)));
     if (nodes.some((n) => n.status === "running" || n.status === "dispatching")) { return null; }
-    if (!view.ready.length && !view.needsPrompt.length && !view.waitingOn.length) { return null; }
+    if (!view.ready.length && !view.needsPrompt.length && !view.waitingOn.length && !orphaned) { return null; }
     // An ACK silences the specific ready notice, not the zero-running safety net.
     if (view.ready.length && acks.get("ready-undispatched") !== view.ready.map((n) => n.id).sort().join(",")) { return null; }
     if (view.needsPrompt.length && acks.get("ready-needs-prompt") !== view.needsPrompt.map((n) => n.id).sort().join(",")) { return null; }
@@ -1200,11 +1202,12 @@ export class WatchdogService {
     // Nothing is waiting, running or blocked and every requirement is closed: the run is over. Name the exact close command and skip the watch nudge, because a run with no active node needs no watch.
     const finishable = active.size === 0 && unowned.length === 0 && !asksOpen && nodes.length > 0;
     if (finishable) found.push({ kind: "run-finishable", signature: "finish", since: now, message: `no node is active and every requirement is closed. Close the run now: dispatch.ts run finish ${runId} --status done --cover-stopped --reason "<why the stopped or errored nodes are superseded>". Do not answer this as stale.` });
-    const zeroSignature = this.zeroRunningSignature(nodes, unowned, view, acks);
+    const goalOnly = nodes.length === 0 && Boolean(state.goal_file);
+    const zeroSignature = this.zeroRunningSignature(nodes, unowned, view, acks, state);
     if (!finishable && zeroSignature !== null) {
       const stamps = nodes.map((n) => Math.max(Date.parse(n.updated ?? "") || 0, Date.parse(n.started_at ?? "") || 0)).filter((x) => x > 0);
       const heldOnly = view.ready.length === 0 && view.needsPrompt.length === 0 && view.waitingOn.length > 0;
-      found.push({ kind: "zero-running-stall", signature: zeroSignature, since: stamps.length ? Math.max(...stamps) : now, message: `no node is running and the run is not finished (${view.ready.length} ready, ${view.waitingOn.length} held or blocked${heldOnly ? ", held only" : ""}, ${unowned.length} open requirement(s) without a node). Automation may be off. Schedule the ready nodes, release a scoped hold or start independent work now: dispatch.ts run status ${runId}` });
+      found.push({ kind: "zero-running-stall", signature: zeroSignature, since: stamps.length ? Math.max(...stamps) : now, message: `no node is running and the run is not finished (${view.ready.length} ready, ${view.waitingOn.length} held or blocked${heldOnly ? ", held only" : ""}, ${unowned.length} open requirement(s) without a node${goalOnly ? ", goal file work has no node" : ""}). Automation may be off. Schedule the ready nodes, release a scoped hold or start independent work now: dispatch.ts run status ${runId}` });
     }
     // A coordinator with a session, pane or terminal route is woken through that route: no watch nudge for it.
     if (!finishable && !this.watchAlive(runId) && !coordinatorRouted(state.coordinator)) {
@@ -1220,7 +1223,8 @@ export class WatchdogService {
       if ((stall.kind !== "ready-undispatched" && stall.kind !== "ready-needs-prompt" && now - current.since < GOAL_STALL_AFTER_MS) || (stall.kind !== "zero-running-stall" && acks.get(stall.kind) === stall.signature) || !this.goalDue(stall.kind, current, now)) {
         continue;
       }
-      const healed = stall.kind === "requirements-unowned" ? { healedSignature: stall.signature, healedAt: now } : {};
+      // Only a heal that can run counts as healed; with automation off the coordinator is told again later.
+      const healed = stall.kind === "requirements-unowned" && this.mayAdvance(state) ? { healedSignature: stall.signature, healedAt: now } : {};
       next.stalls[stall.kind] = { ...current, lastNudged: now, count: current.count + 1, ...healed };
       actions.push(() => this.goalAct(runId, stall, current.count + 1, now));
     }
@@ -1330,7 +1334,7 @@ export class WatchdogService {
     if (stall.kind === "zero-running-stall") {
       const { unowned } = this.goalWork(runId, nodes);
       const view = this.schedulerView(runId, state, nodes);
-      if (this.zeroRunningSignature(nodes, unowned, view, acks) !== stall.signature) { return null; }
+      if (this.zeroRunningSignature(nodes, unowned, view, acks, state) !== stall.signature) { return null; }
     }
     return state;
   }

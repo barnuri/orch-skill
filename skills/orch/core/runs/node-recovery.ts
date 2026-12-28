@@ -1,7 +1,8 @@
 // Explicit temporary node holds: a durable TTL, reason, owner and next check, with a deterministic status
 // and one safe action per kind. A legacy `hold` string (no temp_hold) is a manual hold and is never released.
-import { existsSync } from "node:fs";
-import { isAbsolute, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { isAbsolute, join, resolve } from "node:path";
+import { blockersOf } from "./projection.ts";
 import { orchHome, paths } from "../state/home.ts";
 import { acquireLock } from "../state/lock.ts";
 import { jobStatus, parseDuration } from "../state/proc.ts";
@@ -24,6 +25,8 @@ export interface TempHold {
   inputs?: string[];
   /** Set once, when the TTL first passed and the hold needed a decision. */
   expired_at_ms?: number;
+  /** The last decision, kept so a restart and the reports agree on the one safe action. */
+  action?: HoldAction;
 }
 
 export type HoldAction = "wait" | "release" | "keep-manual" | "needs-quota-check" | "job-live-keep" | "wait-dependency" | "wait-input";
@@ -39,6 +42,8 @@ export interface HoldEnv {
   fileExists: (p: string) => boolean;
   /** `jobStatus` text for the node's job, or null when it has no job. */
   jobState: (n: any) => string | null;
+  /** A live job bound to the node, whether or not the run state names it. */
+  boundJob?: (n: any) => string | null;
 }
 
 const MAX_TTL_MS = 7 * 86_400_000;
@@ -56,7 +61,7 @@ export function parseHoldArgs(args: string[], nowMs: number): TempHold | string 
   if (!ck) return "--next-check must be a duration like 2m";
   const inputs = (get("--input") ?? "").split(",").filter(Boolean).map((p) => resolve(p));
   if (kind === "missing_input" && inputs.length === 0) return "missing_input needs --input a,b";
-  return { kind, reason, owner, set_at_ms: nowMs, expires_at_ms: nowMs + ttl * 1000, next_check_ms: nowMs + ck * 1000, check_every_ms: ck * 1000, ...(inputs.length ? { inputs } : {}) };
+  return { kind, reason, owner, set_at_ms: nowMs, expires_at_ms: nowMs + ttl * 1000, next_check_ms: nowMs + Math.min(ck, ttl) * 1000, action: "wait", check_every_ms: ck * 1000, ...(inputs.length ? { inputs } : {}) };
 }
 
 // Resume moves a stopped node to waiting before dispatch. Its closed segment still records the stop.
@@ -73,11 +78,14 @@ export function holdStatus(run: RunState, n: any, nowMs: number, env: HoldEnv): 
   const h: TempHold | undefined = n.temp_hold;
   if (!h) return (n.hold ?? "") !== "" ? { kind: "legacy-manual", expired: false, action: "keep-manual", detail: String(n.hold) } : null;
   const expired = nowMs >= h.expires_at_ms;
-  const mk = (action: HoldAction, detail: string): HoldStatus => ({ kind: h.kind, expired, action, detail });
+  const mk = (action: HoldAction, detail: string): HoldStatus => {
+    const live = action === "release" ? env.boundJob?.(n) : null;
+    return live ? { kind: h.kind, expired, action: "job-live-keep", detail: `live job ${live}: no retry` } : { kind: h.kind, expired, action, detail };
+  };
   if (h.kind === "manual") return mk("keep-manual", "manual hold: only the owner releases it");
   if (h.kind === "quota") return expired ? mk("needs-quota-check", "TTL passed; quota is not assumed restored, release explicitly") : mk("wait", "waiting for quota");
   if (h.kind === "dependency") {
-    const open = (run.edges ?? []).filter((e: [string, string]) => e[1] === n.id && !env.settled(e[0])).map((e: [string, string]) => e[0]);
+    const open = blockersOf(run as any, n, env.settled);
     return open.length ? mk("wait-dependency", `open: ${open.join(",")}`) : mk("release", "dependencies settled");
   }
   if (h.kind === "missing_input") {
@@ -96,12 +104,22 @@ export function holdStatus(run: RunState, n: any, nowMs: number, env: HoldEnv): 
 }
 
 function defaultEnv(home: string, run: RunState): HoldEnv {
-  const byId = new Map(run.nodes.map((x) => [x.id, x]));
   return {
-    settled: (id) => ["done", "skipped", "covered"].includes(String(byId.get(id)?.status)),
+    // `blockersOf` already checks status and a covered node's replacement.
+    settled: () => true,
+    boundJob: (n) => boundLiveJob(home, `${run.run_id}/${n.id}`),
     fileExists: (p) => existsSync(p),
     jobState: (n) => (n.job_id ? jobStatus(paths.jobs(home), String(n.job_id)) : null),
   };
+}
+
+function boundLiveJob(home: string, binding: string): string | null {
+  const jobs = paths.jobs(home);
+  if (!existsSync(jobs)) return null;
+  return readdirSync(jobs).find((job) => {
+    const node = join(jobs, job, "node");
+    return existsSync(node) && readFileSync(node, "utf8").trim() === binding && jobStatus(jobs, job) === "running";
+  }) ?? null;
 }
 
 /** Applies the decisions to the run in memory. Returns the events; an empty list means nothing changed. */
@@ -112,6 +130,7 @@ function applyHolds(run: RunState, nowMs: number, env: HoldEnv): { events: any[]
     const h: TempHold | undefined = n.temp_hold;
     if (!h || n.status !== "waiting") continue;
     const s = holdStatus(run, n, nowMs, env)!;
+    if (s.action !== "release" && h.action !== s.action) { h.action = s.action; dirty = true; }
     const ev = (kind: string, note: string) => events.push({ at: nowIso(), kind, node: n.id, from: null, to: null, note, by: "node-recovery" });
     if (s.action === "release") {
       n.temp_hold = null;
@@ -159,10 +178,24 @@ export async function reconcileAsync(home: string, runId: string, nowMs: number)
   }
 }
 
+const SAFE_ACTION: Record<HoldAction, string> = {
+  wait: "wait for the next check",
+  release: "released at the next check",
+  "keep-manual": "keep: only the owner releases it (node unhold)",
+  "needs-quota-check": "check the provider quota, then node unhold",
+  "job-live-keep": "wait for the live job to end; do not start another",
+  "wait-dependency": "wait: released when the dependencies settle",
+  "wait-input": "provide the missing input files",
+};
+
+export function holdSafeAction(h: TempHold): string {
+  return SAFE_ACTION[h.action ?? (h.kind === "manual" ? "keep-manual" : "wait")];
+}
+
 /** Dispatch and retry gate: a temporary hold blocks the start. Manual overrides are --force or `node unhold`. */
 export function tempHoldBlock(n: any): string | null {
   const h: TempHold | undefined = n?.temp_hold;
-  return h ? `${h.kind} hold (owner ${h.owner}): ${h.reason}; unhold it or pass --force` : null;
+  return h ? `${h.kind} hold (owner ${h.owner}): ${h.reason}; ${holdSafeAction(h)}` : null;
 }
 
 export function previousJobBlock(home: string, n: Record<string, unknown>): string | null {
@@ -204,6 +237,8 @@ export async function nodeHold(args: string[]): Promise<number> {
     const n = run.nodes.find((x) => x.id === id);
     if (!n) return `node hold: unknown node ${id}`;
     if (n.status !== "waiting") return `node hold: ${id} is ${n.status}; only a waiting node can be held`;
+    const live = boundLiveJob(orchHome(), `${runId}/${id}`);
+    if (live) return `node hold: ${id} has a starting or live job ${live}; stop it first`;
     if (n.temp_hold) return `node hold: ${id} already has a ${n.temp_hold.kind} hold (owner ${n.temp_hold.owner}); unhold it first`;
     n.temp_hold = h;
     n.updated = nowIso();

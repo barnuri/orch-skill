@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, watch, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, watch, writeFileSync, rmSync } from "node:fs";
 import { loadHold as loadHoldOf } from "../../../skills/orch/core/state/load";
 import { ID_PATTERN } from "../../../skills/orch/core/runs/node";
 import { retireLegacyGate } from "../../../skills/orch/core/runs/legacy-gate";
@@ -90,7 +90,7 @@ export const spawnDispatch: Starter = async (args, home) => {
   const proc = Bun.spawn([process.execPath, dispatchPath(), ...args], {
     // The service dispatches nodes itself: ORCH_AUTO_DISPATCH makes the job use the node's, its relatives' or the run's repo,
     // never the service's own cwd (verify-G17 found jobs started in the orch-skill checkout).
-    env: { ...process.env, HARNESS_ORCH_HOME: home, ORCH_AUTO_DISPATCH: "1" },
+    env: { ...process.env, HARNESS_ORCH_HOME: home, ORCH_AUTO_DISPATCH: "1", ORCH_SERVICE_START: "1" },
     stdin: "ignore",
     stdout: "ignore",
     stderr: "ignore",
@@ -409,6 +409,11 @@ export class RunEngine {
           if (rc === 2 && hasConcurrentStart(this.home, runId, d.node, node?.job_id)) {
             return;
           }
+          if (rc !== 0 && this.switchedOff(runId)) {
+            // Deferred by the run's switches, not failed: the claim is free for when automation is back.
+            rmSync(claim, { force: true });
+            return;
+          }
           if (rc !== 0) {
             this.releaseFailed(runId, d.node, claim, `dispatch exit ${rc}`);
           }
@@ -417,6 +422,11 @@ export class RunEngine {
         .finally(() => this.inflight.delete(p));
       this.inflight.add(p);
     }
+  }
+
+  private switchedOff(runId: string): boolean {
+    const state = readState(this.home, runId);
+    return state !== null && (state.auto_dispatch !== true || (state.automation_pause?.until ?? 0) > this.now().getTime());
   }
 
   /** A node set back to waiting by hand (its `updated` stamp moved since the claim) frees its claim, kept as `.reset-<n>`. */

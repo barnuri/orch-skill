@@ -65,7 +65,8 @@ for (const wake of [false, true]) {
     expect(status(home)).toBe("running");
   });
 }
-test("manual retry ignores hold and slot (unchanged)", async () => {
+test("manual retry needs --force past a hold and ignores the slot limit", async () => {
   const home = setup({ hold: "x" }, { max_parallel: 1 });
-  expect((await retry(home, false, false)).rc).toBe(0);
+  expect((await retry(home, false, false)).rc).toBe(2);
+  expect((await retryDispatch(home, "w", "a", "", false, "operator override", "msg", true, false, false)).rc).toBe(0);
 });

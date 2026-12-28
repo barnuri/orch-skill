@@ -53,3 +53,10 @@ export function parseDuration(s: string): number | null {
   if (!m) return null;
   return Number(m[1]) * ({ s: 1000, m: 60_000, h: 3_600_000 }[m[2] ?? "m"] as number);
 }
+
+/** Set by the service (engine, watchdog, health) on the dispatch commands it starts by itself. */
+export const SERVICE_START_ENV = "ORCH_SERVICE_START";
+
+/** True when a start the service makes by itself must not happen: automation is switched off or paused. */
+export const serviceStartBlocked = (run: PauseRun, service: boolean, nowMs: number = Date.now()): boolean =>
+  service && (run.auto_dispatch === false || (run.automation_pause?.until ?? 0) > nowMs);

@@ -85,7 +85,7 @@ export const DEFAULT_MAX_FIX_NODES = 4;
 export const DEFAULT_MAX_ATTEMPTS = 3;
 
 const ROLLOUT = /\broll(ed|s|ing)?[\s-]?(it\s+|them\s+|this\s+)?out\b|\brollout\b|\bhelm upgrade\b|\brelease[- ]train\b|\bnot (yet )?(deployed|rolled)\b|\bonly queued\b|\brunning (sha|image)\b/i;
-export const QUOTA = /\bquota\b|\b429\b|rate[- ]?limit|waiting-quota|\bbudget[- ]out\b|no (model )?budget|out of credits/i;
+export const QUOTA = /\bquota\b|\b429\b|rate[- ]?limit|waiting-quota|\bbudget[- ]out\b|no (model )?budget|out of credits|\bbudget_exceeded\b|credits are spent/i;
 
 /** "rollout" or "quota" when every sentence of the gaps names only that wait (rollout wins a mix of the two), else "". */
 export function waitKind(gaps: string): "rollout" | "quota" | "" {

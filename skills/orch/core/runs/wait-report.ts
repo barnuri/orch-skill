@@ -1,3 +1,4 @@
+import { holdSafeAction } from "./node-recovery.ts";
 // One pure description of why a waiting node waits: reason, owner, next check and one safe action.
 // Covers temp holds, legacy `hold` strings, needs_user, dependency waits and after_all gates (implicit waits).
 export interface WaitInfo {
@@ -16,11 +17,7 @@ export function waitInfoOf(run: { nodes: any[]; edges?: [string, string][] }, n:
   if (n.status !== "waiting") return null;
   const h = n.temp_hold;
   if (h) {
-    const expired = h.expired_at_ms !== undefined || (nowMs !== undefined && nowMs >= h.expires_at_ms);
-    const safe = h.kind === "manual" ? "keep: only the owner releases it"
-      : expired ? "run node-recovery check, then node unhold if the cause is gone"
-        : "wait for the next check";
-    return { kind: `temp_hold:${h.kind}`, reason: h.reason, owner: h.owner, next_check_ms: h.next_check_ms ?? null, safe_action: safe };
+    return { kind: `temp_hold:${h.kind}`, reason: h.reason, owner: h.owner, next_check_ms: h.next_check_ms ?? null, safe_action: holdSafeAction(h) };
   }
   if ((n.needs_user ?? "") !== "") return { kind: "needs_user", reason: String(n.needs_user), owner: "user", next_check_ms: null, safe_action: "ask the user, then node update --clear-needs-user" };
   if ((n.hold ?? "") !== "") return { kind: "legacy_hold", reason: String(n.hold), owner: null, next_check_ms: null, safe_action: "keep: manual hold, release with node update --clear-hold" };
