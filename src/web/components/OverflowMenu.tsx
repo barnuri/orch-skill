@@ -19,6 +19,7 @@ interface OverflowMenuProps {
 export function OverflowMenu({ label, children, className, active = false, align = "end", up = false }: OverflowMenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
   useEffect(() => {
     if (!open) {
@@ -32,6 +33,7 @@ export function OverflowMenu({ label, children, className, active = false, align
     const key = (event: KeyboardEvent): void => {
       if (event.key === "Escape") {
         setOpen(false);
+        trigger.current?.focus();
       }
     };
     document.addEventListener("mousedown", away);
@@ -44,11 +46,11 @@ export function OverflowMenu({ label, children, className, active = false, align
   return (
     <div className={["ovm", className ?? ""].filter(Boolean).join(" ")} ref={root}>
       <button
+        ref={trigger}
         type="button"
         className={`icon-btn ovm-trigger${active ? " is-on" : ""}`}
         aria-label={label}
         title={label}
-        aria-haspopup="true"
         aria-expanded={open}
         aria-controls={id}
         onClick={() => { setOpen((v) => !v); }}
@@ -57,6 +59,8 @@ export function OverflowMenu({ label, children, className, active = false, align
       </button>
       <div
         id={id}
+        role="group"
+        aria-label={label}
         className="ovm-panel"
         data-open={open || undefined}
         data-align={align}

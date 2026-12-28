@@ -397,6 +397,7 @@ export function Composer({ chatId, blocked, running, toolbar, onSend, onStop, on
           onKeyDown={onKeyDown}
           onPaste={onPaste}
         />
+        <OverflowMenu label="More message actions" className="composer-more" up active={talking || recording}>
         <button
           type="button"
           className={`icon-btn composer-mic${recording ? " is-on" : ""}`}
@@ -412,10 +413,8 @@ export function Composer({ chatId, blocked, running, toolbar, onSend, onStop, on
             }
           }}
         >
-          <MicIcon />
+          <MicIcon />{recording ? "Stop dictation" : "Dictate"}
         </button>
-        {onSchedule === undefined && voice === undefined ? null : (
-          <OverflowMenu label="More: schedule, voice conversation" className="composer-more" up active={talking}>
             {onSchedule === undefined ? null : (
               <button type="button" className="composer-clock" aria-label="Schedule, loop or monitor" disabled={blocked !== null} data-testid="composer-clock" onClick={() => { onSchedule(text.trim()); }}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
@@ -441,7 +440,6 @@ export function Composer({ chatId, blocked, running, toolbar, onSend, onStop, on
               </button>
             )}
           </OverflowMenu>
-        )}
         {running ? (
           <button type="button" className="btn danger composer-stop" onClick={onStop}>
             Stop

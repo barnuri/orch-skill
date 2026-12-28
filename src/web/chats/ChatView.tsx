@@ -6,7 +6,7 @@ import { Select } from "../components/Select";
 import { OverflowMenu } from "../components/OverflowMenu";
 import { useToast } from "../components/Toast";
 import { autoLabel } from "../../shared/auto-model";
-import { isAutoChat, isLive, messageDurationMs, modelLabel, resolvePickers } from "../lib/chat-logic";
+import { isAutoChat, isLive, isReply, messageDurationMs, modelLabel, resolvePickers } from "../lib/chat-logic";
 import type { Selection } from "../lib/chat-logic";
 import { formatDuration } from "../lib/duration";
 import type { Attachment, Chat, ChatOptions, Message, Project } from "../lib/chat-types";
@@ -125,17 +125,15 @@ export function Header({ chat, options, modelUsed, expected = false, lastReply, 
             {pickerSummary(chat, options, modelUsed, expected)}
           </span>
           <FolderChip path={chat.effective_cwd} inherited={chat.cwd == null} subfolder={chat.cwd == null ? chat.subfolder : null} onClick={() => { setPickingFolder(true); }} />
-          <span className="chat-session-note" data-testid="session-note">{sessionNote(chat, options)}{chat.status === "running" ? " · a change applies from the next message" : ""}</span>
         </div>
         {pickingFolder ? (
           <FolderPicker title="Folder for this chat" current={chat.cwd ?? null} onPick={pickFolder} onClose={() => { setPickingFolder(false); }} />
         ) : null}
       </div>
       {workspace ? <WorkspacePanel chat={chat} onClose={() => { setWorkspace(false); }} /> : null}
-      <LastReplyStats reply={lastReply} />
       <QueueCounter snapshot={queue} />
-      {automation === null ? null : <AutomationButton api={automation} />}
-      <OverflowMenu label="More chat actions" className="chat-head-more">
+      <OverflowMenu label="More chat actions" className="chat-head-more" active={automation?.counts.live ?? false}>
+        {automation === null ? null : <AutomationButton api={automation} />}
         <button type="button" aria-haspopup="dialog" onClick={() => { setWorkspace(true); }} data-testid="workspace-btn">Workspace</button>
         <div className="ovm-row">
           <span>Project</span>
@@ -144,6 +142,10 @@ export function Header({ chat, options, modelUsed, expected = false, lastReply, 
           </div>
         </div>
         <div className="ovm-sep" />
+        <div className="ovm-row">
+          <span data-testid="session-note">{sessionNote(chat, options)}{chat.status === "running" ? " · a change applies from the next message" : ""}</span>
+          <LastReplyStats reply={lastReply} />
+        </div>
         <button type="button" onClick={() => void archive()}>{chat.archived_at === null ? "Archive chat" : "Unarchive chat"}</button>
       </OverflowMenu>
     </div>
@@ -194,7 +196,7 @@ function Config({ chat, options, running, modelUsed, lastFailed }: { chat: Chat;
     : chat.harness === "" || chat.profile === "" ? { tone: "warn", text: "Harness or model not set" }
     : null;
   return (
-    <ChatSettings summary={pickerSummary({ ...chat, effort: effort as Chat["effort"] }, options, modelUsed, running)} badge={badge}>
+    <ChatSettings summary={isAutoChat(options, sel) ? autoLabel(modelUsed, running) : modelLabel(options, sel)} badge={badge}>
       <Pickers options={options} selection={sel} locked={running} modelUsed={modelUsed} expected={running} onChange={(n) => void change(n)} effort={{ value: effort, onChange: (e) => void change(sel, e) }} />
     </ChatSettings>
   );
@@ -241,7 +243,7 @@ function ChatViewBody({ chatId, onOpenDrawer }: { chatId: string; onOpenDrawer: 
   // Another chat opened in the same view: the loop belongs to the old thread, so end it.
   useEffect(() => stopVoice, [chatId, stopVoice]);
   const modelUsed = [...rows].reverse().find((m) => m.role === "assistant" && m.model_used !== null)?.model_used ?? null;
-  const lastReply = [...rows].reverse().find((m) => m.role === "assistant") ?? null;
+  const lastReply = [...rows].reverse().find(isReply) ?? null;
   const autoChat = chat !== undefined && isAutoChat(options.data, { harness: chat.harness, profile: chat.profile, model: chat.model_id });
 
   const unread = chat?.unread === 1;

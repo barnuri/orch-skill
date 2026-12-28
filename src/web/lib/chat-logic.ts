@@ -7,20 +7,21 @@ export const MAX_ATTACHMENTS = 20;
 
 // ---- message ordering and live events ----
 
-/**
- * Display position. The assistant row is created before the tool rows of its reply, so its id sorts
- * too early: it goes where its reply ended (still streaming: last). Everything else goes by creation time.
- */
-function sortKey(m: Message): string {
-  const at = m.role === "assistant" ? (m.finished_at ?? "9999") : m.created_at;
-  return `${at}|${m.id}`;
+export function isReply(m: Message): boolean {
+  return m.role === "assistant" && !m.parts?.some((part) => part.type === "automation");
+}
+
+/** Replies follow their tools. Automation posts have no turn and failed posts have no finish time. */
+function displayTime(m: Message): number {
+  const reply = isReply(m);
+  if (reply && isLive(m)) return Infinity;
+  const time = Date.parse(reply ? m.finished_at ?? m.created_at : m.created_at);
+  return Number.isNaN(time) ? 0 : time;
 }
 
 export function sortMessages(messages: readonly Message[]): Message[] {
   return [...messages].sort((a, b) => {
-    const ka = sortKey(a);
-    const kb = sortKey(b);
-    return ka < kb ? -1 : ka > kb ? 1 : 0;
+    return displayTime(a) - displayTime(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   });
 }
 
@@ -35,7 +36,7 @@ export function upsertMessage(list: readonly Message[], next: Message): Message[
   const merged = keepLonger ? { ...next, content: current.content } : next;
   const out = [...list];
   out[index] = merged;
-  return out;
+  return displayTime(current) === displayTime(merged) ? out : sortMessages(out);
 }
 
 /** Older pages (newest first from the API) merged under what is already shown. */
@@ -93,14 +94,14 @@ export function applyChatEvent(list: readonly Message[], ev: ChatEventData, nowI
       status: status === "error" || status === "stopped" ? status : "done",
       activity: null,
       error: typeof data["error"] === "string" ? data["error"] : null,
-      finished_at: current.finished_at ?? nowIso,
+      finished_at: current.finished_at ?? (isLive(current) ? nowIso : null),
       context_truncated: data["context_truncated"] === true || data["context_truncated"] === 1,
       warning: typeof data["warning"] === "string" ? data["warning"] : null,
     };
   }
   const out = [...list];
   out[index] = next;
-  return out;
+  return ev.event === "done" && isLive(current) ? sortMessages(out) : out;
 }
 
 /** The id the server wants in Last-Event-ID: the oldest reply still streaming (so its missed text replays), else the newest row. */
@@ -116,7 +117,7 @@ export function isLive(message: Message): boolean {
 
 /** Last assistant row that failed or stopped, and the user text before it, for Retry. */
 export function retryTarget(list: readonly Message[]): { assistant: Message; text: string } | null {
-  const last = [...list].reverse().find((m) => m.role === "assistant" || m.role === "user");
+  const last = [...list].reverse().find((m) => isReply(m) || m.role === "user");
   if (last === undefined || last.role !== "assistant" || last.status !== "error") {
     return null;
   }

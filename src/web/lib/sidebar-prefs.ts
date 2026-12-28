@@ -18,16 +18,20 @@ function defaultStorage(): PrefStorage | null {
   }
 }
 
-export function readSidebarMode(storage: PrefStorage | null = defaultStorage()): SidebarMode {
+export function savedSidebarMode(storage: PrefStorage | null = defaultStorage()): SidebarMode | null {
   if (storage === null) {
-    return "open";
+    return null;
   }
   try {
     const raw = storage.getItem(SIDEBAR_MODE_KEY);
-    return MODES.find((m) => m === raw) ?? "open";
+    return MODES.find((m) => m === raw) ?? null;
   } catch {
-    return "open";
+    return null;
   }
+}
+
+export function readSidebarMode(storage: PrefStorage | null = defaultStorage()): SidebarMode {
+  return savedSidebarMode(storage) ?? "open";
 }
 
 export function writeSidebarMode(mode: SidebarMode, storage: PrefStorage | null = defaultStorage()): void {

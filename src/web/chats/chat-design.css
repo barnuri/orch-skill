@@ -89,15 +89,29 @@
 .md thead th { border-top: 0; background: var(--inset); color: var(--tx1); font-weight: 600; font-size: var(--fs-meta); }
 .md td { font-variant-numeric: tabular-nums; }
 
-/* ---- Foot: quiet; model, time and cost show on hover or focus, the space stays reserved ---- */
+/* Keep the pagination anchor steady while the load control changes to a status. */
+.thread-scroll > .thread-note[role="status"] { display: flex; align-items: center; min-height: 44px; }
 .msg-foot { min-height: 32px; padding-inline: 0; gap: var(--s1) var(--s3); color: var(--tx3); }
-.msg-foot :is(.msg-meta, .msg-speak) { opacity: 0; transition: opacity var(--t-fast); }
-.msg:hover .msg-foot :is(.msg-meta, .msg-speak), .msg:focus-within .msg-foot :is(.msg-meta, .msg-speak) { opacity: 1; }
+.pause-history { border-inline-start: 2px solid var(--wa); padding-inline: var(--s3); font-size: var(--fs-ctl); color: var(--tx2); overflow-wrap: anywhere; }
+.pause-history summary { cursor: pointer; line-height: 1.6; padding-block: var(--s1); }
+.pause-history summary:focus-visible, .msg-details summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.pause-label { font-weight: 600; color: var(--tx); }
+.pause-history time { white-space: nowrap; font-size: var(--fs-meta); unicode-bidi: isolate; }
+.pause-cause { display: block; color: var(--tx); }
+.pause-history > div { padding-block: var(--s2); border-top: 1px solid var(--line); }
+.pause-history p { white-space: pre-wrap; margin: var(--s1) 0; }
+.msg-details { min-width: 0; overflow-wrap: anywhere; }
+.msg-details summary { cursor: pointer; color: var(--tx2); padding: var(--s1); }
+.msg-details[open] { flex-basis: 100%; }
+.msg-details-body { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+@media (hover: hover) and (pointer: fine) {
+  .msg:not(:hover):not(:focus-within) .msg-foot > .msg-copy { opacity: 0; }
+}
 .msg-act, .copy-btn, .link-btn, .code-copy { color: var(--tx2); border-radius: var(--r-sm); transition: color var(--t-fast), background var(--t-fast); }
 .msg-act:hover, .copy-btn:hover, .link-btn:hover { color: var(--acct); background: var(--hover); }
 .msg-speak { order: 1; }
 .msg-meta { font-size: var(--fs-micro); color: var(--tx3); }
-@media (hover: none) { .msg-foot :is(.msg-meta, .msg-speak) { opacity: 1; } }
+@media (pointer: coarse) { .msg-details summary { min-height: 44px; line-height: 36px; } }
 
 /* ---- Tool cards and reasoning: one quiet row ---- */
 .tool-row, .tool-group, .reasoning { margin-left: 0; margin-inline: 0; max-width: 100%; }
@@ -176,13 +190,18 @@
 .chat-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-width: 0; font-size: var(--fs-meta); }
 .chat-meta .chat-summary { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .chat-meta .chat-session-note:empty { display: none; }
-.chat-head-more .ovm-panel { min-width: 240px; }
+.chat-head-more .ovm-panel { min-width: min(240px, 80vw); }
+.user-actions .ovm-panel { position: static; min-width: 0; box-shadow: none; }
 .chat-head-more .move-select { width: 100%; }
 .ovm-panel .select, .ovm-panel .move-select { width: 100%; }
 
 /* ---- Composer: attach, text, dictate, more, send ---- */
 .composer-more .ovm-trigger { min-height: 44px; min-width: 44px; }
-.composer-more .ovm-panel { min-width: 260px; }
+.composer-row { position: relative; }
+.composer-row .composer-more { position: static; }
+.composer-more .ovm-panel { min-width: min(260px, 100%); max-width: 100%; max-height: 45dvh; overflow-y: auto; }
+.composer-more .ovm-panel > button { overflow-wrap: anywhere; }
+.chat-view .settings-summary { white-space: normal; overflow-wrap: anywhere; }
 .composer-more .ovm-panel .composer-clock, .composer-more .ovm-panel .composer-voice { min-height: 36px; min-width: 0; }
 .composer-more .composer-voice.is-on { color: var(--acc); background: var(--accs); }
 .composer-send { min-height: 44px; }
