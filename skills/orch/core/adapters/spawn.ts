@@ -37,7 +37,7 @@ import { captureFreehandSession, explicitFreehandResume } from "./freehand-sessi
 import { freehandCommand, freehandHubSession, freehandRefusal, freehandResult, freehandTrust, FREEHAND_REFUSED_RC } from "./freehand.ts";
 import { clineCommand } from "./cline.ts";
 import { copilotFreeArgv, copilotNodeDirs, isCopilotFree } from "./copilot.ts";
-import { cursorHeadlessFlags, devinArgv, kiroArgv } from "./external-agents.ts";
+import { ccodeArgv, cursorHeadlessFlags, devinArgv, kiroArgv } from "./external-agents.ts";
 import { antigravityCommand } from "./antigravity.ts";
 import { ampCommand } from "./amp.ts";
 import { dshCommand } from "./dsh.ts";
@@ -45,7 +45,7 @@ import { droidCommand, qwenCommand, kimiCommand, crushCommand, hermesCommand, ju
 import { geminiCommand } from "./gemini.ts";
 import { grokCommand } from "./grok.ts";
 
-export const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity freehand kiro devin gemini amp grok dsh droid qwen kimi crush hermes junie mini openhands auggie letta roo".split(" ");
+export const VALID_HARNESSES = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity freehand kiro devin ccode gemini amp grok dsh droid qwen kimi crush hermes junie mini openhands auggie letta roo".split(" ");
 export const PROFILE_UNCONFIGURED_RC = 3;
 export type Env = Record<string, string | undefined>;
 
@@ -367,10 +367,10 @@ async function adapterCursor(prompt: string, args: string[], e: Env): Promise<nu
   return (await exec([bin, "-p", prompt, "--output-format", "text", ...headless, ...session, ...args], e)).rc;
 }
 
-async function adapterExternal(binary: "kiro-cli" | "devin", prompt: string, e: Env): Promise<number> {
+async function adapterExternal(binary: "kiro-cli" | "devin" | "ccode", prompt: string, e: Env): Promise<number> {
   const bin = await resolveBin(`adapter_${binary.replace("-", "_")}`, binary, e);
   if (!bin) return 127;
-  return (await exec([bin, ...(binary === "kiro-cli" ? kiroArgv(prompt) : devinArgv(prompt))], e)).rc;
+  return (await exec([bin, ...{ "kiro-cli": kiroArgv, devin: devinArgv, ccode: ccodeArgv }[binary](prompt)], e)).rc;
 }
 
 const HUB_MODELS_TTL_MS = 3_600_000;
@@ -748,6 +748,7 @@ export async function adapterDispatch(adapter: string, prompt: string, argsIn: s
     case "copilot": return adapterCopilot(prompt, args, e);
     case "kiro": return adapterExternal("kiro-cli", prompt, e);
     case "devin": return adapterExternal("devin", prompt, e);
+    case "ccode": return adapterExternal("ccode", prompt, e);
     case "pi": return adapterPi(prompt, args, e);
     case "codex": return adapterCommand(codexCommand(prompt, args, e), "adapter_codex");
     case "aider": return adapterCommand(aiderCommand(prompt, args, e), "adapter_aider");

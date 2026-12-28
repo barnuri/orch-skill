@@ -295,6 +295,22 @@
         "may-train"
       ]
     },
+    "ccode-free": {
+      "slug": "auto",
+      "harnesses": [
+        "ccode"
+      ],
+      "description": "CCode Free model routing (external agent, opt-in).",
+      "cost": "free",
+      "quality": "standard",
+      "speed": "fast",
+      "data_policy": "may-train",
+      "tags": [
+        "free",
+        "native",
+        "may-train"
+      ]
+    },
     "devin-free": {
       "slug": "auto",
       "harnesses": [
@@ -1024,6 +1040,30 @@
       "auth": [],
       "allowed_models": [
         "kiro-free"
+      ]
+    },
+    "ccode-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "ccode",
+      "model": "ccode-free",
+      "description": "ccode-free: external agent, opt-in, may train.",
+      "cost": "free",
+      "free": true,
+      "route": "native",
+      "source": "native",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": false,
+      "priority": 1,
+      "flags": [],
+      "env": {},
+      "auth": [],
+      "allowed_models": [
+        "ccode-free"
       ]
     },
     "devin-free": {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { cursorHeadlessFlags, devinArgv, kiroArgv } from "../../core/adapters/external-agents.ts";
+import { ccodeArgv, cursorHeadlessFlags, devinArgv, kiroArgv } from "../../core/adapters/external-agents.ts";
 import { VALID_HARNESSES } from "../../core/adapters/spawn.ts";
 
 test("kiro runs headless and trusts tools only in the workspace run", () => {
@@ -12,5 +12,9 @@ test("devin runs print mode with the permission bypass", () => {
 
 test("cursor headless flags and the new harness ids", () => {
   expect(cursorHeadlessFlags()).toEqual(["--force", "--trust"]);
-  expect(VALID_HARNESSES).toEqual(expect.arrayContaining(["kiro", "devin", "cursor-agent"]));
+  expect(VALID_HARNESSES).toEqual(expect.arrayContaining(["kiro", "devin", "ccode", "cursor-agent"]));
+});
+
+test("ccode runs print mode and may run commands", () => {
+  expect(ccodeArgv("do x")).toEqual(["-p", "do x", "--output-format", "text", "--mode", "bypassPermissions"]);
 });

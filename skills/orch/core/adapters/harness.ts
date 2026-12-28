@@ -11,7 +11,7 @@ import { USAGE_CHOICES, harnessUsage, usageFromChoice, type Use, type UsageChoic
 
 export const HARNESS_LIST_USAGE = "dispatch.ts harness list [--json] | set-usage <id> chat|runs|both | use <id>|none | status [--json]";
 const HARNESS_SET_USAGE_USAGE = "dispatch.ts harness set-usage <id> chat|runs|both";
-const HARNESS_IDS = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity freehand kiro devin gemini amp grok dsh droid qwen kimi crush hermes junie mini openhands auggie letta roo".split(" ");
+const HARNESS_IDS = "claude cursor-agent opencode local-llm copilot pi codex aider goose kilo cline antigravity freehand kiro devin ccode gemini amp grok dsh droid qwen kimi crush hermes junie mini openhands auggie letta roo".split(" ");
 const DETECTED_CLI_IDS: string[] = [];
 type Env = Record<string, string | undefined>;
 
@@ -54,6 +54,7 @@ const META: Record<string, { kind: string; binary: string | null; wired: boolean
   freehand: { kind: "cli", binary: "freehand", wired: true, description: "Microsoft Freehand: one bash tool, no sandbox. Frontier models only; runs only inside a container (ORCH_FREEHAND_CONTAINER=1).", needs: [] },
   kiro: { kind: "cli", binary: "kiro-cli", wired: true, description: "Amazon Kiro CLI (headless chat --no-interactive), opt-in external agent.", needs: [] },
   devin: { kind: "cli", binary: "devin", wired: true, description: "Devin CLI (headless -p), opt-in external agent.", needs: [] },
+  ccode: { kind: "cli", binary: "ccode", wired: true, description: "CCode CLI (headless -p), opt-in external agent.", needs: ["CCODE_API_KEY and settings.json"] },
   gemini: { kind: "cli", binary: "gemini", wired: true, description: "Google Gemini CLI (headless -p --output-format json).", needs: [] },
   amp: { kind: "cli", binary: "amp", wired: true, description: "Amp CLI (execute mode -x --stream-json). Amp server only, no custom endpoint.", needs: ["AMP_API_KEY or amp login"] },
   grok: { kind: "cli", binary: "grok", wired: true, description: "Grok Build CLI (headless -p --output-format json), any OpenAI-compatible endpoint.", needs: [] },
@@ -78,6 +79,7 @@ const HINTS: Record<string, string> = {
   copilot: "install the GitHub Copilot CLI (often ~/.local/bin/copilot)",
   kiro: "install the Kiro CLI (kiro-cli) and sign in with kiro-cli login",
   devin: "install the Devin CLI (devin) and sign in with devin auth login",
+  ccode: "npm i -g @ccode-si/cli and add an API key in ~/.ccode/settings.json",
   pi: "install the pi coding agent CLI (often ~/.bun/bin/pi)",
   codex: "install the codex CLI and ensure it is on PATH",
   aider: "install aider and ensure it is on PATH",
