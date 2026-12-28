@@ -1143,7 +1143,8 @@ function resolvedNotice(m: Msg, state: RunState | null): string | null {
   if (watchdogGoalKind(m) === "zero-running-stall") {
     if (state.status !== "running" || state.paused || state.stopped) { return "stale: run is not active"; }
     if (state.nodes.some((n) => NODE_WORKING.includes(n.status))) { return "stale: work resumed"; }
-    if (!state.nodes.some((n) => n.status === "waiting")) { return "stale: no waiting nodes"; }
+    const unrepresented = /[1-9]\d* open requirement\(s\) without a node|goal file work has no node/.test(String(m.text));
+    if (!unrepresented && !state.nodes.some((n) => n.status === "waiting")) { return "stale: no waiting nodes"; }
   }
   const id = NODE_ERROR_NOTICE.exec(String(m.text))?.[1];
   if (!id) { return null; }

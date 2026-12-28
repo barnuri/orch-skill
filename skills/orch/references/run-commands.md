@@ -99,8 +99,12 @@ extra nodes stay `waiting` for `run advance`.
 `settings.max_attempts` is reached (template: `5`; set `1` to disable, `-1` for unlimited).
 Automatic retries wait until the node's `next_retry_at`, using an exponential backoff of at
 least the `run advance --interval` value (capped at 5 minutes), so unlimited does not spin.
-Quota/rate/auth-looking failures use the profile's `fallback` profile when that fallback is
-enabled; otherwise the same profile is retried.
+Quota, rate, budget, auth and unknown-model failures move to another eligible profile: the
+configured `fallback` first, then other free profiles. A paid profile is used only when it is that
+`fallback` and the node is not free-only or sandbox. A local profile is never used. A node with its own
+`--model` keeps its profile. Quota and budget failures do not use up `max_attempts`. A limited quota
+group rests 30 minutes (or the retry time the error gives); when every eligible profile is limited, the
+node waits until the earliest one is free again.
 An early end (error `ended early without handoff`) is retried first as one resume of the same session,
 with a message that asks the node to finish and write `handoff.md`. When the node has already been resumed
 once after an early end, the automatic retry is a normal attempt.

@@ -20,7 +20,9 @@ import { isEngineNode } from "../../../../src/shared/engine-node.ts";
 import { closeJobTab, hcJobTail, jobGoneNote } from "../adapters/herdr.ts";
 import { hubNodeSettle } from "../adapters/hub.ts";
 import { capturedFreehandSession, explicitFreehandResume, freehandRetryBlock } from "../adapters/freehand-session.ts";
-import { effectiveHarness, profileEligible } from "../adapters/routing.ts";
+import { effectiveHarness, freeOnly, profileEligible, profileIsFree } from "../adapters/routing.ts";
+import { quotaGroup } from "../limits.ts";
+import { failureText, limitedUntil, limitFailure } from "../runs/limit-failure.ts";
 import { errLine, mutateRun, mutateRunOnce, resolveRun } from "./node.ts";
 import { nodeReady } from "./run.ts";
 import { ensureHome } from "./serve.ts";
@@ -496,7 +498,9 @@ async function runSyncBody(home: string, runId: string, rest: string[]): Promise
 }
 
 const quotaLike = (n: Record<string, any>): boolean =>
-  /exceeded your monthly quota|rate limit|429|quota|usage limit|401|auth/i.test([n.error ?? "", ...(n.log_tail ?? [])].join("\n"));
+  limitFailure(n) || /401|unauthori[sz]ed|authentication|\bauth\b|invalid model\b|model_not_found|unknown model/i.test(failureText(n));
+
+const localProfile = (p: any): boolean => p.route === "local" || ["local", "ollama", "lmstudio", "llamacpp"].includes(String(p.harness));
 
 // Checks the run's spend and usage limits (pauses the run on a new hit, prints it) and says whether the run is paused now.
 async function limitsPaused(home: string, runId: string): Promise<boolean> {
@@ -553,17 +557,37 @@ async function autoRetryErrors(home: string, runId: string): Promise<number> {
       }
     }
     let override = "";
-    if (profile && n.adapter !== "freehand" && quotaLike(n)) {
+    // A node with its own model pin keeps its profile: it waits and retries, it never moves.
+    const pinned = ((n.dispatch_args ?? []) as string[]).some((arg) => arg === "--model" || arg.startsWith("--model="));
+    if (profile && n.adapter !== "freehand" && !pinned && quotaLike(n)) {
       const disabled = (doc.settings?.disabled_harnesses ?? []) as string[];
       const source = doc.profiles?.[profile];
       const options = { policy: String(source?.routing_policy ?? n.routing_policy ?? ""), dataPolicy: String(run.data_policy ?? n.data_policy ?? "") };
       const attempted = new Set(((n.attempts ?? []) as any[]).map((attempt) => String(attempt.profile ?? "")).filter(Boolean));
-      const candidates = Object.entries<any>(doc.profiles ?? {})
-        .filter(([name, p]) => name !== profile && p.enabled !== false && !disabled.includes(effectiveHarness(doc, p)) && profileAllowedFor(doc, name, "runs") && profileEligible(p, options) && !attempted.has(name))
-        .sort(([, a], [, b]) => Number(b.priority ?? 5) - Number(a.priority ?? 5) || String(a.harness).localeCompare(String(b.harness)));
       const fallback = String(source?.fallback ?? "");
+      // A paid profile is a fallback only when the user configured it on a paid source. Never a local one.
+      const freeOnlyNode = freeOnly(doc) || profileIsFree(source) || (cur as any).sandbox === true || (n as any).sandbox === true;
+      const limited = limitFailure(n);
+      const groupOf = (name: string) => quotaGroup(name, doc);
+      const cooling = limitedUntil(cur.nodes, groupOf, now);
+      const allowed = Object.entries<any>(doc.profiles ?? {})
+        .filter(([name, p]) => name !== profile && p.enabled !== false && !disabled.includes(effectiveHarness(doc, p)) && profileAllowedFor(doc, name, "runs") && profileEligible(p, options) && !localProfile(p) && (profileIsFree(p) || (!freeOnlyNode && name === fallback)))
+        .sort(([, a], [, b]) => Number(b.priority ?? 5) - Number(a.priority ?? 5) || String(a.harness).localeCompare(String(b.harness)));
+      // A limited profile comes back when its cooldown ends; any other failure is not tried twice.
+      const candidates = allowed.filter(([name]) => !cooling.has(groupOf(name)) && (limited || !attempted.has(name)));
       const fallbackProfile = candidates.find(([name]) => name === fallback)?.[0];
       override = fallbackProfile || candidates[0]?.[0] || "";
+      if (limited && !override && cooling.has(groupOf(profile))) {
+        const until = Math.min(...[profile, ...allowed.map(([name]) => name)].map((name) => cooling.get(groupOf(name)) ?? Infinity));
+        const rc = await mutateRunOnce(home, runId, (r, ctx) => {
+          const x = findNode(r, id);
+          if (!x || nodeStateKey(x) !== plan.state) { return; }
+          x.next_retry_at = nowIso(new Date(until * 1000));
+          ev(ctx, "note", id, "", "", `every eligible profile is limited; waiting until ${x.next_retry_at}`);
+        });
+        if (rc !== 0) return rc;
+        continue;
+      }
     }
     let reason = "auto retry";
     if (override && override !== profile) reason = `auto retry: quota/rate/auth matched; fallback profile ${override}`;
@@ -574,7 +598,7 @@ async function autoRetryErrors(home: string, runId: string): Promise<number> {
       continue;
     }
     // An early end first gets one resume of the same session that asks for the handoff, before any replacement attempt.
-    const earlyEnd = n.error === EARLY_END_ERROR && Number(n.resumes ?? 0) === 0;
+    const earlyEnd = n.error === EARLY_END_ERROR && Number(n.resumes ?? 0) === 0 && !limitFailure(n);
     if (earlyEnd) reason = "auto retry: early end, resume once for the handoff";
     const tripped = override || profile ? breakerRefusal(cur, await loadRunEvents(home, runId), override || profile, Date.now()) : null;
     if (tripped) {

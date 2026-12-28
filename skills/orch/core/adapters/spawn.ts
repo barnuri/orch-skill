@@ -1000,6 +1000,11 @@ export async function cmdStart(args: string[]): Promise<number> {
     w("session", session);
   }
   e.ORCH_JOB_DIR = jobDir;
+  // The node binding is durable before the worker starts, so a restart finds a live job the run does not know yet.
+  if (e.ORCH_BIND_NODE) w("node", e.ORCH_BIND_NODE);
+  delete e.ORCH_BIND_NODE;
+  // The worker is not the service: its own dispatch commands are not fenced by another run's switches.
+  delete e.ORCH_SERVICE_START;
   // APM: the job is a fresh child span of the caller's TRACEPARENT; the detached job-run records it.
   if (apmEndpoint(e)) {
     const apmParent = parseTraceparent(e.TRACEPARENT);

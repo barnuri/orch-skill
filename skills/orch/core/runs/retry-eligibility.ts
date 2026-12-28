@@ -1,4 +1,5 @@
 // One rule for "may this errored node be retried by itself now", shared by `run sync` auto-retry and the watchdog wake.
+import { limitFailure, MAX_LIMIT_ATTEMPTS } from "./limit-failure.ts";
 import { epochOf } from "../state/clock.ts";
 import { explicitFreehandResume, freehandRetryBlock, capturedFreehandSession } from "../adapters/freehand-session.ts";
 import { maxParallelCapFrom, runCapFrom, settingFrom } from "../state/settings.ts";
@@ -12,7 +13,10 @@ export function maxAttemptsOf(doc: any): number | null {
 
 /** Another automatic attempt is allowed by settings.max_attempts (max 1 means retries are off). */
 export function attemptsAllow(max: number, node: any): boolean {
-  return max === -1 || (max > 1 && (node.attempts ?? []).length + 1 < max);
+  if (max === -1) return true;
+  const attempts = (node.attempts ?? []) as any[];
+  const own = attempts.filter((a) => !limitFailure(a)).length;
+  return max > 1 && own + 1 < max && attempts.length < MAX_LIMIT_ATTEMPTS;
 }
 
 /** Due time check: a missing next_retry_at is NOT due (it has not been scheduled yet). */
