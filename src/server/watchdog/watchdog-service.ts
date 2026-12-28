@@ -286,22 +286,40 @@ export function stallMinutes(home: string, env: Record<string, string | undefine
   }
 }
 
-function tailLines(path: string): string[] {
+function tailLines(path: string, offset?: number): string[] {
   let fd: number | null = null;
   try {
     const size = statSync(path).size;
-    const start = Math.max(0, size - LOG_TAIL_BYTES);
+    const start = offset ?? Math.max(0, size - LOG_TAIL_BYTES);
+    if (size <= start || size - start > LOG_TAIL_BYTES) { return []; }
     const buf = Buffer.alloc(size - start);
     fd = openSync(path, "r");
     readSync(fd, buf, 0, buf.length, start);
     const lines = buf.toString("utf8").split("\n").filter((l) => l.trim() !== "");
-    return start > 0 ? lines.slice(1) : lines;
+    return offset === undefined && start > 0 ? lines.slice(1) : lines;
   } catch {
     return [];
   } finally {
     if (fd !== null) {
       closeSync(fd);
     }
+  }
+}
+
+function onlySilenceAlert(path: string, offset: number, note: string): boolean {
+  const lines = tailLines(path, offset);
+  if (lines.length < 1 || lines.length > 2) { return false; }
+  try {
+    const events = lines.map((line): Record<string, unknown> => JSON.parse(line));
+    const alert = events.at(-1);
+    if (alert?.kind !== "message" || alert.by !== "watchdog" || alert.from !== "watchdog" || alert.note !== note) { return false; }
+    if (alert.to === "held") { return events.length === 1; }
+    if (alert.to !== "delivered") { return false; }
+    const receipt = events[0];
+    return events.length === 1 || (receipt?.kind === "message" && receipt.by === "watchdog" && receipt.from === "orch" &&
+      receipt.to === "delivered" && /^m\d+ to coordinator \(digest\)$/.test(String(receipt.note)));
+  } catch {
+    return false;
   }
 }
 
@@ -357,8 +375,7 @@ export class WatchdogService {
   private readonly ownersAt = new Map<string, number>();
   private readonly ownersBusy = new Set<string>();
   private readonly deadSince = new Map<string, number>();
-  /** Last silent-run nudge per run, keyed by the events.jsonl mtime it fired for. */
-  private readonly silentNudged = new Map<string, string>();
+  private readonly silentNudged = new Map<string, { mtime: number; offset: number; note: string }>();
   /** Last seen job log size per `<run>/<node>/<job>`, to tell a growing log from a quiet one. */
   private readonly logSize = new Map<string, number>();
   private readonly lastStatus = new Map<string, Map<string, string>>();
@@ -881,19 +898,26 @@ export class WatchdogService {
    * once per silent episode (keyed by the events file mtime), so a run nobody watches is woken up. */
   private checkSilentRun(runId: string, nodes: WatchNode[]): void {
     if (!nodes.some((n) => ["running", "waiting", "dispatching"].includes(n.status ?? ""))) return;
-    let mtime: number;
+    const path = join(this.home, "runs", runId, "events.jsonl");
+    let stat: ReturnType<typeof statSync>;
     try {
-      mtime = statSync(join(this.home, "runs", runId, "events.jsonl")).mtimeMs;
+      stat = statSync(path);
     } catch {
       return;
     }
+    const { mtimeMs: mtime, size: offset } = stat;
     const quietMs = this.now().getTime() - mtime;
-    const key = `${runId}@${Math.floor(mtime)}`;
-    if (quietMs < stallMinutes(this.home) * 60_000 || this.silentNudged.get(runId) === key) return;
-    this.silentNudged.set(runId, key);
+    const previous = this.silentNudged.get(runId);
+    if (quietMs < stallMinutes(this.home) * 60_000 || previous?.mtime === mtime) { return; }
+    if (previous && onlySilenceAlert(path, previous.offset, previous.note)) {
+      previous.mtime = mtime;
+      return;
+    }
     const min = Math.floor(quietMs / 60_000);
+    const note = `silent-run: no run events for ${min} min while nodes are active; check the run`;
+    this.silentNudged.set(runId, { mtime, offset, note });
     this.chain(runId, "silent", async () => {
-      await this.act(runId, null, "silent", ["node", "tell", runId, "coordinator", `silent-run: no run events for ${min} min while nodes are active; check the run`, "--from", "watchdog"], `no events for ${min} min`);
+      await this.act(runId, null, "silent", ["node", "tell", runId, "coordinator", note, "--from", "watchdog"], `no events for ${min} min`);
     });
   }
 

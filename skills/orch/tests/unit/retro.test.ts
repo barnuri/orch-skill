@@ -111,3 +111,9 @@ test("run finish writes the retro and saves the top 3 fixes as lessons; run star
   expect(lessons[0].repo).toBe("/repo/x");
   expect(lessons[0].text).toMatch(/^retro T5: /);
 });
+
+test("retro: cost backfilled from usage.models, nodes with no usage listed as unknown", () => {
+  const d = buildRetro({ state: { started: "2026-01-01T10:00:00Z", nodes: [node("u", { usage: { models: [{ usd: 0.25 }, { usd: 0.25 }] } }), node("z", { usage: {} })] }, events: [], requirements: [], now: NOW }) as any;
+  expect(d.cost.nodes.find((c: any) => c.node === "u").usd).toBe(0.5);
+  expect(d.cost.unknown_nodes).toEqual(["z"]);
+});

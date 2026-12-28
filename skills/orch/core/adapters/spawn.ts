@@ -95,6 +95,7 @@ export interface LoadedProfile {
   behavesAs: string;
   flags: string[];
   smartAuto?: SmartAutoPolicy;
+  hubRoute: boolean;
 }
 export type ProfileResult = { ok: true; profile: LoadedProfile } | { ok: false; rc: number };
 
@@ -129,12 +130,16 @@ export async function loadProfile(home: string, name: string, e: Env): Promise<P
     model = modelSlugResolve(cat, name, modelId) ?? "";
     behavesAs = behavesAsOf(cat, name, modelId);
   }
-  if (harness !== (prof.harness ?? "")) {
+  const swapped = harness !== (prof.harness ?? "");
+  if (swapped) {
     const sw = swappedModel(cat, prof, modelId, e.ORCH_NODE_TIER ?? "");
     if (sw.error !== "") return fail(2, `profile ${name}: ${sw.error}\n`);
     model = sw.model;
     if (cat.models?.[modelId]?.slug !== model) { modelId = ""; behavesAs = ""; }
   }
+  const hubRoute = swapped || prof.route === "hub" || prof.source === "llm-hub"
+    || isHubModel(model || String(prof.model ?? ""));
+  if (!model && hubRoute) model = String(prof.model ?? "");
   if (!VALID_HARNESSES.includes(harness)) return fail(2, `profile ${name}: harness "${harness}" must be one of: ${VALID_HARNESSES.join(" ")}\n`);
   if (hasHarnessDisabled(cat, harness)) return fail(2, `profile ${name}: harness "${harness}" is disabled (settings.disabled_harnesses); enable it on the Harnesses page first\n`);
   if (harness === "freehand" && (prof.freehand_host_ok === true || cat.settings?.freehand_host_ok === true)) e.ORCH_FREEHAND_HOST_OK = "1";
@@ -163,7 +168,7 @@ export async function loadProfile(home: string, name: string, e: Env): Promise<P
   for (const v of Array.isArray(prof.auth) ? prof.auth : []) {
     if (!IDENT.test(String(v)) || !e[String(v)]) return fail(PROFILE_UNCONFIGURED_RC, `profile ${name}: required auth env var ${v} is not set\n`);
   }
-  return { ok: true, profile: { name, harness, model, modelId, behavesAs, flags, smartAuto: prof.smart_auto } };
+  return { ok: true, profile: { name, harness, model, modelId, behavesAs, flags, hubRoute, smartAuto: prof.smart_auto } };
 }
 
 // hub_tier_model: a Smart Auto selector moved to <tier>; any other model comes back unchanged.
@@ -342,10 +347,10 @@ const HUB_MODELS_TIMEOUT_MS = 2000;
 const DEFAULT_HUB_LIMIT = { context: 131072, output: 32768 };
 
 /**
- * The hub's GET /v1/models list. A cache file in the orch home answers for one hour, so a spawn makes at most one
- * short fetch per hour. A failed fetch falls back to the stale cache. null when neither works: the caller keeps its default.
+ * Cache hub models for an hour. Confirm a missing requiredId with a fresh catalog.
+ * Stale data can supply costs but cannot prove that a route is absent.
  */
-export async function hubModelList(e: Env, home: string = orchHome(), now: number = Date.now()): Promise<HubModel[] | null> {
+export async function hubModelList(e: Env, home: string = orchHome(), now: number = Date.now(), requiredId?: string): Promise<HubModel[] | null> {
   const url = e.LLM_HUB_V1_URL;
   if (!url) { return null; }
   const file = join(home, "cache", "hub-models.json");
@@ -354,22 +359,26 @@ export async function hubModelList(e: Env, home: string = orchHome(), now: numbe
     const parsed = JSON.parse(readFileSync(file, "utf8"));
     if (parsed?.url === url && Array.isArray(parsed.data)) { cached = parsed; }
   } catch {}
-  if (cached && typeof cached.at === "number" && now - cached.at < HUB_MODELS_TTL_MS) { return cached.data!; }
+  // Cache misses are not proof that a route is absent. Confirm them against the hub.
+  const fallback = requiredId ? null : cached?.data ?? null;
+  if (cached && typeof cached.at === "number" && now >= cached.at && now - cached.at < HUB_MODELS_TTL_MS
+    && (!requiredId || cached.data?.some((item) => item?.id === requiredId))) return cached.data ?? null;
   try {
     const res = await fetch(`${url}/models`, {
       headers: e.LLM_HUB_KEY ? { Authorization: `Bearer ${e.LLM_HUB_KEY}` } : {},
       signal: AbortSignal.timeout(HUB_MODELS_TIMEOUT_MS),
     });
-    if (!res.ok) { return cached?.data ?? null; }
+    if (!res.ok) { return fallback; }
     const body = (await res.json()) as { data?: unknown[] };
-    const data = (Array.isArray(body?.data) ? body.data : []).filter((m): m is HubModel => typeof (m as HubModel)?.id === "string");
+    if (!Array.isArray(body?.data) || !body.data.every((m): m is HubModel => typeof (m as HubModel)?.id === "string" && Boolean((m as HubModel).id))) return fallback;
+    const data = body.data;
     try {
       mkdirSync(join(home, "cache"), { recursive: true });
       writeAtomic(file, JSON.stringify({ url, at: now, data }) + "\n");
     } catch {}
     return data;
   } catch {
-    return cached?.data ?? null;
+    return fallback;
   }
 }
 
@@ -383,29 +392,49 @@ export function orchHubModelEntry(id: string, hub: HubModel[] | null): Record<st
   return { id, limit: known ? fresh.limit : fallback.limit, ...(fresh.cost ? { cost: fresh.cost } : {}) };
 }
 
-export async function opencodeSmartAutoConfig(e: Env, args: string[], hubModels: () => Promise<HubModel[] | null> = () => hubModelList(e)): Promise<boolean> {
+type HubLookup = (id: string) => Promise<HubModel[] | null>;
+
+async function checkedHubModels(e: Env, id: string, lookup?: HubLookup): Promise<HubModel[] | null> {
+  if (!/^[^/\s]+(?:\/[^/\s]+)+$/.test(id)) {
+    throw new SmartAutoConfigError(`invalid hub model '${id}': expected <profile>/<model>`);
+  }
+  const models = await (lookup ? lookup(id) : hubModelList(e, orchHome(), Date.now(), id)).catch(() => null);
+  if (models && !models.some((item) => item.id === id)) {
+    throw new SmartAutoConfigError(`invalid hub model '${id}': not listed by the hub`);
+  }
+  return models;
+}
+
+export async function opencodeSmartAutoConfig(e: Env, args: string[], hubModels?: HubLookup): Promise<boolean> {
   if (e.ORCH_SMART_AUTO_HUB_ROUTE !== "1") { return false; }
   const lines = smartAutoHeaders(e);
-  if (lines.length === 0) { return false; }
   const modelIndex = modelArgIndex(args);
   const ref = modelArg(args);
   const cfg = JSON.parse(e.OPENCODE_CONFIG_CONTENT ?? "{}");
   const slash = ref.indexOf("/");
   const configured = slash > 0 ? cfg.provider?.[ref.slice(0, slash)] : undefined;
   if (configured) {
+    const base = configured.options?.baseURL;
+    if (base && (base === e.LLM_HUB_V1_URL || base === "{env:LLM_HUB_V1_URL}")) {
+      const key = ref.slice(slash + 1);
+      await checkedHubModels(e, configured.models?.[key]?.id ?? key, hubModels);
+    }
+    if (!lines.length) return false;
     configured.options ??= {};
     const inherited = Object.entries(configured.options.headers ?? {}).filter(([key]) => !key.toLowerCase().startsWith("x-llm-hub-smart-auto-") && key.toLowerCase() !== "x-llm-hub-data-policy");
     configured.options.headers = { ...Object.fromEntries(inherited), ...headerObject(lines) };
   } else {
-    if (!e.LLM_HUB_V1_URL || !ref) { throw new SmartAutoConfigError("opencode: Smart Auto headers require a hub model and LLM_HUB_V1_URL"); }
-    const id = ref.replace(/^llm-hub\//, "");
+    const id = !lines.length && !ref.startsWith("llm-hub/") ? hubTierModel(ref, e.ORCH_NODE_TIER ?? "") : ref.replace(/^llm-hub\//, "");
+    const models = await checkedHubModels(e, id, hubModels);
+    if (!lines.length) return false;
+    if (!e.LLM_HUB_V1_URL) throw new SmartAutoConfigError("opencode: Smart Auto headers require LLM_HUB_V1_URL");
     const provider = "orch-llm-hub";
     cfg.provider ??= {};
     cfg.provider[provider] = {
       npm: "@ai-sdk/openai-compatible",
       name: "llm-hub",
       options: { baseURL: e.LLM_HUB_V1_URL, apiKey: e.LLM_HUB_KEY ? "{env:LLM_HUB_KEY}" : "llm-hub", headers: headerObject(lines) },
-      models: { [id]: orchHubModelEntry(id, await hubModels().catch(() => null)) },
+      models: { [id]: orchHubModelEntry(id, models) },
     };
     args.splice(modelIndex, args[modelIndex]?.includes("=") ? 1 : 2, "-m", `${provider}/${id}`);
   }
@@ -642,10 +671,26 @@ export function adapterModel(adapter: string, e: Env): string {
   return adapter === "pi" || adapter === "local-llm" ? e.LLM_HUB_MODEL ?? "" : "";
 }
 
+// Use the resolved profile and last CLI model. Probe a copy before start creates a job.
+async function checkRoute(adapter: string, args: string[], e: Env): Promise<boolean> {
+  if (e.ORCH_SMART_AUTO_HUB_ROUTE !== "1" || adapter === "claude-native") return true;
+  try {
+    if (adapter === "opencode") await opencodeSmartAutoConfig({ ...e }, [...args]);
+    else if (!(adapter === "freehand" && args.includes("--provider"))) {
+      await checkedHubModels(e, modelArg(args) || adapterModel(adapter, e));
+    }
+    return true;
+  } catch (error) {
+    err(`${adapter}: ${error instanceof Error ? error.message : String(error)}\n`);
+    return false;
+  }
+}
+
 export async function adapterDispatch(adapter: string, prompt: string, argsIn: string[], e: Env): Promise<number> {
   // Orch's own flags (--role, --tier, ...) never reach a harness CLI; opencode strips them itself.
   const args = adapter === "opencode" ? argsIn : stripOrchFlags(argsIn);
   if (e.ORCH_SMART_AUTO_HUB_ROUTE === undefined) { configureSmartAuto(e, isHubModel(modelArg(args) || adapterModel(adapter, e))); }
+  if (adapter !== "opencode" && !await checkRoute(adapter, args, e)) return 2;
   switch (adapter) {
     case "claude-native":
       out("claude-native: no subprocess spawned; do this work directly in the current session\n");
@@ -704,8 +749,14 @@ export async function dispatchWithProfile(home: string, name: string, prompt: st
   const r = await loadProfile(home, name, e);
   if (!r.ok) return r.rc;
   const p = r.profile;
+  return adapterDispatch(p.harness, prompt, profileArgs(p, args, e), e);
+}
+
+function profileArgs(p: LoadedProfile, args: string[], e: Env): string[] {
   const explicitModel = modelArg([...p.flags, ...args]);
-  configureSmartAuto(e, explicitModel ? isHubModel(explicitModel) : isHubModel(p.model, p.modelId) || e.PROFILE_MODEL_HUB === "1", p.smartAuto);
+  if (explicitModel) delete e.PROFILE_MODEL_HUB;
+  const hub = explicitModel ? isHubModel(explicitModel) : p.hubRoute || e.PROFILE_MODEL_HUB === "1";
+  configureSmartAuto(e, hub, p.smartAuto);
   let model = p.model;
   const modelArgs: string[] = [];
   if (p.behavesAs) {
@@ -713,13 +764,13 @@ export async function dispatchWithProfile(home: string, name: string, prompt: st
     e.ORCH_MODEL_SLUG = p.model;
   }
   if (p.harness === "copilot") e.ORCH_COPILOT_FREE ??= p.modelId === "copilot-free" ? "1" : "0";
-  if (model !== "") {
+  if (model !== "" && (!explicitModel || p.harness === "pi" || p.harness === "local-llm")) {
     if (p.harness === "copilot" || p.harness === "pi" || p.harness === "freehand") model = hubTierModel(model, e.ORCH_NODE_TIER ?? "");
     if (["claude", "cursor-agent", "copilot", "codex", "aider", "goose", "kilo", "cline", "antigravity", "freehand", "gemini", "grok", "droid", "qwen", "kimi", "hermes", "letta", "mini", "roo", "crush", "openhands"].includes(p.harness)) modelArgs.push("--model", model);
     else if (p.harness === "opencode") modelArgs.push("-m", model);
     else if (p.harness === "local-llm" || p.harness === "pi") e.LLM_HUB_MODEL = model;
   }
-  return adapterDispatch(p.harness, prompt, [...modelArgs, ...p.flags, ...args], e);
+  return [...modelArgs, ...p.flags, ...args];
 }
 
 export interface Target {
@@ -818,12 +869,16 @@ export async function cmdStart(args: string[]): Promise<number> {
   if (t.dataPolicy) e.ORCH_TASK_DATA_POLICY = t.dataPolicy;
   let adapter = t.name;
   let loaded: LoadedProfile | null = null;
+  const probe = { ...e };
   if (t.kind === "profile") {
-    const r = await loadProfile(home, t.name, { ...e });
+    const r = await loadProfile(home, t.name, probe);
     if (!r.ok) return r.rc;
     loaded = r.profile;
     adapter = loaded.harness;
   }
+  const argv = loaded ? profileArgs(loaded, t.rest, probe) : t.rest;
+  if (!loaded) configureSmartAuto(probe, isHubModel(modelArg(argv) || adapterModel(adapter, probe)));
+  if (!await checkRoute(adapter, argv, probe)) return 2;
   const jobsHome = paths.jobs(home);
   try {
     mkdirSync(jobsHome, { recursive: true });
