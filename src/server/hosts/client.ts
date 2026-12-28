@@ -14,7 +14,7 @@ export class RemoteResponseTooLargeError extends Error {}
 export class RemoteTlsFingerprintError extends Error {}
 
 const STRIP_REQUEST_HEADERS = new Set([
-  "authorization", "cookie", "host", "connection", "proxy-authorization", "proxy-authenticate",
+  "authorization", "cookie", "host", "origin", "connection", "proxy-authorization", "proxy-authenticate",
   "te", "trailer", "transfer-encoding", "upgrade", "keep-alive",
 ]);
 const STRIP_RESPONSE_HEADERS = new Set([
