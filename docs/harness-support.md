@@ -13,6 +13,7 @@ Adapter code: `skills/orch/core/adapters/`. Flags that grant edit rights (`--dan
 | Antigravity | `antigravity` | supported (existing) | `agy -p --output-format json` | no | none. No custom endpoint documented. |
 | Kiro CLI | `kiro` | supported (existing) | see `external-agents.ts` | no | none |
 | Devin | `devin` | supported (existing) | `devin -p` | no | none |
+| CCode | `ccode` | supported | `ccode -p --mode bypassPermissions` | no | none. A Free key works only inside the CCode app. |
 | Factory Droid | `droid` | supported | `droid exec -o json --auto high` | `-s <id>` | yes, `customModels` in `~/.factory/settings.json` |
 | Qwen Code | `qwen` | supported | `qwen -p --output-format json -y` | `--resume <id>` | yes, `OPENAI_*` env |
 | Kimi Code | `kimi` | supported | `kimi -p --output-format stream-json` | `-S <id>` | yes, `KIMI_MODEL_*` env |

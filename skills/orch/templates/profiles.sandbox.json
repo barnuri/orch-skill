@@ -53,6 +53,9 @@
     "kiro-free": {
       "enabled": false
     },
+    "ccode-free": {
+      "enabled": false
+    },
     "devin-free": {
       "enabled": false
     },
