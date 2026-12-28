@@ -153,10 +153,10 @@ test("a per-model limit source from the dispatcher does not reject the owner bud
   expect(parsed.success).toBe(true);
 });
 
-test("an uncertified or unknown source state does not reject the owner budget", () => {
+test("an uncertified source state does not reject the owner budget", () => {
   const source = { id: "login:kilo", kind: "harness-login", label: "kilo", group: "kilo", policy: "may-train", state: "uncertified", until: null, reason: null, confidence: "unknown", windows: [], serving_now: false };
-  const parsed = BudgetViewSchema.safeParse({ now: 1, sources: [source, { ...source, state: "added-later" }], chain: [], waiting: [] });
-  expect(parsed.data?.sources.map((x) => x.state)).toEqual(["uncertified", "uncertified"]);
+  const parsed = BudgetViewSchema.safeParse({ now: 1, sources: [source], chain: [], waiting: [] });
+  expect(parsed.data?.sources.map((x) => x.state)).toEqual(["uncertified"]);
 });
 
 test("probe proves exact model and tool use", async () => {

@@ -10512,7 +10512,8 @@
                               "cooling",
                               "quarantined",
                               "needs-key",
-                              "needs-login"
+                              "needs-login",
+                              "uncertified"
                             ]
                           },
                           "until": {
@@ -11599,7 +11600,8 @@
                               "cooling",
                               "quarantined",
                               "needs-key",
-                              "needs-login"
+                              "needs-login",
+                              "uncertified"
                             ]
                           },
                           "until": {

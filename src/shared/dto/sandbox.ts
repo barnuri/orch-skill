@@ -347,8 +347,7 @@ export const BudgetSourceSchema = z.looseObject({
   label: z.string(),
   group: z.string(),
   policy: z.enum(["no-train", "may-train"]),
-  // A state this build does not know reads as `uncertified` (not usable), so one new value never rejects the whole budget.
-  state: z.enum(["ready", "cooling", "quarantined", "needs-key", "needs-login", "uncertified"]).catch("uncertified"),
+  state: z.enum(["ready", "cooling", "quarantined", "needs-key", "needs-login", "uncertified"]),
   until: z.number().nullable(),
   reason: z.string().nullable(),
   confidence: z.enum(["known", "estimated", "unknown"]),
