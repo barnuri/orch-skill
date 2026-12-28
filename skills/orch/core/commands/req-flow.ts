@@ -137,7 +137,7 @@ export async function createRequirementGaps(home: string, runId: string, r: Req,
     let id = `gap-${safe(r.id)}-${n}`;
     while (existing.has(id)) id = `gap-${safe(r.id)}-${++n}`;
     existing.add(id);
-    const add = await cli(home, ["node", "add", runId, id, `Fix gap in ${r.id}: ${gap}`.slice(0, 120), "--role", "implementation"]);
+    const add = await cli(home, ["node", "add", runId, id, `Fix gap in ${r.id}: ${gap}`.slice(0, 120), "--role", "implementation", ...afterArgs((run ?? { nodes: [] }) as any, r.implemented_by ?? [])]);
     if (add.rc !== 0) continue;
     await reqLink([runId, r.id, "--node", id]);
     if (r.repo) {
@@ -155,6 +155,25 @@ export async function createRequirementGaps(home: string, runId: string, r: Req,
     made.push(id);
   }
   return made;
+}
+
+const closeChains = new Map<string, Promise<unknown>>();
+
+/** One verdict or close step per requirement: the pid lock lets two callers of one process both pass, so they queue here first. */
+function withCloseLock<T>(home: string, runId: string, reqId: string, fn: () => Promise<T>, busy: () => T): Promise<T> {
+  const name = `req-close-${runId}-${safe(reqId)}`;
+  const key = `${home}\0${name}`;
+  const next = (closeChains.get(key) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    const lock = await acquireLock(home, name, 600, 50);
+    if (!lock) return busy();
+    try {
+      return await fn();
+    } finally {
+      await lock.release();
+    }
+  });
+  closeChains.set(key, next);
+  return next;
 }
 
 /** `req verdict <run> <req> pass|fail --node <verifier> [--note T] [--gap T ...]`: only the requirement's verifier may call it. */
@@ -195,24 +214,24 @@ export async function reqVerdict(args: string[]): Promise<number> {
     process.stdout.write(`${id}: pass recorded, provisional until ${node} finishes and its log check settles\n`);
     return 0;
   }
-  const rc = await reqStatus([runId, id, "in_progress", "--reason", `verifier ${node} found gaps`]);
-  if (rc !== 0) return rc;
-  const made = await createRequirementGaps(home, runId, r, gaps.length ? gaps : [text]);
-  process.stdout.write(`${id}: gap nodes ${made.join(", ") || "none created"}\n`);
-  return 0;
+  return withCloseLock(home, runId, id, async () => {
+    const cur = (await loadLedger(home, runId)).requirements.find((x) => x.id === id);
+    if (cur?.status !== "verifying" || cur.verifier !== node) return 0;
+    const rc = await reqStatus([runId, id, "in_progress", "--reason", `verifier ${node} found gaps`]);
+    if (rc !== 0) return rc;
+    const made = await createRequirementGaps(home, runId, r, gaps.length ? gaps : [text]);
+    process.stdout.write(`${id}: gap nodes ${made.join(", ") || "none created"}\n`);
+    return 0;
+  }, () => (errLine(`req ${id}: close in progress elsewhere`), 3));
 }
 
 async function closeVerified(home: string, runId: string, id: string, node: string): Promise<number> {
-  const lock = await acquireLock(home, `req-close-${runId}-${safe(id)}`, 600, 50);
-  if (!lock) return (errLine(`req ${id}: close in progress elsewhere`), 3);
-  try {
+  return withCloseLock(home, runId, id, async () => {
     // Reread inside the lock: a concurrent advance may already have closed it and queued delivery.
     const cur = (await loadLedger(home, runId)).requirements.find((x) => x.id === id);
     if (!cur || cur.status !== "verifying" || cur.verifier !== node) return 0;
-    return await closeVerifiedInner(home, runId, id, node);
-  } finally {
-    await lock.release();
-  }
+    return closeVerifiedInner(home, runId, id, node);
+  }, () => (errLine(`req ${id}: close in progress elsewhere`), 3));
 }
 
 async function closeVerifiedInner(home: string, runId: string, id: string, node: string): Promise<number> {
@@ -298,28 +317,28 @@ export async function advanceRequirements(home: string, runId: string): Promise<
       } else if (v.status === "done" && v.result?.verdict === "full" && v.result?.downgraded_from) {
         // Log check downgraded it: stays verifying (visible, unresolved), nothing queued.
       } else if (v.status === "done" && v.result?.verdict === "full") {
-        const lock = await acquireLock(home, `req-close-${runId}-${safe(r.id)}`, 600, 50);
-        if (lock) {
-          try {
-            const cur = (await loadLedger(home, runId)).requirements.find((x) => x.id === r.id);
-            if (cur?.status === "verifying" && (await reqStatus([runId, r.id, "done"])) === 0) {
-              did.push(`${r.id} done`);
-              const q = await queueDelivery(home, runId, r.id);
-              if (q.length) did.push(`${r.id} delivery queued`);
-            }
-          } finally {
-            await lock.release();
+        await withCloseLock(home, runId, r.id, async () => {
+          const cur = (await loadLedger(home, runId)).requirements.find((x) => x.id === r.id);
+          if (cur?.status === "verifying" && (await reqStatus([runId, r.id, "done"])) === 0) {
+            did.push(`${r.id} done`);
+            const q = await queueDelivery(home, runId, r.id);
+            if (q.length) did.push(`${r.id} delivery queued`);
           }
-        }
+        }, () => undefined);
       } else if (v.status === "done") {
-        const gaps = String(v.result?.follow_up ?? "").trim();
-        await reqEvidence([runId, r.id, "--note", `verifier ${v.id} finished ${v.result?.verdict ?? "without a verdict"}: ${gaps || "no detail"}`]);
-        await reqStatus([runId, r.id, "in_progress", "--reason", `verifier ${v.id} did not pass it`]);
-        const made = await createRequirementGaps(home, runId, now, [gaps && gaps.toLowerCase() !== "none" ? gaps : `verifier ${v.id} did not pass ${r.id}: read ${join(paths.runOutDir(home, runId, v.id), "handoff.md")}`]);
-        const fresh = await loadRun(home, runId);
-        const after = (await loadLedger(home, runId)).requirements.find((x) => x.id === r.id);
-        if (fresh && after) await reqEvidence([runId, r.id, "--note", FENCE + implementationFingerprint(fresh.nodes as any[], after)]);
-        did.push(`${r.id} gaps ${made.join(",")}`);
+        // One caller turns this verdict into gap work: reread under the lock that the pass path also takes.
+        await withCloseLock(home, runId, r.id, async () => {
+          const cur = (await loadLedger(home, runId)).requirements.find((x) => x.id === r.id);
+          if (cur?.status !== "verifying" || cur.verifier !== v.id) return;
+          const gaps = String(v.result?.follow_up ?? "").trim();
+          await reqEvidence([runId, r.id, "--note", `verifier ${v.id} finished ${v.result?.verdict ?? "without a verdict"}: ${gaps || "no detail"}`]);
+          await reqStatus([runId, r.id, "in_progress", "--reason", `verifier ${v.id} did not pass it`]);
+          const made = await createRequirementGaps(home, runId, now, [gaps && gaps.toLowerCase() !== "none" ? gaps : `verifier ${v.id} did not pass ${r.id}: read ${join(paths.runOutDir(home, runId, v.id), "handoff.md")}`]);
+          const fresh = await loadRun(home, runId);
+          const after = (await loadLedger(home, runId)).requirements.find((x) => x.id === r.id);
+          if (fresh && after) await reqEvidence([runId, r.id, "--note", FENCE + implementationFingerprint(fresh.nodes as any[], after)]);
+          did.push(`${r.id} gaps ${made.join(",")}`);
+        }, () => undefined);
       }
     }
   }

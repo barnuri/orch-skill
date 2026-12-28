@@ -1,5 +1,6 @@
 // `node dispatch`, `node retry`, `run finish`. Ported from lib/runs/runs.sh (cmd_node_dispatch, node_retry_dispatch,
 // cmd_node_retry, cmd_run_finish). The job itself starts through spawnNode (core/adapters).
+import { SERVICE_START_ENV, serviceStartBlocked, type PauseRun } from "../runs/automation-pause.ts";
 import { nextNodeEpoch, nodeStateKey } from "../../../../src/shared/node-state-key.ts";
 import { attemptCount } from "../../../../src/shared/attempt-count.ts";
 import { profileAllowedFor, usageRefusal } from "../../../../src/shared/profile-usage.ts";
@@ -138,6 +139,8 @@ export interface DispatchOpts {
   expectedAttempt?: number;
   expectedState?: string;
   automatic?: boolean;
+  /** The service starts this by itself (not a person or a coordinator). */
+  service?: boolean;
   storedPrompt?: string;
   force?: boolean;
   resume?: string;
@@ -177,6 +180,7 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
   if (!node) return fail(`node ${nodeId}: not in this run`);
   if (node.status !== "waiting") return fail(`node dispatch: ${nodeId} is ${node.status}, not waiting`);
   const automatic = o.automatic ?? (process.env.ORCH_AUTO_DISPATCH === "1");
+  const service = o.service === true || process.env[SERVICE_START_ENV] === "1";
   const expected = o.expectedAttempt ?? attemptCount(node);
   const expectedState = o.expectedState ?? nodeStateKey(node);
   const checkStart = (current: RunState) => {
@@ -186,6 +190,12 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
     }
     if (automatic && (current.status !== "running" || current.paused || current.stopped || x.hold || x.limit_reached || x.needs_user?.trim())) {
       throw new OpError(`node dispatch: ${nodeId}: held, paused or over its limit`);
+    }
+    if (serviceStartBlocked(current as unknown as PauseRun, service)) {
+      throw new OpError(`node dispatch: ${nodeId}: automation is off or paused for this run`);
+    }
+    if (x.hold && !o.force && process.env.ORCH_NODE_DISPATCH_FORCE !== "1") {
+      throw new OpError(`node dispatch: ${nodeId}: held: ${x.hold}; clear it (node update --clear-hold) or pass --force`);
     }
     if (automatic || (!o.force && process.env.ORCH_NODE_DISPATCH_FORCE !== "1")) {
       const reason = tempHoldBlock(x) ?? previousJobBlock(home, x);
@@ -353,7 +363,7 @@ async function dispatchNodeJobLocked(home: string, runId: string, nodeId: string
       } catch {
         return fail(`node dispatch: cannot create ${outDir}`, 1);
       }
-      started = spawnNode({ home, runId, nodeId, target: { kind: isProfile ? "profile" : "adapter", name: targetName }, prompt, args: passArgs, env, repo: found.repo, resumeSession: o.resume || process.env.ORCH_RESUME_SESSION || undefined });
+      started = spawnNode({ home, runId, nodeId, target: { kind: isProfile ? "profile" : "adapter", name: targetName }, prompt, args: passArgs, env: { ...env, ORCH_BIND_NODE: `${runId}/${nodeId}` }, repo: found.repo, resumeSession: o.resume || process.env.ORCH_RESUME_SESSION || undefined });
       // Observe an immediate adapter rejection while releasing the lock.
       started.catch(() => undefined);
     } finally {
@@ -423,7 +433,7 @@ export async function nodeDispatch(args: string[]): Promise<number> {
   const auto = expectedState !== undefined || process.env.ORCH_AUTO_DISPATCH === "1";
   const repo = auto ? process.env.ORCH_DISPATCH_REPO ?? "" : gitToplevel(process.cwd()) ?? "";
   const repoHint = (process.env.ORCH_DISPATCH_REPO_HINT ?? "").split(",").filter(Boolean);
-  const { rc, jobId } = await dispatchNodeJob(home, runId, nodeId, rest, { force, repo, repoHint, automatic: auto, expectedState });
+  const { rc, jobId } = await dispatchNodeJob(home, runId, nodeId, rest, { force, repo, repoHint, automatic: auto, expectedState, service: expectedState !== undefined });
   if (rc === 0) process.stdout.write(jobId + "\n");
   return rc;
 }
@@ -667,14 +677,15 @@ async function retryDispatchLocked(home: string, runId: string, nodeId: string, 
     if (!x || (state !== "rescheduled" && nodeStateKey(x) !== nodeStateKey(n))) {
       throw new OpError(`node retry: ${nodeId}: attempt changed`);
     }
-    if (!force && x.temp_hold) { throw new OpError(`node retry: ${nodeId} is held`); }
+    if (!force && (x.temp_hold || (x.hold && !noDispatch))) { throw new OpError(`node retry: ${nodeId} is held`); }
     if (plan) {
       const refuse = (why: string): never => { throw new OpError(`node retry: ${nodeId}: ${why}`); };
       const defer = (why: string): never => { throw new TransientRefusal(`node retry: ${nodeId}: retry deferred: ${why}`); };
       if (state === "stale" || x.error !== n.error || x.prompt !== n.prompt || x.profile !== n.profile || x.adapter !== n.adapter || x.session !== n.session || x.out_dir !== n.out_dir) {
         refuse("stale automatic retry");
       }
-      if (r.status !== "running" || r.paused || r.stopped || x.hold || x.temp_hold || x.needs_user?.trim() || x.limit_reached) {
+      if (serviceStartBlocked(r as unknown as PauseRun, process.env[SERVICE_START_ENV] === "1")) { throw new OpError(`node retry: ${nodeId}: automation is off or paused for this run`); }
+        if (r.status !== "running" || r.paused || r.stopped || x.hold || x.temp_hold || x.needs_user?.trim() || x.limit_reached) {
         refuse("held, paused or over its limit");
       }
       if (x.status !== "error" && !(earlyEnd && !wake && x.status === "done" && !x.forced_done)) { refuse("not retryable"); }

@@ -194,3 +194,19 @@ test("R55 R47: partial verdict, repeated advance and concurrent advance create n
     expect(ledger().status).toBe("in_progress");
     expect(ledger().evidence.some((e: any) => String(e.note).startsWith("verify-fence "))).toBe(true);
   }));
+
+test("R55 F3: concurrent first advances on a failed verifier create one gap node with its ordering", () =>
+  withGaps(["gap-R1-1"], async ({ home, o, run, ledger }) => {
+    const { advanceRequirements } = await import("../../core/commands/req-flow.ts");
+    o("req", "evidence", run, "R1", "--note", "x");
+    o("req", "status", run, "R1", "implemented");
+    o("req", "status", run, "R1", "verifying", "--verifier", "v1");
+    o("node", "update", run, "v1", "running", "--force");
+    o("node", "result", run, "v1", "--verdict", "partial", "--summary", "p", "--follow-up", "none");
+    o("node", "update", run, "v1", "done");
+    await Promise.all([advanceRequirements(home, run), advanceRequirements(home, run)]);
+    const state = readJson(join(home, "runs", run, "state.json"));
+    expect(state.nodes.filter((n: any) => n.id.startsWith("gap-R1")).map((n: any) => n.id)).toEqual(["gap-R1-1"]);
+    expect(state.edges).toContainEqual(["impl", "gap-R1-1"]);
+    expect(ledger().status).toBe("in_progress");
+  }));

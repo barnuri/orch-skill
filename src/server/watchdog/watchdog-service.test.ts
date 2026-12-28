@@ -287,6 +287,17 @@ describe("watchdog", () => {
     f.home.dispose();
   });
 
+  test("manual mode: work no node represents keeps being escalated", async () => {
+    const f = fixture();
+    f.home.write("runs/r1/requirements.json", JSON.stringify({ requirements: [{ id: "R4", status: "partial", text: "need R4", nodes: [] }] }));
+    f.set([], { idle_autopilot: false, auto_dispatch: false });
+    await f.tick();
+    await advanceBy(f, [121_000, 121_000, 3_600_000, 3_600_000]);
+    expect(mutating(f)).toEqual([]);
+    expect(tells(f, "zero-running-stall").length).toBeGreaterThan(1);
+    f.home.dispose();
+  });
+
   test("active pause: zero-running stall is told, never advanced; an expired pause advances again in the same tick", async () => {
     const f = fixture();
     f.set([{ id: "h", status: "waiting", hold: "wait for me" }], { automation_pause: { until: T0 + 10 * 60_000 } });

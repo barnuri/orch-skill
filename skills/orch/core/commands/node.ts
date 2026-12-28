@@ -191,6 +191,8 @@ export async function advanceOnEvent(home: string, runId: string): Promise<void>
   if (!run || run.auto_dispatch !== true || run.paused === true || run.stopped === true || run.status !== "running") return;
   if ((run.automation_pause?.until ?? 0) > Date.now()) { return; }
   process.env.ORCH_IN_ADVANCE = "1";
+  const service = process.env.ORCH_SERVICE_START;
+  process.env.ORCH_SERVICE_START = "1";
   const w = process.stdout.write;
   (process.stdout as any).write = () => true;
   try {
@@ -201,6 +203,8 @@ export async function advanceOnEvent(home: string, runId: string): Promise<void>
   } finally {
     (process.stdout as any).write = w;
     delete process.env.ORCH_IN_ADVANCE;
+    if (service === undefined) delete process.env.ORCH_SERVICE_START;
+    else process.env.ORCH_SERVICE_START = service;
   }
 }
 
