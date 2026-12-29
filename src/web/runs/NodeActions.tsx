@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useConfirm } from "../components/ConfirmDialog";
 import type { RunNode } from "../../shared/types/run-node";
 import { api } from "../api/client";
 import { describeFailure } from "../api/result";
@@ -24,7 +25,9 @@ export function NodeWarnings({ node }: { node: RunNode }) {
 }
 
 /** Retry (error/skipped), Tell (any node, inline input) and Stop (running, confirmed). */
-export function NodeActions({ runId, node, confirmStop = (text: string) => window.confirm(text) }: { runId: string; node: RunNode; confirmStop?: (text: string) => boolean }) {
+export function NodeActions({ runId, node, confirmStop }: { runId: string; node: RunNode; confirmStop?: (text: string) => boolean }) {
+  const confirm = useConfirm();
+  const confirmStopFn = confirmStop ?? ((text: string) => confirm({ title: text, body: "Its running job is killed.", confirmLabel: "Stop", danger: true }));
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [telling, setTelling] = useState(false);
@@ -57,7 +60,7 @@ export function NodeActions({ runId, node, confirmStop = (text: string) => windo
           type="button"
           disabled={busy}
           onClick={() => {
-            if (confirmStop(`Stop ${node.id}? Its running job is killed.`)) {
+            if (confirmStopFn(`Stop ${node.id}? Its running job is killed.`)) {
               run(() => api.cancelNode(runId, node.id), `Stopped ${node.id}`, "Stop failed");
             }
           }}

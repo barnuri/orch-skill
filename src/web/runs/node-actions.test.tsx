@@ -5,6 +5,7 @@ import { installDom } from "../test/dom";
 const uninstall = installDom();
 const { render, screen, cleanup } = await import("@testing-library/react");
 const { ToastProvider } = await import("../components/Toast");
+const { ConfirmProvider } = await import("../components/ConfirmDialog");
 const { NodeActions, NodeWarnings } = await import("./NodeActions");
 
 afterEach(cleanup);
@@ -15,7 +16,9 @@ const node = (over: Partial<RunNode>): RunNode =>
 const actions = (n: RunNode) =>
   render(
     <ToastProvider>
-      <NodeActions runId="r1" node={n} confirmStop={() => true} />
+      <ConfirmProvider>
+        <NodeActions runId="r1" node={n} confirmStop={() => true} />
+      </ConfirmProvider>
     </ToastProvider>,
   );
 
