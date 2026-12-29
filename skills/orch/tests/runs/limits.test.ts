@@ -41,6 +41,15 @@ test("run_usd pauses the run, resume --raise clears it", () => {
   expect(runState(home, "lim-1").paused ?? false).toBe(false);
 });
 
+test.each([["run", "sync"], ["run", "sync-batch"]])("%s %s --no-retry --lock pauses an over-budget run", (noun, verb) => {
+  const { home, o } = setup("lim-lock");
+  expect(o("limits", "set", "run_usd", "2", "--run", "lim-lock").rc).toBe(0);
+  o("node", "report", "lim-lock", "a", "--usd", "3");
+  expect(o(noun, verb, "lim-lock", "--no-retry", "--verify-owners", "--lock").rc).toBe(0);
+  expect(runState(home, "lim-lock").paused).toBe(true);
+  expect(runState(home, "lim-lock").limit_hit.key).toBe("run_usd");
+});
+
 test("node_usd marks the node and --ignore resumes", () => {
   const { home, o } = setup("lim-2");
   expect(o("limits", "set", "node_usd", "1", "--run", "lim-2").rc).toBe(0);
