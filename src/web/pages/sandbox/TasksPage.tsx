@@ -13,7 +13,7 @@ import { TaskForm } from "./TaskForm";
 import { TaskGroupRow } from "./TaskGroupRow";
 import { TaskTable } from "./TaskTable";
 import { TaskTabs } from "./TaskTabs";
-import { applyFilters, EMPTY_FILTERS, hasActiveFilters, loadSavedFilters, parseTasksHash, saveFilters, tasksHash, type TaskFilters, type TaskTab } from "./task-filters";
+import { applyFilters, EMPTY_FILTERS, hasActiveFilters, isClosed, isDismissed, loadSavedFilters, parseTasksHash, saveFilters, tasksHash, type TaskFilters, type TaskTab } from "./task-filters";
 import { isLive } from "./task-live";
 import { groupChildIds } from "./task-view";
 import { useSandboxOverview } from "./use-overview";
@@ -68,7 +68,13 @@ function Failed({ message, onRetry }: { readonly message: string; readonly onRet
 function TasksTab({ tasks, filters, selectedId, onSelect, onFilters }: { readonly tasks: readonly SandboxTask[]; readonly filters: TaskFilters; readonly selectedId: string | null; readonly onSelect: (id: string) => void; readonly onFilters: (next: TaskFilters) => void }) {
   const groups = useSandboxGroups();
   const links = useTaskLinks(tasks);
-  const groupList = groups.data ?? [];
+  // Legacy group responses omit the dismissal metadata sent with the task list.
+  const dismissed = new Set(tasks.filter(isDismissed).map((task) => task.id));
+  const groupList = (groups.data ?? []).map((group) => ({
+    ...group,
+    children: group.children.map((child) => child.state === "failed" && child.id && dismissed.has(child.id)
+      ? { ...child, state: "dismissed" } : child),
+  }));
   const inGroup = groupChildIds(groupList);
   const loose = tasks.filter((task) => !inGroup.has(task.id));
   if (loose.length === 0 && groupList.length === 0) return <EmptyState title="No tasks yet">Create a task with the form. It appears here as soon as the dispatcher queues it.</EmptyState>;
@@ -101,7 +107,18 @@ function TasksContent() {
   const list = foldAttempts(showTest ? all : all.filter((task) => !isTestItem(task)));
   const hiddenTest = all.length - (showTest ? all : all.filter((task) => !isTestItem(task))).length;
   const titles = useMemo(() => new Map((overview.data?.running ?? []).map((entry) => [entry.task_id, entry.title])), [overview.data]);
-  const counts = { tasks: list.length, live: list.filter(isLive).length, needs: needsTotal(overview.data) };
+  // The overview and the task list poll independently. Ignore stale attention items.
+  const closed = new Set(all.filter(isClosed).map((task) => task.id));
+  const needs = overview.data?.needs_you;
+  const attention = !needs || !overview.data ? null : {
+    ...overview.data,
+    needs_you: {
+      ...needs,
+      failed: needs.failed.filter((item) => !closed.has(item.task_id)),
+      pull_requests: needs.pull_requests.filter((item) => !closed.has(item.task_id)),
+    },
+  };
+  const counts = { tasks: list.length, live: list.filter(isLive).length, needs: needsTotal(attention) };
 
   return (
     <div className="sbx-page sandbox-tasks">
@@ -116,7 +133,7 @@ function TasksContent() {
             {tasks.isError ? <Failed message={tasks.error.message} onRetry={() => { void tasks.refetch(); }} /> : null}
             {tasks.data === undefined ? null : tab === "tasks" ? <TasksTab tasks={list} filters={filters} selectedId={selected} onSelect={select} onFilters={onFilters} /> : null}
             {tasks.data === undefined || tab !== "live" ? null : <LiveWorkTab tasks={list} titles={titles} />}
-            {tab !== "needs" ? null : overview.data !== null ? <NeedsYouTab data={overview.data} /> : overview.state === "error" ? <Failed message={overview.message} onRetry={overview.refetch} /> : <PageLoader label="Loading…" onRetry={overview.refetch} />}
+            {tab !== "needs" ? null : attention !== null ? <NeedsYouTab data={attention} /> : overview.state === "error" ? <Failed message={overview.message} onRetry={overview.refetch} /> : <PageLoader label="Loading…" onRetry={overview.refetch} />}
           </div>
         </div>
       </div>

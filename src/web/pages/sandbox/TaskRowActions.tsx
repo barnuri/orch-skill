@@ -9,29 +9,29 @@ import { useConfirm } from "../../components/ConfirmDialog";
 import { useToast } from "../../components/Toast";
 import { ACTIVE_STATES, issueLabel, RETRY_STATES } from "./task-view";
 import { isDismissed } from "./task-filters";
-import { GROUPS_KEY } from "./use-sandbox-groups";
-import { WAITING_QUERY_PREFIX } from "./use-waiting";
-import { TASKS_KEY } from "./use-sandbox-tasks";
+import { refreshAfterDismissal, TASKS_KEY } from "./use-sandbox-tasks";
 
-export function DismissButton({ taskId, undo = false }: { readonly taskId: string; readonly undo?: boolean }) {
+export function DismissButton({ taskId, undo = false, disabled = false, onBusy }: {
+  readonly taskId: string; readonly undo?: boolean; readonly disabled?: boolean; readonly onBusy?: (busy: boolean) => void;
+}) {
   const push = useToast();
   const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const run = async (): Promise<void> => {
     setBusy(true);
+    onBusy?.(true);
     const result = await (undo ? sandboxApi.undismissTask(taskId) : sandboxApi.dismissTask(taskId));
     setBusy(false);
+    onBusy?.(false);
     if (result.kind !== "ok") {
       push("error", describeFailure(result, undo ? "Undo failed" : "Dismiss failed"));
       return;
     }
     push("ok", undo ? "Dismissal undone" : "Dismissed");
-    const host = hostQueryKey();
-    const keys = [TASKS_KEY, GROUPS_KEY, "sandbox-overview", WAITING_QUERY_PREFIX];
-    await client.invalidateQueries({ predicate: (query) => keys.some((key) => String(query.queryKey[0]).startsWith(`${host}:${key}`)) });
+    await refreshAfterDismissal(client);
   };
   const label = undo ? "Undo dismiss" : "Dismiss";
-  return <Button disabled={busy} aria-label={undo ? `Undo dismiss of task ${taskId}` : `Dismiss task ${taskId}`} onClick={() => { void run(); }}>{label}</Button>;
+  return <Button disabled={busy || disabled} aria-label={undo ? `Undo dismiss of task ${taskId}` : `Dismiss task ${taskId}`} onClick={() => { void run(); }}>{label}</Button>;
 }
 
 /** Retry for a failed or cancelled task, Cancel for a queued or running one. Both ask first. */
@@ -63,10 +63,10 @@ export function TaskRowActions({ task }: { readonly task: SandboxTask }) {
   };
   return (
     <>
-    {task.state === "failed" ? <DismissButton taskId={task.id} /> : null}
-    <Button disabled={busy} aria-label={`${retry ? "Retry" : "Cancel"} task ${task.id}`} onClick={() => { void run(); }}>
-      {retry ? "Retry" : "Cancel"}
-    </Button>
+      {task.state === "failed" ? <DismissButton taskId={task.id} disabled={busy} onBusy={setBusy} /> : null}
+      <Button disabled={busy} aria-label={`${retry ? "Retry" : "Cancel"} task ${task.id}`} onClick={() => { void run(); }}>
+        {retry ? "Retry" : "Cancel"}
+      </Button>
     </>
   );
 }

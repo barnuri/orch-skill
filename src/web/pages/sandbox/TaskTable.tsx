@@ -1,5 +1,5 @@
 import type { KeyboardEvent, MouseEvent } from "react";
-import { isSandboxTaskState, type SandboxTask } from "../../../shared/dto/sandbox";
+import { isClosedTaskState, isSandboxTaskState, type SandboxTask } from "../../../shared/dto/sandbox";
 import { Chip } from "../../components";
 import { ExternalLink, IssueLink, PrLink, repoUrl } from "./TaskLinkChips";
 import { policyOf, taskSource, type TaskFilters } from "./task-filters";
@@ -46,7 +46,7 @@ export function TaskTable({ tasks, selectedId, filters, onSelect, onFilter }: {
               {isSandboxTaskState(state) ? (
                 <FilterButton label={`Filter by state ${state}`} active={filters.state === state} onClick={() => onFilter({ state: filters.state === state ? null : state })}>{badge}</FilterButton>
               ) : badge}
-              {task.stale ? <Chip status="blocked-user">Stale</Chip> : null}
+              {task.stale && !isClosedTaskState(state) ? <Chip status="blocked-user">Stale</Chip> : null}
               {activityLabel(task) ? <small className="muted sandbox-activity">{activityLabel(task)}</small> : null}
             </span>
             <span role="cell" data-label="Repo" className="tt-repo">

@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
-import type { SandboxGroup, SandboxGroupChild } from "../../../shared/dto/sandbox";
+import { isClosedTaskState, type SandboxGroup, type SandboxGroupChild } from "../../../shared/dto/sandbox";
 import { hostQueryKey } from "../../api/hosts";
 import { describeFailure } from "../../api/result";
 import { sandboxApi } from "../../api/sandbox";
@@ -53,7 +53,7 @@ function ChildRow({ group, child, busy, onAction }: { readonly group: SandboxGro
       <span data-label="Model" className="mono sandbox-model" title={child.model ?? undefined}>{shortModel(child.model)}</span>
       <span data-label="Policy"><Chip status={child.policy === "no-train" ? "done" : "waiting"}>{child.policy ?? "unknown"}</Chip></span>
       <span className="sandbox-task-actions">
-        {child.state === "dismissed" && child.id !== null ? <DismissButton taskId={child.id} undo /> : null}
+        {child.state === "dismissed" && child.id !== null ? <DismissButton taskId={child.id} disabled={busy} undo /> : null}
         {retry ? <Button disabled={busy} aria-label={`Retry ${child.repo}`} onClick={() => onAction("retry", child.repo)}>Retry</Button> : null}
         {cancel ? <Button disabled={busy} aria-label={`Cancel ${child.repo}`} onClick={() => onAction("cancel", child.repo)}>Cancel</Button> : null}
       </span>
@@ -67,6 +67,7 @@ export function TaskGroupRow({ group }: { readonly group: SandboxGroup }) {
   const [open, setOpen] = useState(false);
   const panel = useId();
   const { busy, run } = useGroupAction(group);
+  const closed = group.children.length > 0 && group.children.every((child) => isClosedTaskState(child.state));
   const retry = group.children.some((child) => RETRY_STATES.includes(child.state));
   const cancel = group.children.some((child) => ACTIVE_STATES.includes(child.state));
   return (
@@ -76,7 +77,7 @@ export function TaskGroupRow({ group }: { readonly group: SandboxGroup }) {
           <span aria-hidden="true">{open ? "−" : "+"}</span>
           <strong>{group.title}</strong>
         </button>
-        <Chip status={GROUP_PALETTE[group.state]}>{group.state}</Chip>
+        <Chip status={closed ? "skipped" : GROUP_PALETTE[group.state]}>{closed ? "closed" : group.state}</Chip>
         <span className="sandbox-task-actions">
           {retry ? <Button disabled={busy} aria-label={`Retry group ${group.title}`} onClick={() => { void run("retry"); }}>Retry all</Button> : null}
           {cancel ? <Button disabled={busy} aria-label={`Cancel group ${group.title}`} onClick={() => { void run("cancel"); }}>Cancel all</Button> : null}

@@ -35,7 +35,7 @@ export const FreeKeyItemSchema = z.object({
 });
 
 /** One provider row. It never carries a key: only whether a key file exists on the host. */
-export const TASK_TEST_STATUSES = ["running", "pr_opened", "failed"] as const;
+export const TASK_TEST_STATUSES = ["running", "pr_opened", "failed", "closed"] as const;
 
 /** The last task test of a provider: one real task on a pinned model in the public test repository. */
 export const TaskTestSchema = z.object({
@@ -47,7 +47,7 @@ export const TaskTestSchema = z.object({
   at: z.string(),
   seconds: z.number().nonnegative().nullable(),
   prUrl: z.string().nullable(),
-  /** Why it failed, or an empty string. */
+  /** Why it failed or closed, or an empty string. */
   message: z.string(),
 });
 

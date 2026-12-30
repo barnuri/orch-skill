@@ -1,4 +1,4 @@
-import { sandboxTaskState, TASK_STATES, type SandboxTask, type SandboxTaskState } from "../../../shared/dto/sandbox";
+import { isClosedTaskState, sandboxTaskState, TASK_STATES, type SandboxTask, type SandboxTaskState } from "../../../shared/dto/sandbox";
 
 export const TASK_TABS = ["tasks", "live", "needs"] as const;
 export type TaskTab = (typeof TASK_TABS)[number];
@@ -35,6 +35,7 @@ export function taskSource(task: SandboxTask): string | null {
 export const policyOf = (task: SandboxTask): "no-train" | "may-train" => (task.policy === "no-train" ? "no-train" : "may-train");
 export const hasIssue = (task: SandboxTask): boolean => task.issue !== null && task.issue !== undefined && String(task.issue) !== "";
 export const isDismissed = (task: SandboxTask): boolean => sandboxTaskState(task) === "dismissed";
+export const isClosed = (task: SandboxTask): boolean => isClosedTaskState(sandboxTaskState(task));
 export const isTestRepo = (task: SandboxTask): boolean => (task.isTest ?? task.test_repo) === true;
 export const hasPr = (task: SandboxTask): boolean => typeof task.pr_url === "string" && task.pr_url !== "";
 
@@ -63,9 +64,7 @@ export const FILTER_CHIPS: readonly FilterChip[] = [
 /** Whether a task passes the filters. `skip` leaves one dimension out, for the live chip counts. */
 export function matches(task: SandboxTask, filters: TaskFilters, links: TaskLinks, skip: Dim | null = null): boolean {
   if (skip !== "state" && filters.state !== null) {
-    const state = sandboxTaskState(task);
-    const closed = state === "dismissed" || state === "rejected";
-    if (filters.state === "closed" ? !closed : state !== filters.state) { return false; }
+    if (filters.state === "closed" ? !isClosed(task) : sandboxTaskState(task) !== filters.state) { return false; }
   }
   if (skip !== "pr" && filters.pr !== null && hasPr(task) !== (filters.pr === "yes")) return false;
   if (skip !== "issue" && filters.issue !== null && hasIssue(task) !== (filters.issue === "yes")) return false;

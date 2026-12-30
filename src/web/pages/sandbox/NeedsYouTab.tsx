@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { hostQueryKey } from "../../api/hosts";
+import { refreshAfterDismissal } from "./use-sandbox-tasks";
 import { sandboxApi } from "../../api/sandbox";
 import { describeFailure, type NonOk } from "../../api/result";
 import { Button, Chip, EmptyState, NumberInput } from "../../components";
@@ -60,7 +60,7 @@ function DismissOld({ count }: { readonly count: number }) {
     const result = await sandboxApi.dismissFailed(days);
     setBusy(false);
     push(result.kind === "ok" ? "ok" : "error", result.kind === "ok" ? `Dismissed ${result.body.dismissed} failed ${result.body.dismissed === 1 ? "task" : "tasks"}` : describeFailure(result as NonOk, "Could not dismiss"));
-    await client.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(`${hostQueryKey()}:sandbox-overview`) });
+    await refreshAfterDismissal(client);
   };
   return (
     <p className="sbx-line">
@@ -79,7 +79,7 @@ function FailedRow({ task }: { readonly task: SandboxOverview["needs_you"]["fail
     const result = await sandboxApi.dismissTask(task.task_id);
     setBusy(false);
     push(result.kind === "ok" ? "ok" : "error", result.kind === "ok" ? `Dismissed ${task.title}` : describeFailure(result as NonOk, "Could not dismiss"));
-    await client.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(`${hostQueryKey()}:sandbox-overview`) });
+    await refreshAfterDismissal(client);
   };
   const retry = async (): Promise<void> => {
     setBusy(true);

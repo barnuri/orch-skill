@@ -21,6 +21,10 @@ export function sandboxTaskState(task: { state: string; dismissed?: unknown }): 
   return task.state === "failed" && task.dismissed != null ? "dismissed" : task.state;
 }
 
+export function isClosedTaskState(state: string): boolean {
+  return state === "dismissed" || state === "rejected";
+}
+
 export const SandboxTaskIdParamsSchema = z.object({ id });
 
 export const SandboxTaskInputSchema = z

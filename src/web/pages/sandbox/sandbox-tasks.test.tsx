@@ -207,3 +207,28 @@ describe("Tasks page", () => {
     await waitFor(() => expect(posted("/api/sandbox/tasks/t-1/retry")).toBeDefined());
   });
 });
+
+test("mixed states render, and Undo dismiss restores the dispatcher state", async () => {
+  let current = task({ state: "dismissed", reason: "closed reason", pr_url: null });
+  stub({ ...base,
+    "/api/sandbox/tasks": () => json({ tasks: [current,
+      task({ id: "old", state: "failed", dismissed: { by: "owner", at: "today" }, reason: "old failure" }),
+      task({ id: "future", state: "new-state" }), task({ id: "rejected", state: "rejected" }),
+    ] }),
+    "POST /api/sandbox/tasks/t-1/undismiss": () => {
+      current = task({ state: "failed", dismissed: null, pr_url: null });
+      return json(current);
+    },
+  });
+  mount("tasks");
+  await screen.findByText("new-state");
+  expect(screen.queryByText(/Failed:/)).toBeNull();
+  expect(screen.queryByRole("button", { name: /Retry task|Cancel task|Dismiss task/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "Undo dismiss of task old" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Undo dismiss of task t-1" }));
+  await screen.findByRole("button", { name: "Retry task t-1" });
+  expect(posted("/t-1/undismiss")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "Closed 2" }));
+  await waitFor(() => expect(screen.queryByText("new-state")).toBeNull());
+  expect(screen.getByRole("button", { name: "Open task rejected" })).toBeTruthy();
+});

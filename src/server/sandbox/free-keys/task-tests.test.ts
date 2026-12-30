@@ -42,6 +42,21 @@ describe("task test", () => {
     expect(tests.get("gemini")).toMatchObject({ status: "failed", message: "HTTP 429 TPM" });
   });
 
+  test("closed tasks stop polling without reporting a failed test", async () => {
+    for (const task of [{ state: "dismissed" }, { state: "failed", dismissed: { by: "me", at: "today" } }, { state: "rejected" }]) {
+      let polls = 0;
+      const tests = make(async (method) => {
+        if (method === "POST") { return created(); }
+        polls++;
+        return Response.json(task);
+      });
+      tests.start("gemini");
+      await tests.idle();
+      expect(polls).toBe(1);
+      expect(tests.get("gemini")?.status).toBe("closed");
+    }
+  });
+
   test("a refused task fails the test", async () => {
     const tests = make(async () => Response.json({ error: "no" }, { status: 403 }));
     tests.start("zen");

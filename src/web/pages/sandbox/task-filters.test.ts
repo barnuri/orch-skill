@@ -90,3 +90,19 @@ describe("URL and storage round trip", () => {
     expect(loadSavedFilters(undefined)).toEqual(EMPTY_FILTERS);
   });
 });
+
+test("Closed groups legacy and new dismissals with rejections, not failures or cancellations", () => {
+  const tasks = [
+    task({ id: "old", state: "failed", dismissed: { by: "owner", at: "today" } }),
+    task({ id: "new", state: "dismissed" }),
+    task({ id: "rejected", state: "rejected" }),
+    task({ id: "failed", state: "failed" }),
+    task({ id: "cancelled", state: "cancelled" }),
+  ];
+  const closed = toggleChip(EMPTY_FILTERS, chip("closed"));
+  expect(parseTasksHash(tasksHash("tasks", closed)).filters.state).toBe("closed");
+  expect(applyFilters(tasks, closed, LINKS).map((row) => row.id)).toEqual(["old", "new", "rejected"]);
+  expect(chipCount(tasks, EMPTY_FILTERS, LINKS, chip("failed"))).toBe(1);
+  expect(chipCount(tasks, EMPTY_FILTERS, LINKS, chip("dismissed"))).toBe(2);
+  expect(applyFilters(tasks, parseFilters("state=dismissed"), LINKS)).toHaveLength(2);
+});

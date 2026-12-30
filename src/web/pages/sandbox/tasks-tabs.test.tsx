@@ -35,10 +35,10 @@ const overview = {
   pull_requests: { opened: 0, merged_by_sandbox: 0 },
 };
 
-function stub(): void {
+function stub(tasks = TASKS): void {
   globalThis.fetch = ((input: string) => {
     const path = (String(input).replace(/^https?:\/\/[^/]+/, "").split("?")[0]) ?? "";
-    if (path === "/api/sandbox/tasks") return Promise.resolve(json({ tasks: TASKS }));
+    if (path === "/api/sandbox/tasks") return Promise.resolve(json({ tasks }));
     if (path === "/api/sandbox/overview") return Promise.resolve(json(overview));
     if (path === "/api/sandbox/task-groups") return Promise.resolve(json({ groups: [] }));
     if (path === "/api/health/sources") return Promise.resolve(json({ items: [SOURCE] }));
@@ -153,4 +153,13 @@ describe("filters", () => {
     fireEvent.click(within(screen.getByRole("table", { name: "Task queue" })).getAllByRole("row")[1] as HTMLElement);
     await waitFor(() => expect(location.hash).toContain("task=t-1"));
   });
+});
+
+test("the badge and Needs you rows ignore stale overview items for closed tasks", async () => {
+  stub([task({ id: "t-1", state: "rejected" }), task({ id: "t-2", state: "dismissed" })]);
+  location.hash = "#/sandbox/tasks/needs";
+  mount();
+  await screen.findByText("Nothing waits for you");
+  expect(screen.getByRole("tab", { name: /Needs you/ }).textContent).toBe("Needs you0");
+  expect(screen.getByRole("tab", { name: /Live work/ }).textContent).toBe("Live work0");
 });
