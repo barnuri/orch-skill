@@ -36,7 +36,9 @@ const runOf = (nodes: RunNode[], edges: [string, string][] = []): RunState => ({
 const NodePanel = (props: React.ComponentProps<typeof RawPanel>) => (
   <QueryClientProvider client={new QueryClient()}>
     <ToastProvider>
-      <RawPanel {...props} />
+      <ConfirmProvider>
+        <RawPanel {...props} />
+      </ConfirmProvider>
     </ToastProvider>
   </QueryClientProvider>
 );

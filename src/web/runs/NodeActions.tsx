@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useConfirm } from "../components/ConfirmDialog";
-import type { RunNode } from "../../shared/types/run-node";
 import { api } from "../api/client";
 import { describeFailure } from "../api/result";
 import { useToast } from "../components/Toast";
 import { nodeWarnings } from "../lib/node-warnings";
 import { refetchRun } from "./run-actions";
+import type { RunNode } from "../../shared/types/run-node";
 
 /** Inline warnings, one line each. Renders nothing for a healthy node. */
 export function NodeWarnings({ node }: { node: RunNode }) {
@@ -25,9 +25,8 @@ export function NodeWarnings({ node }: { node: RunNode }) {
 }
 
 /** Retry (error/skipped), Tell (any node, inline input) and Stop (running, confirmed). */
-export function NodeActions({ runId, node, confirmStop }: { runId: string; node: RunNode; confirmStop?: (text: string) => boolean }) {
+export function NodeActions({ runId, node }: { runId: string; node: RunNode }) {
   const confirm = useConfirm();
-  const confirmStopFn = confirmStop ?? ((text: string) => confirm({ title: text, body: "Its running job is killed.", confirmLabel: "Stop", danger: true }));
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [telling, setTelling] = useState(false);
@@ -59,8 +58,14 @@ export function NodeActions({ runId, node, confirmStop }: { runId: string; node:
           className="btn danger"
           type="button"
           disabled={busy}
-          onClick={() => {
-            if (confirmStopFn(`Stop ${node.id}? Its running job is killed.`)) {
+          onClick={async () => {
+            const confirmed = await confirm({
+              title: `Stop ${node.id}?`,
+              body: "This will stop the running job.",
+              confirmLabel: "Stop",
+              danger: true,
+            });
+            if (confirmed) {
               run(() => api.cancelNode(runId, node.id), `Stopped ${node.id}`, "Stop failed");
             }
           }}

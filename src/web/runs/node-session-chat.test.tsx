@@ -7,6 +7,7 @@ import { installDom } from "../test/dom";
 const uninstall = installDom();
 const { render, cleanup, act } = await import("@testing-library/react");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { ConfirmProvider } = await import("../components/ConfirmDialog");
 const { ToastProvider } = await import("../components/Toast");
 const { NodePanel } = await import("./NodePanel");
 const { VirtualMessages } = await import("../chats/VirtualMessages");
@@ -111,7 +112,9 @@ function mount(client: InstanceType<typeof QueryClient>, n: RunNode) {
   return render(
     <QueryClientProvider client={client}>
       <ToastProvider>
-        <NodePanel run={runOf([n])} selectedId="n1" maxAttempts={5} flash={0} />
+        <ConfirmProvider>
+          <NodePanel run={runOf([n])} selectedId="n1" maxAttempts={5} flash={0} />
+        </ConfirmProvider>
       </ToastProvider>
     </QueryClientProvider>,
   );

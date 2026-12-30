@@ -6,6 +6,7 @@ import { installDom } from "../test/dom";
 const uninstall = installDom();
 const { render, screen, cleanup, fireEvent } = await import("@testing-library/react");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { ConfirmProvider } = await import("../components/ConfirmDialog");
 const { ToastProvider } = await import("../components/Toast");
 const { NodeCard } = await import("./GraphSvg");
 const { NodePanel } = await import("./NodePanel");
@@ -152,7 +153,9 @@ describe("node panel: collapsed Details and Selections, terminal status line", (
     render(
       <QueryClientProvider client={new QueryClient()}>
         <ToastProvider>
-          <NodePanel run={run([n])} selectedId="n9" maxAttempts={5} flash={0} />
+          <ConfirmProvider>
+            <NodePanel run={run([n])} selectedId="n9" maxAttempts={5} flash={0} />
+          </ConfirmProvider>
         </ToastProvider>
       </QueryClientProvider>,
     );

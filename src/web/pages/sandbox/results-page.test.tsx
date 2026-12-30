@@ -7,33 +7,42 @@ const { QueryClientProvider } = await import("@tanstack/react-query");
 const { queryClient } = await import("../../api/queries");
 const { ResultsPage } = await import("./ResultsPage");
 
+const originalUrl = window.location.href;
 const realFetch = globalThis.fetch;
 afterEach(() => {
   cleanup();
   queryClient.clear();
+  window.history.replaceState(null, "", originalUrl);
   globalThis.fetch = realFetch;
 });
 afterAll(uninstall);
 
-const json = (status: number, body: unknown): Response =>
-  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-
 describe("ResultsPage", () => {
-  test("renders the From/To date filters as bank date inputs and reports typed values", async () => {
-    globalThis.fetch = ((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("/results"))
-        return Promise.resolve(json(200, { items: [], next_cursor: null, counts: { pr: 0, commit: 0, closed: 0 } }));
-      return Promise.resolve(json(200, {}));
+  test("both date filters reach the results request and clearing From removes it", async () => {
+    const fixture = await Bun.file(new URL("../../../server/sandbox/contract/results-prs.json", import.meta.url)).text();
+    const requests: URLSearchParams[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), window.location.href);
+      if (!url.pathname.endsWith("/results")) return new Response(null, { status: 404 });
+      requests.push(url.searchParams);
+      return new Response(fixture, { headers: { "Content-Type": "application/json" } });
     }) as typeof fetch;
     render(
       <QueryClientProvider client={queryClient}>
         <ResultsPage />
       </QueryClientProvider>,
     );
-    const from = screen.getByLabelText(/From/) as HTMLInputElement;
-    expect(from.getAttribute("type")).toBe("date");
-    fireEvent.change(from, { target: { value: "2026-01-01" } });
-    expect(from.value).toBe("2026-01-01");
+    await screen.findByText("Add the thing");
+    const from = screen.getByLabelText<HTMLInputElement>("From");
+    const to = screen.getByLabelText<HTMLInputElement>("To");
+    expect(from.type).toBe("date");
+    expect(to.type).toBe("date");
+    fireEvent.change(from, { target: { value: "2026-12-01" } });
+    fireEvent.change(to, { target: { value: "2026-12-15" } });
+    expect(requests.at(-1)?.get("from")).toBe("2026-12-01");
+    expect(requests.at(-1)?.get("to")).toBe("2026-12-15");
+    fireEvent.change(from, { target: { value: "" } });
+    expect(requests.at(-1)?.has("from")).toBe(false);
+    expect(requests.at(-1)?.get("to")).toBe("2026-12-15");
   });
 });

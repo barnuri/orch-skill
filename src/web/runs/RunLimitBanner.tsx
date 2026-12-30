@@ -4,7 +4,7 @@ import { api } from "../api/client";
 import { describeFailure } from "../api/result";
 import { useToast } from "../components/Toast";
 import { refetchRun } from "./run-actions";
-import { NumberInput } from "../components/NumberInput";
+import { NumberInput } from "../components/ValueInput";
 
 /** One line for the limit that paused the run, with the numbers. */
 export function limitText(h: RunLimitHit): string {

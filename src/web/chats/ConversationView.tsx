@@ -72,11 +72,11 @@ function SettingsSheet({ voice, onClose }: { voice: Conversation; onClose: () =>
       </div>
       <label className="cv-field">
         <span>Pause before it sends: {(s.silenceMs / 1000).toFixed(1)} s</span>
-        <RangeInput value={String(s.silenceMs)} min={END_SILENCE_MIN_MS} max={END_SILENCE_MAX_MS} step={100} onChange={(v) => voice.updateSettings({ silenceMs: Number(v) })} />
+        <RangeInput value={s.silenceMs} min={END_SILENCE_MIN_MS} max={END_SILENCE_MAX_MS} step={100} onChange={(v) => voice.updateSettings({ silenceMs: Number(v) })} />
       </label>
       <label className="cv-field">
         <span>Speech speed: {s.rate.toFixed(2)}×</span>
-        <RangeInput value={String(s.rate)} min={0.5} max={2} step={0.05} onChange={(v) => voice.updateSettings({ rate: Number(v) })} />
+        <RangeInput value={s.rate} min={0.5} max={2} step={0.05} onChange={(v) => voice.updateSettings({ rate: Number(v) })} />
       </label>
       {select("he", "Hebrew voice")}
       {select("en", "English voice")}

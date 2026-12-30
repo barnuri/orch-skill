@@ -131,12 +131,12 @@ describe("components", () => {
   test("Checkbox renders its label, reflects checked and reports changes", () => {
     const changed: boolean[] = [];
     const { rerender } = render(<Checkbox label="Prompt" checked={false} onChange={(v) => changed.push(v)} />);
-    const box = screen.getByRole("checkbox", { name: "Prompt" });
-    expect(box).not.toBeNull();
+    const box = screen.getByRole<HTMLInputElement>("checkbox", { name: "Prompt" });
+    expect(box.checked).toBe(false);
     fireEvent.click(box);
     expect(changed).toEqual([true]);
     rerender(<Checkbox label="Prompt" checked={true} onChange={(v) => changed.push(v)} />);
-    expect(screen.getByRole("checkbox", { name: "Prompt" }).checked).toBe(true);
+    expect(box.checked).toBe(true);
   });
 
   test("NumberInput renders a number input and reports typed values", () => {
@@ -150,7 +150,7 @@ describe("components", () => {
 
   test("RangeInput renders a range input and reports typed values", () => {
     const changed: string[] = [];
-    render(<RangeInput label="Speed" value="1" onChange={(v) => changed.push(v)} />);
+    render(<RangeInput label="Speed" value="1" step={0.05} onChange={(v) => changed.push(v)} />);
     const input = screen.getByRole("slider", { name: "Speed" });
     expect(input.getAttribute("type")).toBe("range");
     fireEvent.change(input, { target: { value: "1.5" } });

@@ -64,7 +64,7 @@ function DismissOld({ count }: { readonly count: number }) {
   };
   return (
     <p className="sbx-line">
-      <label>Dismiss failed older than <NumberInput value={String(days)} min={0} max={3650} aria-label="Days" onChange={(v) => setDays(Math.max(0, Number(v) || 0))} style={{ width: "4.5rem" }} /> days</label>{" "}
+      <label>Dismiss failed older than <NumberInput value={days} min={0} max={3650} aria-label="Days" onChange={(v) => setDays(Math.max(0, Number(v) || 0))} style={{ width: "4.5rem" }} /> days</label>{" "}
       <Button disabled={busy} onClick={() => void run()}>{busy ? "Dismissing…" : "Dismiss old failed"}</Button>
     </p>
   );

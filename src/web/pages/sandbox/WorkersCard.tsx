@@ -61,7 +61,7 @@ export function WorkersCard() {
       {capacity ? <p className="sbx-muted">{capacity.reason}</p> : null}
       <label className="sandbox-field">
         <span>Manual override (1 to {MAX_WORKERS})</span>
-        <NumberInput className="sandbox-input" min={1} max={MAX_WORKERS} value={String(value)} onChange={(v) => setDraft(Number(v))} />
+        <NumberInput className="sandbox-input" min={1} max={MAX_WORKERS} value={value} onChange={(v) => setDraft(Number(v))} />
       </label>
       <Button variant="primary" disabled={draft === null || draft === settings.data.worker_limit || draft < 1 || draft > MAX_WORKERS} onClick={() => { void save(); }}>Save</Button>
       <p className="sbx-muted">Split above {settings.data.threshold_tokens} estimated tokens, at most {settings.data.max_subtasks} subtasks, {settings.data.token_budget} tokens per split task.</p>

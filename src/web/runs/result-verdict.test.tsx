@@ -8,6 +8,7 @@ import { installDom } from "../test/dom";
 const uninstall = installDom();
 const { render, screen, cleanup } = await import("@testing-library/react");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { ConfirmProvider } = await import("../components/ConfirmDialog");
 const { ToastProvider } = await import("../components/Toast");
 const { resultLabel } = await import("../lib/node-flags");
 const { NodeCard } = await import("./GraphSvg");
@@ -89,7 +90,9 @@ describe("result verdict colour and label", () => {
       const { container, unmount } = render(
         <QueryClientProvider client={new QueryClient()}>
           <ToastProvider>
-            <NodePanel run={runOf([node({ status: "done", result: result(verdict) })])} selectedId="n1" maxAttempts={5} flash={0} />
+            <ConfirmProvider>
+              <NodePanel run={runOf([node({ status: "done", result: result(verdict) })])} selectedId="n1" maxAttempts={5} flash={0} />
+            </ConfirmProvider>
           </ToastProvider>
         </QueryClientProvider>,
       );
@@ -106,7 +109,9 @@ describe("result verdict colour and label", () => {
     const { container } = render(
       <QueryClientProvider client={new QueryClient()}>
         <ToastProvider>
-          <NodePanel run={runOf([node({ status: "running" })])} selectedId="n1" maxAttempts={5} flash={0} />
+          <ConfirmProvider>
+            <NodePanel run={runOf([node({ status: "running" })])} selectedId="n1" maxAttempts={5} flash={0} />
+          </ConfirmProvider>
         </ToastProvider>
       </QueryClientProvider>,
     );
