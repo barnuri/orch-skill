@@ -19,6 +19,7 @@ export { PageLoader, Skeleton, SlowLoadNote, SLOW_LOAD_MS, useSlowLoad } from ".
 export { ToastProvider, useToast } from "./Toast";
 export { Toggle } from "./Toggle";
 export { NumberInput } from "./NumberInput";
+export { DateInput } from "./DateInput";
 export { OverflowMenu } from "./OverflowMenu";
 export { RangeInput } from "./RangeInput";
 export { StepRail } from "./StepRail";

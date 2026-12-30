@@ -4,7 +4,7 @@
 // "{per_test_ms}" in the command becomes the per-test cap in ms (for `bun test --timeout`).
 // Budgets come from test-budgets.json. A missing file, profile or invalid number exits 2.
 // The child's own failure exit code is kept; a wall-time overrun exits 124.
-import { mkdtempDisposableSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 
@@ -83,8 +83,8 @@ if (import.meta.main) {
   const resolved = cmd.map((x) => x.replaceAll("{per_test_ms}", String(b.per_test_s * 1000)));
   // Explicit test timeouts override Bun's default. Check the measured durations independently.
   const bunTest = cmd[1] === "test" && /^(bun|bun-debug)(\.exe)?$/i.test(basename(cmd[0] ?? ""));
-  using reports = bunTest ? mkdtempDisposableSync(join(tmpdir(), "test-limits-")) : undefined;
-  const report = reports && join(reports.path, "results.xml");
+  const reportsDir = bunTest ? mkdtempSync(join(tmpdir(), "test-limits-")) : undefined;
+  const report = reportsDir && join(reportsDir, "results.xml");
   if (report) {
     resolved.splice(2, 0, "--reporter=junit", "--reporter-junit-suites=flat", `--reporter-outfile=${report}`);
   }
