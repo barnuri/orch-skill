@@ -69,6 +69,7 @@
     "bun-types": "1.4.4",
     "happy-dom": "^21.0.4",
     "playwright": "1.66.1",
+    "plist": "6.0.2",
     "storybook": "11.1.0",
     "typescript": "^7.0.2",
     "vite": "8.4.6",
