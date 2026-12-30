@@ -86,11 +86,11 @@ export function monitorCommand(spec: MonitorSpec, home: string): { cmd: string; 
         match: "", baseline: true, stream: false, describe: `${t} changed`,
       };
     case "url": {
-      const curl = `curl -s -m 20 --max-redirs 0 --proto '=http,https' --proto-redir '=http,https'`;
+      const poll = [process.execPath, join(import.meta.dir, "url-monitor.ts"), t].map(SHELL_QUOTE).join(" ");
       if (cond === "text") {
-        return { cmd: `${curl} ${SHELL_QUOTE(t)} | cksum`, match: "", baseline: true, stream: false, describe: `${t} text changed` };
+        return { cmd: `${poll} text | cksum`, match: "", baseline: true, stream: false, describe: `${t} text changed` };
       }
-      return { cmd: `${curl} -o /dev/null -w 'HTTP %{http_code}' ${SHELL_QUOTE(t)}`, match: spec.pattern ?? "", baseline: spec.pattern === undefined, stream: false, describe: t };
+      return { cmd: `${poll} status`, match: spec.pattern ?? "", baseline: spec.pattern === undefined, stream: false, describe: t };
     }
     case "command":
       if (cond === "regex") {
