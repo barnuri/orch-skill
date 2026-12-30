@@ -3,6 +3,7 @@ import { chmodSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
+import { parse as parsePlist } from "plist";
 
 import { readTlsConfig, validateTlsSetting } from "./config";
 import { mobileConfig } from "./issue";
@@ -101,8 +102,15 @@ describe("local CA", () => {
     const b64 = /<data>([^<]+)<\/data>/.exec(a)![1]!;
     expect(new X509Certificate(Buffer.from(b64, "base64")).fingerprint256).toBe(m.caFingerprint!);
     expect(a.match(/<key>PayloadUUID<\/key><string>([0-9A-F-]{36})<\/string>/g)?.length).toBe(2);
-    const lint = Bun.spawnSync(["plutil", "-lint", "-"], { stdin: new TextEncoder().encode(a) });
-    if (lint.exitCode !== 127 && lint.stdout.toString() !== "") expect(lint.exitCode).toBe(0);
+    expect(parsePlist(a)).toMatchObject({
+      PayloadType: "Configuration",
+      PayloadContent: [{ PayloadType: "com.apple.security.root", PayloadContent: new Uint8Array(new X509Certificate(m.caPem!).raw) }],
+    });
+    const plutil = Bun.which("plutil");
+    if (plutil) {
+      const lint = Bun.spawnSync([plutil, "-lint", "-"], { stdin: new TextEncoder().encode(a) });
+      expect(lint.exitCode).toBe(0);
+    }
   });
 });
 

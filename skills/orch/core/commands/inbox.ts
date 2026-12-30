@@ -13,6 +13,7 @@ import { nowIso } from "../state/clock.ts";
 import { herdrCli, herdrEnabled } from "../adapters/herdr.ts";
 import { nudgeViaService, sessionGate, type SessionGate } from "../adapters/opencode-service.ts";
 import { goalAckEntries, goalKindOf, goalStallSignatures } from "./watchdog-ack.ts";
+import { activeWaits } from "../runs/watchdog-wait.ts";
 import { nodeStateOf, settledFor, type ProjectionNodeInput } from "../runs/projection.ts";
 import { findNode } from "../runs/node.ts";
 import { runComplaintCmd } from "./complaint.ts";
@@ -1098,7 +1099,7 @@ function goalDropReason(m: Msg, stalls: Record<string, string> | null, acks: Rec
   if (stalls !== null && sig === undefined) {
     return `stale: no open ${kind} stall`;
   }
-  // The watchdog keeps waking a stalled run on backoff even after an ACK.
+  // A zero-running ACK does not suppress a changed notice. Use an explicit wait.
   if (kind !== "zero-running-stall" && sig !== undefined && acks[kind] === sig) {
     return `stale: ${kind} ${sig} acked`;
   }
@@ -1109,6 +1110,7 @@ function goalDropReason(m: Msg, stalls: Record<string, string> | null, acks: Rec
 const NEEDS_PROMPT_RE = /^(ready-needs-prompt: LOUD: ready nodes have NO stored prompt, so the scheduler can never start them: )(.*?)(\. Store one: .*)$/s;
 
 function promptCheck(home: string, run: string, state: RunState): (id: string) => boolean {
+  if (state.status !== "running" || state.paused || state.stopped || state.muted) { return () => false; }
   const nodes = state.nodes as ProjectionNodeInput[];
   const settled = settledFor(nodes, (id) => existsSync(join(paths.runOutDir(home, run, id), "handoff.md")));
   return (id) => {
@@ -1138,9 +1140,18 @@ const NODE_WORKING = ["running", "dispatching"];
 
 const NODE_ERROR_NOTICE = /^Node (\S+) (?:is in error \(.*\) and no job runs for it\.|failed with a CLI or source error\. The watchdog did not retry it\.)/s;
 
-function resolvedNotice(m: Msg, state: RunState | null): string | null {
+function resolvedNotice(m: Msg, state: RunState | null, stalls: Record<string, string> | null): string | null {
   if (m.from !== "watchdog" || !state) { return null; }
-  if (watchdogGoalKind(m) === "zero-running-stall") {
+  const kind = watchdogGoalKind(m);
+  if (kind === "zero-running-stall" || kind === "requirements-unowned") {
+    const waits = activeWaits(state.watchdog_waits);
+    if (waits.run) { return "waiting: run"; }
+    const ids = stalls?.[kind]?.split("|")[0]?.split(",") ?? [];
+    for (const id of waits.requirements) {
+      if (id && (ids.includes(id) || String(m.text).includes(`${id} (`))) { return `waiting: requirement ${id}`; }
+    }
+  }
+  if (kind === "zero-running-stall") {
     if (state.status !== "running" || state.paused || state.stopped) { return "stale: run is not active"; }
     if (state.nodes.some((n) => NODE_WORKING.includes(n.status))) { return "stale: work resumed"; }
     const unrepresented = /[1-9]\d* open requirement\(s\) without a node|goal file work has no node/.test(String(m.text));
@@ -1228,7 +1239,7 @@ async function submitWake(sid: string, text: string, path: string): Promise<"acc
   await patchMsg(path, (x) => {
     x.status = "uncertain";
     x.attempted_at = nowIso();
-    x.last_error = "The sender has no confirmation for this wake. Wait for the next scheduled wake.";
+    x.last_error = "The sender has no confirmation for this wake. Check the coordinator before retrying.";
   });
   const sent = await nudgeViaService(sid, { text, delivery: "queue" });
   if (sent?.ok) { return "accepted"; }
@@ -1264,7 +1275,7 @@ async function coordDigest(home: string, run: string, sid: string): Promise<Map<
   }
   const current = await loadRun(home, run).catch(() => null);
   const state = Array.isArray(current?.nodes) && current.nodes.every((n) => typeof n?.id === "string" && typeof n.status === "string") ? current : null;
-  const stillMissing = state ? promptCheck(home, run, state) : undefined;
+  const stillMissing = state ? promptCheck(home, run, state) : () => false;
   const facts = await settledFacts(home, run, state);
   const rendered = new Map<string, { drop: string | null; text: string }>();
   const newestSettled = new Map<string, Msg>();
@@ -1298,7 +1309,7 @@ async function coordDigest(home: string, run: string, sid: string): Promise<Map<
     const rp = rendered.get(p.path)!;
     const exact = rp.drop === null && p.m.from === "watchdog" && String(p.m.text).startsWith(OPEN_PREFIX) && snapAcked(rp.text, facts);
     const why = goalDropReason(p.m, stalls, acks, newest)
-      ?? resolvedNotice(p.m, state)
+      ?? resolvedNotice(p.m, state, stalls)
       ?? settledDrop(p.m, rp, newestSettled)
       ?? (exact ? "unchanged acknowledged blocker snapshot" : null);
     const nar = why === null ? narrowNeedsPrompt(p.m, stalls, stillMissing) : { drop: null, text: null };
@@ -1370,7 +1381,9 @@ async function coordGatedLocked(home: string, run: string, sid: string, path: st
     const g = await sessionGate(sid);
     if (!g) {
       if (watchdogGoalKind(m) !== "zero-running-stall") { return null; }
-      const outcome = await submitWake(sid, coordLines(run, m).raw, path);
+      const lines = await directLines(home, run, path, m);
+      if (!lines) { return "dropped"; }
+      const outcome = await submitWake(sid, lines.raw, path);
       if (outcome !== "accepted") { return outcome; }
       return await markCoordDelivered(home, run, path, m, "opencode-service");
     }
@@ -1385,6 +1398,25 @@ async function coordGatedLocked(home: string, run: string, sid: string, path: st
   }
 }
 
+// Direct service and terminal routes bypass the digest. Read again after route discovery,
+// not when the message was queued: sessionGate and pane probes can take seconds.
+async function directLines(home: string, run: string, path: string, m: Msg) {
+  const kind = watchdogGoalKind(m);
+  if (kind !== "ready-needs-prompt" && kind !== "requirements-unowned" && kind !== "zero-running-stall") {
+    return coordLines(run, m);
+  }
+  const state = await loadRun(home, run).catch(() => null);
+  const missing = state && Array.isArray(state.nodes) ? promptCheck(home, run, state) : () => false;
+  const prompt = narrowNeedsPrompt(m, null, missing);
+  const stalls = state?.watchdog_waits?.length ? await goalStallSignatures(home, run) : null;
+  const reason = prompt.drop ?? resolvedNotice(m, state, stalls);
+  if (reason) {
+    await dropMsg(path, reason);
+    return null;
+  }
+  return coordLines(run, prompt.text === null ? m : { ...m, text: prompt.text });
+}
+
 // One attempt to reach the coordinator: delivered | uncertain | pending | held | dropped | unreachable | none.
 // Order: (1) shared opencode service, (2) the recorded pane or terminal, (3) the session's TUI process terminal, (4) pending with the reason.
 export async function coordDeliver(home: string, run: string, path: string): Promise<string> {
@@ -1393,7 +1425,7 @@ export async function coordDeliver(home: string, run: string, path: string): Pro
   const m = await readMsg(path);
   if (m.delivered_at) return "delivered";
   if (m.status === "uncertain") { return "uncertain"; }
-  const lines = coordLines(run, m);
+  const render = () => directLines(home, run, path, m);
   const sid = String(c.session_id ?? "");
   const sessionOnly = c.transport === "session" || (String(c.pane_id ?? "") === "" && sid !== "");
   let serviceWhy = "";
@@ -1402,6 +1434,8 @@ export async function coordDeliver(home: string, run: string, path: string): Pro
   if (sid.startsWith("ses_")) {
     const f = await findSessionTerminal(sid);
     if (f.terminal && f.standalone) {
+      const lines = await render();
+      if (!lines) { return "dropped"; }
       const r = await termSend(f.terminal, lines.typed);
       if (r?.ok) {
         await mutateRun(home, run, (st) => { if (st.coordinator) st.coordinator.terminal = f.terminal; });
@@ -1415,6 +1449,8 @@ export async function coordDeliver(home: string, run: string, path: string): Pro
   // A TUI resumed inside its terminal (`opencode --standalone`, no -s) is not found by session id: use the recorded terminal
   // when its foreground process is a standalone TUI. The service only queues for it, nothing runs the queue (G22 live probe).
   if (hasTerminal(c.terminal) && (await terminalRunsStandalone(c.terminal))) {
+    const lines = await render();
+    if (!lines) { return "dropped"; }
     const r = await termSend(c.terminal, lines.typed);
     if (r?.ok) return markCoordDelivered(home, run, path, m, r.via);
     const why = r ? `terminal send failed: ${r.err || "no detail"}` : "the recorded terminal is gone";
@@ -1426,6 +1462,8 @@ export async function coordDeliver(home: string, run: string, path: string): Pro
     if (gated !== null) {
       return gated;
     }
+    const lines = await render();
+    if (!lines) { return "dropped"; }
     const via = await nudgeViaService(sid, { text: lines.raw, delivery: "queue" });
     if (via?.ok) return markCoordDelivered(home, run, path, m, "opencode-service");
     serviceWhy = via ? `opencode service: ${via.detail}` : "opencode service not available";
@@ -1440,6 +1478,8 @@ export async function coordDeliver(home: string, run: string, path: string): Pro
       await coordClearUnreachable(home, run);
       if (status === "working") return coordCountTry(path, "coordinator pane is working");
       if (!(await coordPaneQuiet(c))) return coordCountTry(path, "coordinator is typing or the screen is changing");
+      const lines = await render();
+      if (!lines) { return "dropped"; }
       const b = await coordSend(c, lines.typed);
       if (b.ok) {
         await patchMsg(path, (x) => { x.status = "delivered"; x.delivered_at = nowIso(); x.via = isHc(c) ? "hc-coordinator" : "herdr-coordinator"; x.last_error = null; });
@@ -1453,6 +1493,8 @@ export async function coordDeliver(home: string, run: string, path: string): Pro
       return "unreachable";
     }
   }
+  const lines = await render();
+  if (!lines) { return "dropped"; }
   const r = await coordViaTerminal(home, run, c, lines.typed);
   if ("via" in r) return markCoordDelivered(home, run, path, m, r.via);
   const why = sessionOnly ? r.why : "pane or socket gone";

@@ -4,6 +4,11 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { orch, seedHome, runState, nodeOf, editJson, fakeBin, waitUntil, readText, autoCleanup } from "../helpers";
 autoCleanup();
 
+// Retries start detached jobs; each must end before the file does.
+function settle(o: ReturnType<typeof orch>, home: string, run: string) {
+  for (const n of runState(home, run).nodes) if (n.status === "running") o("wait", n.job_id, "--timeout", "60", "--interval", "0.1");
+}
+
 test("node retry, run retry, auto retry, backoff, fallback", async () => {
   // node retry
   let home = seedHome(), o = orch(home);
@@ -25,6 +30,7 @@ test("node retry, run retry, auto retry, backoff, fallback", async () => {
   // The job exited 0 without a handoff, so the node is an error and a retry is allowed.
   r = o("node", "retry", "retry-1", "a");
   expect(r.rc).toBe(0);
+  settle(o, home, "retry-1");
 
   home = seedHome(); o = orch(home);
   o("run", "start", "Old retry", "--id", "retry-old"); o("node", "add", "retry-old", "a", "a");
@@ -51,6 +57,8 @@ test("node retry, run retry, auto retry, backoff, fallback", async () => {
   const c = runState(home, "retry-2").nodes.map((x: any) => x.status);
   expect([c.filter((x: string) => x === "running").length, c.filter((x: string) => x === "waiting").length]).toEqual([1, 1]);
 
+  settle(o, home, "retry-2");
+
   // auto retry
   home = seedHome(); o = orch(home);
   editJson(join(home, "profiles.json"), (p) => { p.settings.max_attempts = 2; });
@@ -63,6 +71,8 @@ test("node retry, run retry, auto retry, backoff, fallback", async () => {
   s = runState(home, "retry-3");
   expect([s.nodes[0].status, nodeOf(home, "retry-3", s.nodes[0].id).attempts.length, s.nodes[1].status]).toEqual(["running", 1, "error"]);
 
+  settle(o, home, "retry-3");
+
   // backoff
   home = seedHome(); o = orch(home);
   o("run", "start", "Backoff retry", "--id", "retry-backoff"); o("node", "add", "retry-backoff", "a", "a");
@@ -74,6 +84,7 @@ test("node retry, run retry, auto retry, backoff, fallback", async () => {
   editJson(bf, (s) => { s.nodes[0].next_retry_at = "2000-01-01T00:00:00Z"; s.nodes[0].attempts = [1, 2, 3, 4, 5].map((i) => ({ job_id: String(i) })); });
   expect(o("run", "sync", "retry-backoff").rc).toBe(0);
   expect(runState(home, "retry-backoff").nodes[0].status).toBe("running");
+  settle(o, home, "retry-backoff");
   editJson(join(home, "profiles.json"), (p) => { p.settings.max_attempts = 0; });
   o("node", "update", "retry-backoff", "a", "error", "--force", "--error", "again");
   r = o("run", "sync", "retry-backoff");
@@ -100,4 +111,5 @@ test("node retry, run retry, auto retry, backoff, fallback", async () => {
   expect(f.profile).toBe("copilot-llm-hub");
   expect(f.attempts[0].reason).toMatch(/fallback profile copilot-llm-hub/);
   expect(f.attempts[0].retry_mode).toBe("restarted");
+  settle(o, home, "retry-4");
 }, 300000);

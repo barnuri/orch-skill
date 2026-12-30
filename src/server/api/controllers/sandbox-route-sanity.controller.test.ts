@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { comboId, type RouteCandidate } from "../../../shared/route-sanity";
 import { RouteSanityService } from "../../sandbox/route-sanity/route-sanity-service";
 import { startTestServer } from "../../test-support/test-server";
+import { SandboxRouteSanityController } from "./sandbox-route-sanity.controller";
 
 const cand: RouteCandidate = { host: "local", route: "hub", provider: "p", harness: "freehand", model: "m", free: true, unavailableReason: null };
 const home = mkdtempSync(join(tmpdir(), "route-sanity-api-"));
@@ -46,4 +47,19 @@ describe("route sanity controller", () => {
       server.stop();
     }
   });
+});
+
+test("a batch that ends while the rows are read is still reported as running", async () => {
+  let running = true;
+  const controller = new SandboxRouteSanityController({
+    list: async () => {
+      running = false;
+      return [];
+    },
+    isRunning: () => running,
+    preview: () => Promise.reject(new Error("unused")),
+    start: () => Promise.reject(new Error("unused")),
+    cancel: () => false,
+  });
+  expect(await (await controller.rows()).json()).toEqual({ rows: [], running: true });
 });

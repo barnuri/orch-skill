@@ -1,6 +1,6 @@
 // test-tier: slow (real dispatch.ts processes: schedule, loop and watch engines on a temp home)
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -8,7 +8,7 @@ import { orchPaths } from "../files/paths";
 import { digestToken } from "../http/auth";
 import { TempHome } from "../test-support/temp-home";
 import type { ServerContext } from "../types/server-context";
-import { ChatAutomation, type Notifier, dispatchRunner } from "./automation";
+import { ChatAutomation, type Notifier, dispatchRunner, monitorCommand } from "./automation";
 import { ChatService } from "./service";
 import type { AgentEvent, AgentSession, SessionFactory } from "./sessions/types";
 import { FAKE_LOOP, PROFILES, cleanups, create, installHooks, setup } from "./automation-fixture";
@@ -76,6 +76,30 @@ describe("monitors from a chat (the orch watch engine)", () => {
     await s.auto.poll();
     expect(s.messages()[0]?.content).toContain("HTTP 503");
   }, 40_000);
+
+  test("URL polls without curl report redirects without following them and checksum the original response body", async () => {
+    const bin = setup().home.path;
+    symlinkSync(Bun.which("cksum")!, join(bin, "cksum"));
+    const paths: string[] = [];
+    const srv = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(req) {
+      const path = new URL(req.url).pathname;
+      paths.push(path);
+      if (path === "/other") return new Response("other");
+      return new Response("hello", { status: 302, headers: { Location: "/other" } });
+    } });
+    cleanups.push(() => void srv.stop(true));
+    const target = `http://127.0.0.1:${srv.port}/site?q=it's&limit=1`;
+    async function poll(condition: string) {
+      const { cmd } = monitorCommand({ type: "url", target, condition }, "");
+      const proc = Bun.spawn([Bun.which("sh")!, "-c", cmd], { env: { ...process.env, PATH: bin }, stdout: "pipe" });
+      const out = await new Response(proc.stdout).text();
+      expect(await proc.exited).toBe(0);
+      return out.trim();
+    }
+    expect(await poll("status")).toBe("HTTP 302");
+    expect(await poll("text")).toBe("3287646509 5"); // POSIX cksum of "hello"
+    expect(paths).toEqual(["/site", "/site"]);
+  });
 
   test("a regex on a command's output triggers; a streamed command posts its matching lines", async () => {
     const s = setup();

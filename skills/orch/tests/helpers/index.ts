@@ -7,6 +7,7 @@ import { afterAll } from "bun:test";
 import { inProcess, stopInProcess } from "./inproc.ts";
 import { templateHome } from "./template.ts";
 import { reapUnder } from "../lib/reap.ts";
+import { signalTree } from "../../core/state/proc.ts";
 
 export const TESTS_DIR = resolve(import.meta.dir, "..");
 export const ORCH_DIR = resolve(TESTS_DIR, "..");
@@ -25,13 +26,29 @@ const TRASH_ROOT = join(tmpdir(), "orch-test-trash", String(process.pid));
 let trashN = 0;
 export function trashSync(p: string): void {
   if (!existsSync(p)) return;
-  // Stop the runners of this home before it is moved, or they keep ticking with no record. A home without
-  // runner dirs has none; skipping the process scan there keeps each trash call fast (ps takes about 0.4 s).
-  if (["loops", "watches", "jobs", "health", "serve", "serve.json", "schedules"].some((d) => existsSync(join(p, d)))) reapUnder(p);
+  // Stop the runners of this home before it is moved, or they keep ticking with no record. seedHome puts the
+  // home one level below its temp dir.
+  stopRunners(p);
+  stopRunners(join(p, "home"));
   try {
     mkdirSync(TRASH_ROOT, { recursive: true });
     renameSync(p, join(TRASH_ROOT, `${++trashN}-${basename(p)}`));
   } catch { Bun.spawnSync(["trash", p]); }
+}
+// A home without runner dirs has none; skipping the process scan there keeps each trash call fast (ps takes about 0.4 s).
+function stopRunners(home: string): void {
+  if (!["loops", "watches", "jobs", "health", "serve", "serve.json", "schedules"].some((d) => existsSync(join(home, d)))) return;
+  killJobTrees(join(home, "jobs"));
+  reapUnder(home);
+}
+// By pid as well: macOS hides the environment of system binaries such as a /bin/sh fake adapter from reapUnder.
+function killJobTrees(jobs: string): void {
+  for (const job of existsSync(jobs) ? readdirSync(jobs) : []) {
+    const file = join(jobs, job, "pid");
+    if (!existsSync(file) || existsSync(join(jobs, job, "exit_code"))) continue;
+    const pid = Number(readFileSync(file, "utf8").trim());
+    if (pid > 1 && pid !== process.pid && pidAlive(pid)) signalTree(pid, "SIGKILL");
+  }
 }
 export function cleanupTemps(): void {
   while (made.length) trashSync(made.pop()!);

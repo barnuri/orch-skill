@@ -343,11 +343,11 @@ const budgetWindow = z.object({
 
 export const BudgetSourceSchema = z.looseObject({
   id: z.string(),
-  kind: z.enum(["provider-key", "native-model", "harness-login", "worker-slot"]),
+  kind: z.enum(["provider-key", "provider-model", "native-model", "harness-login", "worker-slot"]),
   label: z.string(),
   group: z.string(),
   policy: z.enum(["no-train", "may-train"]),
-  state: z.enum(["ready", "cooling", "quarantined", "needs-key", "needs-login"]),
+  state: z.enum(["ready", "cooling", "quarantined", "needs-key", "needs-login", "uncertified"]),
   until: z.number().nullable(),
   reason: z.string().nullable(),
   confidence: z.enum(["known", "estimated", "unknown"]),

@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { blockersOf } from "./projection.ts";
+import { startInProgress } from "./start-reservation.ts";
 import { orchHome, paths } from "../state/home.ts";
 import { acquireLock } from "../state/lock.ts";
 import { jobStatus, parseDuration } from "../state/proc.ts";
@@ -48,6 +49,15 @@ export interface HoldEnv {
 
 const MAX_TTL_MS = 7 * 86_400_000;
 
+const INITIAL_ACTION: Record<HoldKind, HoldAction> = {
+  stale: "wait",
+  timed: "wait",
+  quota: "wait",
+  manual: "keep-manual",
+  dependency: "wait-dependency",
+  missing_input: "wait-input",
+};
+
 export function parseHoldArgs(args: string[], nowMs: number): TempHold | string {
   const get = (k: string): string | undefined => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : undefined; };
   const kind = get("--kind") as HoldKind;
@@ -61,7 +71,7 @@ export function parseHoldArgs(args: string[], nowMs: number): TempHold | string 
   if (!ck) return "--next-check must be a duration like 2m";
   const inputs = (get("--input") ?? "").split(",").filter(Boolean).map((p) => resolve(p));
   if (kind === "missing_input" && inputs.length === 0) return "missing_input needs --input a,b";
-  return { kind, reason, owner, set_at_ms: nowMs, expires_at_ms: nowMs + ttl * 1000, next_check_ms: nowMs + Math.min(ck, ttl) * 1000, action: "wait", check_every_ms: ck * 1000, ...(inputs.length ? { inputs } : {}) };
+  return { kind, reason, owner, set_at_ms: nowMs, expires_at_ms: nowMs + ttl * 1000, next_check_ms: nowMs + Math.min(ck, ttl) * 1000, action: INITIAL_ACTION[kind], check_every_ms: ck * 1000, ...(inputs.length ? { inputs } : {}) };
 }
 
 // Resume moves a stopped node to waiting before dispatch. Its closed segment still records the stop.
@@ -189,6 +199,7 @@ const SAFE_ACTION: Record<HoldAction, string> = {
 };
 
 export function holdSafeAction(h: TempHold): string {
+  if (h.kind === "quota" && (h.action ?? "wait") === "wait") return "wait for the quota to reset; only node unhold releases it";
   return SAFE_ACTION[h.action ?? (h.kind === "manual" ? "keep-manual" : "wait")];
 }
 
@@ -237,6 +248,7 @@ export async function nodeHold(args: string[]): Promise<number> {
     const n = run.nodes.find((x) => x.id === id);
     if (!n) return `node hold: unknown node ${id}`;
     if (n.status !== "waiting") return `node hold: ${id} is ${n.status}; only a waiting node can be held`;
+    if (startInProgress(n)) return `node hold: ${id} is starting; stop the job once it runs`;
     const live = boundLiveJob(orchHome(), `${runId}/${id}`);
     if (live) return `node hold: ${id} has a starting or live job ${live}; stop it first`;
     if (n.temp_hold) return `node hold: ${id} already has a ${n.temp_hold.kind} hold (owner ${n.temp_hold.owner}); unhold it first`;

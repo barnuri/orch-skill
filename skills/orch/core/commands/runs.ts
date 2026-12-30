@@ -329,14 +329,18 @@ export async function runSync(args: string[]): Promise<number> {
     const l = await acquireLock(home, `sync-${runId}`, 0, 0);
     if (!l) return (errLine(`run sync: a previous sync of ${runId} is still running, skipped`), 0);
     try {
-      return await runSyncBody(home, runId, args.slice(1));
+      return await runSyncChecked(home, runId, args.slice(1));
     } finally {
       await l.release();
     }
   }
-  const rc = await runSyncBody(home, runId, args.slice(1));
+  return runSyncChecked(home, runId, args.slice(1));
+}
+
+async function runSyncChecked(home: string, runId: string, rest: string[]): Promise<number> {
+  const rc = await runSyncBody(home, runId, rest);
   // With --no-retry the auto retry step (which checks the limits) does not run: check them here.
-  if (rc === 0 && runId && args.includes("--no-retry")) await limitsPaused(home, runId);
+  if (rc === 0 && runId && rest.includes("--no-retry")) await limitsPaused(home, runId);
   return rc;
 }
 

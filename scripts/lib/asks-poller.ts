@@ -8,6 +8,7 @@ export interface Ask {
   reason?: string;
   suggestedFix?: string;
   askedAt?: string;
+  rolloutStatus?: string;
 }
 
 export interface PollOpts {
@@ -15,6 +16,7 @@ export interface PollOpts {
   statePath: string;
   perTick: number;
   keep: number;
+  now?: () => number;
   fetchAsks: (url: string) => Promise<Ask[]>;
   send: (text: string) => Promise<void>;
 }
@@ -59,6 +61,47 @@ function line(ask: Ask): string {
   return `- ${title}${reason}${fix} [${ask.key}]`;
 }
 
+const SHA_GRACE_MS = 15 * 60_000;
+
+function isShaMismatch(ask: Ask): boolean {
+  return ask.id === "sha:deployed-behind-master"
+    || ask.title?.replace(/^\[host-services\]\s*/, "") === "Deployed sha differs from master";
+}
+
+function askTime(ask: Ask): number {
+  return Date.parse(ask.askedAt ?? ask.key.split("@")[1] ?? "");
+}
+
+// /asks lists unresolved findings. A failed Helm rollout is a separate finding.
+// Keep both source keys so a later poll with only one source cannot replay its copy.
+function eligible(asks: Ask[], seen: Record<string, string>, now: number): { fresh: Ask[]; aliasesAdded: boolean } {
+  const copies = asks.filter((a) => isShaMismatch(a) && (!a.rolloutStatus || ["pending", "running", "failed"].includes(a.rolloutStatus)));
+  const failures = asks.filter((a) => a.id === "failed-rollout:helm");
+  const actionable = copies.some((ask) => {
+    if (ask.rolloutStatus === "failed") { return true; }
+    const since = askTime(ask);
+    // An older open failure is not evidence that this rollout failed.
+    if (!ask.rolloutStatus && failures.some((failure) => askTime(failure) >= since)) { return true; }
+    return now - since > SHA_GRACE_MS;
+  });
+  const keys = copies.map((ask) => ask.key.replace(/^host-services:/, ""));
+  const sentKey = keys.flatMap((key) => [key, `host-services:${key}`]).find((key) => key in seen);
+  // A source that appears late can have a different timestamp in its key. Remember
+  // that alias while the two feeds overlap, even on a poll that sends nothing.
+  let aliasesAdded = false;
+  if (sentKey) {
+    for (const key of keys) {
+      if (!(key in seen)) {
+        seen[key] = seen[sentKey]!;
+        aliasesAdded = true;
+      }
+    }
+  }
+  const mismatch = !sentKey && actionable ? copies[0] : undefined;
+  const fresh = asks.filter((a) => isShaMismatch(a) ? a === mismatch : !(a.key in seen));
+  return { fresh, aliasesAdded };
+}
+
 export async function pollOnce(options: PollOpts): Promise<PollResult> {
   if (!Number.isInteger(options.perTick) || options.perTick < 1) {
     throw new Error(`asks poller perTick must be a positive integer, received ${options.perTick}`);
@@ -68,8 +111,10 @@ export async function pollOnce(options: PollOpts): Promise<PollResult> {
   }
   const asks = await options.fetchAsks(options.url);
   const seen = loadSeen(options.statePath);
-  const fresh = asks.filter((ask) => ask.key && !(ask.key in seen));
+  const now = options.now?.() ?? Date.now();
+  const { fresh, aliasesAdded } = eligible(asks.filter((ask) => ask.key), seen, now);
   if (fresh.length === 0) {
+    if (aliasesAdded) { saveSeen(options.statePath, seen, options.keep); }
     return { fetched: asks.length, sent: 0, suppressed: 0 };
   }
   const batch = fresh.slice(0, options.perTick);
@@ -77,9 +122,14 @@ export async function pollOnce(options: PollOpts): Promise<PollResult> {
   const heading = `selfdetect: ${fresh.length} new unresolved ask(s) on windows-pc (source=${options.url}, fetched=${asks.length}, delivered=${batch.length})`;
   const suffix = suppressed > 0 ? `\n(+${suppressed} more, retry next poll)` : "";
   await options.send(`${heading}\n${batch.map(line).join("\n")}${suffix}`);
-  const now = new Date().toISOString();
+  const delivered = new Date(now).toISOString();
   for (const ask of batch) {
-    seen[ask.key] = now;
+    seen[ask.key] = delivered;
+  }
+  if (batch.some(isShaMismatch)) {
+    for (const copy of asks.filter(isShaMismatch)) {
+      if (copy.key) { seen[copy.key.replace(/^host-services:/, "")] = delivered; }
+    }
   }
   saveSeen(options.statePath, seen, options.keep);
   return { fetched: asks.length, sent: batch.length, suppressed };
@@ -100,27 +150,6 @@ export function writeHeartbeat(path: string, now: Date = new Date()): void {
 }
 
 /** Returns an alert text when the heartbeat is missing, unreadable or older than maxAgeMs; null when alive. */
-export function heartbeatAlert(path: string, maxAgeMs: number, now: Date = new Date()): string | null {
-  if (!existsSync(path)) return `asks poller is dead: no heartbeat at ${path}`;
-  try {
-    const at = Date.parse((JSON.parse(readFileSync(path, "utf8")) as { at?: string }).at ?? "");
-    if (Number.isNaN(at)) return `asks poller heartbeat unreadable at ${path}`;
-    const age = now.getTime() - at;
-    return age > maxAgeMs ? `asks poller is dead: last heartbeat ${Math.round(age / 1000)}s ago (limit ${Math.round(maxAgeMs / 1000)}s)` : null;
-  } catch {
-    return `asks poller heartbeat unreadable at ${path}`;
-  }
-}
-
-/** Heartbeat: written after every successful poll so a separate watcher can tell a dead poller from a quiet one. */
-export function writeHeartbeat(path: string, now: Date = new Date()): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify({ at: now.toISOString(), pid: process.pid }) + "\n");
-  renameSync(tmp, path);
-}
-
-/** Alert text when the heartbeat is missing, unreadable or older than maxAgeMs; null when alive. */
 export function heartbeatAlert(path: string, maxAgeMs: number, now: Date = new Date()): string | null {
   if (!existsSync(path)) return `asks poller is dead: no heartbeat at ${path}`;
   try {

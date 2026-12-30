@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { BudgetViewSchema } from "../../../shared/dto/sandbox";
 import { createRouteRuntime, type Runner } from "./route-runtime";
 
 const homes: string[] = [];
@@ -134,6 +135,30 @@ test("fails closed: no budget, no hub, wrong runtime", async () => {
   expect(c.find((x) => x.provider === "groq")?.unavailableReason).toBeNull();
 });
 
+test("a per-model limit source from the dispatcher does not reject the owner budget", () => {
+  const source = {
+    id: "groq:openai/gpt-oss-120b",
+    kind: "provider-model",
+    label: "groq gpt-oss-120b",
+    group: "groq",
+    policy: "may-train",
+    state: "cooling",
+    until: 1,
+    reason: "rate limited",
+    confidence: "known",
+    windows: [],
+    serving_now: false,
+  };
+  const parsed = BudgetViewSchema.safeParse({ now: 1, sources: [source], chain: [], waiting: [] });
+  expect(parsed.success).toBe(true);
+});
+
+test("an uncertified source state does not reject the owner budget", () => {
+  const source = { id: "login:kilo", kind: "harness-login", label: "kilo", group: "kilo", policy: "may-train", state: "uncertified", until: null, reason: null, confidence: "unknown", windows: [], serving_now: false };
+  const parsed = BudgetViewSchema.safeParse({ now: 1, sources: [source], chain: [], waiting: [] });
+  expect(parsed.data?.sources.map((x) => x.state)).toEqual(["uncertified"]);
+});
+
 test("probe proves exact model and tool use", async () => {
   const f = fixture();
   const rt = createRouteRuntime(f.h, { fetcher: f.fetcher, env: ENV, runner: good("groq/openai/gpt-oss-120b") });
@@ -190,6 +215,7 @@ test("default host path forwards to the dispatcher, no host spawn, bounded cance
         init?.signal?.addEventListener("abort", () => reject(new Error("aborted"))),
       );
     if (mode === "bad") return Response.json({ id: "other", actualModel: null, toolUseOk: true, reason: "" });
+    if (url.pathname.endsWith("/start")) return Response.json({ id: body.id }, { status: 202 });
     return Response.json({ id: body.id, actualModel: "groq/openai/gpt-oss-120b", toolUseOk: true, reason: "ok" });
   }) as unknown as typeof fetch;
   const spawn = spyOn(Bun, "spawn");
@@ -200,8 +226,7 @@ test("default host path forwards to the dispatcher, no host spawn, bounded cance
     actualModel: "groq/openai/gpt-oss-120b",
     toolUseOk: true,
   });
-  expect(posts).toHaveLength(1);
-  expect(posts[0]!.path).toBe("/route-probe");
+  expect(posts.map((x) => x.path)).toEqual(["/route-probe/start", "/route-probe/result"]);
   expect(posts[0]!.auth).toBe("Bearer t");
   expect(Object.keys(posts[0]!.body).sort()).toEqual(["harness", "id", "model", "provider", "route"]);
   mode = "bad";

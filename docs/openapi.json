@@ -10486,6 +10486,7 @@
                             "type": "string",
                             "enum": [
                               "provider-key",
+                              "provider-model",
                               "native-model",
                               "harness-login",
                               "worker-slot"
@@ -10511,7 +10512,8 @@
                               "cooling",
                               "quarantined",
                               "needs-key",
-                              "needs-login"
+                              "needs-login",
+                              "uncertified"
                             ]
                           },
                           "until": {
@@ -11572,6 +11574,7 @@
                             "type": "string",
                             "enum": [
                               "provider-key",
+                              "provider-model",
                               "native-model",
                               "harness-login",
                               "worker-slot"
@@ -11597,7 +11600,8 @@
                               "cooling",
                               "quarantined",
                               "needs-key",
-                              "needs-login"
+                              "needs-login",
+                              "uncertified"
                             ]
                           },
                           "until": {

@@ -138,6 +138,23 @@ describe("--allow-remote", () => {
     const res = await open.api("/api/health", {}, false);
     expect(res.status).toBe(200);
   });
+
+  test("a same-origin browser request needs no token", async () => {
+    const res = await open.api("/api/health", { headers: { Host: "localhost:1234", Origin: "http://localhost:1234" } }, false);
+    expect(res.status).toBe(200);
+  });
+
+  for (const origin of ["https://evil.test", "http://localhost:1", "null"]) {
+    test(`a tokenless request from origin ${origin} is 401`, async () => {
+      const res = await open.api("/api/runs/x/stop", { method: "POST", headers: { Origin: origin } }, false);
+      expect(res.status).toBe(401);
+    });
+  }
+
+  test("a cross-origin request with the token is allowed", async () => {
+    const res = await open.api("/api/health", { headers: { Origin: "https://evil.test" } });
+    expect(res.status).toBe(200);
+  });
 });
 
 describe("auth", () => {
