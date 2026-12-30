@@ -1,3 +1,2 @@
-# UI Audit Report
-
-Browser phase skipped: Unable to launch a browser in this headless sandbox environment to perform the UI audit matrix.
+browser phase skipped: No internet access to install dashboard dependencies.
+No UI found to interact with because dashboard failed to start due to network restrictions.
