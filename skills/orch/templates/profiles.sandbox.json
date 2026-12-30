@@ -59,6 +59,9 @@
     "devin-free": {
       "enabled": false
     },
+    "grok-free": {
+      "enabled": false
+    },
     "cursor-free": {
       "enabled": false
     }
