@@ -13,7 +13,8 @@ import { ensureHome } from "./files/ensure-home";
 import { clearPidMarker, writeServeMarkers } from "./files/marker-files";
 import { ensureToken } from "./files/token-file";
 import { digestToken } from "./http/auth";
-import { orchPaths } from "./files/paths";
+import { startIsolatedApi } from "./isolated-api";
+import { drainListeners } from "./http/drain";
 import { pauseRunsOnShutdown } from "./runs/shutdown-pause";
 import { startBackground, type Background } from "./background/supervisor";
 import { startBackgroundWatchers } from "./background/worker";
@@ -69,20 +70,34 @@ function reachSummary(requireToken: boolean, requireRemoteToken: boolean): strin
   return "every request needs the bearer token";
 }
 
-function onShutdown(server: Server<undefined>, home: string, background: () => Background | null): void {
+function startJobs(home: string): Background | null {
+  let background: Background;
+  if (process.env["ORCH_BACKGROUND"] === "off") {
+    return null; // Debug only. This does not disable writes in combined mode.
+  } else if (process.env["ORCH_BACKGROUND"] === "inline") {
+    const stop = startBackgroundWatchers(home, (m) => {
+      if (m.type === "notify")
+        void pushHubFor(home)
+          .notify(m.category as never, m.input as never)
+          .catch(() => {});
+    });
+    background = { stop };
+  } else {
+    background = startBackground(home);
+  }
+  // Only the owner may run the scheduled updater.
+  const updater = sharedAutoUpdater(home);
+  updater.start();
+  return { stop() { updater.stop(); background.stop(); } };
+}
+
+function onShutdown(stop: (signal: string) => Promise<void>): void {
+  let stopping = false;
   for (const signal of SHUTDOWN_SIGNALS) {
     process.on(signal, () => {
-      // SIGTERM is a PC restart or logout: pause each running run with auto_resume so boot-resume
-      // picks it up on the next start. Node jobs are left alone. Bounded and never rejects.
-      // The watchers stop first: a live watchdog would resume or re-dispatch the runs this handler pauses.
-      background()?.stop();
-      const paused = signal === "SIGTERM" ? pauseRunsOnShutdown(home) : Promise.resolve([]);
-      void Promise.all([paused, server.stop(true)]).finally(() => {
-        // Truncated only when it still holds our pid, so a restart that already claimed the
-        // marker is never clobbered. The file itself stays — `serve_running` expects it.
-        clearPidMarker(home, process.pid);
-        process.exit(EXIT_OK);
-      });
+      if (stopping) return;
+      stopping = true;
+      void stop(signal).then(() => process.exit(EXIT_OK), () => process.exit(EXIT_FAIL));
     });
   }
 }
@@ -107,7 +122,25 @@ export async function main(argv: readonly string[]): Promise<number> {
     return EXIT_USAGE;
   }
 
+  // --role is deliberately on this foreground entry point, not the marker-owning desktop launcher.
+  if (args.role === "api") {
+    const api = startIsolatedApi(args);
+    onShutdown(() => drainListeners([api]));
+    process.stdout.write(`http://${args.host}:${api.port}/\n`);
+    return new Promise<never>(() => {});
+  }
   ensureHome(args.home, TEMPLATES_DIR);
+  if (args.role === "executor") {
+    const socket = startCliSocket(args.home);
+    const jobs = startJobs(args.home);
+    onShutdown(async (signal) => {
+      jobs?.stop();
+      socket?.stop();
+      if (signal === "SIGTERM") await pauseRunsOnShutdown(args.home);
+    });
+    process.stderr.write("serve: executor started without HTTP\n");
+    return new Promise<never>(() => {});
+  }
   const token = ensureToken(args.home);
 
   // HTTPS is opt-in: the manager exists only when https_port is non-zero, and nothing is generated before.
@@ -117,11 +150,12 @@ export async function main(argv: readonly string[]): Promise<number> {
   let httpsServer: Server<undefined> | null = null;
   let options: ServerOptions;
 
+  let closing = false;
   const publish = (): void => {
     if (manager !== null) writeTlsStatus(args.home, manager.status());
   };
   const bindHttps = (m: TlsMaterial): void => {
-    if (manager === null) return;
+    if (manager === null || closing) return;
     try {
       httpsServer = startHttpsServer(options, tlsConfig.httpsPort, { cert: m.cert, key: m.key }, api);
       manager.setListening(true);
@@ -138,7 +172,8 @@ export async function main(argv: readonly string[]): Promise<number> {
     publish();
   };
   async function swapHttps(m: TlsMaterial): Promise<void> {
-    if (httpsServer !== null) await httpsServer.stop(true);
+    if (httpsServer !== null) await drainListeners([httpsServer]);
+    if (closing) return;
     httpsServer = null;
     bindHttps(m);
   }
@@ -175,7 +210,14 @@ export async function main(argv: readonly string[]): Promise<number> {
   const port = server.port ?? args.port;
   // Handlers first: a SIGTERM that lands while the background workers start must still stop cleanly.
   let background: Background | null = null;
-  onShutdown(server, args.home, () => background);
+  onShutdown(async (signal) => {
+    closing = true;
+    manager?.stopTimer();
+    background?.stop();
+    const listeners = httpsServer ? [server, httpsServer] : [server];
+    await Promise.all([drainListeners(listeners), signal === "SIGTERM" ? pauseRunsOnShutdown(args.home) : Promise.resolve()]);
+    clearPidMarker(args.home, process.pid);
+  });
   // pid lands last: bash treats a pid marker as proof the port is already bound.
   writeServeMarkers(args.home, { host: args.host, port, pid: process.pid });
 
@@ -198,7 +240,7 @@ export async function main(argv: readonly string[]): Promise<number> {
         process.stderr.write(`serve: HTTPS is off: ${manager.status().problem ?? "no certificate"}\n`);
         publish();
       }
-      manager.startTimer();
+      if (!closing) manager.startTimer();
       process.on(
         "SIGHUP",
         () =>
@@ -214,21 +256,7 @@ export async function main(argv: readonly string[]): Promise<number> {
   // Every watcher (schedule ticker, herdr health, watchdog with auto-dispatch, reconcile/sync, deploy and llm-hub watch,
   // coordinator rotation, run/schedule push notifications, boot-resume, hub model sync) runs in one Bun Worker, so the
   // API loop only serves requests. ORCH_BACKGROUND=inline keeps them on the API loop and off starts none (debugging only).
-  if (process.env["ORCH_BACKGROUND"] === "off") {
-    // API only: no watcher runs. For a second, read-only server on a live home (measurements, never the service).
-  } else if (process.env["ORCH_BACKGROUND"] === "inline") {
-    const stop = startBackgroundWatchers(args.home, (m) => {
-      if (m.type === "notify")
-        void pushHubFor(args.home)
-          .notify(m.category as never, m.input as never)
-          .catch(() => {});
-    });
-    background = { stop };
-  } else {
-    background = startBackground(args.home);
-  }
-  // The scheduled sandbox update shares the Update button's runner, so it lives on the API process.
-  if (process.env["ORCH_BACKGROUND"] !== "off") sharedAutoUpdater(args.home).start();
+  if (!closing) background = startJobs(args.home);
   // Resolves only on an unhandled fault; the signal handlers exit the process.
   await new Promise<never>(() => {});
   return EXIT_OK;

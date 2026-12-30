@@ -143,3 +143,14 @@ describe("HostDirectory sticky sandbox entry", () => {
     expect(items.map((h) => `${h.id}:${h.sandbox_state ?? ""}`)).toEqual(["pc:", "pc--agent-sandbox:updating"]);
   });
 });
+
+test("local and remote cache hits never advance a successful probe timestamp", async () => {
+  const parent = { id: "pc", name: "PC", url: "https://pc", token_file: "", added_at: "", allow_lan: false };
+  const reg = { list: () => [parent], token: () => "t" } as unknown as HostRegistry;
+  let now = 100;
+  const dir = new HostDirectory(reg, OWNER, async () => { now += 200; return true; }, () => now, async () => true);
+  const expected = [new Date(100).toISOString(), undefined, new Date(300).toISOString()];
+  expect((await dir.list()).map(h => h.last_seen_at)).toEqual(expected);
+  now = 19000;
+  expect((await dir.list()).map(h => h.last_seen_at)).toEqual(expected);
+});

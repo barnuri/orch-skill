@@ -1,3 +1,4 @@
+import { TRACE_HEADER, traceId, timedResponse } from "../http/sandbox-trace";
 import { sanitizeReason } from "../../shared/route-sanity";
 import { jsonResponse } from "../http/responses";
 import { resolveDispatcherTarget, SandboxNotConfiguredError } from "./dispatcher-target";
@@ -55,7 +56,8 @@ export async function forwardToDispatcher(options: ForwardOptions): Promise<Resp
     init.body = JSON.stringify(options.body);
   }
   try {
-    const response = await (options.fetcher ?? fetch)(`${target.baseUrl}${options.path}`, init);
+    headers.set(TRACE_HEADER, traceId());
+    const response = await timedResponse("dispatcher-headers", () => (options.fetcher ?? fetch)(`${target.baseUrl}${options.path}`, init));
     const out = new Headers({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
     for (const name of FORWARD_RESPONSE_HEADERS) {
       const value = response.headers.get(name);

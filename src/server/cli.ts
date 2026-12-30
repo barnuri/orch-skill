@@ -7,7 +7,7 @@ export const DEFAULT_HOST: string = "0.0.0.0";
 export const DEFAULT_PORT: number = 6724;
 export const MAX_PORT: number = 65535;
 export const SERVE_USAGE: string =
-  'bun server/main.ts --home DIR [--host H] [--port P] [--require-token] [--allow-remote] --harnesses "a b" --outcomes "x y"';
+  'bun server/main.ts --home DIR [--role combined|api|executor] [--host H] [--port P] [--require-token] [--allow-remote] --harnesses "a b" --outcomes "x y"';
 
 const LOOPBACK_HOST: string = "127.0.0.1";
 const LOCALHOST: string = "localhost";
@@ -19,6 +19,7 @@ const UINT_PATTERN: RegExp = /^\d+$/;
  * `main.ts` maps any such error to exit 2.
  */
 export function parseServeArgs(argv: readonly string[]): ServeArgs {
+  let role: ServeArgs["role"] = "combined";
   let home: string | null = null;
   let host: string = DEFAULT_HOST;
   let port: number = DEFAULT_PORT;
@@ -40,6 +41,10 @@ export function parseServeArgs(argv: readonly string[]): ServeArgs {
     const value = valueFor(flag, argv[index + 1]);
     index += 1;
     switch (flag) {
+      case "--role":
+        if (value !== "combined" && value !== "api" && value !== "executor") throw usageError("invalid server role");
+        role = value;
+        break;
       case "--home":
         home = value;
         break;
@@ -72,7 +77,7 @@ export function parseServeArgs(argv: readonly string[]): ServeArgs {
   if (outcomes === null) {
     throw usageError("serve: --outcomes is required");
   }
-  return { home, host, port, requireToken, requireRemoteToken, harnesses, outcomes };
+  return { role, home, host, port, requireToken, requireRemoteToken, harnesses, outcomes };
 }
 
 /**
