@@ -342,6 +342,22 @@
         "native",
         "may-train"
       ]
+    },
+    "grok-free": {
+      "slug": "grok-4.7",
+      "harnesses": [
+        "grok"
+      ],
+      "description": "Grok 4.7 through Grok Build on a signed-in free account (opt-in).",
+      "cost": "free",
+      "quality": "standard",
+      "speed": "fast",
+      "data_policy": "may-train",
+      "tags": [
+        "free",
+        "native",
+        "may-train"
+      ]
     }
   },
   "profiles": {
@@ -1112,6 +1128,35 @@
       "auth": [],
       "allowed_models": [
         "cursor-free"
+      ]
+    },
+    "grok-free": {
+      "usage": [
+        "runs"
+      ],
+      "harness": "grok",
+      "model": "grok-free",
+      "description": "grok-free: external agent on the signed-in free account, opt-in, may train.",
+      "cost": "free",
+      "free": true,
+      "route": "native",
+      "source": "native",
+      "data_policy": "may-train",
+      "quality": "standard",
+      "speed": "fast",
+      "risk": "medium",
+      "enabled": false,
+      "priority": 1,
+      "flags": [
+        "--yolo",
+        "--no-auto-update"
+      ],
+      "env": {
+        "GROK_CONFIG": "{}"
+      },
+      "auth": [],
+      "allowed_models": [
+        "grok-free"
       ]
     },
     "grok-llm-hub-free": {
