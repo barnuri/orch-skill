@@ -8867,18 +8867,7 @@
                                   "type": "string"
                                 },
                                 "state": {
-                                  "type": "string",
-                                  "enum": [
-                                    "queued",
-                                    "waiting-quota",
-                                    "running",
-                                    "pr-open",
-                                    "waiting-review",
-                                    "done",
-                                    "failed",
-                                    "cancelled",
-                                    "rejected"
-                                  ]
+                                  "type": "string"
                                 },
                                 "pr_url": {
                                   "type": "string",
@@ -13201,7 +13190,8 @@
                 "done",
                 "failed",
                 "cancelled",
-                "rejected"
+                "rejected",
+                "dismissed"
               ]
             },
             "required": false,
@@ -13296,18 +13286,7 @@
                             "nullable": true
                           },
                           "state": {
-                            "type": "string",
-                            "enum": [
-                              "queued",
-                              "waiting-quota",
-                              "running",
-                              "pr-open",
-                              "waiting-review",
-                              "done",
-                              "failed",
-                              "cancelled",
-                              "rejected"
-                            ]
+                            "type": "string"
                           },
                           "pr_url": {
                             "type": "string",
@@ -13725,18 +13704,7 @@
                                   "nullable": true
                                 },
                                 "state": {
-                                  "type": "string",
-                                  "enum": [
-                                    "queued",
-                                    "waiting-quota",
-                                    "running",
-                                    "pr-open",
-                                    "waiting-review",
-                                    "done",
-                                    "failed",
-                                    "cancelled",
-                                    "rejected"
-                                  ]
+                                  "type": "string"
                                 },
                                 "pr_url": {
                                   "type": "string",
@@ -13939,18 +13907,7 @@
                             "nullable": true
                           },
                           "state": {
-                            "type": "string",
-                            "enum": [
-                              "queued",
-                              "waiting-quota",
-                              "running",
-                              "pr-open",
-                              "waiting-review",
-                              "done",
-                              "failed",
-                              "cancelled",
-                              "rejected"
-                            ]
+                            "type": "string"
                           },
                           "pr_url": {
                             "type": "string",
@@ -14154,18 +14111,7 @@
                             "nullable": true
                           },
                           "state": {
-                            "type": "string",
-                            "enum": [
-                              "queued",
-                              "waiting-quota",
-                              "running",
-                              "pr-open",
-                              "waiting-review",
-                              "done",
-                              "failed",
-                              "cancelled",
-                              "rejected"
-                            ]
+                            "type": "string"
                           },
                           "pr_url": {
                             "type": "string",
@@ -14359,18 +14305,7 @@
                             "nullable": true
                           },
                           "state": {
-                            "type": "string",
-                            "enum": [
-                              "queued",
-                              "waiting-quota",
-                              "running",
-                              "pr-open",
-                              "waiting-review",
-                              "done",
-                              "failed",
-                              "cancelled",
-                              "rejected"
-                            ]
+                            "type": "string"
                           },
                           "pr_url": {
                             "type": "string",
@@ -14550,18 +14485,7 @@
                       "nullable": true
                     },
                     "state": {
-                      "type": "string",
-                      "enum": [
-                        "queued",
-                        "waiting-quota",
-                        "running",
-                        "pr-open",
-                        "waiting-review",
-                        "done",
-                        "failed",
-                        "cancelled",
-                        "rejected"
-                      ]
+                      "type": "string"
                     },
                     "pr_url": {
                       "type": "string",
@@ -17198,18 +17122,7 @@
                       "nullable": true
                     },
                     "state": {
-                      "type": "string",
-                      "enum": [
-                        "queued",
-                        "waiting-quota",
-                        "running",
-                        "pr-open",
-                        "waiting-review",
-                        "done",
-                        "failed",
-                        "cancelled",
-                        "rejected"
-                      ]
+                      "type": "string"
                     },
                     "pr_url": {
                       "type": "string",
@@ -17454,18 +17367,7 @@
                       "nullable": true
                     },
                     "state": {
-                      "type": "string",
-                      "enum": [
-                        "queued",
-                        "waiting-quota",
-                        "running",
-                        "pr-open",
-                        "waiting-review",
-                        "done",
-                        "failed",
-                        "cancelled",
-                        "rejected"
-                      ]
+                      "type": "string"
                     },
                     "pr_url": {
                       "type": "string",
@@ -23961,7 +23863,8 @@
                                 "enum": [
                                   "running",
                                   "pr_opened",
-                                  "failed"
+                                  "failed",
+                                  "closed"
                                 ]
                               },
                               "at": {
@@ -24102,7 +24005,8 @@
                         "enum": [
                           "running",
                           "pr_opened",
-                          "failed"
+                          "failed",
+                          "closed"
                         ]
                       },
                       "at": {
@@ -24205,7 +24109,8 @@
                       "enum": [
                         "running",
                         "pr_opened",
-                        "failed"
+                        "failed",
+                        "closed"
                       ]
                     },
                     "at": {
@@ -24589,7 +24494,8 @@
                                     "enum": [
                                       "running",
                                       "pr_opened",
-                                      "failed"
+                                      "failed",
+                                      "closed"
                                     ]
                                   },
                                   "at": {
@@ -25024,7 +24930,8 @@
                                 "enum": [
                                   "running",
                                   "pr_opened",
-                                  "failed"
+                                  "failed",
+                                  "closed"
                                 ]
                               },
                               "at": {
@@ -25386,7 +25293,8 @@
                       "enum": [
                         "running",
                         "pr_opened",
-                        "failed"
+                        "failed",
+                        "closed"
                       ]
                     },
                     "at": {
@@ -25747,7 +25655,8 @@
                                     "enum": [
                                       "running",
                                       "pr_opened",
-                                      "failed"
+                                      "failed",
+                                      "closed"
                                     ]
                                   },
                                   "at": {
@@ -26140,7 +26049,8 @@
                                     "enum": [
                                       "running",
                                       "pr_opened",
-                                      "failed"
+                                      "failed",
+                                      "closed"
                                     ]
                                   },
                                   "at": {
@@ -26548,7 +26458,8 @@
                                     "enum": [
                                       "running",
                                       "pr_opened",
-                                      "failed"
+                                      "failed",
+                                      "closed"
                                     ]
                                   },
                                   "at": {

@@ -48,7 +48,7 @@ function SourceTest({ source, test, busy, start }: { readonly source: BudgetSour
   return (
     <p className="sbx-muted" data-testid={`src-test-${source.id}`}>
       {needsLogin ? "Needs the opt-in login (data may be used to train). " : null}
-      Task test: {test === undefined ? "not run" : test.status === "running" ? "running…" : test.status === "pr_opened" ? <>PR opened in {test.seconds ?? "?"} s (<a href={test.prUrl ?? "#"} target="_blank" rel="noopener noreferrer">PR</a>)</> : `failed: ${test.message}`}{" "}
+      Task test: {test === undefined ? "not run" : test.status === "running" ? "running…" : test.status === "pr_opened" ? <>PR opened in {test.seconds ?? "?"} s (<a href={test.prUrl ?? "#"} target="_blank" rel="noopener noreferrer">PR</a>)</> : `${test.status}: ${test.message}`}{" "}
       <Button disabled={busy || needsLogin} aria-label={`Run task test for ${source.label}`} onClick={() => void start(source.id)}>Run task test</Button>
     </p>
   );

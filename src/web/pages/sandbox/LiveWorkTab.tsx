@@ -3,7 +3,7 @@ import { Chip, EmptyState } from "../../components";
 import { ExternalLink, IssueLink, PrLink, repoUrl } from "./TaskLinkChips";
 import { isLive, liveTimeText, waitReason } from "./task-live";
 import { policyOf, taskSource } from "./task-filters";
-import { shortModel, STATE_PALETTE } from "./task-view";
+import { shortModel, taskPalette } from "./task-view";
 
 const ORDER: Readonly<Record<string, number>> = { running: 0, "waiting-quota": 1, queued: 2 };
 
@@ -21,7 +21,7 @@ export function LiveWorkTab({ tasks, titles }: { readonly tasks: readonly Sandbo
           <article className="ov-task lw-card" key={task.id} data-state={task.state}>
             <header className="lw-head">
               <a className="lw-title" href={`#/sandbox/tasks?task=${encodeURIComponent(task.id)}`}>{titles.get(task.id) ?? task.repo}</a>
-              <Chip status={STATE_PALETTE[task.state]}>{task.state}</Chip>
+              <Chip status={taskPalette(task.state)}>{task.state}</Chip>
             </header>
             <p className="lw-time">{liveTimeText(task)}</p>
             {reason === null ? null : <p className="lw-reason" role="note">{reason}</p>}

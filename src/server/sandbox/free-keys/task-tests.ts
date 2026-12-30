@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { isClosedTaskState, sandboxTaskState } from "../../../shared/dto/sandbox";
 import type { TaskTest } from "../../../shared/dto/sandbox-free-keys";
 import { sourceTaskTest, TASK_TEST_MODELS, TASK_TEST_REPO, TASK_TEST_TITLE, taskTestBodyWithLine } from "../../../shared/task-test";
 import { writeAtomic } from "../../files/atomic-write";
@@ -61,7 +62,7 @@ export class TaskTests {
 
   private async run(record: TaskTest, pinLine: string): Promise<void> {
     const started = this.now();
-    const finish = (status: "pr_opened" | "failed", message: string, prUrl: string | null): void =>
+    const finish = (status: Exclude<TaskTest["status"], "running">, message: string, prUrl: string | null): void =>
       this.save({ ...record, status, message, prUrl, seconds: Math.round((this.now() - started) / 1000) });
     try {
       const created = await this.options.forward("POST", "/tasks", { repo: TASK_TEST_REPO, title: TASK_TEST_TITLE, body: taskTestBodyWithLine(pinLine), privacy: "any" });
@@ -73,6 +74,8 @@ export class TaskTests {
         const response = await this.options.forward("GET", `/tasks/${id}`);
         if (!response.ok) continue;
         const task = (await response.json()) as { state: string; pr_url: string | null; reason: string | null };
+        const state = sandboxTaskState(task);
+        if (isClosedTaskState(state)) { return finish("closed", state, null); }
         if (task.pr_url !== null && task.pr_url !== undefined) return finish("pr_opened", "", task.pr_url);
         if (task.state === "failed" || task.state === "cancelled") return finish("failed", (task.reason ?? task.state).slice(0, 500), null);
       }

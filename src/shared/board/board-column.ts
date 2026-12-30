@@ -9,7 +9,7 @@ export const BOARD_COLUMN_LABELS: Readonly<Record<BoardColumn, string>> = {
   stalled: "Stalled / depends on other task",
   "needs-me": "Needs me / waiting for review",
   failed: "Failed",
-  cancelled: "Cancelled / rejected",
+  cancelled: "Closed / cancelled",
   done: "Done / merged",
 };
 
@@ -75,7 +75,7 @@ export interface SandboxTaskInput {
   reason?: string | null;
 }
 
-/** Sandbox task state to board column. `refused` and `cancelled` are Cancelled; an open PR waits for review. */
+/** Sandbox task state to board column. Closed tasks share the cancelled column. */
 export function sandboxTaskColumn(task: SandboxTaskInput): BoardColumn {
   switch (task.state) {
     case "queued": return "open";
@@ -85,6 +85,8 @@ export function sandboxTaskColumn(task: SandboxTaskInput): BoardColumn {
     case "pr-open": return task.merged === true ? "done" : "needs-me";
     case "merged":
     case "done": return "done";
+    case "dismissed":
+    case "rejected":
     case "refused":
     case "cancelled": return "cancelled";
     default: return "open";

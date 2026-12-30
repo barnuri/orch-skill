@@ -139,3 +139,17 @@ describe("Queue group row", () => {
 function task(id: string) {
   return { id, repo: "barnuri/secret", issue: 4, issue_url: null, state: "running", pr_url: null, attempts: 1, model: "free/private", policy: "no-train" };
 }
+
+test("dismissed children have Undo instead of Retry even on legacy group responses", async () => {
+  const old = child({ state: "failed" });
+  const newer = child({ id: "t-2", repo: "barnuri/open", state: "dismissed" });
+  stub({ ...base,
+    "/api/sandbox/tasks": () => json({ tasks: [{ ...old, dismissed: { by: "owner", at: "today" } }, newer] }),
+    "/api/sandbox/task-groups": () => json({ groups: [group({ children: [old, newer] })] }),
+  });
+  mount();
+  fireEvent.click(await screen.findByRole("button", { name: "Rename the flag", expanded: false }));
+  expect(screen.getByText("closed")).toBeTruthy();
+  expect(screen.getAllByRole("button", { name: /Undo dismiss of task/ })).toHaveLength(2);
+  expect(screen.queryByRole("button", { name: /Retry/ })).toBeNull();
+});

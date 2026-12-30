@@ -1,3 +1,4 @@
+import { sandboxTaskState } from "../dto/sandbox";
 import type { BoardCard } from "../dto/board";
 import { sandboxTaskColumn } from "./board-column";
 import { groupFailures } from "./group-failures";
@@ -8,6 +9,7 @@ export interface SandboxTaskLike {
   issue?: number | string | null;
   issue_url?: string | null;
   state: string;
+  dismissed?: { by: string; at: string } | null;
   pr_url?: string | null;
   started?: string | null;
   updated?: string | null;
@@ -41,8 +43,9 @@ export function failureFingerprint(text: string): string {
 /** Board cards for the tasks of one agent-sandbox host. */
 export function sandboxCards(hostId: string, hostName: string, tasks: readonly SandboxTaskLike[], now = Date.now()): BoardCard[] {
   const cards = foldAttempts(tasks).map((t) => {
+    const state = sandboxTaskState(t);
     const started = Date.parse(t.started ?? "");
-    const ended = t.state === "running" || t.state === "queued" ? now : Date.parse(t.updated ?? "");
+    const ended = state === "running" || state === "queued" ? now : Date.parse(t.updated ?? "");
     const merged = t.merged === true;
     const title = typeof t.title === "string" && t.title !== "" ? t.title : (t.issue != null ? `issue ${t.repo}#${t.issue}` : t.repo);
     return {
@@ -52,10 +55,10 @@ export function sandboxCards(hostId: string, hostName: string, tasks: readonly S
       group_title: hostName,
       label: title,
       repo: t.repo,
-      summary: (t.reason ?? t.state).slice(0, 200),
-      failure_id: t.state === "failed" ? failureFingerprint(JSON.stringify([t.reason, t.attempts, t.started])) : undefined,
-      column: sandboxTaskColumn({ state: t.state, merged, reason: t.reason }),
-      status: t.state,
+      summary: (t.reason ?? state).slice(0, 200),
+      failure_id: state === "failed" ? failureFingerprint(JSON.stringify([t.reason, t.attempts, t.started])) : undefined,
+      column: sandboxTaskColumn({ state, merged, reason: t.reason }),
+      status: state,
       duration_ms: Number.isNaN(started) || Number.isNaN(ended) ? null : Math.max(0, ended - started),
       issue_url: t.issue_url ?? null,
       pr_url: t.pr_url ?? null,
