@@ -71,16 +71,18 @@ describe("amp, grok, dsh and gemini adapters", () => {
     expect(grokCommand("hi", ["--model", "grok-4.6"], {}).argv).toEqual(["-p", "hi", "--output-format", "json", "--model", "grok-4.6"]);
   });
 
-  test("grok: profile models become --model", async () => {
+  test("grok-free: the opt-in profile passes the native model even with a hub configured", async () => {
     const home = seedHome();
     const profiles = join(home, "profiles.json");
     const doc = await Bun.file(profiles).json();
-    doc.profiles.grokp = { harness: "grok", model: "grok-m", allowed_models: ["grok-m"], flags: [], env: {}, auth: [] };
-    doc.models["grok-m"] = { slug: "grok-4.6", harnesses: ["grok"], description: "test" };
+    const profile = doc.profiles["grok-free"];
+    expect(profile).toMatchObject({ enabled: false, route: "native", allowed_models: [profile.model] });
+    expect(doc.models[profile.model]).toMatchObject({ slug: "grok-4.7", harnesses: ["grok"], cost: "free", data_policy: "may-train" });
+    profile.enabled = true;
     await Bun.write(profiles, JSON.stringify(doc));
     const bin = fakeBin({ grok: `printf '%s\n' "$@"` });
-    const run = orch(home, { PATH: `${bin}:${process.env.PATH}` });
-    expect(joined(run("run", "--profile", "grokp", "fix it").out)).toBe("-p fix it --output-format json --model grok-4.6");
+    const run = orch(home, { PATH: `${bin}:${process.env.PATH}`, LLM_HUB_V1_URL: "http://hub:8410/v1" });
+    expect(joined(run("run", "--profile", "grok-free", "fix it").out)).toBe("-p fix it --output-format json --model grok-4.7 --yolo --no-auto-update");
   });
 
   test("dsh: headless profile, json events, resume, answer and session id", () => {
