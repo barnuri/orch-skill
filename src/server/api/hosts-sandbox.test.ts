@@ -168,3 +168,17 @@ describe("Agent Sandbox of a registered remote host", () => {
     expect((await srv.api("/api/remote/win--agent-sandbox/api/profiles")).status).toBe(404);
   });
 });
+
+test("one trace crosses both discovery calls; an invalid health 200 is not up", async () => {
+  const traces: (string | null)[] = [];
+  const srv = local();
+  register(srv, await fakeRemote((req) => {
+    traces.push(req.headers.get("x-sandbox-trace"));
+    return Response.json(new URL(req.url).pathname === "/api/hosts" ? { items: [SANDBOX_ENTRY] } : { ok: false });
+  }));
+  const res = await srv.api("/api/hosts", { headers: { "x-sandbox-trace": "not-a-valid-id" } });
+  const trace = res.headers.get("x-sandbox-trace");
+  expect(trace).toMatch(/^[0-9a-f-]{36}$/);
+  expect(traces).toEqual([trace, trace]);
+  expect((await res.json() as { items: unknown[] }).items).toHaveLength(1);
+});

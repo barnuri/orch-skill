@@ -239,3 +239,42 @@ describe("main shutdown", () => {
     READY_TIMEOUT_MS,
   );
 });
+
+test("API role requires a pre-existing token and never owns home, markers, or mutations", async () => {
+  const home = tempHome();
+  const argv = ["--home", home.path, "--host", "127.0.0.1", "--port", "0", "--harnesses", HARNESSES, "--outcomes", OUTCOMES, "--role", "api"];
+  expect(await spawnServe(argv).exited).not.toBe(0);
+  expect(existsSync(home.resolve("serve.token"))).toBe(false);
+  home.write("serve.token", "fixture");
+  home.write("serve/pid", "999999");
+  const proc = spawnServe(argv);
+  const url = (await readUntil(proc.stdout, URL_PATTERN)).trim();
+  const headers = { Authorization: "Bearer fixture" };
+  expect((await fetch(`${url}api/health`)).status).toBe(401);
+  expect((await fetch(`${url}api/health`, { headers })).status).toBe(200);
+  expect((await fetch(`${url}api/runs`, { headers })).status).toBe(200);
+  expect((await fetch(`${url}api/hosts`, { headers, method: "POST" })).status).toBe(405);
+  expect((await fetch(`${url}readyz`, { headers })).status).toBe(503);
+  proc.kill("SIGTERM");
+  expect(await proc.exited).toBe(0);
+  expect(home.read("serve/pid")).toBe("999999");
+  expect(home.read("serve.token")).toBe("fixture");
+  expect(existsSync(home.resolve("serve/port"))).toBe(false);
+}, READY_TIMEOUT_MS);
+
+test("executor has no HTTP listener or serve markers", async () => {
+  const home = tempHome();
+  const occupied = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("fixture") });
+  try {
+    const proc = spawnServe(["--home", home.path, "--port", String(occupied.port), "--role", "executor",
+      "--harnesses", HARNESSES, "--outcomes", OUTCOMES]);
+    await readUntil(proc.stderr, /executor started without HTTP/);
+    expect(existsSync(home.resolve("serve/pid"))).toBe(false);
+    expect(existsSync(home.resolve("serve.token"))).toBe(false);
+    expect(await (await fetch(occupied.url)).text()).toBe("fixture");
+    proc.kill("SIGINT");
+    expect(await proc.exited).toBe(0);
+  } finally {
+    await occupied.stop(true);
+  }
+}, READY_TIMEOUT_MS);

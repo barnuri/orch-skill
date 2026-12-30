@@ -1,3 +1,4 @@
+import { TRACE_HEADER, traceId, hop } from "../http/sandbox-trace";
 import { HostNotFoundError, type HostRegistry } from "../../../skills/orch/core/state/hosts.ts";
 import {
   SANDBOX_HOST_ID,
@@ -10,6 +11,8 @@ import type { HostRegistration } from "../../shared/types/hosts";
 import type { SandboxVisibility } from "../sandbox/sandbox-access";
 import { MemoryLastSeen, type SandboxLastSeen } from "./sandbox-last-seen";
 import { builtinSandboxOrigin } from "./target-policy";
+
+interface Sample { readonly present: boolean; readonly at: number }
 
 const DISCOVERY_TTL_MS = 20_000;
 const LOCAL_PROBE_TTL_MS = 30_000;
@@ -25,10 +28,14 @@ export type RemoteSandboxProbe = (host: HostRegistration, token: string) => Prom
 export type LocalSandboxProbe = () => Promise<boolean>;
 
 export async function probeLocalSandbox(): Promise<boolean> {
+  const finish = hop("loopback-health");
   try {
-    const response = await fetch(`${builtinSandboxOrigin()}/api/health`, { signal: AbortSignal.timeout(LOCAL_PROBE_TIMEOUT_MS) });
-    return response.ok;
-  } catch {
+    const response = await fetch(`${builtinSandboxOrigin()}/api/health`, { headers: { [TRACE_HEADER]: traceId() }, redirect: "error", signal: AbortSignal.timeout(LOCAL_PROBE_TIMEOUT_MS) });
+    const ok = response.ok && (await response.json().catch(() => null) as { ok?: boolean } | null)?.ok === true;
+    finish(response.status, !response.ok ? "http" : ok ? "ok" : "invalid");
+    return ok;
+  } catch (err) {
+    finish(null, err instanceof Error && err.name === "TimeoutError" ? "timeout" : "error");
     return false;
   }
 }
@@ -60,9 +67,9 @@ export interface HostRoute {
 
 /** Registered hosts, plus the built-in Agent Sandbox hosts the server adds itself. */
 export class HostDirectory {
-  private readonly found = new Map<string, { readonly present: boolean; readonly until: number }>();
+  private readonly found = new Map<string, Sample>();
   private readonly lastSeen: SandboxLastSeen;
-  private localProbe: { readonly present: boolean; readonly until: number } | null = null;
+  private localProbe: Sample | null = null;
 
   constructor(
     private readonly registry: HostRegistry,
@@ -122,11 +129,12 @@ export class HostDirectory {
    * The entry of a sandbox host. It answers: `up`, and the time is remembered. It does not: a host seen within the grace stays as
    * `not_answering`, and while the stack updater runs it stays as `updating` for as long as the update runs. Never seen: no entry.
    */
-  private async sticky(id: string, answers: boolean, updating: () => Promise<boolean>, entry: HostRegistration): Promise<HostRegistration | null> {
+  private async sticky(id: string, sample: Sample, updating: () => Promise<boolean>, entry: HostRegistration): Promise<HostRegistration | null> {
     const now = this.now();
-    if (answers) {
-      this.lastSeen.set(id, now);
-      return { ...entry, sandbox_state: "up", last_seen_at: new Date(now).toISOString() };
+    if (sample.present) {
+      const seen = this.lastSeen.get(id);
+      if (seen === null || seen < sample.at) this.lastSeen.set(id, sample.at);
+      return { ...entry, sandbox_state: "up", last_seen_at: new Date(sample.at).toISOString() };
     }
     const seen = this.lastSeen.get(id);
     if (seen === null) return null;
@@ -151,17 +159,19 @@ export class HostDirectory {
     }
   }
 
-  private async localSandboxAnswers(fresh: boolean): Promise<boolean> {
-    if (!(await this.isOwner())) return false;
-    if (!fresh && this.localProbe !== null && this.localProbe.until > this.now()) return this.localProbe.present;
+  private async localSandboxAnswers(fresh: boolean): Promise<Sample> {
+    if (!(await this.isOwner())) return { present: false, at: this.now() };
+    if (!fresh && this.localProbe && this.now() - this.localProbe.at < LOCAL_PROBE_TTL_MS) {
+      return this.cached(SANDBOX_HOST_ID, this.localProbe);
+    }
     let present = false;
     try {
       present = await this.probeLocal();
     } catch {
       present = false;
     }
-    this.localProbe = { present, until: this.now() + LOCAL_PROBE_TTL_MS };
-    return present;
+    this.localProbe = { present, at: this.now() };
+    return this.localProbe;
   }
 
   private isOwner(): Promise<boolean> {
@@ -195,17 +205,22 @@ export class HostDirectory {
     };
   }
 
-  private async hasSandbox(parent: HostRegistration): Promise<boolean> {
-    if (isSandboxHostId(parent.id)) return false;
+  private cached(id: string, sample: Sample): Sample {
+    hop("discovery-cache", id)(null, sample.present ? "positive" : "negative", this.now() - sample.at);
+    return sample;
+  }
+
+  private async hasSandbox(parent: HostRegistration): Promise<Sample> {
     const cached = this.found.get(parent.id);
-    if (cached !== undefined && cached.until > this.now()) return cached.present;
+    if (cached !== undefined && this.now() - cached.at < DISCOVERY_TTL_MS) return this.cached(parent.id, cached);
     let present = false;
     try {
       present = await this.probeRemote(parent, this.registry.token(parent.id));
     } catch {
       present = false;
     }
-    this.found.set(parent.id, { present, until: this.now() + DISCOVERY_TTL_MS });
-    return present;
+    const sample = { present, at: this.now() };
+    this.found.set(parent.id, sample);
+    return sample;
   }
 }

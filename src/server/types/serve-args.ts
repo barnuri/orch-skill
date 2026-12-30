@@ -1,4 +1,5 @@
 export interface ServeArgs {
+  role: "combined" | "api" | "executor";
   home: string;
   host: string;
   port: number;

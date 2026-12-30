@@ -1,3 +1,4 @@
+import { TRACE_HEADER, traceRequest, traceId, timedResponse } from "../http/sandbox-trace";
 import type { Server } from "bun";
 import type { Context, MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -34,7 +35,18 @@ export function guard(ctx: ServerContext): MiddlewareHandler<ApiEnv> {
     if (!tokenLink && !authorized(ctx, req, c.env.server)) {
       return unauthorized();
     }
-    await next();
+    const path = new URL(req.url).pathname;
+    const operation = path === "/api/hosts" ? "hosts" : path === "/api/health" ? "health" : path === "/api/runs" ? "runs"
+      : path.startsWith("/api/remote/") ? "remote" : path.startsWith("/api/sandbox/") ? "sandbox" : null;
+    if (operation === null) {
+      await next();
+    } else {
+      await traceRequest(req, () => timedResponse(operation, async () => {
+        await next();
+        c.header(TRACE_HEADER, traceId());
+        return c.res;
+      }));
+    }
     c.res = await compressJsonResponse(req, c.res);
     logRequest(req, c.res.status);
     return undefined;

@@ -1,3 +1,4 @@
+import { TRACE_HEADER, traceId, timedResponse, hop } from "../http/sandbox-trace";
 import { isIP } from "node:net";
 import { connect, type PeerCertificate } from "node:tls";
 import { SANDBOX_HOST_ID, SANDBOX_UNREACHABLE_FIX } from "../../shared/sandbox-host";
@@ -128,6 +129,10 @@ function isRedirectStatus(status: number): boolean {
 }
 
 export async function proxyHostRequest(directory: HostDirectory, hostId: string, incoming: Request): Promise<Response> {
+  return timedResponse("proxy-headers", () => forwardHostRequest(directory, hostId, incoming), hostId);
+}
+
+async function forwardHostRequest(directory: HostDirectory, hostId: string, incoming: Request): Promise<Response> {
   const route = await directory.route(hostId);
   const host = route.host;
   const base = await validateHostTarget(host);
@@ -138,6 +143,7 @@ export async function proxyHostRequest(directory: HostDirectory, hostId: string,
   await validateHostTarget(host, target);
   if (target.origin !== base.origin) throw new HostTargetError("remote target origin changed");
   const headers = safeHeaders(incoming.headers, STRIP_REQUEST_HEADERS);
+  headers.set(TRACE_HEADER, traceId());
   if (route.token !== null) headers.set("Authorization", `Bearer ${route.token}`);
   const body = incoming.method === "GET" || incoming.method === "HEAD" ? undefined : await requestBody(incoming);
   await verifyPinnedCertificate(target, host.tls_fingerprint);
@@ -176,14 +182,14 @@ export async function proxyHostRequest(directory: HostDirectory, hostId: string,
 
 const DISCOVERY_TIMEOUT_MS = 3_000;
 
-async function getJson(host: HostRegistration, token: string, path: string): Promise<{ ok: boolean; body: unknown }> {
+async function getJson(host: HostRegistration, token: string, path: string): Promise<{ ok: boolean; status: number; body: unknown }> {
   const target = new URL(path, await validateHostTarget(host));
   await validateHostTarget(host, target);
   await verifyPinnedCertificate(target, host.tls_fingerprint);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), DISCOVERY_TIMEOUT_MS);
   try {
-    const response = await fetch(target, { headers: authHeaders(token), redirect: "manual", signal: controller.signal, tls: tlsOptions(host.tls_fingerprint) } as RequestInit);
+    const response = await fetch(target, { headers: { ...authHeaders(token), [TRACE_HEADER]: traceId() }, redirect: "manual", signal: controller.signal, tls: tlsOptions(host.tls_fingerprint) } as RequestInit);
     const text = await new Response(withSizeLimit(response.body, 1024 * 1024)).text();
     let body: unknown = null;
     try {
@@ -191,7 +197,7 @@ async function getJson(host: HostRegistration, token: string, path: string): Pro
     } catch {
       body = null;
     }
-    return { ok: response.ok, body };
+    return { ok: response.ok, status: response.status, body };
   } finally {
     clearTimeout(timeout);
   }
@@ -202,12 +208,21 @@ async function getJson(host: HostRegistration, token: string, path: string): Pro
  * The first hop follows the target policy. The second hop is the remote's own business.
  */
 export async function probeRemoteSandbox(host: HostRegistration, token: string): Promise<boolean> {
+  let finish = hop("remote-list", host.id);
   try {
     const list = await getJson(host, token, "/api/hosts");
-    const items = list.ok && typeof list.body === "object" && list.body !== null ? (list.body as Partial<HostsEnvelope>).items : undefined;
-    if (!Array.isArray(items) || !items.some((item) => item.id === SANDBOX_HOST_ID && item.builtin === true)) return false;
-    return (await getJson(host, token, `/api/remote/${SANDBOX_HOST_ID}/api/health`)).ok;
-  } catch {
+    const items = (list.body as Partial<HostsEnvelope> | null)?.items;
+    const listed = Array.isArray(items) && items.some((item) => item?.id === SANDBOX_HOST_ID && item.builtin === true);
+    finish(list.status, !list.ok ? "http" : listed ? "ok" : "missing");
+    if (!list.ok || !listed) return false;
+    finish = hop("remote-health", host.id);
+    const health = await getJson(host, token, `/api/remote/${SANDBOX_HOST_ID}/api/health`);
+    const ok = health.ok && (health.body as { ok?: boolean } | null)?.ok === true;
+    finish(health.status, !health.ok ? "http" : ok ? "ok" : "invalid");
+    return ok;
+  } catch (err) {
+    finish(null, err instanceof RemoteTlsFingerprintError ? "tls" : err instanceof HostTargetError ? "policy"
+      : err instanceof Error && /^(Abort|Timeout)Error$/.test(err.name) ? "timeout" : "error");
     return false;
   }
 }
@@ -235,7 +250,7 @@ export async function probeHost(directory: HostDirectory, hostId: string): Promi
     const timeout = setTimeout(() => controller.abort(), HOST_PROBE_TIMEOUT_MS);
     try {
       const response = await fetch(target, {
-        headers: authHeaders(route.token),
+        headers: { ...authHeaders(route.token), [TRACE_HEADER]: traceId() },
         redirect: "manual",
         signal: controller.signal,
         tls: tlsOptions(host.tls_fingerprint),
