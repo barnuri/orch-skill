@@ -3,7 +3,7 @@ import { useState } from "react";
 import { hostQueryKey } from "../../api/hosts";
 import { sandboxApi } from "../../api/sandbox";
 import { describeFailure, type NonOk } from "../../api/result";
-import { Button, Chip, EmptyState } from "../../components";
+import { Button, Chip, EmptyState, NumberInput } from "../../components";
 import { useToast } from "../../components/Toast";
 import { rel } from "../../lib/format";
 import { safeLink } from "./task-view";
@@ -64,7 +64,7 @@ function DismissOld({ count }: { readonly count: number }) {
   };
   return (
     <p className="sbx-line">
-      <label>Dismiss failed older than <input type="number" min={0} max={3650} value={days} aria-label="Days" onChange={(e) => setDays(Math.max(0, Number(e.target.value) || 0))} style={{ width: "4.5rem" }} /> days</label>{" "}
+      <label>Dismiss failed older than <NumberInput value={String(days)} min={0} max={3650} aria-label="Days" onChange={(v) => setDays(Math.max(0, Number(v) || 0))} style={{ width: "4.5rem" }} /> days</label>{" "}
       <Button disabled={busy} onClick={() => void run()}>{busy ? "Dismissing…" : "Dismiss old failed"}</Button>
     </p>
   );

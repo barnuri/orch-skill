@@ -5,6 +5,7 @@ import { remindersApi, type ChannelsInfo, type Inbox, type RemindersList } from 
 import { describeFailure } from "../api/result";
 import { POLL_MS } from "../lib/constants";
 import { Button } from "../components/Button";
+import { Checkbox } from "../components/Checkbox";
 import { EmptyState } from "../components/EmptyState";
 import { PageHead } from "../components/PageHead";
 import { useToast } from "../components/Toast";
@@ -83,8 +84,8 @@ export function RemindersPage() {
       <form className="reminder-form" onSubmit={(e) => { e.preventDefault(); void create(); }}>
         <input aria-label="When" placeholder="tomorrow 9am, in 2 hours, every 7 days" value={whenText} onChange={(e) => setWhenText(e.target.value)} />
         <input aria-label="Text" placeholder="What to remind" value={text} onChange={(e) => setText(e.target.value)} />
-        <label><input type="checkbox" checked={isPrompt} onChange={(e) => setIsPrompt(e.target.checked)} /> Text is a prompt</label>
-        <label><input type="checkbox" checked={slackOn} onChange={(e) => setSlackOn(e.target.checked)} /> Slack</label>
+        <Checkbox label="Text is a prompt" checked={isPrompt} onChange={setIsPrompt} />
+        <Checkbox label="Slack" checked={slackOn} onChange={setSlackOn} />
         <Button variant="primary" type="submit" disabled={whenText.trim() === "" || text.trim() === ""}>Add reminder</Button>
         {preview !== null ? <p className="sub">Set for {preview}</p> : null}
       </form>

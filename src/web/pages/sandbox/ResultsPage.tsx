@@ -1,6 +1,6 @@
 import { ShowTestToggle } from "./ShowTestToggle";
 import { useEffect, useRef } from "react";
-import { Button, EmptyState, PageHead, SearchField, Select } from "../../components";
+import { Button, DateInput, EmptyState, PageHead, SearchField, Select } from "../../components";
 import { PageLoader } from "../../components/Skeleton";
 import { RESULT_KINDS_UI } from "./results-tabs";
 import { ResultRow } from "./ResultRow";
@@ -89,19 +89,11 @@ export function ResultsPage() {
         <ShowTestToggle hidden={data.first?.hidden_test ?? null} />
         <label className="rs-date">
           <span className="sbx-key">From</span>
-          <input
-            type="date"
-            value={filters.from ?? ""}
-            onChange={(event) => setFilters({ from: event.target.value === "" ? null : event.target.value })}
-          />
+          <DateInput value={filters.from ?? ""} onChange={(v) => setFilters({ from: v === "" ? null : v })} />
         </label>
         <label className="rs-date">
           <span className="sbx-key">To</span>
-          <input
-            type="date"
-            value={filters.to ?? ""}
-            onChange={(event) => setFilters({ to: event.target.value === "" ? null : event.target.value })}
-          />
+          <DateInput value={filters.to ?? ""} onChange={(v) => setFilters({ to: v === "" ? null : v })} />
         </label>
         <SearchField
           label="Search results"
