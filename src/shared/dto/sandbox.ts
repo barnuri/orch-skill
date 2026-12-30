@@ -5,11 +5,22 @@ const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/);
 
 /** Same pattern as the dispatcher ui-api (agent-sandbox src/ui-api/schemas.ts CHAT_ID_PATTERN). */
 export const CHAT_ID_PATTERN = /^[a-z0-9][a-z0-9-]{7,39}$/;
-export const TASK_STATES = ["queued", "waiting-quota", "running", "pr-open", "waiting-review", "done", "failed", "cancelled", "rejected"] as const;
+export const TASK_STATES = ["queued", "waiting-quota", "running", "pr-open", "waiting-review", "done", "failed", "cancelled", "rejected", "dismissed"] as const;
 export const TASK_TITLE_MAX = 200;
 export const TASK_BODY_MAX = 20_000;
 
 export const SandboxTaskStateSchema = z.enum(TASK_STATES);
+
+/** Only requests use the strict enum. A newer dispatcher may return additional states. */
+export function isSandboxTaskState(state: string): state is SandboxTaskState {
+  return (TASK_STATES as readonly string[]).includes(state);
+}
+
+/** Older dispatchers report a dismissed task as failed with dismissal metadata. */
+export function sandboxTaskState(task: { state: string; dismissed?: unknown }): string {
+  return task.state === "failed" && task.dismissed != null ? "dismissed" : task.state;
+}
+
 export const SandboxTaskIdParamsSchema = z.object({ id });
 
 export const SandboxTaskInputSchema = z
@@ -61,7 +72,7 @@ export const SandboxTaskSchema = z.looseObject({
   repo: z.string(),
   issue: z.union([z.number(), z.string()]).nullable().optional(),
   issue_url: z.string().nullable().optional(),
-  state: SandboxTaskStateSchema,
+  state: z.string(),
   pr_url: z.string().nullable().optional(),
   auto_merge_pr: z.boolean().optional(),
   attempts: z.number().int().nonnegative(),
@@ -77,10 +88,10 @@ export const SandboxTaskSchema = z.looseObject({
   test_repo: z.boolean().optional(),
   /** The same flag under the name every page filters on. Absent on an older dispatcher. */
   isTest: z.boolean().optional(),
-  /** Set when the owner dismissed this failed task from Needs you. */
+  /** Optional dismissal metadata, including on older dispatchers. */
   dismissed: z.object({ by: z.string(), at: z.string() }).nullable().optional(),
   sources: z.array(z.looseObject({ kind: z.string(), source: z.string().nullable().optional(), model: z.string().nullable().optional(), reason: z.string().nullable().optional(), until: z.number().nullable().optional(), at: z.string().optional() })).optional(),
-});
+}).transform((task) => ({ ...task, state: sandboxTaskState(task) }));
 
 /** `GET /tasks` on the dispatcher: `{ tasks }`. Contract fixtures: src/server/sandbox/contract/. */
 export const SandboxTaskListSchema = z.object({ tasks: z.array(SandboxTaskSchema) });
@@ -169,7 +180,6 @@ export type SandboxDismissFailedResult = z.infer<typeof SandboxDismissFailedResu
 export const SandboxTaskCreatedSchema = z.looseObject({ id: z.string(), issue_url: z.string().nullable().optional() });
 export const SandboxAcceptedSchema = z.looseObject({});
 
-const overviewState = z.enum(TASK_STATES);
 const count = z.number().int().nonnegative();
 
 /** Worker capacity the dispatcher reads from the node (`workers.limit: auto`). */
@@ -203,7 +213,7 @@ export const SandboxOverviewSchema = z.object({
       started: z.string().nullable(),
       model: z.string().nullable(),
       policy: z.string(),
-      repos: z.array(z.object({ repo: z.string(), state: overviewState, pr_url: z.string().nullable() })),
+      repos: z.array(z.object({ repo: z.string(), state: z.string(), pr_url: z.string().nullable() })),
     }),
   ),
   week: z.object({
@@ -300,7 +310,7 @@ export const SandboxGroupChildSchema = z.looseObject({
   id: z.string().nullable(),
   issue: z.union([z.number(), z.string()]).nullable().optional(),
   issue_url: z.string().nullable().optional(),
-  state: SandboxTaskStateSchema,
+  state: z.string(),
   pr_url: z.string().nullable().optional(),
   attempts: z.number().int().nonnegative(),
   started: z.string().nullable().optional(),

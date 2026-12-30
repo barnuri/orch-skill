@@ -1,13 +1,13 @@
-import type { SandboxTask, SandboxTaskState } from "../../../shared/dto/sandbox";
+import { sandboxTaskState, TASK_STATES, type SandboxTask, type SandboxTaskState } from "../../../shared/dto/sandbox";
 
 export const TASK_TABS = ["tasks", "live", "needs"] as const;
 export type TaskTab = (typeof TASK_TABS)[number];
-export const TASK_STATES: readonly SandboxTaskState[] = ["queued", "waiting-quota", "running", "pr-open", "waiting-review", "done", "failed", "cancelled", "rejected"];
+export { TASK_STATES };
 export const FILTER_STORAGE_KEY = "orch.sandbox.tasks.filters";
 
 export type Yes = "yes" | "no";
 export interface TaskFilters {
-  readonly state: SandboxTaskState | null;
+  readonly state: SandboxTaskState | "closed" | null;
   readonly pr: Yes | null;
   readonly issue: Yes | null;
   readonly kind: "parent" | "child" | null;
@@ -34,7 +34,7 @@ export function taskSource(task: SandboxTask): string | null {
 /** `may-train` and unknown both count as may-train (D26: unknown = may-train). */
 export const policyOf = (task: SandboxTask): "no-train" | "may-train" => (task.policy === "no-train" ? "no-train" : "may-train");
 export const hasIssue = (task: SandboxTask): boolean => task.issue !== null && task.issue !== undefined && String(task.issue) !== "";
-export const isDismissed = (task: SandboxTask): boolean => task.dismissed !== null && task.dismissed !== undefined;
+export const isDismissed = (task: SandboxTask): boolean => sandboxTaskState(task) === "dismissed";
 export const isTestRepo = (task: SandboxTask): boolean => (task.isTest ?? task.test_repo) === true;
 export const hasPr = (task: SandboxTask): boolean => typeof task.pr_url === "string" && task.pr_url !== "";
 
@@ -49,6 +49,7 @@ export const FILTER_CHIPS: readonly FilterChip[] = [
   { id: "waiting-quota", label: "Waiting quota", dim: "state", value: "waiting-quota" },
   { id: "failed", label: "Failed", dim: "state", value: "failed" },
   { id: "done", label: "Done", dim: "state", value: "done" },
+  { id: "closed", label: "Closed", dim: "state", value: "closed" },
   { id: "has-pr", label: "Has PR", dim: "pr", value: "yes" },
   { id: "no-pr", label: "No PR", dim: "pr", value: "no" },
   { id: "has-issue", label: "Has issue", dim: "issue", value: "yes" },
@@ -61,7 +62,11 @@ export const FILTER_CHIPS: readonly FilterChip[] = [
 
 /** Whether a task passes the filters. `skip` leaves one dimension out, for the live chip counts. */
 export function matches(task: SandboxTask, filters: TaskFilters, links: TaskLinks, skip: Dim | null = null): boolean {
-  if (skip !== "state" && filters.state !== null && task.state !== filters.state) return false;
+  if (skip !== "state" && filters.state !== null) {
+    const state = sandboxTaskState(task);
+    const closed = state === "dismissed" || state === "rejected";
+    if (filters.state === "closed" ? !closed : state !== filters.state) { return false; }
+  }
   if (skip !== "pr" && filters.pr !== null && hasPr(task) !== (filters.pr === "yes")) return false;
   if (skip !== "issue" && filters.issue !== null && hasIssue(task) !== (filters.issue === "yes")) return false;
   if (skip !== "kind" && filters.kind !== null && !(filters.kind === "parent" ? links.parents : links.children).has(task.id)) return false;
@@ -108,7 +113,7 @@ export function parseFilters(query: string | URLSearchParams): TaskFilters {
   const params = typeof query === "string" ? new URLSearchParams(query.replace(/^\?/, "")) : query;
   const text = (name: string): string | null => { const value = params.get(name); return value === null || value === "" ? null : value; };
   return {
-    state: oneOf(text("state"), TASK_STATES),
+    state: oneOf(text("state"), [...TASK_STATES, "closed"] as const),
     pr: oneOf(text("pr"), ["yes", "no"] as const),
     issue: oneOf(text("issue"), ["yes", "no"] as const),
     kind: oneOf(text("kind"), ["parent", "child"] as const),

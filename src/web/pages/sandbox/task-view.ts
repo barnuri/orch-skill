@@ -1,4 +1,4 @@
-import type { SandboxTaskState } from "../../../shared/dto/sandbox";
+import { isSandboxTaskState, type SandboxTaskState } from "../../../shared/dto/sandbox";
 
 /** The shared status palette key that colours each task state. The state word stays visible text. */
 export const STATE_PALETTE: Readonly<Record<SandboxTaskState, string>> = {
@@ -11,10 +11,15 @@ export const STATE_PALETTE: Readonly<Record<SandboxTaskState, string>> = {
   failed: "error",
   cancelled: "skipped",
   rejected: "skipped",
+  dismissed: "skipped",
 };
 
-export const ACTIVE_STATES: readonly SandboxTaskState[] = ["queued", "waiting-quota", "running"];
-export const RETRY_STATES: readonly SandboxTaskState[] = ["failed", "cancelled"];
+export function taskPalette(state: string): string {
+  return isSandboxTaskState(state) ? STATE_PALETTE[state] : "skipped";
+}
+
+export const ACTIVE_STATES: readonly string[] = ["queued", "waiting-quota", "running"] satisfies SandboxTaskState[];
+export const RETRY_STATES: readonly string[] = ["failed", "cancelled"] satisfies SandboxTaskState[];
 
 export function issueLabel(task: { readonly issue?: number | string | null | undefined }): string {
   return task.issue === null || task.issue === undefined ? "" : `#${String(task.issue).replace(/^#/, "")}`;

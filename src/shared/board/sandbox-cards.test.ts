@@ -32,3 +32,15 @@ test("foldAttempts keeps filters and counts on folded rows only", () => {
   expect(f.map((r) => r.id)).toEqual(["p", "o"]);
   expect(f.filter((r) => r.state === "failed")).toHaveLength(1);
 });
+
+test("closed sandbox tasks never become failures or review cards on either API", () => {
+  const cards = sandboxCards("local", "Mac", [
+    { id: "old", repo: "o/r", state: "failed", dismissed: { by: "owner", at: "yesterday" } },
+    { id: "new", repo: "o/r", state: "dismissed", reason: "error", pr_url: "p" },
+    { id: "rejected", repo: "o/r", state: "rejected" },
+    { id: "failure", repo: "o/r", state: "failed", dismissed: null },
+  ]);
+  expect(cards.map((card) => card.status)).toEqual(["dismissed", "dismissed", "rejected", "failed"]);
+  expect(cards.map((card) => card.column)).toEqual(["cancelled", "cancelled", "cancelled", "failed"]);
+  expect(cards.filter((card) => card.failure_id).map((card) => card.id)).toEqual(["failure"]);
+});

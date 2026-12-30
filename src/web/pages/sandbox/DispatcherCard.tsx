@@ -4,7 +4,7 @@ import { type DispatcherStatus, failingChecks, readDispatcherReport } from "./di
 import { SetupCard } from "./SetupCard";
 import { StatRow, type Stat } from "./StatRow";
 
-const QUEUE_ORDER = ["queued", "running", "succeeded", "failed", "cancelled"] as const;
+const QUEUE_ORDER = ["queued", "running", "succeeded", "failed", "cancelled", "closed"] as const;
 
 function time(iso: string | null): string {
   if (iso === null) return "no check yet";
@@ -14,7 +14,7 @@ function time(iso: string | null): string {
 
 function stats(status: DispatcherStatus): readonly Stat[] {
   const report = readDispatcherReport(status.metrics);
-  const queue = QUEUE_ORDER.map((name): Stat => {
+  const queue = QUEUE_ORDER.filter((name) => name !== "closed" || report.queue?.closed !== undefined).map((name): Stat => {
     const count = report.queue?.[name];
     return { label: name, value: count === undefined ? "–" : String(count), ...(name === "failed" && (count ?? 0) > 0 ? { tone: "error" as const } : {}) };
   });

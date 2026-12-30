@@ -8,7 +8,31 @@ import { Button } from "../../components";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { useToast } from "../../components/Toast";
 import { ACTIVE_STATES, issueLabel, RETRY_STATES } from "./task-view";
+import { isDismissed } from "./task-filters";
+import { GROUPS_KEY } from "./use-sandbox-groups";
+import { WAITING_QUERY_PREFIX } from "./use-waiting";
 import { TASKS_KEY } from "./use-sandbox-tasks";
+
+export function DismissButton({ taskId, undo = false }: { readonly taskId: string; readonly undo?: boolean }) {
+  const push = useToast();
+  const client = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const run = async (): Promise<void> => {
+    setBusy(true);
+    const result = await (undo ? sandboxApi.undismissTask(taskId) : sandboxApi.dismissTask(taskId));
+    setBusy(false);
+    if (result.kind !== "ok") {
+      push("error", describeFailure(result, undo ? "Undo failed" : "Dismiss failed"));
+      return;
+    }
+    push("ok", undo ? "Dismissal undone" : "Dismissed");
+    const host = hostQueryKey();
+    const keys = [TASKS_KEY, GROUPS_KEY, "sandbox-overview", WAITING_QUERY_PREFIX];
+    await client.invalidateQueries({ predicate: (query) => keys.some((key) => String(query.queryKey[0]).startsWith(`${host}:${key}`)) });
+  };
+  const label = undo ? "Undo dismiss" : "Dismiss";
+  return <Button disabled={busy} aria-label={undo ? `Undo dismiss of task ${taskId}` : `Dismiss task ${taskId}`} onClick={() => { void run(); }}>{label}</Button>;
+}
 
 /** Retry for a failed or cancelled task, Cancel for a queued or running one. Both ask first. */
 export function TaskRowActions({ task }: { readonly task: SandboxTask }) {
@@ -18,9 +42,8 @@ export function TaskRowActions({ task }: { readonly task: SandboxTask }) {
   const [busy, setBusy] = useState(false);
   const retry = RETRY_STATES.includes(task.state);
   const cancel = ACTIVE_STATES.includes(task.state);
-  const dismissed = task.dismissed !== null && task.dismissed !== undefined;
-  const dismissable = task.state === "failed" && !dismissed;
-  if (!retry && !cancel && !dismissed) return null;
+  if (isDismissed(task)) { return <DismissButton taskId={task.id} undo />; }
+  if (!retry && !cancel) { return null; }
   const name = `${task.repo} ${issueLabel(task)}`.trim();
   const run = async (): Promise<void> => {
     const label = retry ? "Retry" : "Cancel";
@@ -38,24 +61,9 @@ export function TaskRowActions({ task }: { readonly task: SandboxTask }) {
     push("ok", `${label} accepted`);
     await client.invalidateQueries({ queryKey: [`${hostQueryKey()}:${TASKS_KEY}`] });
   };
-  const dismissRun = async (undo: boolean): Promise<void> => {
-    setBusy(true);
-    const result = await (undo ? sandboxApi.undismissTask(task.id) : sandboxApi.dismissTask(task.id));
-    setBusy(false);
-    if (result.kind !== "ok") {
-      push("error", describeFailure(result, undo ? "Undo failed" : "Dismiss failed"));
-      return;
-    }
-    push("ok", undo ? "Back in Needs you" : "Dismissed");
-    await client.invalidateQueries({ queryKey: [`${hostQueryKey()}:${TASKS_KEY}`] });
-    await client.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(`${hostQueryKey()}:sandbox-overview`) });
-  };
-  if (dismissed && !retry && !cancel) {
-    return <Button disabled={busy} aria-label={`Undo dismiss of task ${task.id}`} onClick={() => { void dismissRun(true); }}>Undo dismiss</Button>;
-  }
   return (
     <>
-    {dismissable ? <Button disabled={busy} aria-label={`Dismiss task ${task.id}`} onClick={() => { void dismissRun(false); }}>Dismiss</Button> : null}
+    {task.state === "failed" ? <DismissButton taskId={task.id} /> : null}
     <Button disabled={busy} aria-label={`${retry ? "Retry" : "Cancel"} task ${task.id}`} onClick={() => { void run(); }}>
       {retry ? "Retry" : "Cancel"}
     </Button>

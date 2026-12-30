@@ -43,7 +43,7 @@ export function selectionNote(view: NoteView): string | null {
   const steps = view.sources ?? [];
   const last = steps.at(-1);
   const route = last?.kind === "selected" && last.source ? `${oneLine(last.source)}${last.model ? ` (${oneLine(last.model)})` : ""}` : null;
-  const next = NEXT_ACTION[view.state];
+  const next = Object.hasOwn(NEXT_ACTION, view.state) ? NEXT_ACTION[view.state] : undefined;
   if (route === null && last?.kind !== "waiting-quota" && last?.kind !== "switch") return null;
   const parts: string[] = [];
   if (route !== null) parts.push(`Selected route ${route}`);
