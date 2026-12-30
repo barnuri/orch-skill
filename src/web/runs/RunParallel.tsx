@@ -3,6 +3,7 @@ import type { RunState } from "../../shared/types/run-state";
 import { api } from "../api/client";
 import { describeFailure } from "../api/result";
 import { useToast } from "../components/Toast";
+import { NumberInput } from "../components/ValueInput";
 import { refetchRun } from "./run-actions";
 
 /** The per-run cap the input accepts: -1 (unlimited) or an integer 1-30. */
@@ -52,8 +53,7 @@ export function RunParallel({ run }: { run: RunState }) {
     >
       <label>
         <span className="run-stat-key">parallel</span>
-        <input
-          type="number"
+        <NumberInput
           min={-1}
           max={30}
           step={1}
@@ -62,7 +62,7 @@ export function RunParallel({ run }: { run: RunState }) {
           aria-label="Run parallel cap"
           aria-invalid={draft !== "" && next === null}
           title="Per-run cap: 1-30, or -1 for unlimited. The global cap still applies."
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={setDraft}
         />
       </label>
       <button className="btn" type="submit" disabled={busy || next === null || String(next) === shown}>

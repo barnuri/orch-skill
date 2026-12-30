@@ -4,7 +4,7 @@ import { installDom } from "../test/dom";
 // The DOM must exist before @testing-library/react is imported, so these are top-level awaits.
 const uninstall = installDom();
 const { render, screen, fireEvent, cleanup } = await import("@testing-library/react");
-const { Chip, DeviceCodeModal, EmptyState, KpiTile, PermissionRow, QuotaCard, SecretField, SelectionBar, StepRail, Toggle } = await import("./index");
+const { Checkbox, Chip, DeviceCodeModal, EmptyState, KpiTile, NumberInput, PermissionRow, QuotaCard, RangeInput, SecretField, SelectionBar, StepRail, Toggle } = await import("./index");
 const { Select, nextActive } = await import("./Select");
 const { Segmented, arrowStep } = await import("./Segmented");
 
@@ -126,5 +126,34 @@ describe("components", () => {
     expect(screen.getByRole("region", { name: "Selection actions" }).textContent).toContain("4 repos selected");
     expect(screen.getByRole("progressbar", { name: "Requests today" }).getAttribute("aria-valuenow")).toBe("0");
     expect(screen.getByText("0%" )).toBeTruthy();
+  });
+
+  test("Checkbox renders its label, reflects checked and reports changes", () => {
+    const changed: boolean[] = [];
+    const { rerender } = render(<Checkbox label="Prompt" checked={false} onChange={(v) => changed.push(v)} />);
+    const box = screen.getByRole<HTMLInputElement>("checkbox", { name: "Prompt" });
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    expect(changed).toEqual([true]);
+    rerender(<Checkbox label="Prompt" checked={true} onChange={(v) => changed.push(v)} />);
+    expect(box.checked).toBe(true);
+  });
+
+  test("NumberInput renders a number input and reports typed values", () => {
+    const changed: string[] = [];
+    render(<NumberInput label="Limit" value="0" onChange={(v) => changed.push(v)} />);
+    const input = screen.getByRole("spinbutton", { name: "Limit" });
+    expect(input.getAttribute("type")).toBe("number");
+    fireEvent.change(input, { target: { value: "12" } });
+    expect(changed).toEqual(["12"]);
+  });
+
+  test("RangeInput renders a range input and reports typed values", () => {
+    const changed: string[] = [];
+    render(<RangeInput label="Speed" value="1" step={0.05} onChange={(v) => changed.push(v)} />);
+    const input = screen.getByRole("slider", { name: "Speed" });
+    expect(input.getAttribute("type")).toBe("range");
+    fireEvent.change(input, { target: { value: "1.5" } });
+    expect(changed).toEqual(["1.5"]);
   });
 });

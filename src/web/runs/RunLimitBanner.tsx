@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { describeFailure } from "../api/result";
 import { useToast } from "../components/Toast";
 import { refetchRun } from "./run-actions";
+import { NumberInput } from "../components/ValueInput";
 
 /** One line for the limit that paused the run, with the numbers. */
 export function limitText(h: RunLimitHit): string {
@@ -52,7 +53,7 @@ export function RunLimitBanner({ run }: { run: RunState }) {
           if (valid) act("raise");
         }}
       >
-        <input type="number" min={0} step="any" value={draft} aria-label="New limit" onChange={(event) => setDraft(event.target.value)} />
+        <NumberInput value={draft} min={0} step="any" aria-label="New limit" onChange={setDraft} />
         <button className="btn" type="submit" disabled={busy || !valid}>Raise and resume</button>
         <button className="btn" type="button" disabled={busy} onClick={() => act("ignore")}>Ignore and resume</button>
       </form>

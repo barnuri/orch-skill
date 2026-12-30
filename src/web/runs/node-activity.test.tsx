@@ -19,6 +19,7 @@ for (const key of LAYOUT_PROPS) {
 }
 const { render, screen, cleanup, act } = await import("@testing-library/react");
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { ConfirmProvider } = await import("../components/ConfirmDialog");
 const { ToastProvider } = await import("../components/Toast");
 const { NodePanel: RawPanel } = await import("./NodePanel");
 
@@ -42,7 +43,9 @@ const runOf = (nodes: RunNode[]): RunState => ({ run_id: "r1", title: "T", harne
 const Panel = (props: React.ComponentProps<typeof RawPanel>) => (
   <QueryClientProvider client={new QueryClient()}>
     <ToastProvider>
-      <RawPanel {...props} />
+      <ConfirmProvider>
+        <RawPanel {...props} />
+      </ConfirmProvider>
     </ToastProvider>
   </QueryClientProvider>
 );

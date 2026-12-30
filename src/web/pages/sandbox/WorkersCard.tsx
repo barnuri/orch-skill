@@ -5,7 +5,7 @@ import { hostQueryKey } from "../../api/hosts";
 import { queryClient, useSandboxVisible } from "../../api/queries";
 import { describeFailure } from "../../api/result";
 import { sandboxApi } from "../../api/sandbox";
-import { Button } from "../../components";
+import { Button, NumberInput } from "../../components";
 import { useToast } from "../../components/Toast";
 import { SetupCard } from "./SetupCard";
 
@@ -61,7 +61,7 @@ export function WorkersCard() {
       {capacity ? <p className="sbx-muted">{capacity.reason}</p> : null}
       <label className="sandbox-field">
         <span>Manual override (1 to {MAX_WORKERS})</span>
-        <input className="sandbox-input" type="number" min={1} max={MAX_WORKERS} value={value} onChange={(event) => setDraft(Number(event.target.value))} />
+        <NumberInput className="sandbox-input" min={1} max={MAX_WORKERS} value={value} onChange={(v) => setDraft(Number(v))} />
       </label>
       <Button variant="primary" disabled={draft === null || draft === settings.data.worker_limit || draft < 1 || draft > MAX_WORKERS} onClick={() => { void save(); }}>Save</Button>
       <p className="sbx-muted">Split above {settings.data.threshold_tokens} estimated tokens, at most {settings.data.max_subtasks} subtasks, {settings.data.token_budget} tokens per split task.</p>
