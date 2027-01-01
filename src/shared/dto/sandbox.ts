@@ -272,6 +272,7 @@ export type SandboxWaitingRow = SandboxWaiting["rows"][number];
 export const SandboxOverviewQuerySchema = z.object({ offset: z.coerce.number().int().min(-840).max(840).optional(), test: z.enum(["0", "1"]).optional() });
 export const SandboxWaitingQuerySchema = SandboxOverviewQuerySchema.extend({ not_wanted: z.enum(["0", "1"]).optional() });
 export const SandboxNotWantedInputSchema = z.object({ id: z.string().min(1).max(200), not_wanted: z.boolean() });
+export const SandboxNotWantedBulkInputSchema = z.object({ ids: z.array(z.string().min(1).max(200)).min(1).max(500), not_wanted: z.boolean() });
 export type SandboxOverview = z.infer<typeof SandboxOverviewSchema>;
 
 export type SandboxTaskState = z.infer<typeof SandboxTaskStateSchema>;

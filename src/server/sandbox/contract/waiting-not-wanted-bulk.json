@@ -1,0 +1,7 @@
+{
+  "ids": [
+    "pr:a",
+    "failed:b"
+  ],
+  "not_wanted": true
+}

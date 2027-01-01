@@ -1,6 +1,7 @@
 import { Chip } from "../../components";
 import { credentialsOfCard } from "../../../shared/credentials/credential-catalog";
 import { CopilotLoginRow, type ExternalAgentRow } from "./CopilotLoginRow";
+import { DismissAll, waitingIds } from "./DismissAll";
 import { CredentialRow } from "./CredentialRow";
 import { SetupCard } from "./SetupCard";
 import { useSandboxVisible } from "../../api/queries";
@@ -20,6 +21,7 @@ export function HarnessLoginsCard() {
   if (entries.length === 0) return null;
   return (
     <SetupCard title="Harness logins" hint="Personal-account logins that harnesses can use. All are off by default: a login may be rate limited or banned for automated use." wide className="sbx-fk-card">
+      <DismissAll what="harness logins" getIds={() => waitingIds((id) => id.startsWith("credential:login:"))} />
       <ul className="sbx-fk-list" aria-label="Harness logins">
         {entries.map((entry) => entry.id === "copilot-cli-login" ? <CopilotLoginRow key={entry.id} entry={entry} /> : EXTERNAL_AGENTS[entry.id] !== undefined ? <CopilotLoginRow key={entry.id} entry={entry} agent={EXTERNAL_AGENTS[entry.id]!} /> : <CredentialRow key={entry.id} entry={entry} chips={<Chip status="skipped">Not enabled</Chip>} />)}
       </ul>

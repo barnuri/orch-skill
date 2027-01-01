@@ -17,6 +17,7 @@ import {
   SandboxGroupSchema,
   SandboxGroupTaskInputSchema,
   SandboxMessageInputSchema,
+  SandboxNotWantedBulkInputSchema,
   SandboxNotWantedInputSchema,
   SandboxWaitingQuerySchema,
   SandboxOverviewQuerySchema,
@@ -114,12 +115,20 @@ export class SandboxController {
     return this.forward(c, "GET", "/waiting/harness-availability");
   }
 
-  @Post("/waiting/not-wanted", { summary: "Mark a credential row not wanted", description: "Persisted on the dispatcher. `not_wanted: false` undoes it." })
+  @Post("/waiting/not-wanted", { summary: "Mark a row not wanted", description: "Persisted on the dispatcher. `not_wanted: false` undoes it." })
   @Body(SandboxNotWantedInputSchema)
   @ResponseSchema(z.object({ id: z.string(), not_wanted: z.boolean() }), { description: "The new state." })
   @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
   notWanted(c: ApiContext): Promise<Response> {
     return this.forward(c, "POST", "/waiting/not-wanted", valid(c, "json"));
+  }
+
+  @Post("/waiting/not-wanted/bulk", { summary: "Mark many rows not wanted", description: "Persisted on the dispatcher. `not_wanted: false` undoes the batch." })
+  @Body(SandboxNotWantedBulkInputSchema)
+  @ResponseSchema(z.object({ ids: z.array(z.string()), not_wanted: z.boolean() }), { description: "The new state." })
+  @ResponseSchema(ErrorDto.schema, { status: 503, description: NOT_CONFIGURED })
+  notWantedBulk(c: ApiContext): Promise<Response> {
+    return this.forward(c, "POST", "/waiting/not-wanted/bulk", valid(c, "json"));
   }
 
   @Get("/matrix/options", { summary: "Matrix options", description: "Every matrix source (source, harness, model, kind free|harness|paid, available, reason, quota state, wake time), judged by the same code the matrix uses. Ultracode runs a task on every available one." })

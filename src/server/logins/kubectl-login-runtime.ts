@@ -51,7 +51,7 @@ export class KubectlLoginRuntime implements LoginJobRuntime {
   async stop(id: string, namespace: string): Promise<void> {
     const proc = this.spawn([
       "delete", "job", id, "-n", namespace,
-      "--ignore-not-found=true", "--wait=false", "--propagation-policy=Background",
+      "--ignore-not-found=true", "--wait=false", "--cascade=background",
     ]);
     await this.expectSuccess(proc, `delete login Job ${id}`);
   }

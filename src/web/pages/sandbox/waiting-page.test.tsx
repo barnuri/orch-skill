@@ -42,6 +42,7 @@ function stub(body: () => Response): void {
     if (path === "/api/sandbox/waiting") return Promise.resolve(body());
     if (path === "/api/health/sources") return Promise.resolve(json({ items: [SOURCE] }));
     if (path === "/api/sandbox/waiting/not-wanted") return Promise.resolve(json({ id: "x", not_wanted: String(init?.body).includes("true") }));
+    if (path === "/api/sandbox/waiting/not-wanted/bulk") return Promise.resolve(json(JSON.parse(String(init?.body))));
     if (init?.method === "POST") return Promise.resolve(json({}, 202));
     return Promise.resolve(json({ error: "not stubbed" }, 404));
   }) as unknown as typeof fetch;
@@ -101,7 +102,8 @@ describe("Waiting for you page", () => {
   test("Not wanted on a credential row posts and Undo reverses; the toggle asks for flagged rows", async () => {
     stub(() => json(waiting(ROWS)));
     mount();
-    fireEvent.click(await screen.findByText("Not wanted"));
+    await screen.findByText("Google Jules");
+    fireEvent.click([...document.querySelectorAll('li[data-kind="credential"] button')].find((b) => b.textContent === "Not wanted")!);
     await waitFor(() => expect(posts.some((p) => p === '/api/sandbox/waiting/not-wanted {"id":"credential:login:jules","not_wanted":true}')).toBe(true));
     fireEvent.click(await screen.findByText("Undo"));
     await waitFor(() => expect(posts.some((p) => p.endsWith('"not_wanted":false}'))).toBe(true));
@@ -116,6 +118,17 @@ describe("Waiting for you page", () => {
     expect(queries.some((q) => q.includes("not_wanted=1"))).toBe(true);
     expect(screen.getAllByText("Not wanted").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Undo").length).toBe(1);
+  });
+
+  test("Dismiss all marks every dismissible row in one call, and Undo all restores the batch", async () => {
+    stub(() => json(waiting(ROWS)));
+    mount();
+    await screen.findByText("Google Jules");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss all waiting items" }));
+    const ids = '["pr:1","failed:2","plan:3","credential:login:jules"]';
+    await waitFor(() => expect(posts).toContain(`/api/sandbox/waiting/not-wanted/bulk {"ids":${ids},"not_wanted":true}`));
+    fireEvent.click(await screen.findByRole("button", { name: "Undo dismiss all waiting items" }));
+    await waitFor(() => expect(posts).toContain(`/api/sandbox/waiting/not-wanted/bulk {"ids":${ids},"not_wanted":false}`));
   });
 
   test("the answer box sends the text to the task", async () => {

@@ -166,8 +166,9 @@ export const sandboxApi = {
   overview: (offset: number, includeTest = false): Promise<ApiResult<SandboxOverview>> => api.request("GET", `${base()}/overview?offset=${offset}${includeTest ? "&test=1" : ""}`, overviewSchema, { quiet: true }),
   /** Everything that waits for the owner, from one dispatcher pass. */
   waiting: (offset: number, includeTest = false, includeNotWanted = false): Promise<ApiResult<SandboxWaiting>> => api.request("GET", `${base()}/waiting?offset=${offset}${includeTest ? "&test=1" : ""}${includeNotWanted ? "&not_wanted=1" : ""}`, waitingSchema, { quiet: true }),
-  /** Mark a credential row not wanted (or undo it). Persisted on the dispatcher. */
+  /** Mark a row not wanted (or undo it). Persisted on the dispatcher. */
   setNotWanted: (id: string, notWanted: boolean): Promise<ApiResult<{ id: string; not_wanted: boolean }>> => api.request("POST", `${base()}/waiting/not-wanted`, z.object({ id: z.string(), not_wanted: z.boolean() }), { body: { id, not_wanted: notWanted } }),
+  setNotWantedBulk: (ids: readonly string[], notWanted: boolean): Promise<ApiResult<{ ids: string[]; not_wanted: boolean }>> => api.request("POST", `${base()}/waiting/not-wanted/bulk`, z.object({ ids: z.array(z.string()), not_wanted: z.boolean() }), { body: { ids, not_wanted: notWanted } }),
   testRepos: (): Promise<ApiResult<SandboxTestRepos>> => api.request("GET", `${base()}/test-repos`, typed<SandboxTestRepos>(SandboxTestReposSchema), { quiet: true }),
   saveTestRepos: (patterns: readonly string[]): Promise<ApiResult<SandboxTestRepos>> => api.request("PUT", `${base()}/test-repos`, typed<SandboxTestRepos>(SandboxTestReposSchema), { body: { patterns } }),
   dismissTask: (id: string): Promise<ApiResult<SandboxTask>> => api.request("POST", `${taskPath(id)}/dismiss`, taskSchema, { body: {} }),

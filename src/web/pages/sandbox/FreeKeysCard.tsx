@@ -3,6 +3,7 @@ import { useShowKeySuffixes } from "./key-suffix";
 import { useState } from "react";
 import { Button, Chip, EmptyState, SearchField } from "../../components";
 import { FREE_KEY_PROVIDERS } from "../../../shared/free-key-providers";
+import { DismissAll, waitingIds } from "./DismissAll";
 import { FreeKeyRow } from "./FreeKeyRow";
 import { FreeKeysChain } from "./FreeKeysChain";
 import { FreeKeysImport } from "./FreeKeysImport";
@@ -73,6 +74,7 @@ export function FreeKeysCard() {
           </div>
           {probeMessage === "" ? null : <p className="sbx-line sbx-muted" role="status">{probeMessage}</p>}
           <FreeKeysImport onImport={importKeys} />
+          <DismissAll what="free model keys" getIds={() => waitingIds((id) => id.startsWith("credential:key:"))} />
           {visible.length === 0 ? (
             <EmptyState title="No provider matches" action={<Button onClick={() => { setFilter("all"); setQuery(""); }}>Clear filters</Button>}>
               Change the search or choose All to see every provider.

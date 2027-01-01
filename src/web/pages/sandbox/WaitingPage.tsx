@@ -11,7 +11,8 @@ import type { SandboxWaitingRow } from "../../../shared/dto/sandbox";
 import { AutoMergeToggle, MergeButton } from "./PrMerge";
 import { ShowTestToggle } from "./ShowTestToggle";
 import { setShowTest, useShowTest } from "./show-test-repos";
-import { setShowNotWanted, useShowNotWanted } from "./not-wanted";
+import { isDismissible, setShowNotWanted, useShowNotWanted } from "./not-wanted";
+import { DismissAll } from "./DismissAll";
 import { Toggle } from "../../components/Toggle";
 import { applyFilter, isShown, KIND_ICON, kindsOf, loadFilter, resetFilter, saveFilter, showAllKinds, toggleKind, type WaitingFilter } from "./waiting-filter";
 import { CHECKS_LABEL, CHECKS_STATUS, KIND_LABEL, KIND_STATUS, rowExternal, rowHash } from "./waiting-view";
@@ -54,6 +55,7 @@ export function WaitingPage() {
         {!showNotWanted && (data?.hidden.not_wanted ?? 0) > 0 ? <span className="sbx-muted" role="status">{data?.hidden.not_wanted} not wanted</span> : null}
       </span>
       {undo === null ? null : <p role="status" className="sbx-muted">Marked not wanted: {undo.title} <Button onClick={() => void mark(undo.id, undo.title, false)}>Undo</Button></p>}
+      {view === null ? null : <DismissAll what="waiting items" getIds={() => view.rows.filter((row) => row.not_wanted !== true && isDismissible(row.id)).map((row) => row.id)} />}
       {waiting.state === "loading" ? <PageLoader label="Loading what waits for you…" onRetry={waiting.refetch} /> : null}
       {waiting.state === "error" ? (
         <div className="page-error" role="alert">
@@ -120,7 +122,7 @@ function Row({ row, onMark }: { readonly row: SandboxWaitingRow; readonly onMark
         {row.kind === "pull_request" && row.task_id !== null ? <span className="wf-chips"><AutoMergeToggle taskId={row.task_id} initial={row.auto_merge_pr === true} /></span> : null}
         {row.kind === "input" && row.task_id !== null ? <AnswerBox taskId={row.task_id} /> : null}
       </span>
-      <span className="wf-actions">{row.kind === "pull_request" && row.task_id !== null ? <MergeButton taskId={row.task_id} onMerged={() => setMerged(true)} /> : null}<Actions row={row} external={external} href={href} />{row.kind === "credential" ? (row.not_wanted === true ? <Button onClick={() => void onMark(row.id, row.title, false)}>Undo</Button> : <Button onClick={() => void onMark(row.id, row.title, true)}>Not wanted</Button>) : null}</span>
+      <span className="wf-actions">{row.kind === "pull_request" && row.task_id !== null ? <MergeButton taskId={row.task_id} onMerged={() => setMerged(true)} /> : null}<Actions row={row} external={external} href={href} />{isDismissible(row.id) ? (row.not_wanted === true ? <Button onClick={() => void onMark(row.id, row.title, false)}>Undo</Button> : <Button onClick={() => void onMark(row.id, row.title, true)}>Not wanted</Button>) : null}</span>
     </li>
   );
 }

@@ -35,11 +35,13 @@
       },
       "checks": "unknown",
       "auto_merge": null,
+      "auto_merge_pr": false,
       "eta": null,
       "informational": false
     }
   ],
   "hidden": {
-    "test_repo_items": 0
+    "test_repo_items": 0,
+    "not_wanted": 0
   }
 }
