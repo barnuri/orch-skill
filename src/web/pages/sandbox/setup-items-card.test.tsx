@@ -57,6 +57,23 @@ describe("Owner items card", () => {
     await waitFor(() => expect(posts.some((p) => p.path.endsWith("/runs/openrouter-x1/answer") && p.body.includes("123456"))).toBeTrue());
   });
 
+  test("Dismiss all dismisses only the waiting rows of owner items", async () => {
+    const posts: string[] = [];
+    const row = (id: string) => ({ id, kind: "credential", title: id, repo: null, detail: null, updated: "2026-12-16T10:00:00.000Z", task_id: null, link: { kind: "setup", ref: "logins", url: null }, action: { kind: "setup", label: "Open", endpoint: null }, secondary: null, checks: null, auto_merge: null, eta: null, informational: false });
+    globalThis.fetch = ((input: string, init?: RequestInit) => {
+      const path = String(input).replace(/^https?:\/\/[^/]+/, "").split("?")[0]!;
+      const json = (v: unknown): Promise<Response> => Promise.resolve(new Response(JSON.stringify(v), { headers: { "content-type": "application/json" } }));
+      if (init?.method === "POST") { posts.push(String(init.body)); return json(JSON.parse(String(init.body))); }
+      if (path.endsWith("/sandbox/waiting")) return json({ generated_at: "2026-12-16T10:00:00.000Z", count: 2, counts: { pull_request: 0, failed: 0, input: 0, credential: 2, policy: 0, quota: 0 }, rows: [row("credential:login:devin"), row("credential:key:other:1")], hidden: { test_repo_items: 0 } });
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    }) as unknown as typeof fetch;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><SetupItemsCard /></QueryClientProvider>);
+    const { fireEvent } = await import("@testing-library/react");
+    fireEvent.click(document.querySelector('[aria-label="Dismiss all owner items"]')!);
+    await waitFor(() => expect(posts).toEqual(['{"ids":["credential:login:devin"],"not_wanted":true}']));
+  });
+
   test("reads the item deep link", () => {
     expect(linkedItem("#/sandbox/setup/items?item=nvidia")).toBe("nvidia");
     expect(linkedItem("#/sandbox/setup/items")).toBeNull();

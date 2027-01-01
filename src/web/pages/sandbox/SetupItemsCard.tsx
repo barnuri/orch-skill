@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import { useSelectedHost } from "../../api/host-store";
 import { freeKeysApi, rankingApi, sandboxApi, setupItemsApi, type CredentialRun } from "../../api/sandbox";
 import { credentialIdsOf } from "./not-wanted";
+import { DismissAll, waitingIds } from "./DismissAll";
 import { viewerOffsetMinutes } from "./use-overview";
 import { SETUP_ITEMS, type SetupItem, type SetupItemState } from "../../../shared/setup-items";
 import type { FreeKeyProviderId } from "../../../shared/free-key-providers";
@@ -50,6 +51,7 @@ export function SetupItemsCard() {
     <SetupCard title="Owner items" hint="Keys, logins and host prerequisites only you can supply. Work that needs one waits here as waiting-setup and resumes by itself when the card turns OK." wide aside={query.data ? <Chip status={missing ? "waiting" : "done"}>{missing ? `${missing} missing` : "All set"}</Chip> : null}>
       {query.isError ? <p role="alert">Could not read the item status on {host.name}.</p> : null}
       {runsQuery.data ? <CredentialAgentBar hostId={host.id} data={runsQuery.data} onChange={refreshRuns} /> : null}
+      <DismissAll what="owner items" getIds={() => waitingIds((id) => SETUP_ITEMS.some((item) => credentialIdsOf(item.id).includes(id)))} onChange={() => void client.invalidateQueries({ queryKey: nwKey })} />
       <ul className="sbx-fk-list" aria-label="Owner items">
         {SETUP_ITEMS.map((item) => <ItemRow key={item.id} item={item} state={byId.get(item.id)} linked={linked === item.id} notWanted={credentialIdsOf(item.id).find((id) => notWanted.has(id)) !== undefined} onNotWanted={(on) => void setNotWanted(credentialIdsOf(item.id), on)} onChange={refreshRuns} hostId={host.id} run={runBy.get(item.id)} agent={runsQuery.data !== undefined && AGENT_LOGIN[item.id] !== undefined} account={accounts.has(AGENT_LOGIN[item.id] ?? "")} />)}
       </ul>

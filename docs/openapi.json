@@ -10051,7 +10051,7 @@
     },
     "/api/sandbox/waiting/not-wanted": {
       "post": {
-        "summary": "Mark a credential row not wanted",
+        "summary": "Mark a row not wanted",
         "description": "Persisted on the dispatcher. `not_wanted: false` undoes it.",
         "tags": [
           "sandbox"
@@ -10096,6 +10096,110 @@
                   },
                   "required": [
                     "id",
+                    "not_wanted"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Host header, or the request is invalid. `{ error }` names the field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error. The stack goes to the server log only.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No agent-sandbox status source or token on this server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sandbox/waiting/not-wanted/bulk": {
+      "post": {
+        "summary": "Mark many rows not wanted",
+        "description": "Persisted on the dispatcher. `not_wanted: false` undoes the batch.",
+        "tags": [
+          "sandbox"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "minItems": 1,
+                    "maxItems": 500
+                  },
+                  "not_wanted": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "ids",
+                  "not_wanted"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The new state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "not_wanted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ids",
                     "not_wanted"
                   ]
                 }

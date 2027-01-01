@@ -24,3 +24,6 @@ export function credentialIdsOf(itemId: string): string[] {
   const alias = itemId === "copilot" ? "copilot-cli" : itemId;
   return [`credential:login:${alias}`, `credential:key:${alias}`, `credential:key:${alias}:1`];
 }
+
+/** Rows the dispatcher lets the owner mark not wanted. Quota and policy rows are not. */
+export const isDismissible = (id: string): boolean => /^(pr|failed|plan|chat|credential):./.test(id);
